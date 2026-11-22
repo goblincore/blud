@@ -43,6 +43,7 @@ import femaleBlobSrc from './characters/female.blob?raw';
 import gargoyleBlobSrc from './characters/gargoyle.blob?raw';
 import gargoyleHdBlobSrc from './characters/gargoyle-hd.blob?raw';
 import gargoyleHdResidual from './characters/gargoyle-hd-residual.json';
+import zombieHandResidual from './characters/zombie-hand-residual.json';
 import type { ResidualSpec } from './webgpu/residual-volume';
 import cyberdemonBlobSrc from './characters/cyberdemon.blob?raw';
 import twinheadBlobSrc from './characters/twinhead.blob?raw';
@@ -177,9 +178,12 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     // from scripts/zombie-detail-gen.ts; baked, never marched). They sit on the lines where the skin noise tears in
     // motion (the dominant prim flips there; the generator's header has the probe), so the tear reads as the seam.
     bodyNormal: { url: '/assets/lab/zombie-body-n.png', meta: '/assets/lab/zombie-body-n.json', strength: 1 },
-    // The hand is curl + distance LOD (zombie.blob HANDS). A MITTEN trial (2026-11-22: lodAlways 'far', the curled
-    // fingers baked into the normal map with bake-body-normal.ts --lod-far and the foreArm region run to t 1.70) read
-    // as a mitt with faint streaks in the game's light; it stays one flag away.
+    // RESIDUAL SPIKE (2026-11-22, branch claude/zombie-hands-residual): the zombie marches its MITTEN hand (lod=far,
+    // three cheap prims) at every distance, and the residual layer (PR goblincore/blud#133) carves its curled fingers
+    // back in: scripts/zombie-hand-residual.ts bakes the lod=near hand's SDF round the left hand (mirrored for the
+    // right), and the shader pulls the mitten toward it by at most 2 cm. `?residual=0` shows the bare mitten.
+    lodAlways: 'far',
+    residual: { url: '/assets/lab/zombie-hand-residual.binz', manifest: zombieHandResidual as ResidualSpec['manifest'] },
     profile: ZOMBIE_PROFILE,
   },
   goblin: {

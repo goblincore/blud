@@ -80,6 +80,9 @@ export const SHADING_NORMAL_BLOCK = /* wgsl */ `  // Silhouette noise into the n
       // Comparisons reject NaN and infinity as well as a collapsed gradient.
       ngValid = magnitude2 > 1e-12 && magnitude2 < 1e12;
       if (ngValid) { n = normalize(candidate); } else { ngReason = 2; }
+      // RESIDUAL (modes 2-3): ngBody differentiates the bare prims. Where the residual moved this hit, the taps below
+      // (which read it through mapBody) give the normal; elsewhere the analytic one stands.
+      if (ngValid && gInstVolPose0.w > 1.5 && abs(gResidualOff) > 1e-5) { ngValid = false; ngReason = 6; }
     }
   }${afterHitStop(38, 'n + ng0 + vec3<f32>(ngScalar)')}
 ${WOUND_VOL ? `  // THE BAKED WOUND VOLUME (wound-volume-flag.ts): ngBody differentiates the list's wounds and knows nothing of a

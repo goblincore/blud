@@ -797,7 +797,10 @@ export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>
   gNgOwner = -1;
   gNgExcluded = 1e9;
   var d = vec4<f32>(1e9, 0.0, 0.0, 0.0);
-  if (gInstVolPose0.w > 0.5) { gNgReason = 6; return d; }
+  // Only the X1.26 HAND VOLUME (mode 1) replaces the prims outright. A RESIDUAL body (modes 2-3) keeps its prims, so
+  // the analytic gradient stands wherever the residual did not move the surface; the shading block sends the pixels it
+  // did move to the taps (zombie hands, 2026-11-22: gating the whole body off shaded every pixel on the taps).
+  if (gInstVolPose0.w > 0.5 && gInstVolPose0.w < 1.5) { gNgReason = 6; return d; }
   if (gInstCounts2.y > 0.5) { gNgReason = 1; return d; }
   let R = 0.002598076211;
   let useTiles = gTileActive > 0.5 && (gNgDebugMask & 16u) == 0u;

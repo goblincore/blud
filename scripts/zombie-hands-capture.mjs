@@ -10,9 +10,10 @@
 //   node scripts/zombie-hands-capture.mjs <vitePort> <cdpPort> <outDir>
 // Env: DIST (0.9), LIVE (6 frames of the approach; 0 to skip), LIVE_FROM (4.0 m: where the approach starts, so its
 //   first frames are past the detail LOD's switch and its last ones inside it), LIVE_STEP (25 ticks between frames),
-//   FLASH (1; 0 switches the flashlight off with its key, so close flesh is not blown out for the light probe)
+//   QUERY (extra page query, e.g. residual=0), FLASH (1; 0 switches the flashlight off with its key, so close flesh is not blown out for the light probe)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { connectGame, bootCloseupPage, sleep } from './lib/sdf-closeup-stage.mjs';
+import { waitForLoader } from './lib/wait-loader.mjs';
 
 const VITE = Number(process.argv[2] ?? 5292);
 const CDP = Number(process.argv[3] ?? 9292);
@@ -27,7 +28,9 @@ const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1); };
 mkdirSync(OUT, { recursive: true });
 
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: W, height: H, onFail: fail });
-await bootCloseupPage({ send, evaluate, fail, url: `http://localhost:${VITE}/sdf-game.html?level=arena&spawn=zombie&frozen=1&seed=1&vhs=off` });
+await bootCloseupPage({ send, evaluate, fail, url: `http://localhost:${VITE}/sdf-game.html?level=arena&spawn=zombie&frozen=1&seed=1&vhs=off${process.env.QUERY ? `&${process.env.QUERY}` : ''}` });
+// A shader change cold-compiles for minutes: shoot nothing until the loader says the game is playable.
+await waitForLoader(evaluate, { fail });
 for (let i = 0; i < 600; i++) {
   if (await evaluate('window.__warmGate ? window.__warmGate.phase : "ready"') === 'ready') break;
   await sleep(500);
