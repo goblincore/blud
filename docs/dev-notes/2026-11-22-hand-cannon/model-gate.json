@@ -1,0 +1,24 @@
+{
+  "triangles": 14696,
+  "bytes": 333476,
+  "nodes": [
+    "CannonRoot",
+    "Frame",
+    "Barrel",
+    "BreechCarrier",
+    "BreechPlug",
+    "Handle",
+    "Round",
+    "Hammer",
+    "Trigger",
+    "Muzzle",
+    "Breech",
+    "Grip_Hand",
+    "Fore_Hand"
+  ],
+  "bore_diameter_m": 0.031,
+  "length_m": 0.418,
+  "withdraw_m": 0.018,
+  "swing_deg": 100,
+  "twist_deg": 90
+}
