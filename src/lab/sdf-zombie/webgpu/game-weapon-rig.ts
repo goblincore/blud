@@ -270,6 +270,8 @@ export function stepWeaponSlots(ctx: GameContext, dt: number): void {
   ctx.weapon.flail?.updateRig();
   // Slot 4: the opt-in launcher prototype (game-launcher-view.ts).
   ctx.weapon.launcher?.updateRig();
+  // Slot 9: the hand cannon (game-hand-cannon-view.ts).
+  ctx.weapon.cannon?.updateRig();
 }
 
 export function aimDir(ctx: GameContext): Vec3 {

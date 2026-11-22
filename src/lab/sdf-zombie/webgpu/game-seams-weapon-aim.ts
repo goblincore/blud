@@ -159,6 +159,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
         return { ok: false, reason: `unknown-slot:${String(slot)}` };
       }
       if (slot === 'launcher' && !ctx.weapon.launcher) return { ok: false, reason: 'launcher-disabled:use-?launcher=1-or-?level=arena' };
+      if (slot === 'cannon' && !ctx.weapon.cannon) return { ok: false, reason: 'cannon-disabled:use-?cannon=1-or-?level=arena' };
       ctx.weapon.slotState = requestSlot(ctx.weapon.slotState, slot);
       updateHud(ctx);
       return { ok: true, live: ctx.weapon.slotState.live, target: ctx.weapon.slotState.target, phase: ctx.weapon.slotState.phase };

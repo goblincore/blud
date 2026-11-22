@@ -63,6 +63,9 @@ export function createFireSeams(ctx: GameContext) {
     fireLauncher: () => ctx.weapon.launcher?.fire() ?? false,
     reloadLauncher: () => ctx.weapon.launcher?.reload() ?? false,
     launcher: () => ctx.weapon.launcher?.debug() ?? null,
+    fireCannon: () => ctx.weapon.cannon?.fire() ?? false,
+    reloadCannon: () => ctx.weapon.cannon?.reload() ?? false,
+    cannon: () => ctx.weapon.cannon?.debug() ?? null,
     /** Set EVERY live actor alight. Returns how many bodies are tracked. */
     igniteAll: () => ctx.vfx.burning.igniteAll(),
     /** Fire-cost study: false = burn visually, behave unburnt (no panic/flail). Ship true. */

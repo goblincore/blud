@@ -332,6 +332,7 @@ import { createBrainGib } from './game-brain-gib';
 import { clearMeshGibs, spawnMeshGib, stepMeshGibs } from './game-mesh-gibs';
 import { createHeadSeams } from './game-seams-head';
 import { createLauncherView } from './game-launcher-view';
+import { createHandCannonView } from './game-hand-cannon-view';
 import { createMiscSeams } from './game-seams-misc';
 import { VIEWMODEL_REFERENCE_FOV_DEG, applyBoneCullMode, applyBoneMesh, applyViewmodelFovScale, copyUniformValues, fisheyeReport, gibBlurSubjects, median, updateUpscaleAbLabel } from './game-render-controls';
 import { applyWoundRamp, faceFor, scaleBurstVisual, spillVerdict, woundTuningNow } from './game-wound-vfx';
@@ -3384,6 +3385,8 @@ async function main() {
     if (ctx.weapon.axe?.onMouseDown(e.button)) return;
     // SLOT 4 (opt-in launcher prototype): acts only while it is the live slot.
     if (ctx.weapon.launcher?.onMouseDown(e.button)) return;
+    // SLOT 9 (the hand cannon): acts only while it is the live slot.
+    if (ctx.weapon.cannon?.onMouseDown(e.button)) return;
     // Deferred to the tick (see the input seam note): an edge event must land
     // on exactly one frame or a recording cannot replay it. The dynamite press
     // above is already a flag the tick consumes, so it is on the same seam.
@@ -3871,6 +3874,16 @@ async function main() {
       ctx.weapon.launcher = await createLauncherView(ctx);
       if (startOnLauncher) ctx.weapon.slotState = makeWeaponSlotState('launcher');
       ctx.weapon.launcher.updateRig();
+    }
+  }
+  // Slot 9, the hand cannon: loaded in the test arena (key 9) and with ?cannon=1, which also starts with it in hand.
+  {
+    const q = new URLSearchParams(location.search);
+    const startOnCannon = q.get('cannon') === '1';
+    if (startOnCannon || q.get('level') === 'arena') {
+      ctx.weapon.cannon = await createHandCannonView(ctx);
+      if (startOnCannon) ctx.weapon.slotState = makeWeaponSlotState('cannon');
+      ctx.weapon.cannon.updateRig();
     }
   }
 

@@ -132,6 +132,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
   // Shotgun R still requires a partial finite magazine.
   if (pressed('KeyR')) {
     if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
+    else if (ctx.weapon.slotState.live === 'cannon') ctx.weapon.cannon?.reload();
     else if (ctx.weapon.slotState.live === 'shotgun' && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   }
   if (pressed('KeyF')) toggleFlashlight(ctx);          // the flashlight, once the player has it
@@ -180,6 +181,7 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   ctx.weapon.flare?.consumeEdge();
   ctx.weapon.melter?.consumeEdge();
   ctx.weapon.launcher?.consumeEdge();
+  ctx.weapon.cannon?.consumeEdge();
   // The KeyR edge above already covers a live press; this covers a recorded
   // frame whose reload was folded into the flag rather than the keys.
   if (f.reload && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
