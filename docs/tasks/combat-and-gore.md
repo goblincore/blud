@@ -2,6 +2,19 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Hand cannon (slot 9) — 2026-11-22
+
+Branch `claude/large-bore-pistol-weapon-11d186`.
+
+- [x] **Two-handed single-shot hand cannon** with a twist-and-swing screw breech; fires the slug. Pure timing
+  `game-hand-cannon.ts`, view `game-hand-cannon-view.ts`, model `scripts/model_hand_cannon.py` →
+  `public/assets/lab/hand-cannon.glb`. Loads in `?level=arena` (key 9) or `?cannon=1` (starts in hand).
+  Gate: `scripts/sdf-game-cannon-gate.sh`. [Spec](../superpowers/specs/2026-11-22-hand-cannon-design.md),
+  [notes](../dev-notes/2026-11-22-hand-cannon/notes.md).
+- [x] The opt-in grenade launcher (slot 4) also loads in `?level=arena`, on key 4.
+- [ ] Owner playtest: reload timings, the open-breech pose, the flash size, the finish (chrome and orange wood).
+- [ ] Make it the starting weapon once the owner is happy with it.
+
 ## Melt death in the game — 2026-11-14
 
 Branch `claude/melting-dying-animation-6cffdd`. The lab's zombie melt (X5.melt, 2026-09-03) checked, repaired and brought
