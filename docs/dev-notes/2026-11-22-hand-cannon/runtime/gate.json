@@ -1,0 +1,1210 @@
+{
+  "width": 800,
+  "height": 600,
+  "timing": {
+    "fireLeadSec": 0.3,
+    "reloadSec": 1.55,
+    "reachSec": 0.14,
+    "twistSec": 0.26,
+    "withdrawSec": 0.36,
+    "swingSec": 0.52,
+    "ejectSec": 0.6,
+    "fetchSec": 0.78,
+    "stageSec": 0.98,
+    "seatSec": 1.1,
+    "regripSec": 1.16,
+    "shutSec": 1.28,
+    "pushSec": 1.34,
+    "lockSec": 1.44,
+    "twistRad": 1.5707963267948966,
+    "withdrawM": 0.018,
+    "swingRad": 1.7453292519943295,
+    "roundLengthM": 0.078,
+    "caseLengthM": 0.062,
+    "roundOriginM": 0.039,
+    "stageGapM": 0.012
+  },
+  "warm": {
+    "phase": "ready",
+    "timedOut": false
+  },
+  "warmDone": {
+    "ms": 941,
+    "bootBeforeWarmMs": 153,
+    "flipped": 46,
+    "flippedNames": [
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Group:handhold_L",
+      "Group:shell-eject-0",
+      "Group:shell-load-0",
+      "Group:shell-eject-1",
+      "Group:shell-load-1",
+      "Group:muzzle-flash",
+      "Mesh:?",
+      "Mesh:?",
+      "Group:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Group:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Mesh:?",
+      "Group:launcher-rig",
+      "Group:handhold_L",
+      "Group:handhold_L",
+      "Object3D:cannon-carried-round",
+      "Object3D:cannon-ejected-case",
+      "Mesh:cannon-muzzle-flash",
+      "Group:persistent-surface-blood"
+    ],
+    "passes": 14,
+    "computes": 1,
+    "phases": {
+      "flip": 0,
+      "crowdBinsPerType": [
+        2.3
+      ],
+      "crowdBins": 2.2999999970197678,
+      "goo": 41.600000001490116,
+      "surfaceBlood": 0.10000000149011612,
+      "asyncFirst": 129.89999999850988,
+      "gibVariant": 0,
+      "goreWarm": 2.800000000745058,
+      "drawOnce": 264.80000000074506,
+      "precompile": 502.3999999985099,
+      "backgroundStart": {
+        "gib": 942,
+        "crowd": 1158
+      },
+      "backgroundDone": {
+        "gib": 1158,
+        "crowd": 1303
+      }
+    }
+  },
+  "errors": [],
+  "samples": [
+    {
+      "name": "fpv-idle",
+      "loaded": true,
+      "spent": false,
+      "fireAge": null,
+      "reloadAge": null,
+      "shots": 0,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": true,
+      "beat": "ready",
+      "breech": {
+        "twist": 0,
+        "withdraw": 0,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 0,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": null,
+      "left": [
+        0.03209269416554842,
+        -0.15892879072279076,
+        -0.5009226028573681
+      ],
+      "handle": [
+        -0.007516703162641205,
+        -0.11294078721888388,
+        -0.26031066459096897
+      ],
+      "handleDistanceM": 0.24814895861012842,
+      "fore": [
+        0.03209269416554842,
+        -0.15892879072279076,
+        -0.5009226028573681
+      ],
+      "foreDistanceM": 0,
+      "right": [
+        0.03279025888739785,
+        -0.1759024243068994,
+        -0.243427913000982
+      ]
+    },
+    {
+      "name": "fpv-fire-045",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.045,
+      "reloadAge": null,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "fire",
+      "breech": {
+        "twist": 0,
+        "withdraw": 0,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 0,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": true,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        0.030786741609877884,
+        -0.12174098063554163,
+        -0.41561874532803567
+      ],
+      "handle": [
+        -0.006590785656126254,
+        -0.13353115767348103,
+        -0.17152943299369874
+      ],
+      "handleDistanceM": 0.24721585753134107,
+      "fore": [
+        0.030786741609877884,
+        -0.12174098063554163,
+        -0.41561874532803567
+      ],
+      "foreDistanceM": 0,
+      "right": [
+        0.031048988813170426,
+        -0.20039909315641616,
+        -0.17034705763633398
+      ]
+    },
+    {
+      "name": "fpv-reach",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.44000000000000017,
+      "reloadAge": 0.14000000000000004,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "twist",
+      "breech": {
+        "twist": 1.6049416203226966e-31,
+        "withdraw": 0,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 2.521036401923141e-31,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.003635339273979743,
+        -0.08831466961915611,
+        -0.28680830712135474
+      ],
+      "handle": [
+        -0.003635339273979743,
+        -0.08831466961915611,
+        -0.28680830712135474
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        0.007324126644073448,
+        -0.15090701233900017,
+        -0.5269599865088859
+      ],
+      "foreDistanceM": 0.24841646558354163,
+      "right": [
+        0.04495036929121998,
+        -0.14538297165579883,
+        -0.27154689429612766
+      ]
+    },
+    {
+      "name": "fpv-twist",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.5600000000000003,
+      "reloadAge": 0.2600000000000001,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "withdraw",
+      "breech": {
+        "twist": 1,
+        "withdraw": 3.6977854932234914e-30,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        0.0010535903905757316,
+        -0.022044949764103528,
+        -0.3057679612650146
+      ],
+      "handle": [
+        0.0010535903905757316,
+        -0.022044949764103528,
+        -0.3057679612650146
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        -0.009263783585002017,
+        -0.14716788874511622,
+        -0.5378644639613519
+      ],
+      "foreDistanceM": 0.26387683609757995,
+      "right": [
+        0.04549929756940374,
+        -0.13237151856630125,
+        -0.2858699034548118
+      ]
+    },
+    {
+      "name": "fpv-withdraw",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.6599999999999999,
+      "reloadAge": 0.3600000000000001,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "swing",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1.4444474582904257e-30
+      },
+      "carrierYawRad": -2.521036401923139e-30,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.0005362075783068576,
+        -0.0019344019786040507,
+        -0.31217479718753127
+      ],
+      "handle": [
+        -0.0005362075783068576,
+        -0.0019344019786040507,
+        -0.31217479718753127
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        -0.03579700605939795,
+        -0.1404102000948768,
+        -0.5535188194146099
+      ],
+      "foreDistanceM": 0.28047425485810185,
+      "right": [
+        0.04606206305793026,
+        -0.11150025243489668,
+        -0.3101282933205507
+      ]
+    },
+    {
+      "name": "fpv-swing",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.8200000000000001,
+      "reloadAge": 0.5200000000000002,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "extract",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1
+      },
+      "carrierYawRad": -1.7453292519943295,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.048217184595697585,
+        0.003529997816388089,
+        -0.31718877155234454
+      ],
+      "handle": [
+        -0.048217184595697585,
+        0.003529997816388089,
+        -0.31718877155234454
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        -0.06197380158612166,
+        -0.13242978966467378,
+        -0.5669374355025211
+      ],
+      "foreDistanceM": 0.28469053982845116,
+      "right": [
+        0.04608876227452564,
+        -0.09090691096908698,
+        -0.3358001926712562
+      ]
+    },
+    {
+      "name": "fpv-eject",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 0.96,
+      "reloadAge": 0.6600000000000001,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "fetch",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1
+      },
+      "carrierYawRad": -1.7453292519943295,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": true,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.08934228965408147,
+        -0.19494553229936057,
+        -0.3895338390712183
+      ],
+      "handle": [
+        -0.04821718459569768,
+        0.0035299978163889738,
+        -0.3171887715523445
+      ],
+      "handleDistanceM": 0.21521528550523847,
+      "fore": [
+        -0.061973801586121424,
+        -0.13242978966467334,
+        -0.5669374355025205
+      ],
+      "foreDistanceM": 0.1900770586973948,
+      "right": [
+        0.04608876227452585,
+        -0.09090691096908653,
+        -0.33580019267125616
+      ]
+    },
+    {
+      "name": "fpv-carry",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 1.2000000000000002,
+      "reloadAge": 0.9000000000000004,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "carry",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1
+      },
+      "carrierYawRad": -1.7453292519943295,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": true,
+      "ejectedCase": true,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.04779997940616661,
+        -0.14481876374376781,
+        -0.37339782393250864
+      ],
+      "handle": [
+        -0.04821718459569757,
+        0.0035299978163885297,
+        -0.3171887715523445
+      ],
+      "handleDistanceM": 0.15864106242104636,
+      "fore": [
+        -0.06197380158612131,
+        -0.13242978966467334,
+        -0.5669374355025205
+      ],
+      "foreDistanceM": 0.1944529895902671,
+      "right": [
+        0.04608876227452596,
+        -0.09090691096908608,
+        -0.33580019267125616
+      ]
+    },
+    {
+      "name": "fpv-insert",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 1.34,
+      "reloadAge": 1.0400000000000003,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "insert",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1
+      },
+      "carrierYawRad": -1.7453292519943295,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": true,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.014829286192420504,
+        -0.03546126603753783,
+        -0.3495348619665061
+      ],
+      "handle": [
+        -0.04821718459569779,
+        0.0035299978163889738,
+        -0.31718877155234493
+      ],
+      "handleDistanceM": 0.06067404702008261,
+      "fore": [
+        -0.061973801586121424,
+        -0.1324297896646729,
+        -0.566937435502521
+      ],
+      "foreDistanceM": 0.24267133923522055,
+      "right": [
+        0.04608876227452596,
+        -0.09090691096908564,
+        -0.33580019267125616
+      ]
+    },
+    {
+      "name": "fpv-regrip",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 1.4599999999999993,
+      "reloadAge": 1.1599999999999995,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "regrip",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 1
+      },
+      "carrierYawRad": -1.7453292519943295,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.048217184595697904,
+        0.0035299978163889703,
+        -0.31718877155234537
+      ],
+      "handle": [
+        -0.048217184595697904,
+        0.0035299978163889738,
+        -0.31718877155234537
+      ],
+      "handleDistanceM": 3.469446951953614e-18,
+      "fore": [
+        -0.061973801586121424,
+        -0.13242978966467334,
+        -0.566937435502521
+      ],
+      "foreDistanceM": 0.2846905398284505,
+      "right": [
+        0.04608876227452574,
+        -0.09090691096908653,
+        -0.3358001926712566
+      ]
+    },
+    {
+      "name": "fpv-shut",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 1.58,
+      "reloadAge": 1.2800000000000002,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "push",
+      "breech": {
+        "twist": 1,
+        "withdraw": 1,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 1.5707963267948966,
+      "carrierBackM": 0.018000000000000002,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        0.0011896946649520013,
+        -0.01318700012866535,
+        -0.29795186993002476
+      ],
+      "handle": [
+        0.0011896946649520013,
+        -0.01318700012866535,
+        -0.29795186993002476
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        -0.030042763407559292,
+        -0.13879003430803305,
+        -0.5465705275050294
+      ],
+      "foreDistanceM": 0.28029060905908354,
+      "right": [
+        0.045790070676763106,
+        -0.12359418195379067,
+        -0.3001171821685418
+      ]
+    },
+    {
+      "name": "fpv-lock",
+      "loaded": false,
+      "spent": true,
+      "fireAge": 1.7400000000000002,
+      "reloadAge": 1.4400000000000004,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": false,
+      "beat": "settle",
+      "breech": {
+        "twist": 0,
+        "withdraw": 0,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 0,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        -0.0009889447918567384,
+        -0.11330776275507269,
+        -0.2603432495445279
+      ],
+      "handle": [
+        -0.0009889447918567384,
+        -0.11330776275507269,
+        -0.2603432495445279
+      ],
+      "handleDistanceM": 0,
+      "fore": [
+        0.020211018922119295,
+        -0.14427048569096534,
+        -0.5053933969463782
+      ],
+      "foreDistanceM": 0.24790664253857198,
+      "right": [
+        0.04391125657576744,
+        -0.17454953529598982,
+        -0.2503240684023158
+      ]
+    },
+    {
+      "name": "fpv-settled",
+      "loaded": true,
+      "spent": false,
+      "fireAge": 1.9000000000000004,
+      "reloadAge": null,
+      "shots": 1,
+      "timing": {
+        "fireLeadSec": 0.3,
+        "reloadSec": 1.55,
+        "reachSec": 0.14,
+        "twistSec": 0.26,
+        "withdrawSec": 0.36,
+        "swingSec": 0.52,
+        "ejectSec": 0.6,
+        "fetchSec": 0.78,
+        "stageSec": 0.98,
+        "seatSec": 1.1,
+        "regripSec": 1.16,
+        "shutSec": 1.28,
+        "pushSec": 1.34,
+        "lockSec": 1.44,
+        "twistRad": 1.5707963267948966,
+        "withdrawM": 0.018,
+        "swingRad": 1.7453292519943295,
+        "roundLengthM": 0.078,
+        "caseLengthM": 0.062,
+        "roundOriginM": 0.039,
+        "stageGapM": 0.012
+      },
+      "ready": true,
+      "beat": "ready",
+      "breech": {
+        "twist": 0,
+        "withdraw": 0,
+        "swing": 0
+      },
+      "carrierYawRad": 0,
+      "plugTwistRad": 0,
+      "carrierBackM": 0,
+      "visible": true,
+      "flash": false,
+      "carriedRound": false,
+      "ejectedCase": false,
+      "lastShot": {
+        "origin": [
+          0.047849040615117175,
+          1.5189740320112566,
+          -3.6299465997604545
+        ],
+        "dir": [
+          0.26289653550762054,
+          -0.1306092965185036,
+          -0.9559427928914116
+        ],
+        "aim": [
+          0.24821058513797206,
+          -0.13296995632391362,
+          -0.9595366048987825
+        ]
+      },
+      "left": [
+        0.03209269416554872,
+        -0.15892879072279031,
+        -0.5009226028573681
+      ],
+      "handle": [
+        -0.007516703162640859,
+        -0.11294078721888344,
+        -0.2603106645909694
+      ],
+      "handleDistanceM": 0.24814895861012798,
+      "fore": [
+        0.03209269416554872,
+        -0.15892879072279031,
+        -0.5009226028573681
+      ],
+      "foreDistanceM": 0,
+      "right": [
+        0.03279025888739828,
+        -0.17590242430689895,
+        -0.243427913000982
+      ]
+    }
+  ],
+  "shot": {
+    "origin": [
+      0.047849040615117175,
+      1.5189740320112566,
+      -3.6299465997604545
+    ],
+    "dir": [
+      0.26289653550762054,
+      -0.1306092965185036,
+      -0.9559427928914116
+    ],
+    "aim": [
+      0.24821058513797206,
+      -0.13296995632391362,
+      -0.9595366048987825
+    ],
+    "dot": 0.9998829173311397
+  },
+  "gpu": {
+    "lost": null,
+    "uncaptured": [],
+    "uncapturedCount": 0
+  }
+}

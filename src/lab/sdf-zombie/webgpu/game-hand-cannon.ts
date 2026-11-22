@@ -122,12 +122,15 @@ export function cannonBreech(t: number): CannonBreech {
 /** Whole-gun offset from rest. Degrees and metres, in the gun's parent (rig) space. */
 export interface CannonPose { pitch: number; yaw: number; roll: number; dx: number; dy: number; dz: number }
 const REST: CannonPose = { pitch: 0, yaw: 0, roll: 0, dx: 0, dy: 0, dz: 0 };
-// The breech is the end nearest the camera, so the gun turns and rolls to show
-// its rear face while the plug is open. Tuned by eye on the runtime captures.
-const OPEN: CannonPose = { pitch: 10, yaw: 28, roll: -18, dx: 0.030, dy: -0.020, dz: -0.045 };
+// The breech is the end nearest the camera and sits below the frame at rest. To
+// show it, the muzzle DIPS (negative pitch lifts the breech) while the gun rises,
+// moves in toward the centre and away from the eye, turned and rolled so the
+// support hand works the plug beside it rather than in front of it. Tuned on the
+// runtime captures (a muzzle-up present hid the whole breech below the frame).
+const OPEN: CannonPose = { pitch: -14, yaw: 24, roll: -16, dx: -0.020, dy: 0.070, dz: -0.090 };
 const KEYS: readonly ({ t: number } & CannonPose)[] = [
   { t: 0, ...REST },
-  { t: CANNON.reachSec, pitch: 4, yaw: 8, roll: -8, dx: 0.010, dy: -0.008, dz: -0.010 },
+  { t: CANNON.reachSec, pitch: -5, yaw: 8, roll: -6, dx: 0.000, dy: 0.025, dz: -0.030 },
   { t: CANNON.swingSec, ...OPEN },
   { t: CANNON.regripSec, ...OPEN },
   { t: CANNON.lockSec, pitch: 3, yaw: 5, roll: -3, dx: 0.004, dy: 0.004, dz: -0.004 },
