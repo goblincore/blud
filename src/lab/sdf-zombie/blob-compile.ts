@@ -454,6 +454,7 @@ function partToPrim(p: BlobPart): PrimDef {
       ...(p.rigid ? { rigid: true } : {}),
       ...(p.skinned ? { skinned: true } : {}),
       ...(p.when ? { when: p.when } : {}),
+      ...(p.lod ? { lod: p.lod } : {}),
       ...(p.morphs.length > 0 ? { morphs: p.morphs } : {}),
       ...(p.kind === 'shell'
         ? {
