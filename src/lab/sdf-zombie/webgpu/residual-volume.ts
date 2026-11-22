@@ -12,7 +12,8 @@ import * as THREE from 'three/webgpu';
 
 /** format 'mesh': half floats of the MESH SDF / band; the shader takes clamp(mesh - prims) live (bake-residual.ts). */
 export interface ResidualManifest { dims: [number, number, number]; min: [number, number, number]; h: number; clamp: number; band: number; format: 'mesh';
-  /** The grid holds the +x side of a body symmetric at rest; the shader samples at |x| (volumePose0.w = 3). */
+  /** The grid holds the +x side of a body symmetric at rest; the shader samples at |x| (volumePose0.w = 3). Mode 3 is
+   *  also GATED: only where a limb's extremity prim dominates (pack.ts marks it in ROW_PRIM_SHAPE.w). */
   mirror?: boolean }
 export interface ResidualSpec { url: string; manifest: ResidualManifest }
 

@@ -11,7 +11,7 @@ import { WOUND_FOLD } from './wound-fold-flag';
 import { WOUND_VOL } from './wound-volume-flag';
 import { MAP_LEAN } from './lean-walk.wgsl';
 import { MAX_CROWD_INSTANCES } from '../crowd-records';
-import { ROW_CLUSTER_BOUNDS, ROW_CLUSTER_GROUPS, ROW_CLUSTER_RANGE, ROW_GROUP_BOUNDS, ROW_GROUP_RANGE } from './layout';
+import { ROW_CLUSTER_BOUNDS, ROW_CLUSTER_GROUPS, ROW_CLUSTER_RANGE, ROW_GROUP_BOUNDS, ROW_GROUP_RANGE, ROW_PRIM_SHAPE } from './layout';
 import { REGION_MARGIN } from '../../head-split';
 import { MAX_CLUSTER_GROUPS } from '../../validate';
 import { SPLIT_ABL, ablWgsl } from '../split-ablate';
@@ -295,7 +295,12 @@ ${LIMBS ? `  if (limbMode) { limbSwitch(-1); }
   // RESIDUAL LAYER (gargoyle-hd spike): volumePose0.w == 2 adds the baked offset, sampled at the dominant prim's
   // REST point so it rides that prim's bone. Before carves and wounds, so craters cut the detailed surface.
   gResidualOff = 0.0;
-  if (volumePose0.w > 1.5) {
+  // GATED (mode 3, the zombie's hands): only where the dominant prim is a hand prim (ROW_PRIM_SHAPE.w = 1, pack.ts
+  // writePrimRows) -- every other sample of every body skips the rest-point map and the eight volume taps, which cost
+  // ~5 ms of march on a crowd of 12 when every sample paid them (scripts/zombie-hands-bench.mjs, 2026-11-22).
+  let residualHere = volumePose0.w > 1.5 && (volumePose0.w < 2.5
+    || (gFoldBestIdx >= 0.0 && textureLoad(data, vec2<i32>(i32(gFoldBestIdx), ${ROW_PRIM_SHAPE} + band), 0).w > 0.5));
+  if (residualHere) {
     // JOINT BLEND: within 2 cm of the runner-up prim, sample the sculpt through its frame too and blend the two
     // distances (equal frames give equal samples, so this only acts across a joint).
     let yawR = gInstNoiseShift.y;

@@ -325,7 +325,11 @@ export function writePrimRows(rows: PrimRows, p: Primitive, i: number, w: number
   // bit-identical to before the row existed.
   if (p.strand === undefined) put4(primStrand, o, 0, 0, 0, 0);
   else put4(primStrand, o, p.strand.count, p.strand.wave, p.strand.cycles, p.strand.fat);
-  put4(primShape, o, p.radiusB === undefined ? -1 : p.radiusB, prof, p.grooveDepth ?? 0, p.grooveWidth ?? 0);
+  // .w is a groove's channel width; on every other prim the carve pass never reads it, so an add prim of a limb's
+  // EXTREMITY (Primitive.extremity: the zombie's hand) carries 1 there -- the residual layer's GATED mode (volumePose0.w
+  // 3) samples its volume only where such a prim dominates (map-body.wgsl.ts; zombie hands residual, 2026-11-22).
+  put4(primShape, o, p.radiusB === undefined ? -1 : p.radiusB, prof, p.grooveDepth ?? 0,
+    p.op === 'groove' ? (p.grooveWidth ?? 0) : (p.extremity ? 1 : 0));
   // Rest endpoints (motion-polish task 6). A missing rest prim packs as
   // ZEROS — restA.w = 0 is the shader's 'unwritten' sentinel (a real prim
   // always has radius > 0), which falls back to the old noiseLocal anchor.

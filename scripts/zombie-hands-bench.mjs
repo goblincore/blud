@@ -10,7 +10,7 @@
 // Per leg: boot-to-ready seconds (pipeline prewarm + kit loads), then __sdfGame.bench in 'passes' mode with the player
 // held and no shots: the fenced frame, every GPU pass by label and the CPU's tick/draw phases.
 //
-//   node scripts/zombie-hands-bench.mjs <cdpPort> <name>@<vitePort> <name>@<vitePort> ...
+//   node scripts/zombie-hands-bench.mjs <cdpPort> <name>@<vitePort>[@<extra query>] ...   (e.g. bare@5292@residual=0)
 // Env: ROUNDS (4), CROWD (12), SPACING (1.1), DIST (3.2: player to the crowd's near edge), OUT (.lab-tmp/hands-bench),
 //   LOAD_MAX (6: each leg waits for the 1-minute load average to fall to it; the row records it before and after)
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { loadavg } from 'node:os';
 import { connectGame, bootCloseupPage, sleep } from './lib/sdf-closeup-stage.mjs';
 
 const CDP = Number(process.argv[2]);
-const LEGS = process.argv.slice(3).map((s) => { const [name, port] = s.split('@'); return { name, port: Number(port) }; });
+const LEGS = process.argv.slice(3).map((s) => { const [name, port, query] = s.split('@'); return { name, port: Number(port), query: query ?? '' }; });
 const ROUNDS = Number(process.env.ROUNDS ?? 4);
 const CROWD = Number(process.env.CROWD ?? 12);
 const SPACING = Number(process.env.SPACING ?? 1.1);
@@ -38,7 +38,7 @@ async function runLeg(leg, round) {
   for (const t0 = Date.now(); loadavg()[0] > LOAD_MAX && Date.now() - t0 < 600000;) await sleep(5000);
   const load0 = loadavg()[0];
   const t0 = Date.now();
-  await bootCloseupPage({ send, evaluate, fail, url: `http://localhost:${leg.port}/sdf-game.html?level=arena&spawn=zombie&seed=1` });
+  await bootCloseupPage({ send, evaluate, fail, url: `http://localhost:${leg.port}/sdf-game.html?level=arena&spawn=zombie&seed=1${leg.query ? `&${leg.query}` : ''}` });
   for (let i = 0; i < 600; i++) {
     if (await evaluate('window.__warmGate ? window.__warmGate.phase : "ready"') === 'ready') break;
     await sleep(500);
