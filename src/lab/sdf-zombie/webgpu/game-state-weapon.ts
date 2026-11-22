@@ -35,6 +35,7 @@ import type { HeadDamageLeaf } from './game-head-damage';
 import type { HeadSplitLeaf } from './game-head-split';
 import type { HeadShotLeaf } from './game-head-shot';
 import type { LauncherView } from './game-launcher-view';
+import type { HandCannonView } from './game-hand-cannon-view';
 import type * as THREE from 'three/webgpu';
 import type { Vec3 } from '../types';
 import type { StickProp } from './fpv-view';
@@ -118,6 +119,8 @@ export interface WeaponState {
   headShot: HeadShotLeaf | null;
   /** Opt-in slot 4 FPV prototype, absent unless ?launcher=1. */
   launcher: LauncherView | null;
+  /** Slot 9, the hand cannon (game-hand-cannon-view.ts): loaded in the test arena or with ?cannon=1. */
+  cannon: HandCannonView | null;
   /** The gun's own rig group; the codemod supplies the real group. */
   gunRig: THREE.Group;
   /** The top-lever hinge pivot, or null before it is built. */
@@ -262,6 +265,7 @@ export function makeWeaponState(): WeaponState {
     headSplit: null,
     headShot: null,
     launcher: null,
+    cannon: null,
     gunRig: unbuilt<THREE.Group>(),
     hingePivot: null,
     muzzleNodes: [],

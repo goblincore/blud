@@ -166,6 +166,7 @@ export function loopBlocksInput(ctx: GameContext): boolean {
  *  axe and the melter are dev harnesses: always. */
 export function ownsSlot(ctx: GameContext, slot: WeaponSlot): boolean {
   if (slot === 'launcher') return ctx.weapon.launcher !== null;
+  if (slot === 'cannon') return ctx.weapon.cannon !== null;
   const rt = ctx.world.loop;
   const item = slot === 'flail' ? 'melee' : slot;
   return !rt || slot === 'flare' || slot === 'rod' || slot === 'axe' || slot === 'melter' || rt.inventory.weapons.includes(item);
