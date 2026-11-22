@@ -299,10 +299,15 @@ ${LIMBS ? `  if (limbMode) { limbSwitch(-1); }
     // JOINT BLEND: within 2 cm of the runner-up prim, sample the sculpt through its frame too and blend the two
     // distances (equal frames give equal samples, so this only acts across a joint).
     let yawR = gInstNoiseShift.y;
-    var mN = sampleMeshSdf(restPointSkin(p, data, i32(gFoldBestIdx), p, band, yawR) - volumePose0.xyz, volumeTex, volumeMin, volumeInvExtent.x);
+    // MIRRORED (volumePose0.w == 3; the zombie's hands, 2026-11-22): the grid holds the +x side only and the body is
+    // symmetric at rest, so a rest point samples at |x| -- one hand's box serves both.
+    let mir = select(vec3<f32>(1.0), vec3<f32>(-1.0, 1.0, 1.0), volumePose0.w > 2.5);
+    let q1 = restPointSkin(p, data, i32(gFoldBestIdx), p, band, yawR) - volumePose0.xyz;
+    var mN = sampleMeshSdf(select(q1, q1 * mir, q1.x < 0.0), volumeTex, volumeMin, volumeInvExtent.x);
     let gap = gFoldSecond - gFoldBest;
     if (gFoldSecondIdx >= 0.0 && gap < 0.02) {
-      let m2 = sampleMeshSdf(restPointSkin(p, data, i32(gFoldSecondIdx), p, band, yawR) - volumePose0.xyz, volumeTex, volumeMin, volumeInvExtent.x);
+      let q2 = restPointSkin(p, data, i32(gFoldSecondIdx), p, band, yawR) - volumePose0.xyz;
+      let m2 = sampleMeshSdf(select(q2, q2 * mir, q2.x < 0.0), volumeTex, volumeMin, volumeInvExtent.x);
       mN = mix(mN, m2, 0.5 * (1.0 - gap / 0.02));
     }
     gResidualOff = residualOffset(mN, volumeInvExtent.y, volumeInvExtent.z, d);

@@ -11,7 +11,9 @@
 import * as THREE from 'three/webgpu';
 
 /** format 'mesh': half floats of the MESH SDF / band; the shader takes clamp(mesh - prims) live (bake-residual.ts). */
-export interface ResidualManifest { dims: [number, number, number]; min: [number, number, number]; h: number; clamp: number; band: number; format: 'mesh' }
+export interface ResidualManifest { dims: [number, number, number]; min: [number, number, number]; h: number; clamp: number; band: number; format: 'mesh';
+  /** The grid holds the +x side of a body symmetric at rest; the shader samples at |x| (volumePose0.w = 3). */
+  mirror?: boolean }
 export interface ResidualSpec { url: string; manifest: ResidualManifest }
 
 const cache = new Map<string, THREE.Data3DTexture>();
@@ -52,7 +54,7 @@ export function applyResidualUniforms(
 ): void {
   // `?residual=0` shows the bare fitted prims (A/B against the residual).
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('residual') === '0') return;
-  u.volumePose0.value.set(origin[0], origin[1], origin[2], 2);
+  u.volumePose0.value.set(origin[0], origin[1], origin[2], m.mirror ? 3 : 2);
   u.volumeMin.value.set(m.min[0], m.min[1], m.min[2]);
   u.volumeInvExtent.value.set(1 / m.h, m.clamp, m.band);
 }
