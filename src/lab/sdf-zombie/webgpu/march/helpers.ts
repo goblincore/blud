@@ -22,7 +22,7 @@ import { FLICKER, LEVEL_SHADOW, SOFT_SHOULDER, TEXEL } from './shade-helpers.wgs
 import { BODY_LIGHTS } from './body-lights.wgsl';
 import { FLESH_BLOOD } from './body/blocks/light/flesh-net.wgsl';
 import { FLESH_NET_FN } from './body/blocks/light/flesh-net-weights';
-import { FLESH_NET } from './flesh-net-flag';
+import { FLESH_LAYER, FLESH_NET } from './flesh-net-flag';
 
 export const HELPERS = [
   // ORDER IS LOAD-BEARING: WGSL requires declaration before use, and wgslFn
@@ -56,6 +56,7 @@ export const HELPERS = [
   // Shared light list presentation loop (light list plan 1 task 9). Calls no
   // helper, so it rides last, ahead of MARCH_BODY's light block which calls it.
   BODY_LIGHTS,
-  // The flesh net (?fleshnet, flesh-net-flag.ts): nothing with the switch off.
-  ...(FLESH_NET ? [FLESH_BLOOD, FLESH_NET_FN] : []),
+  // The flesh net and the plain flesh shader (?fleshnet, ?fleshshader, flesh-net-flag.ts): nothing with both off.
+  ...(FLESH_LAYER ? [FLESH_BLOOD] : []),
+  ...(FLESH_NET ? [FLESH_NET_FN] : []),
 ];

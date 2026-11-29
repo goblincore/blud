@@ -10,7 +10,8 @@
 //   SHOT_QUERY (default 'frozen=1&vhs=off&fleshnet=1'), SHOT_SEEDS (seed:shots:spread[:yLo:ySpan], default
 //   '79:30:0.32,977:26:0.36'; yLo:ySpan is the height band of the shots, 1.45:0.3 for the head), SHOT_CAMS
 //   (orbit:distance:pitch, e.g. '0:0.6:0.05' for the face), SHOT_KIND (the character, default 'zombie'),
-//   SHOT_LOOK (a flesh look, e.g. 'pale': a third shot, the old shading wearing it).
+//   SHOT_LOOK (a flesh look, e.g. 'pale': a third shot, the old shading wearing it), SHOT_HAND=1 (boots with
+//   ?fleshshader too and adds the plain flesh shader, mode 50: -hand.png, and -handlook.png wearing SHOT_LOOK).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const VITE = Number(process.argv[2] ?? 5397);
 const CDP = Number(process.argv[3] ?? 9397);
 const OUT = process.argv[4] ?? '.lab-tmp/neural/fleshnet/shots';
-const QUERY = process.env.SHOT_QUERY ?? 'frozen=1&vhs=off&fleshnet=1';
+const HAND = !!process.env.SHOT_HAND;
+const QUERY = (process.env.SHOT_QUERY ?? 'frozen=1&vhs=off&fleshnet=1') + (HAND ? '&fleshshader=1' : '');
 const SEEDS = (process.env.SHOT_SEEDS ?? '79:30:0.32,977:26:0.36').split(',').map((s) => s.split(':').map(Number));
 // [orbit round the body in degrees, distance in metres, pitch in radians]
 // A flesh look (flesh-look.ts) to shoot between the two: the old shading wearing it, as s<seed>-c<camera>-look.png.
@@ -47,7 +49,8 @@ for (const [seed, shots, spread, yLo, ySpan] of SEEDS) {
     const [deg, dist, pitch] = CAMS[c];
     const th = deg * Math.PI / 180;
     await evaluate(`(async () => { __sdfGame.placePlayer({ x: ${still.body[0] + dist * Math.sin(th)}, z: ${still.body[2] + dist * Math.cos(th)}, yaw: ${-th}, pitch: ${pitch} }); __sdfGame.step(6); await __sdfGame.resolveGpu(); return 1; })()`, 300_000);
-    for (const [name, mode, look] of [['old', 46, null], ...(LOOK ? [['look', 46, LOOK]] : []), ['net', 0, null]]) {
+    for (const [name, mode, look] of [['old', 46, null], ...(HAND ? [['hand', 50, null]] : []), ['net', 0, null],
+      ...(LOOK ? [['look', 46, LOOK]] : []), ...(HAND && LOOK ? [['handlook', 50, LOOK]] : [])]) {
       await evaluate(`(async () => { __sdfGame.setFleshLook(${JSON.stringify(look)}); __sdfGame.setMarchDebugMode(${mode}); __sdfGame.step(8); await __sdfGame.resolveGpu(); return 1; })()`, 300_000);
       writeFileSync(join(OUT, `s${seed}-c${c}-${name}.png`), Buffer.from(await evaluate('__sdfGame.presentedShot()'), 'base64'));
     }

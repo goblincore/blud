@@ -1,10 +1,12 @@
 // docs/dev-notes/2026-11-28-flesh-reference-still/capture-look.mjs
 //
-// THE SHADER-SETTINGS LOOK AGAINST THE NETWORK, IN NUMBERS. One boot with ?fleshnet, the staged wounded zombie, and for
-// each eye the march's own linear frame three ways: the old shading (mode 46), the old shading wearing a flesh look
-// (flesh-look.ts, __sdfGame.setFleshLook), and the network (mode 0). With them, the masks that say which pixel is
-// skin, lip, fat or muscle (modes 40 to 43). fit_look.py reads these.
-// Writes <out>/s<seed>-c<camera>/{f0,f1,f2,f3,old,look,net}.f32 + meta.json (the zombie's own material is in it).
+// THE SHADER-SETTINGS LOOK AND THE PLAIN FLESH SHADER AGAINST THE NETWORK, IN NUMBERS. One boot with ?fleshnet and
+// ?fleshshader, the staged wounded zombie, and for each eye the march's own linear frame five ways: the old shading
+// (mode 46), the old shading wearing a flesh look (flesh-look.ts, __sdfGame.setFleshLook), the plain flesh shader
+// (mode 50, flesh-shader.wgsl.ts) without and with that look, and the network (mode 0). With them, the masks that say
+// which pixel is skin, lip, fat or muscle (modes 40 to 43). fit_look.py reads these.
+// Writes <out>/s<seed>-c<camera>/{f0,f1,f2,f3,old,look,hand,handlook,net}.f32 + meta.json (the zombie's own material
+// is in it).
 //
 //   LAB_TMP=.lab-tmp LAB_VITE_PORT=5397 LAB_CDP_PORT=9397 scripts/native-spike/servers.sh \
 //     node docs/dev-notes/2026-11-28-flesh-reference-still/capture-look.mjs 5397 9397 .lab-tmp/neural/look
@@ -24,11 +26,12 @@ const SEEDS = (process.env.LOOK_SEEDS ?? '79:30:0.32').split(',').map((s) => s.s
 // [orbit round the body in degrees, distance in metres, pitch in radians]
 const CAMS = [[0, 1.0, -0.2], [0, 1.9, -0.08]];
 // [file, march debug mode, flesh look]
-const FRAMES = [['f0', 40, null], ['f1', 41, null], ['f2', 42, null], ['f3', 43, null], ['old', 46, null], ['look', 46, LOOK], ['net', 0, null]];
+const FRAMES = [['f0', 40, null], ['f1', 41, null], ['f2', 42, null], ['f3', 43, null], ['old', 46, null], ['hand', 50, null], ['net', 0, null],
+  ['look', 46, LOOK], ['handlook', 50, LOOK]];
 
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: 1280, height: 800 });
 for (const [seed, shots, spread] of SEEDS) {
-  await bootCloseupPage({ send, evaluate, url: `http://localhost:${VITE}/sdf-game.html?frozen=1&vhs=off&upscale=0&fleshnet=1` });
+  await bootCloseupPage({ send, evaluate, url: `http://localhost:${VITE}/sdf-game.html?frozen=1&vhs=off&upscale=0&fleshnet=1&fleshshader=1` });
   await waitForLoader(evaluate, { fail: failHard });
   let crowd = 'pending';
   for (let i = 0; i < 1200 && crowd !== 'ready' && crowd !== 'failed'; i++) {

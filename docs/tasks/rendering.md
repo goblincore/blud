@@ -6,6 +6,7 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 
 Scripts and method: [`docs/dev-notes/2026-11-28-flesh-reference-still/`](../dev-notes/2026-11-28-flesh-reference-still/).
 Off by default; `?fleshnet` turns it on (`march/flesh-net-flag.ts`), march debug mode 46 shows the old shading in the same boot.
+The same look without a network is `?fleshshader` (below); the colours alone are `?fleshlook=pale`.
 
 - [x] **Built:** a 2,851-weight per-pixel network (`flesh-net.wgsl.ts`, generated `flesh-net-weights.ts`) answers for one
   light at a time, so the game's own key and ambient drive it. It is taught from path-traced pictures of the game's
@@ -30,12 +31,39 @@ Off by default; `?fleshnet` turns it on (`march/flesh-net-flag.ts`), march debug
   **What settings cannot reach:** the blood layer (runs, pools, spatter: shader code, though not the network), the
   bruise ring round a crater, a cavity darker than its muscle, and skin matte while the wound stays wet (one wetness
   knob drives both). Those are a plain-shader job, the comparison still owed.
-- [ ] **Owner, 2026-11-29:** likes the paler flesh and darker wounds; keep the network as an option; whether it earns
-  its cost against a shader that does the same is the open question.
-- [ ] **Cost not resolved:** the march pass read 3.5 to 5.6 ms with the network, with the old shading and with the
-  switch off alike; the machine's run-to-run spread hid the difference.
-- [ ] Not done: the plain-shader version of the same look for comparison (owner's ask); any body but the zombie,
-  any pose but standing, char and cavity wounds (the network never saw them); runs follow world down, not the body.
+- [x] **The plain-shader answer, 2026-11-29: `?fleshshader`** (`flesh-shader.wgsl.ts`, switch in
+  `march/flesh-net-flag.ts`; off by default; mode 46 is the old shading). The same wound look written by hand, no
+  network: it reads the blood layer and the wound features the network reads and follows the teacher's material.
+  On the ALBEDO: a bruise ring and flush round the crater, muscle grain, fat seams, a blood stain, the blood itself.
+  In the compose: the cavity's shadow over the whole sum, blood lit by its diffuse alone, and a wet coat (a soft
+  highlight, a pinpoint and a grazing reflection on the liquid's own normal) that does not ride the skin's wetness.
+  Values in `FLESH_SHADER_TUNE`, two tuning passes against the network's frames.
+  - Because it works on the albedo, nothing under it is lost: face paint, mottle, grain, soot. No special handling.
+  - `?fleshnet=1&fleshshader=1` holds all three in one program: mode 0 the network, 50 the plain shader, 46 the old
+    shading. The capture, fit and screenshot scripts use that (`capture-look.mjs`, `fit_look.py`, `shot-net.mjs`
+    with `SHOT_HAND=1`).
+  - **Against the network** (seed 79, two eyes, sqrt domain; over the flesh / over the wounded part): old shading
+    10.1 / 8.9 dB, `pale` look 16.1 / 13.6, plain shader 12.9 / 16.4, **plain shader + `pale` 19.9 / 19.3**. The
+    network's own error against its path-traced teacher is about 20 dB, so the two are as close as the network is to
+    its teacher.
+  - **What the network still has that this does not:** yellow fat showing at some crater lips, redder and less black
+    blood close up, soft scattering in the skin. What this has that the network does not: glints on the pools with
+    the torch at the eye, every albedo layer, any character without retraining.
+- [x] **Cost, measured 2026-11-29** (`cost-modes.mjs`: one boot with both switches, the three shadings timed in turn
+  for 40 rounds, 240 frames each; the wounded zombie filling the frame at 0.7 m, ship path). Median `compute:sdf-march`:
+  old 7.00, plain shader 6.98, network 7.57 ms; a second run 10.08, 10.00, 10.65 ms. So **the network adds about
+  0.6 ms (6 to 8 %) over the plain shader, and the plain shader's own work adds nothing that shows.** A boot with no
+  switch read the same in all three modes (8.37, 8.39, 8.35 ms), so the method does not invent a difference.
+- [ ] **Not resolved: what the shared blood layer costs** (the loop over the wound list and four noise patterns, paid
+  by both switches and by mode 46 in those boots). That needs a comparison across boots, and boots differ by more
+  than a millisecond on this machine (7.0, 8.4 and 10.1 ms for the same old shading above). The replay ladder of the
+  march research is the tool for it.
+- [ ] **Owner, 2026-11-29:** likes the paler flesh and darker wounds; keep the network as an option; it "works pretty
+  good" as a proof of concept of neural rendering in the game. Deciding what is next from the plain-shader
+  comparison; interested in pushing the network toward a dream or nightmare look, and in the same approach on levels.
+- [ ] Not done: the plain shader on any body but the zombie (it should just work; not looked at), blood on painted
+  parts and cloth (both shadings leave intact paint alone); for the network, any body but the zombie, any pose but
+  standing, char and cavity wounds (it never saw them); runs follow world down, not the body.
 
 ## The march's ceiling: research and the cost ladder — 2026-11-09
 

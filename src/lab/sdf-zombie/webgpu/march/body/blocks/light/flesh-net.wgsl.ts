@@ -6,6 +6,8 @@
 //                         its end, a thin stain beside it), worked out from the wound list the march already holds
 //   FLESH_NET_FEATURES    end of the post-hit chain: the network's material inputs, the two normals it is lit with,
 //                         and the debug modes that hand them to the offline teacher (40 to 45)
+//                         (these two are also there with ?fleshshader, the plain shader that reads them:
+//                         flesh-shader.wgsl.ts)
 //   FLESH_NET_FACE_PRE/POST  either side of the face layer: what the face sheet did to the albedo, kept as a factor
 //   FLESH_NET_COMPOSE     in the compose, before the shoulder: the network run once for the ambient and once for the
 //                         dominant light, in place of the flesh's hand-written sum
@@ -14,7 +16,7 @@
 // would read 1), so the game's own lights drive it: the answer is scaled by the key's colour and strength and by the
 // shadows the march already has. With the ambient flag set it answers for an even white surround instead.
 import { MAX_WOUNDS } from '../../../../../damage';
-import { FLESH_NET } from '../../../flesh-net-flag';
+import { FLESH_LAYER, FLESH_NET, FLESH_SHADER } from '../../../flesh-net-flag';
 import { ROW_WOUND, ROW_WOUND_FLAGS } from '../../../layout';
 
 /** The network's inputs, in order. scripts and the generated weights (flesh-net-weights.ts) follow this list. */
@@ -95,8 +97,9 @@ export const FLESH_NET_FACE_PRE = !FLESH_NET ? '' : /* wgsl */ `
 export const FLESH_NET_FACE_POST = !FLESH_NET ? '' : /* wgsl */ `
   let nfPaint = clamp(albedo / max(nfAlbPre, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(4.0));`;
 
-export const FLESH_NET_FEATURES = !FLESH_NET ? '' : /* wgsl */ `
-  // THE FLESH NET (flesh-net.wgsl.ts): the network's material inputs and the two normals it is lit with.
+export const FLESH_NET_FEATURES = !FLESH_LAYER ? '' : /* wgsl */ `
+  // THE FLESH NET (flesh-net.wgsl.ts): the network's material inputs and the two normals it is lit with. The plain
+  // flesh shader (?fleshshader, flesh-shader.wgsl.ts) reads the same ones.
   // Flesh only: cloth, plate, paint, the face decal and the organ and bone material keep the old shading.
   // PAINT. A painted part is "the cloth" to a player (paint-char.wgsl.ts: the soldier's green thighs are his trousers)
   // and the network knows no paint: it shaded them as bare skin. So paint keeps the old shading, and the hole a wound
@@ -141,7 +144,7 @@ export const FLESH_NET_FEATURES = !FLESH_NET ? '' : /* wgsl */ `
 export const FLESH_NET_COMPOSE = !FLESH_NET ? '' : /* wgsl */ `
   // THE FLESH NET: the network's answer for the ambient and for the dominant light, in place of the sum above.
   // Mode 46 keeps the old shading, for an A/B inside one boot.
-  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)) {
+  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)${FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}) {
     var nfX: array<f32, ${FLESH_NET_INPUTS.length}>;
     nfX[0] = wm; nfX[1] = wmRim; nfX[2] = wmCav; nfX[3] = cm; nfX[4] = nfDepth; nfX[5] = nfThick; nfX[6] = nfStain;
     nfX[7] = nfGrain; nfX[8] = nfLob; nfX[9] = nfMottle; nfX[10] = nfFine;
