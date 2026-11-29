@@ -7,6 +7,7 @@
 import { BEAM_WHITE_CLIP, BEAM_WHITE_LUM } from '../../../../light-shade';
 import { SKIN_POST, SKIN_PRE } from './skin-detail-proto';
 import { SPLIT_GLISTEN_BLOCK } from './split-glisten.wgsl';
+import { FLESH_NET_COMPOSE } from './flesh-net.wgsl';
 import { ROW_PRIM_A, ROW_PRIM_CLIP, ROW_PRIM_QUAT, ROW_PRIM_SCALE, ROW_PRIM_SHELL, ROW_PRIM_STRAND } from '../../../layout';
 
 /** A WGSL f32 literal (always a decimal point). */
@@ -93,7 +94,7 @@ export const COMPOSE_BLOCK = /* wgsl */ `  // HIGHLIGHT SHOULDER (spotCfg2.y). A
   }
   // SHARED LIGHT LIST: the other 3 lights and every light's back rim (spec §5). Through AO, not
   // the wound/level shadow (those belong to the dominant). Zero when the list is off.
-  fleshLit = fleshLit + (listDiff * albedo + listSpec) * ao + listRim;${SPLIT_GLISTEN_BLOCK}
+  fleshLit = fleshLit + (listDiff * albedo + listSpec) * ao + listRim;${SPLIT_GLISTEN_BLOCK}${FLESH_NET_COMPOSE}
   // LIGHTNING SIDE RIM (owner, 2026-09-26: "a strong rim light on one side, like a coldish powerful
   // light from the side"). spotCfg2.w is the rim's strength, set by the game only while a window
   // light is live (lightDir then points at the window): a hard grazing edge on the side facing the

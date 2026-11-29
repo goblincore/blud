@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MARCH_BODY } from './body/entry.wgsl';
+import { FLESH_BLOOD, FLESH_NET_COMPOSE, FLESH_NET_FACE_POST, FLESH_NET_FACE_PRE, FLESH_NET_FEATURES, FLESH_NET_INPUTS } from './body/blocks/light/flesh-net.wgsl';
+import { FLESH_NET_FN } from './body/blocks/light/flesh-net-weights';
+import { FLESH_NET, fleshNetOn } from './flesh-net-flag';
+import { HELPERS } from './helpers';
+
+describe('the flesh net is compile-time gated (?fleshnet)', () => {
+  it('reads the switch from the query', () => {
+    expect(fleshNetOn('')).toBe(false);
+    expect(fleshNetOn('?fleshnet=0')).toBe(false);
+    expect(fleshNetOn('?fleshnet')).toBe(true);
+    expect(fleshNetOn('?level=arena&fleshnet=1')).toBe(true);
+  });
+
+  it('is off without ?fleshnet, and the shipped shader text carries none of it', () => {
+    expect(FLESH_NET).toBe(false);
+    expect(FLESH_NET_FEATURES).toBe('');
+    expect(FLESH_NET_COMPOSE).toBe('');
+    expect(FLESH_NET_FACE_PRE).toBe('');
+    expect(FLESH_NET_FACE_POST).toBe('');
+    const text = `${HELPERS.join('\n')}\n${MARCH_BODY}`;
+    expect(text).not.toContain('fleshNet');
+    expect(text).not.toContain('fleshBlood');
+    expect(text).not.toContain('nfGate');
+    expect(text).not.toContain('nfPaint');
+  });
+
+  it('the generated network takes the inputs the shader fills', () => {
+    expect(FLESH_NET_FN.startsWith('fn fleshNet(')).toBe(true);
+    expect(FLESH_NET_FN).toContain(`x: array<f32, ${FLESH_NET_INPUTS.length}>`);
+    expect(FLESH_BLOOD.startsWith('fn fleshBlood(')).toBe(true);
+  });
+});
+
+describe('with ?fleshnet the network keeps the face sheet', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  // The zombie's face is a sheet MULTIPLIED into the albedo (face.wgsl.ts, mode 1). The network never reads the
+  // albedo, so without this its flesh had the head's relief and glowing eyes but no painted sockets, nose or mouth.
+  it('takes the face layer\'s change to the albedo and multiplies the network\'s answer by it', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?fleshnet=1' });
+    const { MARCH_BODY: body } = await import('./body/entry.wgsl');
+    const { FACE_LAYER_WGSL } = await import('./body/face.wgsl');
+    const face = body.indexOf(FACE_LAYER_WGSL);
+    const before = body.indexOf('let nfAlbPre = albedo;');
+    const after = body.indexOf('let nfPaint = ');
+    const used = body.lastIndexOf('nfPaint');
+    expect(face).toBeGreaterThan(0);
+    expect(before).toBeGreaterThan(0);
+    expect(before).toBeLessThan(face);
+    expect(after).toBeGreaterThan(face + FACE_LAYER_WGSL.length - 1);
+    // ... and the compose, further down, is where it is used.
+    expect(used).toBeGreaterThan(body.indexOf('let nfLit = '));
+  });
+});

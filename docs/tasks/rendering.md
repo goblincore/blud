@@ -2,6 +2,29 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## The flesh net: a small network shades wounded flesh, prototype — 2026-11-28
+
+Scripts and method: [`docs/dev-notes/2026-11-28-flesh-reference-still/`](../dev-notes/2026-11-28-flesh-reference-still/).
+Off by default; `?fleshnet` turns it on (`march/flesh-net-flag.ts`), march debug mode 46 shows the old shading in the same boot.
+
+- [x] **Built:** a 2,851-weight per-pixel network (`flesh-net.wgsl.ts`, generated `flesh-net-weights.ts`) answers for one
+  light at a time, so the game's own key and ambient drive it. It is taught from path-traced pictures of the game's
+  own frames (96 frames, one zombie, each light's share kept apart).
+- [x] **Built with it: a blood layer on the body** (`fleshBlood`): a pool low in each crater, a run below seven craters
+  in ten, a bead at its end, spatter nearby. Worked out per pixel from the wound list; no new data.
+- [x] The network in the game answers what the trainer's copy answers (difference under 0.001 on every flesh pixel).
+- [x] **Fixed 2026-11-29: the zombie's face paint was gone under the network** (owner's report). The network never
+  reads the albedo, and the face sheet is multiplied into the albedo. What the face layer did to the albedo is now
+  kept as a factor (`nfPaint`) and multiplied over the network's answer; a pool or run of blood covers it.
+- [ ] **Same cause, still open:** every other layer that lives in the albedo is dropped on flesh the network shades:
+  the skin mottle and body grain, the torn-meat gore of a severed piece, burn soot, the melt's colours, char.
+- [ ] **Look: the owner likes the direction (2026-11-29, "it does have a big effect"); not tuned.** Reads well at 2 m under the torch; murky close up under a coloured side
+  light (the blood is near black with one light at the eye). The teacher's material is the lever.
+- [ ] **Cost not resolved:** the march pass read 3.5 to 5.6 ms with the network, with the old shading and with the
+  switch off alike; the machine's run-to-run spread hid the difference.
+- [ ] Not done: the plain-shader version of the same look for comparison (owner's ask); any body but the zombie,
+  any pose but standing, char and cavity wounds (the network never saw them); runs follow world down, not the body.
+
 ## The march's ceiling: research and the cost ladder — 2026-11-09
 
 Notes: [`NOTES.md`](../dev-notes/2026-11-09-sdf-perf-research/NOTES.md) (research: what has been tried, the literature,
