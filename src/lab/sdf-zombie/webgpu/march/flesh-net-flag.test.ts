@@ -57,4 +57,17 @@ describe('with ?fleshnet the network keeps the face sheet', () => {
     // ... and the compose, further down, is where it is used.
     expect(used).toBeGreaterThan(body.indexOf('let nfLit = '));
   });
+
+  // A painted part is "the cloth" to a player (paint-char.wgsl.ts): the soldier's green thighs are his trousers. The
+  // network knows no paint, so it shaded them as bare skin. Paint keeps the old shading; the hole a wound tears in
+  // it (the same reveal as the paint's own) is flesh and goes to the network.
+  it('leaves an intact painted part on the old shading', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?fleshnet=1' });
+    const { MARCH_BODY: body } = await import('./body/entry.wgsl');
+    const gate = body.slice(body.indexOf('let nfGate = '), body.indexOf(';', body.indexOf('let nfGate = ')));
+    expect(gate).toContain('painted');
+    expect(gate).toContain('nfReveal');
+    expect(body).toContain('let nfReveal = smoothstep(0.30, 0.42, wm)');
+  });
 });

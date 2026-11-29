@@ -6,7 +6,7 @@
   const b = __sdfGame.rooms.find((x) => x.id === 1).bounds;
   const cx = (b.minX + b.maxX) / 2, pz = b.minZ + 0.6;
   __sdfGame.teleport(1);
-  window.__mob = __sdfGame.spawnCrowd('zombie', 1, { spacing: 0.6, region: { minX: cx - 0.05, maxX: cx + 0.05, minZ: pz + 0.95, maxZ: pz + 1.05 } });
+  window.__mob = __sdfGame.spawnCrowd(window.__stillKind ?? 'zombie', 1, { spacing: 0.6, region: { minX: cx - 0.05, maxX: cx + 0.05, minZ: pz + 0.95, maxZ: pz + 1.05 } });
   // The body faces +z, so the eye stands beyond it and looks back: the chest and the face, not the back.
   __sdfGame.placePlayer({ x: cx, z: pz + 1.0 + (window.__stillDist ?? 1.0), yaw: 0, pitch: -0.2 });
   __sdfGame.freeze(true);

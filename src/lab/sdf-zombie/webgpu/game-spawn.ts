@@ -49,6 +49,7 @@ import { clearMeshGibs } from './game-mesh-gibs';
 import { applyMoonKey } from './game-outdoor';
 import { bindSkeletonVolume, buildSkeletonSources, releaseSkeletonActor } from './game-skeleton-actors';
 import { spawnPellets, spawnRound } from './game-weapon';
+import { fleshLookNamed, withFleshLook, type FleshLook } from './flesh-look';
 import { applyWoundRamp, faceFor } from './game-wound-vfx';
 import { igniteExplosionLight } from './game-dynamite-throw';
 import { emitMuzzleSmoke } from './muzzle-smoke';
@@ -246,7 +247,7 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
     gpu: (built) => ({ ...viewGpuOpts, ...crowdViewOptsFor(built) }),
     // Kit FLESH (the goblin's bony hands) in the flesh shader's lighting, wearing the same flesh the body does (below).
     dressKitFlesh: (root, palette) => {
-      const flesh = name !== 'zombie' ? palette ?? ctx.vfx.flesh : ctx.vfx.flesh;
+      const flesh = withFleshLook(name !== 'zombie' ? palette ?? ctx.vfx.flesh : ctx.vfx.flesh, lookNow(ctx));
       ctx.world.kitFlesh.meshes.push(...dressKitFlesh(root, kitFleshMaterial(ctx).material, flesh));
     },
   });
@@ -258,8 +259,10 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   // A character's OWN palette (its .blob block) wherever it declares one —
   // was soldier-only, so the cultist's matte tan robe played in the game as
   // the zombie's wet black latex. The zombie keeps the panel-tunable flesh.
-  view.applyMaterial(name !== 'zombie' ? character.palette ?? ctx.vfx.flesh : ctx.vfx.flesh,
-    LIGHT_PRESETS['practical-hard-key']);
+  const fleshBase = name !== 'zombie' ? character.palette ?? ctx.vfx.flesh : ctx.vfx.flesh;
+  ctx.vfx.fleshBase.set(view, fleshBase);
+  // A flesh look (flesh-look.ts, off by default) rides over the body's own material.
+  view.applyMaterial(withFleshLook(fleshBase, lookNow(ctx)), LIGHT_PRESETS['practical-hard-key']);
   // Outdoor v1 §7: a body in an open room takes the moon as its key light.
   if ((room as Partial<LevelRoom>).sky) applyMoonKey(ctx, view.uniforms);
   // Storm levels (Night Train): the body's base key is cold, not the practical's orange — the
@@ -722,4 +725,28 @@ export function rebuildCast(ctx: GameContext): void {
   if (ctx.render.sdfLayer.shellEnabled) {
     ctx.world.outerHull.update(ctx.world.actors.map(a => a.posed()), { shellAmp: shellAmpOf(ctx) });
   }
+}
+
+/** The flesh look in force (flesh-look.ts), or null. */
+function lookNow(ctx: GameContext): FleshLook | null {
+  return fleshLookNamed(ctx.vfx.fleshLook);
+}
+
+/** Switch the flesh look on every live body and every body spawned from now on (`null` = each body's own material).
+ *  The light a body carries (its key, the storm's, the moon's) is read back off its uniforms and handed to
+ *  applyMaterial again, so only the flesh changes. Returns the look in force. */
+export function setFleshLook(ctx: GameContext, name: string | null): string | null {
+  ctx.vfx.fleshLook = fleshLookNamed(name) ? name : null;
+  for (const a of ctx.world.actors) {
+    const base = ctx.vfx.fleshBase.get(a.view);
+    if (!base) continue;
+    const u = a.view.uniforms;
+    const d = u.lightDir.value, k = u.keyColor.value, l = u.lightCfg.value, b = u.bounceCfg.value;
+    a.view.applyMaterial(withFleshLook(base, lookNow(ctx)), {
+      keyDir: [d.x, d.y, d.z], keyColor: [k.r, k.g, k.b], keyIntensity: l.x, fillIntensity: l.y,
+      probeWeight: b.x, ambientGain: b.y, chromaGain: b.w,
+    });
+    applyWoundRamp(ctx, a.view);
+  }
+  return ctx.vfx.fleshLook;
 }

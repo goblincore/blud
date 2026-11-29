@@ -100,6 +100,7 @@ import { hitFeedback, stepHitFeedback } from '../player-hit-feedback';
 import { GUNNER_TUNING } from '../soldier-brain';
 import { compileFace, compilePalette } from '../blob-compile';
 import { FLESH_PRESETS, LIGHT_PRESETS } from '../material';
+import { fleshLookFromQuery, fleshLookNamed } from './flesh-look';
 import type { Vec3 } from '../types';
 import { ZOMBIE_FLAT, headShape } from './game-zombie-face';
 import type { Quat } from '../vec';
@@ -424,7 +425,7 @@ import { createPieceView, dressPieceView, gibBakedPiece, gibChunkMeat, releaseLi
 import { gibActor, spawnScheduledGibs } from './game-gib-actor';
 import { BLAST_KICK_RAD_PER_UNIT, detonateAt, overcookInHand, stepDynamite } from './game-dynamite-step';
 import { acquireVolumeAtlas, bindSkeletonVolume, buildSkeletonSources, releaseSkeletonActor, releaseVolumeAtlas } from './game-skeleton-actors';
-import { GAME_HULL_EXIT_BOUND, GAME_LAST_STEP, GAME_LEVEL_SHADOW, GAME_OMEGA, GAME_RELAX, GAME_WOUND_EARLY_OUT, GAME_WOUND_STEP, SMG_TARGET_CHEST_Y, rebuildCast, spawnAll, spawnEnemy } from './game-spawn';
+import { GAME_HULL_EXIT_BOUND, GAME_LAST_STEP, GAME_LEVEL_SHADOW, GAME_OMEGA, GAME_RELAX, GAME_WOUND_EARLY_OUT, GAME_WOUND_STEP, SMG_TARGET_CHEST_Y, rebuildCast, setFleshLook, spawnAll, spawnEnemy } from './game-spawn';
 import { arenaRespawn, installArena } from './game-arena';
 import { applyWoundTuning } from './game-wound-tuning';
 import { DemoReplayOpts, applyDemoQuery, demoSynthesize, runDemoReplay } from './game-demo-replay';
@@ -2908,6 +2909,7 @@ async function main() {
   ctx.boot.doc = parseBlob(zombieBlobSrc);
   ctx.vfx.face = compileFace(ctx.boot.doc);
   ctx.vfx.flesh = compilePalette(ctx.boot.doc) ?? { ...FLESH_PRESETS['henenlotter-latex'] };
+  ctx.vfx.fleshLook = fleshLookFromQuery(location.search);
   ctx.vfx.faceTex = new THREE.TextureLoader().load(ZOMBIE_FLAT.url);
   ctx.vfx.faceTex.magFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.minFilter = THREE.NearestFilter;
@@ -6205,6 +6207,12 @@ async function main() {
     resetCast: () => { rebuildCast(ctx); return ctx.world.actors.length; },
     /** The TEST ARENA's respawn (game-arena.ts), for automation: `step` characters on (0 = the same one); returns the enemy's name. */
     arena: (step = 0) => { arenaRespawn(ctx, step); return ctx.boot.spawnOverride ?? 'zombie'; },
+    /** A FLESH LOOK (flesh-look.ts): a named set of material values over every body's own, live. `null` = off.
+     *  Returns the look in force, its values, and the zombie's own material, for a fit against it. */
+    setFleshLook: (name: string | null) => {
+      const look = setFleshLook(ctx, name);
+      return { look, values: fleshLookNamed(look), base: { ...ctx.vfx.flesh } };
+    },
     /** The active render cap + how it was chosen (?res=). */
     get resolution() {
       const cap = RES_RUNGS[ctx.boot.resKey];

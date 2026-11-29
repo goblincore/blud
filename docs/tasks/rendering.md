@@ -16,10 +16,22 @@ Off by default; `?fleshnet` turns it on (`march/flesh-net-flag.ts`), march debug
 - [x] **Fixed 2026-11-29: the zombie's face paint was gone under the network** (owner's report). The network never
   reads the albedo, and the face sheet is multiplied into the albedo. What the face layer did to the albedo is now
   kept as a factor (`nfPaint`) and multiplied over the network's answer; a pool or run of blood covers it.
+- [x] **Fixed 2026-11-29: painted parts turned to bare skin** (owner's report: the soldier's green thighs, his
+  trousers). Intact paint keeps the old shading; the hole a wound tears in it goes to the network.
 - [ ] **Same cause, still open:** every other layer that lives in the albedo is dropped on flesh the network shades:
   the skin mottle and body grain, the torn-meat gore of a severed piece, burn soot, the melt's colours, char.
 - [ ] **Look: the owner likes the direction (2026-11-29, "it does have a big effect"); not tuned.** Reads well at 2 m under the torch; murky close up under a coloured side
   light (the blood is near black with one light at the eye). The teacher's material is the lever.
+- [x] **The shader-settings answer, 2026-11-29: the `pale` flesh look** (`webgpu/flesh-look.ts`; `?fleshlook=pale`,
+  `__sdfGame.setFleshLook('pale' | null)` live; off by default). Material values only, no shader text: a matte
+  paler skin, dark muscle, orange fat. Fitted region by region to the network's frames (`fit_look.py`): against the
+  network over the flesh the old shading scores 10.1 dB and the look 16.1 dB; skin, fat and muscle means land within
+  0.05. It costs nothing at run time.
+  **What settings cannot reach:** the blood layer (runs, pools, spatter: shader code, though not the network), the
+  bruise ring round a crater, a cavity darker than its muscle, and skin matte while the wound stays wet (one wetness
+  knob drives both). Those are a plain-shader job, the comparison still owed.
+- [ ] **Owner, 2026-11-29:** likes the paler flesh and darker wounds; keep the network as an option; whether it earns
+  its cost against a shader that does the same is the open question.
 - [ ] **Cost not resolved:** the march pass read 3.5 to 5.6 ms with the network, with the old shading and with the
   switch off alike; the machine's run-to-run spread hid the difference.
 - [ ] Not done: the plain-shader version of the same look for comparison (owner's ask); any body but the zombie,

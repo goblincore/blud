@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [~] **Flesh net: a small neural network shades wounded flesh in the game, proof of concept** (2026-11-28/29, PR goblincore/blud#139). `?fleshnet`, off by default; a blood layer on the body comes with it. Owner: works as a proof of concept, likes the paler flesh and darker wounds; keep it as an option. Its settings-only counterpart is the `pale` flesh look (`?fleshlook=pale`). Open: its cost, and a plain-shader version to compare. [Rendering](docs/tasks/rendering.md).
 - [~] **Goblin hands** (owner, 2026-10-24..26; branch `claude/character-hand-design-a5dcee`, PR goblincore/blud#75) — the orb hands became bony,
   long-fingered goblin hands: FPV per-job poses (right fist seated on hafts, left flat cradle under the fore-end with the thumb claw out, cupped
   cover pose) via `Grip_` locators and `seatOnBar`; the shotgun reload reworked (pouch beat, over the top, cover-and-shove, lift before the snap),

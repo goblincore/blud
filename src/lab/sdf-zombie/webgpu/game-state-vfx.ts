@@ -85,6 +85,10 @@ export interface VfxState {
   face: FaceParams;
   /** The zombie's flesh material (compiled palette, else preset fallback). */
   flesh: FleshMaterial;
+  /** The flesh look laid over every body's material (flesh-look.ts; ?fleshlook, __sdfGame.setFleshLook), else null. */
+  fleshLook: string | null;
+  /** Each live view's own material, before the look, so the look can be switched on a live body. */
+  fleshBase: WeakMap<object, FleshMaterial>;
   /** The zombie's flat face texture. */
   faceTex: THREE.Texture;
   /** Face-atlas sub-rect (u0, v0, u1, v1) for the zombie sheet. */
@@ -186,6 +190,8 @@ export function makeVfxState(): VfxState {
     burning: null as unknown as GameBurning,
     face: null as unknown as FaceParams,
     flesh: null as unknown as FleshMaterial,
+    fleshLook: null,
+    fleshBase: new WeakMap(),
     faceTex: null as unknown as THREE.Texture,
     faceAtlas: null as unknown as THREE.Vector4,
     faceCache: new Map<string, { tex: THREE.Texture; atlas: THREE.Vector4; mean: number }>(),

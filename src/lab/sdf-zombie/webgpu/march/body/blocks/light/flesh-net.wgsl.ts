@@ -97,8 +97,14 @@ export const FLESH_NET_FACE_POST = !FLESH_NET ? '' : /* wgsl */ `
 
 export const FLESH_NET_FEATURES = !FLESH_NET ? '' : /* wgsl */ `
   // THE FLESH NET (flesh-net.wgsl.ts): the network's material inputs and the two normals it is lit with.
-  // Flesh only: cloth, plate, a painted gloss, the face decal and the organ and bone material keep the old shading.
-  let nfGate = (1.0 - cloth) * (1.0 - max(gloss, metal)) * (1.0 - faceFlat) * select(1.0, 0.0, hitMat > 0.5);
+  // Flesh only: cloth, plate, paint, the face decal and the organ and bone material keep the old shading.
+  // PAINT. A painted part is "the cloth" to a player (paint-char.wgsl.ts: the soldier's green thighs are his trousers)
+  // and the network knows no paint: it shaded them as bare skin. So paint keeps the old shading, and the hole a wound
+  // tears in it goes to the network. nfReveal is the paint's own reveal (the same edges), less a small-calibre hole,
+  // which the paint shows dark and not as tissue.
+  let nfReveal = smoothstep(0.30, 0.42, wm) * (1.0 - clamp(gWoundHole / max(wm, 1e-4), 0.0, 1.0));
+  let nfGate = (1.0 - cloth) * (1.0 - max(gloss, metal)) * (1.0 - faceFlat) * select(1.0, 0.0, hitMat > 0.5)
+             * (1.0 - painted * (1.0 - nfReveal));
   let nfBlood = fleshBlood(pS, nSmoothS, data);
   // Depth under the skin the crater has dug to, 4 cm = 1.
   let nfDepth = clamp(max(0.0, -hitField.w) * 25.0, 0.0, 1.0);
