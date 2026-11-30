@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MARCH_BODY } from './body/entry.wgsl';
 import { FLESH_BLOOD, FLESH_NET_COMPOSE, FLESH_NET_FACE_POST, FLESH_NET_FACE_PRE, FLESH_NET_FEATURES, FLESH_NET_INPUTS } from './body/blocks/light/flesh-net.wgsl';
 import { FLESH_NET_FN } from './body/blocks/light/flesh-net-weights';
-import { FLESH_NET, fleshNetOn } from './flesh-net-flag';
+import { FLESH_NETS } from './body/blocks/light/flesh-nets';
+import { FLESH_NET, FLESH_NET_LOOKS, fleshNetLook, fleshNetOn } from './flesh-net-flag';
 import { HELPERS } from './helpers';
 
 describe('the flesh net is compile-time gated (?fleshnet)', () => {
@@ -30,6 +31,42 @@ describe('the flesh net is compile-time gated (?fleshnet)', () => {
     expect(FLESH_NET_FN.startsWith('fn fleshNet(')).toBe(true);
     expect(FLESH_NET_FN).toContain(`x: array<f32, ${FLESH_NET_INPUTS.length}>`);
     expect(FLESH_BLOOD.startsWith('fn fleshBlood(')).toBe(true);
+  });
+});
+
+describe('?fleshnet=<look> picks a network by the teacher that taught it', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('reads the look from the query, and an unknown name is the first network', () => {
+    expect(fleshNetLook('')).toBe(null);
+    expect(fleshNetLook('?fleshnet=0')).toBe(null);
+    expect(fleshNetLook('?fleshnet')).toBe('flesh');
+    expect(fleshNetLook('?fleshnet=1')).toBe('flesh');
+    expect(fleshNetLook('?fleshnet=wax')).toBe('wax');
+    expect(fleshNetLook('?fleshnet=toString')).toBe('flesh');
+  });
+
+  it('every look is one function over the same inputs, and no two are the same network', () => {
+    expect(Object.keys(FLESH_NETS).sort()).toEqual([...FLESH_NET_LOOKS].sort());
+    for (const look of FLESH_NET_LOOKS) {
+      expect(FLESH_NETS[look].startsWith('fn fleshNet(')).toBe(true);
+      expect(FLESH_NETS[look]).toContain(`x: array<f32, ${FLESH_NET_INPUTS.length}>`);
+    }
+    expect(new Set(Object.values(FLESH_NETS)).size).toBe(FLESH_NET_LOOKS.length);
+  });
+
+  it('compiles the named network and only that one', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?fleshnet=wax' });
+    const { HELPERS: helpers } = await import('./helpers');
+    const { FLESH_NETS: nets } = await import('./body/blocks/light/flesh-nets');
+    const text = helpers.join('\n');
+    expect(text).toContain(nets.wax);
+    expect(text).not.toContain(nets.flesh);
+    expect(text.split('fn fleshNet(').length).toBe(2);
   });
 });
 

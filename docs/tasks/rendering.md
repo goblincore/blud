@@ -2,6 +2,43 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Nightmare teachers, and the learnt texture next — 2026-11-30
+
+Owner, 2026-11-30: the wound comparison is settled enough; the interest now is the research, in this order: nightmare
+teachers, a learnt texture on the body (the most interesting, "opens up more possibilities"), then levels.
+
+- [x] **Nightmare teachers: three more networks, picked by name** (`?fleshnet=wax | porcelain | carapace`;
+  `flesh-nets.ts`, `FLESH_NET_LOOKS` in `march/flesh-net-flag.ts`). The teacher's material does not have to be flesh:
+  each look in [`net_looks.py`](../dev-notes/2026-11-28-flesh-reference-still/net_looks.py) is another material over
+  the SAME stored inputs (no new capture), path-traced and trained by the same scripts (`--look <name>`). The shader
+  text round the network is unchanged; only the 2,851 weights differ, so the cost is the flesh network's.
+  - `wax`: pale tallow with a net of violet veins, black inside, black ichor for blood.
+  - `porcelain`: a white glazed shell crazed with cracks over ordinary meat.
+  - `carapace`: dark metal under an oil film that changes colour with the angle, yellow-green blood.
+  - Each took about 7 minutes from nothing: 5 to render 96 frames at every second texel (`--stride 2`), 70 s to train.
+  - Against its own teacher (unseen views / unseen wounds): wax 19.8 / 19.2 dB, porcelain 18.8 / 18.0, carapace
+    21.2 / 20.5 (the flesh network: 20.3 / 19.7).
+  - **In the game:** wax reads best (the vein net and the black wounds hold at every distance). Porcelain is mostly
+    "white" under the torch: its crazing is finer than the beam leaves visible. Carapace changes the creature most but
+    its sheen breaks into coloured speckle.
+- [ ] **What a teacher cannot do, and why the learnt texture is next:** a look can only draw with what the network is
+  given, and on whole skin that is two noise patterns. So every look is a texture of noise: a net of veins, never
+  THIS vein; no eye, no mouth, no scar in a place. That needs inputs that say where on the body the pixel is.
+- [ ] **The learnt texture: plan.** The game already has what it needs to stand on: the body normal map
+  (`body-normal.wgsl.ts`) is an atlas of cylindrical projections round rest-space segments, so every flesh pixel on
+  the torso and limbs has a UV that sticks to the body as it moves, and a texture is already bound to the march for
+  it (`bodyNormTex`; the zombie's is 768 x 1985).
+  1. Dump that UV per pixel (a new debug mode) and capture the set again with it.
+  2. A teacher with detail PLACED in that atlas (eyes first: the owner's own example from the animal demo).
+  3. Train the network together with a small feature texture in the atlas (4 to 8 channels): the texture learns
+     what is where, the network learns how it answers light. Add the view direction in the surface's own frame as
+     an input, so a texel can look different from different sides (an eye's depth, glitter).
+  4. In the game: read the feature texels where the normal map reads its own, feed them to the network.
+  Open questions: the trainer is plain numpy (no PyTorch on this machine), which is slow for a texture; the head is
+  not in the atlas (the face sheet covers it); one texture per character.
+- [ ] **Not done:** a dial that blends two networks at run time (the dream's use of this); the looks on any body but
+  the zombie; lying to the network's inputs live (set aside, the owner's interest is elsewhere).
+
 ## The flesh net: a small network shades wounded flesh, prototype — 2026-11-28
 
 Scripts and method: [`docs/dev-notes/2026-11-28-flesh-reference-still/`](../dev-notes/2026-11-28-flesh-reference-still/).

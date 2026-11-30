@@ -21,8 +21,8 @@ import { CONE_BEND, CONE_CAP, CONE_STRAND, SD_BEZIER_T, SD_GROOVE, SD_PRIM, SD_P
 import { FLICKER, LEVEL_SHADOW, SOFT_SHOULDER, TEXEL } from './shade-helpers.wgsl';
 import { BODY_LIGHTS } from './body-lights.wgsl';
 import { FLESH_BLOOD } from './body/blocks/light/flesh-net.wgsl';
-import { FLESH_NET_FN } from './body/blocks/light/flesh-net-weights';
-import { FLESH_LAYER, FLESH_NET } from './flesh-net-flag';
+import { FLESH_NETS } from './body/blocks/light/flesh-nets';
+import { FLESH_LAYER, FLESH_NET_LOOK } from './flesh-net-flag';
 
 export const HELPERS = [
   // ORDER IS LOAD-BEARING: WGSL requires declaration before use, and wgslFn
@@ -58,5 +58,5 @@ export const HELPERS = [
   BODY_LIGHTS,
   // The flesh net and the plain flesh shader (?fleshnet, ?fleshshader, flesh-net-flag.ts): nothing with both off.
   ...(FLESH_LAYER ? [FLESH_BLOOD] : []),
-  ...(FLESH_NET ? [FLESH_NET_FN] : []),
+  ...(FLESH_NET_LOOK ? [FLESH_NETS[FLESH_NET_LOOK]] : []),
 ];

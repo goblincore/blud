@@ -9,6 +9,10 @@
 # <root>/calib.json: the radiance a white surface facing a 1 W point light 1 m away reads (the trainer divides by it).
 #
 #   blender --background --python docs/dev-notes/2026-11-28-flesh-reference-still/render_net_teacher.py -- .lab-tmp/neural/netset [samples=192] [--redo] [--only w0/c0]
+#
+# NIGHTMARE TEACHERS (2026-11-30): --look wax (net_looks.py) wears another material over the same stored frames and
+# writes target-<look>.npz beside target.npz; --stride 2 renders every second texel each way (a quarter of the work,
+# and still far more lessons than the trainer draws); --preview <png> also saves the first frame under its rig.
 import glob
 import json
 import math
@@ -26,6 +30,14 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 ROOT = argv[0]
 SAMPLES = int(argv[1]) if len(argv) > 1 and not argv[1].startswith('--') else 192
 ONLY = argv[argv.index('--only') + 1] if '--only' in argv else None
+LOOK = argv[argv.index('--look') + 1] if '--look' in argv else None
+STRIDE = int(argv[argv.index('--stride') + 1]) if '--stride' in argv else 1
+PREVIEW = argv[argv.index('--preview') + 1] if '--preview' in argv else None
+TARGET = f'target-{LOOK}.npz' if LOOK else 'target.npz'
+look_fn = None
+if LOOK:
+    from net_looks import LOOKS  # noqa: E402
+    look_fn = LOOKS[LOOK]
 SLAB, QUAD_JUMP, NL = 0.05, 0.035, 4
 T = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
@@ -76,6 +88,13 @@ bsdf.inputs['IOR'].default_value = 1.4
 bsdf.inputs['Subsurface Radius'].default_value = (1.0, 0.32, 0.18)
 bsdf.inputs['Coat Roughness'].default_value = 0.06
 bsdf.inputs['Coat IOR'].default_value = 1.36
+if LOOK:
+    # A look's own channels (net_looks.py extra): metallic, an oil film's thickness, the coat's roughness.
+    ex = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(attr('extra', 'Vector'), ex.inputs[0])
+    nt.links.new(ex.outputs['X'], bsdf.inputs['Metallic'])
+    nt.links.new(ex.outputs['Y'], bsdf.inputs['Thin Film Thickness'])
+    nt.links.new(ex.outputs['Z'], bsdf.inputs['Coat Roughness'])
+    bsdf.inputs['Thin Film IOR'].default_value = 1.45
 
 scene.render.engine = 'CYCLES'
 prefs = bpy.context.preferences.addons['cycles'].preferences
@@ -143,11 +162,17 @@ if ONLY:
     frames = [p for p in frames if f'/{ONLY}/' in p]
 for k, path in enumerate(frames):
     d = os.path.dirname(path)
-    out = os.path.join(d, 'target.npz')
+    out = os.path.join(d, TARGET)
     if os.path.exists(out) and '--redo' not in argv:
         continue
     z = np.load(path)
-    hit, pw, C, P = z['hit'], z['pw'].astype(np.float64), z['C'], z['P']
+    C, P = z['C'], z['P']
+    z = {n: z[n][::STRIDE, ::STRIDE] for n in ('hit', 'pw', 'feat', 'nb', 'nc', 'albedo', 'params')}
+    if look_fn:
+        la, lp, lx, lc = look_fn(z['feat'].astype(np.float32))
+        z['albedo'], z['params'], z['extra'] = la, lp, lx
+        bsdf.inputs['Subsurface Radius'].default_value = lc['radius']
+    hit, pw = z['hit'], z['pw'].astype(np.float64)
     H, W = hit.shape
     eye = C[:3, 3]
     ray = pw - eye; dist = np.linalg.norm(ray, axis=-1); ray /= np.maximum(dist, 1e-9)[..., None]
@@ -181,6 +206,8 @@ for k, path in enumerate(frames):
     put('ssss', 'FLOAT', z['params'][hit][:, 3])
     put('nb', 'FLOAT_VECTOR', to_blender(z['nb'][hit]))
     put('nc', 'FLOAT_VECTOR', to_blender(z['nc'][hit]))
+    if look_fn:
+        put('extra', 'FLOAT_VECTOR', z['extra'][hit])
     mesh.materials.append(mat)
     old = obj
     obj = bpy.data.objects.new('flesh', mesh); scene.collection.objects.link(obj)
@@ -208,6 +235,19 @@ for k, path in enumerate(frames):
         lo.location = Vector(to_blender(pp).tolist()); lo.data.energy = float(pwr)
     px = render(os.path.join(d, 'target.exr'), W, H, SAMPLES)
     np.savez_compressed(out, lights=np.stack([px[f'l{i}'] for i in range(NL)]).astype(np.float16), amb=px['amb'].astype(np.float16),
-                        pos=pos, power=power)
+                        pos=pos, power=power, stride=STRIDE)
+    if PREVIEW and k == 0:
+        # The frame under a rig: the light by the eye in warm white, a second in red, a little surround. Display-encoded.
+        d2 = ((pos[:, None, None, :] - pw[None]) ** 2).sum(-1)
+        white = calib['white_per_watt_at_1m'] * power[:, None, None] / np.maximum(d2, 1e-6)
+        unit_l = [px[f'l{i}'] / white[i][..., None] for i in range(NL)]
+        img = unit_l[0] * np.array([1.0, 0.96, 0.9]) * 0.9 + unit_l[1] * np.array([1.0, 0.2, 0.15]) * 0.6 \
+            + px['amb'] / calib['white_under_surround'] * np.array([0.05, 0.05, 0.06])
+        img = (np.clip(img * hit[..., None], 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+        pim = bpy.data.images.new('preview', W, H)
+        pim.pixels.foreach_set(np.concatenate([img[::-1] / 255.0, np.ones((H, W, 1))], -1).astype(np.float32).ravel())
+        pim.filepath_raw, pim.file_format = PREVIEW, 'PNG'
+        scene.view_settings.view_transform = 'Standard'
+        pim.save()
     print(f'TEACHER {k + 1}/{len(frames)} {out}', flush=True)
 print('TEACHER done')

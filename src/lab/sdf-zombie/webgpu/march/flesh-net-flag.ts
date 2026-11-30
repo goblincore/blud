@@ -7,6 +7,8 @@
 //
 //   (no parameter), ?fleshnet=0   off: the shader text of before the switch, byte for byte
 //   ?fleshnet, ?fleshnet=1        on: the network shades the flesh
+//   ?fleshnet=wax | porcelain | carapace   on, with a network taught by a NIGHTMARE TEACHER (2026-11-30): the same
+//                                 inputs, the same shader text around it, other weights (FLESH_NET_LOOKS below)
 //
 // With the switch on the march also carries these debug modes (__sdfGame.setMarchDebugMode):
 //
@@ -27,18 +29,33 @@
 //   ?fleshshader, ?fleshshader=1          the plain shader shades the flesh; mode 46 is the old shading
 //   ?fleshnet=1&fleshshader=1             the network is the frame, mode 50 is the plain shader, mode 46 the old
 //                                         shading: all three from one boot, for a comparison
-export function fleshNetOn(search: string): boolean {
+/** The networks the game can compile, each named for the teacher that taught it: 'flesh' is the first (skin, fat,
+ *  muscle, blood); the others are the nightmare teachers of 2026-11-30 (docs/dev-notes/2026-11-28-flesh-reference-still/
+ *  net_looks.py). Their weights are in body/blocks/light/flesh-nets.ts. */
+export const FLESH_NET_LOOKS = ['flesh', 'wax', 'porcelain', 'carapace'] as const;
+export type FleshNetLook = (typeof FLESH_NET_LOOKS)[number];
+
+/** Which network ?fleshnet asks for: null when off, 'flesh' for a bare ?fleshnet, ?fleshnet=1 or a name it does not
+ *  know, else the named one (?fleshnet=wax). */
+export function fleshNetLook(search: string): FleshNetLook | null {
   const v = new URLSearchParams(search).get('fleshnet');
-  return v !== null && v !== '0';
+  if (v === null || v === '0') return null;
+  return (FLESH_NET_LOOKS as readonly string[]).includes(v) ? (v as FleshNetLook) : 'flesh';
 }
 
-export const FLESH_NET: boolean = (() => {
+export function fleshNetOn(search: string): boolean {
+  return fleshNetLook(search) !== null;
+}
+
+export const FLESH_NET_LOOK: FleshNetLook | null = (() => {
   try {
-    return fleshNetOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
+    return fleshNetLook((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {
-    return false;
+    return null;
   }
 })();
+
+export const FLESH_NET: boolean = FLESH_NET_LOOK !== null;
 
 export function fleshShaderOn(search: string): boolean {
   const v = new URLSearchParams(search).get('fleshshader');
