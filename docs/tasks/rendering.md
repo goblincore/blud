@@ -2,10 +2,13 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
-## Nightmare teachers, and the learnt texture next — 2026-11-30
+## Nightmare teachers, and the learnt texture tried and stopped — 2026-11-30
 
 Owner, 2026-11-30: the wound comparison is settled enough; the interest now is the research, in this order: nightmare
 teachers, a learnt texture on the body (the most interesting, "opens up more possibilities"), then levels.
+**Later the same day the owner stopped the learnt texture** ("it just looks like a texture"): most of these
+per-pixel effects could be a shader or a texture, and the network is not much of an advantage. The owner does like
+the nightmare looks below. Do not take up surface-network work again unasked; levels were not started.
 
 - [x] **Nightmare teachers: three more networks, picked by name** (`?fleshnet=wax | porcelain | carapace`;
   `flesh-nets.ts`, `FLESH_NET_LOOKS` in `march/flesh-net-flag.ts`). The teacher's material does not have to be flesh:
@@ -21,21 +24,28 @@ teachers, a learnt texture on the body (the most interesting, "opens up more pos
   - **In the game:** wax reads best (the vein net and the black wounds hold at every distance). Porcelain is mostly
     "white" under the torch: its crazing is finer than the beam leaves visible. Carapace changes the creature most but
     its sheen breaks into coloured speckle.
-- [ ] **What a teacher cannot do, and why the learnt texture is next:** a look can only draw with what the network is
+- [x] **What a teacher cannot do:** a look can only draw with what the network is
   given, and on whole skin that is two noise patterns. So every look is a texture of noise: a net of veins, never
   THIS vein; no eye, no mouth, no scar in a place. That needs inputs that say where on the body the pixel is.
-- [ ] **The learnt texture: plan.** The game already has what it needs to stand on: the body normal map
-  (`body-normal.wgsl.ts`) is an atlas of cylindrical projections round rest-space segments, so every flesh pixel on
-  the torso and limbs has a UV that sticks to the body as it moves, and a texture is already bound to the march for
-  it (`bodyNormTex`; the zombie's is 768 x 1985).
-  1. Dump that UV per pixel (a new debug mode) and capture the set again with it.
-  2. A teacher with detail PLACED in that atlas (eyes first: the owner's own example from the animal demo).
-  3. Train the network together with a small feature texture in the atlas (4 to 8 channels): the texture learns
-     what is where, the network learns how it answers light. Add the view direction in the surface's own frame as
-     an input, so a texel can look different from different sides (an eye's depth, glitter).
-  4. In the game: read the feature texels where the normal map reads its own, feed them to the network.
-  Open questions: the trainer is plain numpy (no PyTorch on this machine), which is slow for a texture; the head is
-  not in the atlas (the face sheet covers it); one texture per character.
+- [x] **The learnt texture: tried with eyes on the zombie's torso, stopped, code deleted (never committed).** What
+  was built: the march gave each flesh pixel its place on the body normal map's atlas (the same rest-space
+  cylinders, a new block behind a switch) and the view direction along the map's axes; a teacher placed nine eyes
+  on the chest and belly whose irises turn toward the viewer; the trainer (plain numpy, about 6 minutes) learnt an
+  eight-value texture at half the atlas's resolution together with the network, the error flowing back through the
+  first layer into the four texels a lesson read; the texture went into the game as rows appended under the atlas
+  in the same PNG, so no new binding. 160 frames at 800 x 600, 96 samples.
+  - **Worked:** placement. The eyes sat where the teacher put them, fixed to the body from every side, a wound
+    destroyed the eye under it, and the shader's read of the texture matched the trainer's exactly (checked on
+    three views).
+  - **Did not work:** the one thing a painted texture cannot do. The texture's channels were plain pictures of the
+    eyes with the pupils stored STILL: the turning was averaged into the texture, not worked out from the view
+    direction (32x3 and 48x3). So the result was a texture, made the slow way.
+  - **Also seen:** stepping each texel by its own error size (per-texel Adam) fills the texture with the path
+    tracer's grain, because a texel of plain skin walks as far as a texel of an eye; a step measured against the
+    error over all texels, plus a little neighbour smoothing, was written for it and not run to the end.
+  - **If anyone returns to it:** view dependence needs help the first layer cannot give by itself, e.g. a second
+    read of the texture at a position shifted along the view direction (learnt parallax). And judge it against a
+    painted texture plus the plain shader first.
 - [ ] **Not done:** a dial that blends two networks at run time (the dream's use of this); the looks on any body but
   the zombie; lying to the network's inputs live (set aside, the owner's interest is elsewhere).
 
