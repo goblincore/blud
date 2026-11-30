@@ -38,7 +38,8 @@ import { stepGutRopes } from './game-bleed';
 import { drainGunGore, gunGore } from './game-gore-spread';
 import { cancelChunkBake, finishChunkBake } from './game-chunk-bake';
 import { gibBakedPiece, gibChunkMeat } from './game-chunk-pieces';
-import { describeRecordedWound, neutralInput, readInputFrame, updateDemoHud } from './game-demo-record';
+import { demoAsyncGate, describeRecordedWound, neutralInput, readInputFrame, updateDemoHud } from './game-demo-record';
+import { beginReplayEvents } from './demo-async-gate';
 import { stepDisco } from './game-disco';
 import { stepDynamicLight } from './game-dynamic-light';
 import { stepSectorLight } from './game-sector-light';
@@ -136,18 +137,23 @@ export const MESH_TRAIL_ID_BASE = 0x2000_0000;
 
 export function tick(ctx: GameContext, dt: number) {
   if (ctx.demo.simLocked) return; // render-lock: drawFn still runs; nothing mutates.
+  // The step this tick was GIVEN, before any scaling: what the demo recorder
+  // stores. A replay calls tick() with it and every scale below is re-derived
+  // from the replayed state. Recording a scaled dt (as this did until
+  // 2026-11-30) applied the flail's hit-stop twice on replay — and advanced
+  // its timers on the already-scaled step — so the first flail hit diverged.
+  const tickDt = dt;
   // FLAIL HIT-STOP AND SLOW TAIL: a landed strike nearly freezes the sim for
   // 70-100 ms, then steps the time scale to 0.4 and eases it back to 1
   // (flail-impact.ts timeScale, spec §14.1). Its timers — and the impact
-  // feel's view springs — run on the unscaled step. The demo recorder stores
-  // the scaled dt (a replay stays deterministic).
+  // feel's view springs — run on the unscaled step.
   dt *= ctx.weapon.flail?.timeScale(dt) ?? 1;
   // BULLET TIME (bullet-time.ts, Q): the WORLD runs on `dt`; the PLAYER on
   // four steps of its own — `moveDt` (walking, autopilot timers, the walk
   // bob), `aimDt` (the view-model's catch-up, the free-aim turn, hit
   // feedback), `fireDt` (cooldown, flash, recoil, weapon switch, melee) and
   // `reloadDt` (the shotgun reload, the launcher) — all scaled from `rdt`,
-  // the real step (the ramp eases on it). The recorder stores `rdt` (the
+  // the real step (the ramp eases on it). The recorder stores `tickDt` (the
   // toggle replays from the recorded keys, so the replay re-derives the
   // scales; a replay under a retuned BULLET_TIME differs, like any tuning).
   const rdt = dt;
@@ -203,10 +209,13 @@ export function tick(ctx: GameContext, dt: number) {
     // say — cannot re-fire the same shot.
     ctx.player.currentInputFrame = neutralInput(ctx, inputFrame);
     ctx.demo.replayFrame++;
+    // From boot, worker results are consumed only on the frames the recording
+    // consumed them on (demo-async-gate.ts).
+    if (ctx.demo.replayFromBoot) beginReplayEvents(ctx.demo, inputFrame.events ?? []);
   } else {
     // The frame the tick CONSUMED, not a re-read after the fact: a live
     // event that lands mid-tick must belong to the next frame, not this one.
-    if (ctx.demo.recorder) { ctx.demo.recorder.push({ ...inputFrame, dt: rdt }); updateDemoHud(ctx); }
+    if (ctx.demo.recorder) { ctx.demo.recorder.push({ ...inputFrame, dt: tickDt }); updateDemoHud(ctx); }
   }
   const held = inputFrame.keys;
   let input: MoveInput = ctx.player.holdPlayerPose
@@ -417,7 +426,7 @@ export function tick(ctx: GameContext, dt: number) {
     ctx.world.actors.forEach((a, i) => a.nudge(push[i]![0], push[i]![1]));
 
     const bodyTiming = ctx.telemetry.telemetry.begin();
-    ctx.world.soldierCorpses?.update(ctx.world.actors,dt);
+    ctx.world.soldierCorpses?.update(ctx.world.actors,dt,demoAsyncGate(ctx));
     // VIEW SYNC (sector levels): a CROWD-ATTACHED body outside the visual set steps, poses and thinks but
     // skips its GPU view upload; the draw catches up any body the march cull then keeps (syncKitVisibility)
     // before the crowd's visible set or the fallback proxies (shown = the march set) can read it. A
@@ -1152,7 +1161,7 @@ export function tick(ctx: GameContext, dt: number) {
       aliveRegions: a.posed().clusters.filter(c => c.alive).map(c => c.limb),
     });
     const sc = ctx.telemetry.telemetry.begin();
-    ctx.world.soldierCorpses?.update(ctx.world.actors,0); // restore damaged snapshots before this draw
+    ctx.world.soldierCorpses?.update(ctx.world.actors,0,demoAsyncGate(ctx)); // restore damaged snapshots before this draw
     ctx.telemetry.telemetry.end('hit:corpses', sc);
     ctx.telemetry.telemetry.end('wound-flush', flushTiming);
     ctx.telemetry.telemetry.end('projectiles-and-hits', projectileTiming);

@@ -9,6 +9,8 @@
 
 
 import { type GameContext } from './game-context';
+import { demoAsyncGate } from './game-demo-record';
+import { bakesToAwait } from './demo-async-gate';
 import { type BakedChunkMaterial, chunkObjectLight, createBakedChunkMaterial } from './baked-chunks';
 import * as THREE from 'three/webgpu';
 import { type ChunkLook } from '../chunk-bake-field';
@@ -174,6 +176,15 @@ export async function awaitBakes(ctx: GameContext): Promise<void> {
   if (ctx.world.soldierCorpses) await ctx.world.soldierCorpses.settled();
 }
 
+/** A from-boot replay's wait: only the workers whose result this recorded
+ *  frame consumed ('chunk' / 'corpse' in DemoFrame.events). */
+export async function awaitRecordedBakes(ctx: GameContext, events: readonly string[] | undefined): Promise<void> {
+  for (const ch of bakesToAwait(events)) {
+    if (ch === 'chunk') await ctx.bake.jobs.settled();
+    else if (ctx.world.soldierCorpses) await ctx.world.soldierCorpses.settled();
+  }
+}
+
 export function spawnGoreShowcase(ctx: GameContext): number {
   const look = ((): ChunkLook | null => {
     // The palette comes from a live actor's own view uniforms, so the parts
@@ -270,8 +281,14 @@ export function finishChunkBake(ctx: GameContext): void {
   // before this check: consuming here would drop the result and the piece
   // would never bake.
   if (ctx.bake.jobs.pendingId !== null && ctx.demo.simFrame < ctx.bake.submitFrame + 1) return;
+  // ...and live, the reply still lands on whichever later frame it arrives in.
+  // That frame is RECORDED, and a from-boot replay consumes on it
+  // (demo-async-gate.ts) — the pin above alone left them a frame apart.
+  const gate = demoAsyncGate(ctx);
+  if (!gate.may('chunk')) return;
   const done = ctx.bake.jobs.takeCompleted();
   if (!done) return;
+  gate.note('chunk');
   ctx.telemetry.telemetry.event('chunk-bake-complete', { chunk: done.id });
   const data = ctx.bake.input;
   ctx.bake.input = null;

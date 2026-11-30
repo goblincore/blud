@@ -9,7 +9,8 @@
 
 import type { GameContext } from './game-context';
 import { type DemoFile } from './demo-recorder'
-import { updateDemoHud } from './game-demo-record'
+import { setDemoBanner, updateDemoHud } from './game-demo-record'
+import { playbackQueryFor } from './demo-boot-mode'
 
 
 /** Stop and (optionally) save. Returns the file so a caller keeps it in
@@ -18,15 +19,28 @@ export async function demoRecordStop(ctx: GameContext, save = true): Promise<Dem
   if (!ctx.demo.recorder) return null;
   const file = ctx.demo.recorder.stop();
   ctx.demo.recorder = null;
+  // The recording carries its own ground truth: the sim state hash after every
+  // recorded tick. A replay compares itself against it frame by frame.
+  if (ctx.demo.stateTrace && ctx.demo.stateTrace.length === file.frames.length) file.meta.stateTrace = ctx.demo.stateTrace;
+  ctx.demo.stateTrace = null;
   updateDemoHud(ctx);
   if (save) {
     try {
-      await fetch('/__lab/save-demo', {
+      const r = await fetch('/__lab/save-demo', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(file),
         signal: AbortSignal.timeout(15000),
       });
+      const saved = await r.json() as { ok?: boolean; path?: string };
+      if (saved.ok && saved.path) {
+        const name = saved.path.split('/').pop()!.replace(/\.dem\.json$/, '');
+        const url = `${location.origin}${location.pathname}?${playbackQueryFor(file.query, name)}`;
+        console.info(`[demo] saved ${saved.path} (${file.frames.length} frames). Play it back: ${url}  (or ?demofile=latest)`);
+        setDemoBanner(ctx, file.meta.fromBoot === true
+          ? `saved ${name} (${file.frames.length} frames) \u2014 play back: ?demofile=${name} or ?demofile=latest`
+          : `saved ${name} \u2014 started mid-game, so it will NOT replay exactly; record with ?demo=record`);
+      }
     } catch { /* keep the file; the caller still has it */ }
   }
   return file;

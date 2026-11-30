@@ -52,6 +52,16 @@ export interface DemoFrame {
    *  (variable) frame time, so a replay must re-step with the SAME dt or the
    *  sim drifts. Absent in old recordings — the file's fixed dt applies. */
   dt?: number;
+  /** Mouse-button events since the last frame, in order: 'd<button>' press,
+   *  'u<button>' release with the pointer locked, 'x<button>' release without
+   *  it. Every weapon's click goes through these (game-player-input.ts
+   *  applyMouseButton), so a replay drives the flail, rod, axe, dynamite...
+   *  exactly as the live clicks did. Absent = none (and in old recordings). */
+  mouse?: string[];
+  /** Worker results this tick CONSUMED ('chunk', 'corpse'; demo-async-gate.ts),
+   *  noted by the recorder after the fact. A from-boot replay consumes on these
+   *  frames only, so a slow worker live and a fast one on replay agree. */
+  events?: string[];
 }
 
 /** What the recorder was started with — everything a replay needs to rebuild
@@ -96,6 +106,9 @@ export interface DemoRecorder {
   stop(): DemoFile;
   /** Frames captured so far (the HUD's counter). */
   readonly frames: number;
+  /** Add an event to the LAST pushed frame (something its tick did after the
+   *  input was logged). No-op before the first push. */
+  annotate(ev: string): void;
 }
 
 /** Copy a frame so a caller mutating its arrays later cannot rewrite history. */
@@ -108,6 +121,8 @@ function copyFrame(f: DemoFrame): DemoFrame {
     reload: f.reload,
     look: [f.look[0], f.look[1]],
     ...(f.dt !== undefined ? { dt: f.dt } : {}),
+    ...(f.mouse && f.mouse.length ? { mouse: [...f.mouse] } : {}),
+    ...(f.events && f.events.length ? { events: [...f.events] } : {}),
   };
 }
 
@@ -140,6 +155,11 @@ export function createDemoRecorder(header: DemoHeader): DemoRecorder {
       };
     },
     get frames() { return frames.length; },
+    annotate(ev) {
+      if (stopped) throw new Error('demo-recorder: annotate() after stop()');
+      const last = frames[frames.length - 1];
+      if (last) (last.events ??= []).push(ev);
+    },
   };
 }
 

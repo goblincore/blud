@@ -2,6 +2,7 @@
 //
 // Soldier corpse baking: splits a dead soldier into head and body, and bakes the body into a static mesh while the head stays SDF.
 
+import type { AsyncGate } from './demo-async-gate';
 import * as THREE from 'three/webgpu';
 import type { ZombieActor } from './game-actor';
 import type { BuildResult } from '../build-body';
@@ -96,7 +97,9 @@ export function createSoldierCorpseBakes(scene: THREE.Object3D, material: () => 
   };
   const clear = () => { jobs.cancel(); for (const entry of [...entries.values()]) restore(entry); quiet.clear(); rejected.clear(); };
   return {
-    update(actors:readonly ZombieActor[],dt:number) {
+    /** `gate` (demo-async-gate.ts) decides whether this tick may consume a
+     *  finished bake and hears when it did; absent = consume whatever is ready. */
+    update(actors:readonly ZombieActor[],dt:number,gate?:AsyncGate) {
       for (const entry of [...entries.values()]) {
         if (!actors.includes(entry.actor) || entry.revision !== entry.actor.damageRevision() || !enabled) {
           if (jobs.pendingId === entry.actor.id) jobs.cancel();
@@ -104,7 +107,8 @@ export function createSoldierCorpseBakes(scene: THREE.Object3D, material: () => 
         }
       }
       for (const id of quiet.keys()) if (!actors.some(a=>a.id===id)) quiet.delete(id);
-      const done = jobs.takeCompleted();
+      const done = (gate?.may('corpse') ?? true) ? jobs.takeCompleted() : null;
+      if (done) gate?.note('corpse');
       if (done) {
         const entry = entries.get(done.id);
         if (entry) {
