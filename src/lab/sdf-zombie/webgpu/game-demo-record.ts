@@ -15,6 +15,24 @@ import { type ZombieActor } from './game-actor';
 import { type Scenario, type ScenarioStep } from './game-bench-scenario';
 import { playerRoomId } from './game-player-input';
 import { standingFloor } from './level-ground';
+import { setRngSeed } from './rng';
+import { asyncGate, type AsyncGate } from './demo-async-gate';
+
+/** This tick's gate for worker results (demo-async-gate.ts): records what a
+ *  live tick consumed, restricts a from-boot replay to the recorded frames. */
+export function demoAsyncGate(ctx: GameContext): AsyncGate {
+  const rec = !ctx.demo.replayActive ? ctx.demo.recorder : null;
+  return asyncGate(ctx.demo, rec ? (ev) => rec.annotate(ev) : null);
+}
+import { resetSimClock } from './sim-clock';
+
+/** Frame 0 of a recording AND of its replay: zero the sim clock and reseed the
+ *  named RNG streams from the run's seed. Both sides call exactly this, so a
+ *  draw index or a dwell timer means the same thing on either side. */
+export function beginDemoRun(seed: number): void {
+  resetSimClock();
+  setRngSeed(seed);
+}
 
 /** Snapshot the listeners' accumulated input as the frame the next tick will
  *  consume. Zeroes the accumulators: a delta belongs to exactly one frame. */
@@ -26,7 +44,9 @@ export function readInputFrame(ctx: GameContext): DemoFrame {
     fire: ctx.weapon.pendingFire,
     reload: ctx.weapon.pendingReload,
     look: [ctx.player.player.yaw, ctx.player.player.pitch],
+    ...(ctx.weapon.pendingMouse.length ? { mouse: ctx.weapon.pendingMouse } : {}),
   };
+  ctx.weapon.pendingMouse = [];
   ctx.player.pendingDx = 0;
   ctx.player.pendingDy = 0;
   ctx.weapon.pendingFire = 0;
@@ -120,9 +140,10 @@ export function demoScenarioOf(ctx: GameContext, file: DemoFile): Scenario {
 /** F7 / `__sdfGame.demoRecord('start')`. The header is snapshotted at START,
  *  not stop: the seed and query must be the ones the run BEGAN under, or a
  *  replay boots into a different world than the recording captured. */
-export function demoRecordStart(ctx: GameContext): boolean {
+export function demoRecordStart(ctx: GameContext, o: { fromBoot?: boolean } = {}): boolean {
   if (ctx.demo.recorder) return false;
   ctx.demo.replayActive = false;
+  beginDemoRun(ctx.demo.seed);
   ctx.demo.recorder = createDemoRecorder({
     seed: ctx.demo.seed,
     query: location.search.replace(/^\?/, ''),
@@ -135,8 +156,14 @@ export function demoRecordStart(ctx: GameContext): boolean {
       // is part of the recording's state, not the view's.
       freeAim: ctx.player.freeAimOn,
       label: 'live',
+      // A recording armed by ?demo=record starts at the page's first tick and
+      // replays ONLY from a fresh ?demo=replay page (demo-boot-mode.ts). One
+      // started mid-session cannot be reproduced; it says so rather than lie.
+      fromBoot: o.fromBoot === true,
+      startSimFrame: ctx.demo.simFrame,
     },
   });
+  ctx.demo.stateTrace = [];
   updateDemoHud(ctx);
   return true;
 }

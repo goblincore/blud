@@ -2,6 +2,74 @@
 
 Tests, harnesses, the game-main decomposition, tooling, process notes. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Recording and replaying a run — demo replay made deterministic (2026-11-30)
+
+**How to record a run while playing.** Open the level with `demo=record` (and a `seed`, any number):
+`/sdf-game.html?level=doom-e1m1&seed=7&demo=record`. The recorder is armed before the page's first tick (the red
+`REC` line shows the frame count), so the recording starts from the boot state. Play. Press **F7** to stop: the file is
+saved to `docs/dev-notes/demos/<timestamp>-room<N>.dem.json` (dev server only) and `__sdfGame.demoRecord('stop')` also
+returns it. Do not commit recordings casually: they replay only on the build that made them.
+
+**How a script replays it.** Load a fresh page with the SAME query and `demo=replay` instead of `demo=record`
+(`replayQueryFor(file.query)` in `demo-boot-mode.ts`). The sim loop is held, so nothing ticks until the replay drives it.
+After the warm gate (`window.__warmGate.phase === 'ready'`):
+
+- whole run: `await __sdfGame.demoReplay(file)` → `{ frames, stateHash, firstDivergence, eventMisses, stateTrace, census }`
+- frame by frame: `await __sdfGame.demoReplayOpen(file)`, then `await __sdfGame.demoReplayStep(n)` plays n frames and
+  resolves once the last is drawn and the GPU is idle (screenshot it), returning `{ frame, stateHash, matches,
+  mismatches, done }`; `__sdfGame.demoReplayClose()` restores the page and returns the summary.
+
+One replay per page load: reload with `demo=replay` before each. A from-boot recording refuses to replay on any other page.
+
+Scripts (both take the repo's server wrapper, e.g. `LAB_TMP=.lab-tmp LAB_VITE_PORT=5399 LAB_CDP_PORT=9399
+scripts/native-spike/servers.sh node <script> 5399 9399 ...`):
+- `scripts/sdf-demo-capture.mjs <vite> <cdp> <file.dem.json> [every] [outDir]` — steps the replay and saves every
+  Nth frame as PNG plus `manifest.jsonl` (`frame, stateHash, matches, png, sha`). `CAPTURE_FROM`/`CAPTURE_TO` limit it.
+- `scripts/sdf-demo-replay-check.mjs <vite> <cdp> record <level|ring> [seconds]` records a headless run (a crude bot
+  turns, walks and fires through the input seams; `DEMO_WEAPON=flail|dynamite` for the other paths), and
+  `... replay <file> [runs]` replays it from fresh loads and compares. `DEMO_DUMP=1` keeps every frame's snapshot for
+  a part-by-part diff.
+
+**The measure.** `sim-state-hash.ts`: a CPU digest of the sim (player, every actor's pose/mind/wounds, gore counts,
+sim clock) by float bit pattern, with one hash per part so a divergence names what moved. A `demo=record` file carries
+the hash after every recorded tick (`meta.stateTrace`); a replay compares itself frame by frame (`firstDivergence`,
+`-1` = never diverged). `__sdfGame.simState()` / `simSnap()` read it any time.
+
+- [x] **Five causes found and fixed, each pinned in `demo-replay-determinism.test.ts`:**
+  1. *Mid-session start.* A recording began from whatever world the page reached by ticking at wall-clock frame times;
+     replay frame 0 already differed in the clock and all 23 actors. Fix: `?demo=record` / `?demo=replay`
+     (`demo-boot-mode.ts`); both sides reset the sim clock and RNG with `beginDemoRun`.
+  2. *Stale aim style.* Free aim was snapshotted at record start (the boot default, before the first tick switched the
+     shotgun to mouselook) and pinned on replay, which also skipped the per-weapon sync: the first turn (frame 81) moved
+     the reticle, not the camera. Fix: a from-boot replay syncs aim style exactly as live play does.
+  3. *Clicks outside the frame.* Every weapon but the shotgun handled mouse buttons in DOM listeners, so replays never
+     saw flail, rod, axe, flare, melter, launcher or dynamite clicks. Fix: listeners only queue events
+     (`DemoFrame.mouse`); the tick applies them (`mouse-button.ts`), live and replay alike.
+  4. *Scaled dt.* The recorder stored the dt after the flail hit-stop scale; replay scaled it again. Negative control:
+     with the old line restored, a flail run diverged at frame 348, its first hit-stop frame. Fix: record `tickDt`.
+  5. *Worker timing.* Gib-chunk and soldier-corpse bake results were consumed whenever the worker replied live, but at
+     the earliest legal frame on replay (a dynamite run diverged at frame 1012, one frame apart). Fix: the consumption
+     frame is recorded (`DemoFrame.events`) and a from-boot replay consumes only there (`demo-async-gate.ts`).
+- [x] **Evidence (same build, this machine, headless Chrome):** every run below replayed twice from fresh loads, both
+  replays matching the live recording's state hash on **every** frame, `eventMisses 0`.
+
+  | Run | Frames (s) | What happened | Final hash |
+  | --- | --- | --- | --- |
+  | ring, scripted walk/turn/fire | 300 (10) | 4 bodies on screen | `23992598` |
+  | doom-e1m1 seed 1234, shotgun bot | 994 (40) | 43 shots, 149 wounds, 2 down, 315 droplets | `5dd29a0e` |
+  | doom-e1m1 seed 1234, flail bot | 1218 (40) | 78 mouse events, 10 wounds, hit-stop frames | `1062ee56` |
+  | doom-e1m1 seed 1234, dynamite bot | 1378 (45) | 2 enemies gibbed, 12 chunk-bake events | `efae84c3` |
+  | doom-e1m1 seed 777, shotgun bot (final code) | 1231 (41.3) | 927 moving frames, 58 shots, 79 wounds | `dc23cb21` |
+
+- [ ] **Pixels are NOT yet bit-repeatable across page loads**, though the sim is. Two captures of the dynamite run at
+  every 60th frame: same picture, but 61–76% of pixels differ slightly (mean 1.4–2.3/255; 0.3–0.7% over 32/255), spread
+  as fine noise over the frame, matching the render-side temporal state already noted above for `sdf-demo-hash`
+  (post-aa's temporal blend and other render clocks are not pinned across boots). Fine for training frames; not for
+  pixel hashes. The debug panels and HUD are also in the screenshot; hide them in the capture script if they matter.
+- [ ] **Still not recorded:** pointer-lock loss and window blur mid-swing (the flail, rod and axe drop their held state
+  in their own listeners); `__sdfGame` dev setters used mid-run; `bench({ demo })` and mid-session F7 recordings keep
+  the old best-effort path (no world reset), so they still diverge.
+
 ## Tests: CI, the quick suite, the text-pin audit (2026-10-07)
 
 - [x] **CI** (`.github/workflows/ci.yml`): typecheck, the full vitest suite in four shards, and the five `node --test`

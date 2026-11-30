@@ -11,6 +11,7 @@
 // change evaluation order and shift pixels.
 
 import type { DemoRecorder } from './demo-recorder';
+import type { DemoReplaySession } from './game-demo-replay';
 
 /** Mutable state owned by the demo slice. */
 export interface DemoState {
@@ -47,6 +48,23 @@ export interface DemoState {
   frameCount: number;
   /** The F7 HUD line, created lazily and parked above the telemetry controls. */
   hudEl: HTMLDivElement | null;
+  /** Per-tick sim state hashes (sim-state-hash.ts) while a recording or a
+   *  replay runs, else null. Pushed by the frame callback right after tick(),
+   *  so a recording and its replay sample the SAME point of the frame. */
+  stateTrace: string[] | null;
+  /** `?demo=` at boot (demo-boot-mode.ts): 'record' armed the recorder before
+   *  the first tick, 'replay' holds the loop for demoReplay. Default 'off'. */
+  bootMode: 'off' | 'record' | 'replay';
+  /** TRUE while the replay running is a from-boot recording: the tick derives
+   *  state exactly as live play did (demo-boot-mode.ts syncsAimStyle). */
+  replayFromBoot: boolean;
+  /** demo-async-gate.ts: the current from-boot replay frame's unconsumed
+   *  worker events (null = not gating), and the recorded ones that found
+   *  nothing to consume. */
+  replayEvents: string[] | null;
+  replayEventMisses: number;
+  /** The open frame-by-frame replay (__sdfGame.demoReplayOpen/Step/Close). */
+  replaySession: DemoReplaySession | null;
 }
 
 export function makeDemoState(): DemoState {
@@ -62,6 +80,12 @@ export function makeDemoState(): DemoState {
     simLocked: false,
     frameCount: 0,
     hudEl: null,
+    stateTrace: null,
+    bootMode: 'off',
+    replayFromBoot: false,
+    replayEvents: null,
+    replayEventMisses: 0,
+    replaySession: null,
   };
 }
 

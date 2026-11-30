@@ -84,6 +84,9 @@ export interface WeaponState {
   pendingFire: 0 | 1 | 2;
   /** True while a reload has been requested but not yet started. */
   pendingReload: boolean;
+  /** Mouse-button events queued by the listeners for the next tick
+   *  (DemoFrame.mouse). Applied by applyInputFrame, never at event time. */
+  pendingMouse: string[];
   /**
    * The view model's FOV-compensation rig: the camera's own child, carrying
    * nothing but the non-uniform scale from viewmodelFovScale() so the
@@ -249,6 +252,7 @@ export function makeWeaponState(): WeaponState {
     shotAlert: false,
     pendingFire: 0,
     pendingReload: false,
+    pendingMouse: [],
     fovRig: unbuilt<THREE.Group>(),
     viewModelAnchor: unbuilt<THREE.Group>(),
     aimRig: null,

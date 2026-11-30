@@ -18,6 +18,10 @@ export async function demoRecordStop(ctx: GameContext, save = true): Promise<Dem
   if (!ctx.demo.recorder) return null;
   const file = ctx.demo.recorder.stop();
   ctx.demo.recorder = null;
+  // The recording carries its own ground truth: the sim state hash after every
+  // recorded tick. A replay compares itself against it frame by frame.
+  if (ctx.demo.stateTrace && ctx.demo.stateTrace.length === file.frames.length) file.meta.stateTrace = ctx.demo.stateTrace;
+  ctx.demo.stateTrace = null;
   updateDemoHud(ctx);
   if (save) {
     try {

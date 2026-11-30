@@ -9,6 +9,7 @@
 
 
 import { type GameContext } from './game-context';
+import { demoAsyncGate } from './game-demo-record';
 import { type BakedChunkMaterial, chunkObjectLight, createBakedChunkMaterial } from './baked-chunks';
 import * as THREE from 'three/webgpu';
 import { type ChunkLook } from '../chunk-bake-field';
@@ -270,8 +271,14 @@ export function finishChunkBake(ctx: GameContext): void {
   // before this check: consuming here would drop the result and the piece
   // would never bake.
   if (ctx.bake.jobs.pendingId !== null && ctx.demo.simFrame < ctx.bake.submitFrame + 1) return;
+  // ...and live, the reply still lands on whichever later frame it arrives in.
+  // That frame is RECORDED, and a from-boot replay consumes on it
+  // (demo-async-gate.ts) — the pin above alone left them a frame apart.
+  const gate = demoAsyncGate(ctx);
+  if (!gate.may('chunk')) return;
   const done = ctx.bake.jobs.takeCompleted();
   if (!done) return;
+  gate.note('chunk');
   ctx.telemetry.telemetry.event('chunk-bake-complete', { chunk: done.id });
   const data = ctx.bake.input;
   ctx.bake.input = null;
