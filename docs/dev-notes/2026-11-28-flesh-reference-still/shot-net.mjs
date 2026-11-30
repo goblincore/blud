@@ -22,8 +22,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const VITE = Number(process.argv[2] ?? 5397);
 const CDP = Number(process.argv[3] ?? 9397);
 const OUT = process.argv[4] ?? '.lab-tmp/neural/fleshnet/shots';
-const HAND = !!process.env.SHOT_HAND;
-const QUERY = (process.env.SHOT_QUERY ?? 'frozen=1&vhs=off&fleshnet=1') + (HAND ? '&fleshshader=1' : '');
+// SHOT_CORPSE=1 boots with ?fleshshader=corpse too: -hand.png is then the plain shader without the corpse skin
+// (mode 55) and -corpse.png the plain shader with it (mode 50).
+const CORPSE = !!process.env.SHOT_CORPSE;
+const HAND = !!process.env.SHOT_HAND || CORPSE;
+const QUERY = (process.env.SHOT_QUERY ?? 'frozen=1&vhs=off&fleshnet=1') + (CORPSE ? '&fleshshader=corpse' : HAND ? '&fleshshader=1' : '');
 const SEEDS = (process.env.SHOT_SEEDS ?? '79:30:0.32,977:26:0.36').split(',').map((s) => s.split(':').map(Number));
 // [orbit round the body in degrees, distance in metres, pitch in radians]
 // A flesh look (flesh-look.ts) to shoot between the two: the old shading wearing it, as s<seed>-c<camera>-look.png.
@@ -49,7 +52,7 @@ for (const [seed, shots, spread, yLo, ySpan] of SEEDS) {
     const [deg, dist, pitch] = CAMS[c];
     const th = deg * Math.PI / 180;
     await evaluate(`(async () => { __sdfGame.placePlayer({ x: ${still.body[0] + dist * Math.sin(th)}, z: ${still.body[2] + dist * Math.cos(th)}, yaw: ${-th}, pitch: ${pitch} }); __sdfGame.step(6); await __sdfGame.resolveGpu(); return 1; })()`, 300_000);
-    for (const [name, mode, look] of [['old', 46, null], ...(HAND ? [['hand', 50, null]] : []), ['net', 0, null],
+    for (const [name, mode, look] of [['old', 46, null], ...(HAND ? [['hand', CORPSE ? 55 : 50, null]] : []), ...(CORPSE ? [['corpse', 50, null]] : []), ['net', 0, null],
       ...(LOOK ? [['look', 46, LOOK]] : []), ...(HAND && LOOK ? [['handlook', 50, LOOK]] : [])]) {
       await evaluate(`(async () => { __sdfGame.setFleshLook(${JSON.stringify(look)}); __sdfGame.setMarchDebugMode(${mode}); __sdfGame.step(8); await __sdfGame.resolveGpu(); return 1; })()`, 300_000);
       writeFileSync(join(OUT, `s${seed}-c${c}-${name}.png`), Buffer.from(await evaluate('__sdfGame.presentedShot()'), 'base64'));

@@ -14,8 +14,9 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 
 # region -> the material colour that mostly sets it
 REGIONS = {'skin': 'baseColor', 'stain': None, 'blood': None, 'lip': 'baseColor', 'fat': 'fatColor', 'muscle': 'deepColor', 'deep': 'visceraColor'}
-# old shading, old + look, the plain flesh shader, plain shader + look, the network
-KEYS = ('old', 'look', 'hand', 'handlook', 'net')
+# old shading, old + look, the plain flesh shader, plain shader + look, plain shader + the corpse skin
+# (?fleshshader=corpse, capture-look.mjs LOOK_CORPSE=1), the network
+KEYS = ('old', 'look', 'hand', 'handlook', 'corpse', 'net')
 
 
 def load(d):

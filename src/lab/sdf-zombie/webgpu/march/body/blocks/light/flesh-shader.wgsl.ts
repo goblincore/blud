@@ -14,7 +14,14 @@
 // Unlike the network it works ON the albedo the chain has built, so every layer under it survives without special
 // handling: a face sheet, paint, mottle, grain, soot. And the wound's wetness no longer rides the skin's: the coat's
 // highlight is its own term, so skin can be matte (a flesh look, flesh-look.ts) while a wound stays wet.
-import { FLESH_NET, FLESH_SHADER } from '../../../flesh-net-flag';
+//
+// THE CORPSE SKIN (?fleshshader=corpse, 2026-11-30). What the owner liked most in the network was not the wounds but
+// the skin: paler, greyer, matte, "a more corpse like appearance". The 'pale' flesh look gets there by handing every
+// body one skin colour. This does it in the shader, FROM each body's own colour, so a green goblin becomes a dead
+// green goblin: the skin's colour is pulled toward its own grey, tinted sallow, blotched livid on the network's own
+// mottle pattern, and its highlight, rim and scatter are mostly taken away. Open flesh and blood are left alone.
+// With it compiled in, march debug mode 55 is the plain shader without it.
+import { FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
 
 /** The values the look is tuned with. Colours are linear. */
 export const FLESH_SHADER_TUNE = {
@@ -44,6 +51,17 @@ export const FLESH_SHADER_TUNE = {
   coatSoft: 0.35,
   coatSharp: 3.0,
   coatAmbient: 0.2,
+  /** THE CORPSE SKIN. How far the skin's colour goes toward its own grey, the sallow cast over that (a multiply), the
+   *  livid blotches (a multiply, and how much of it at a blotch's middle), and how much of the skin's highlight, rim
+   *  and scatter is taken away. */
+  corpseGrey: 0.6,
+  corpseTint: [0.95, 0.82, 0.73],
+  corpseLivid: [0.7, 0.71, 0.92],
+  corpseLividAmt: 0.45,
+  corpseMatte: 0.7,
+  /** Open fat and open muscle under the corpse skin (multiplies over the game's own tissue colours). */
+  corpseFat: [0.68, 0.4, 0.15],
+  corpseMuscle: [0.5, 0.3, 0.15],
 } as const;
 
 const T = FLESH_SHADER_TUNE;
@@ -53,14 +71,28 @@ const mode = (m: number): string => `(debugCfg.x > ${(m - 0.5).toFixed(1)} && de
 
 // Alone, the plain shader is the frame and mode 46 is the old shading. With the network compiled in too, the network
 // is the frame and the plain shader is mode 50.
-const ON = FLESH_NET ? mode(50) : `!${mode(46)}`;
+const ON = FLESH_NET ? (FLESH_SHADER_CORPSE ? `(${mode(50)} || ${mode(55)})` : mode(50)) : `!${mode(46)}`;
+
+const CORPSE_SKIN = !FLESH_SHADER_CORPSE ? '' : /* wgsl */ `
+    // THE CORPSE SKIN: whole skin only (not the open flesh, not char), from the body's own colour.
+    if (!${mode(55)}) {
+      fshSkin = (1.0 - max(smoothstep(0.01, 0.05, fshDrn), smoothstep(0.33, 0.42, wm))) * (1.0 - cm);
+      let fshGrey = dot(fshA, vec3<f32>(0.2126, 0.7152, 0.0722));
+      var fshDead = mix(fshA, vec3<f32>(fshGrey), ${f(T.corpseGrey)}) * ${v3(T.corpseTint)};
+      fshDead = fshDead * mix(vec3<f32>(1.0), ${v3(T.corpseLivid)}, smoothstep(0.45, 0.8, nfMottle * 0.5 + 0.5) * ${f(T.corpseLividAmt)});
+      fshA = mix(fshA, fshDead, fshSkin);
+      // OPEN FLESH, toward the network's: its fat is darker and more orange, its muscle darker and redder (measured
+      // against the network's frames, fit_look.py). Giving open flesh MORE light was tried and was wrong.
+      fshA = fshA * mix(vec3<f32>(1.0), ${v3(T.corpseFat)}, fshFat * (1.0 - fshMus)) * mix(vec3<f32>(1.0), ${v3(T.corpseMuscle)}, fshMus);
+      fshSkin = fshSkin * nfGate;
+    }`;
 
 export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : /* wgsl */ `
   // THE PLAIN FLESH SHADER (flesh-shader.wgsl.ts): the wound look on the albedo, by hand.
   let fshOn = ${ON};
   var fshCoat = 0.0;
   var fshBld = 0.0;
-  var fshOcc = 1.0;
+  var fshOcc = 1.0;${FLESH_SHADER_CORPSE ? '\n  var fshSkin = 0.0;' : ''}
   if (fshOn && nfGate > 0.0) {
     // Layers by how deep the crater has dug: torn raw skin at its lip, a band of fat, then muscle.
     let fshDrn = nfDepth + nfGrain * 0.03 + nfFine * 0.02;
@@ -68,7 +100,7 @@ export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : /* wgsl */ `
     let fshFat = smoothstep(0.06, 0.15, fshDrn);
     let fshMus = smoothstep(0.24, 0.4, fshDrn);
     fshBld = smoothstep(0.12, 0.3, nfThick) * nfGate;
-    var fshA = albedo;
+    var fshA = albedo;${CORPSE_SKIN}
     // A BRUISE RING round the crater, outside the torn lip, and a flush outside that.
     fshA = fshA * mix(vec3<f32>(1.0), ${v3(T.flushTint)}, smoothstep(0.0, 0.15, wm) * (1.0 - fshRaw) * ${f(T.flushAmt)});
     fshA = fshA * mix(vec3<f32>(1.0), ${v3(T.bruiseTint)}, smoothstep(0.03, 0.3, wm) * (1.0 - fshRaw) * ${f(T.bruiseAmt)});
@@ -90,7 +122,11 @@ export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : /* wgsl */ `
 export const FLESH_SHADER_COMPOSE = !FLESH_SHADER ? '' : /* wgsl */ `
   // THE PLAIN FLESH SHADER's wet coat (flesh-shader.wgsl.ts), on the liquid's own normal (nfNc): a soft highlight and
   // a pinpoint from the dominant light, and the surround reflected more at a grazing angle. Its own term, so it does
-  // not ride the skin's wetness.
+  // not ride the skin's wetness.${!FLESH_SHADER_CORPSE ? '' : `
+  // THE CORPSE SKIN is matte: most of the skin's highlight, rim and scatter go, its diffuse stays.
+  if (fshSkin > 0.0) {
+    fleshLit = mix(fleshLit, albedo * (amb + flashDirect + diff * wShadow * lvl * keyI * keyC + listDiff) * ao, fshSkin * ${f(T.corpseMatte)});
+  }`}
   if (fshCoat > 0.0) {
     // Under blood the skin's own highlight, rim and scatter are covered: what is left of the sum above is its diffuse.
     fleshLit = mix(fleshLit, albedo * (amb + flashDirect + diff * wShadow * lvl * keyI * keyC + listDiff) * ao, fshBld) * fshOcc;

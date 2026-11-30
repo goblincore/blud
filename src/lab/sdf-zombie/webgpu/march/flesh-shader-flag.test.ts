@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MARCH_BODY } from './body/entry.wgsl';
 import { FLESH_SHADER_COMPOSE, FLESH_SHADER_SURFACE } from './body/blocks/light/flesh-shader.wgsl';
-import { FLESH_LAYER, FLESH_SHADER, fleshShaderOn } from './flesh-net-flag';
+import { FLESH_LAYER, FLESH_SHADER, FLESH_SHADER_CORPSE, fleshShaderCorpseOn, fleshShaderOn } from './flesh-net-flag';
 import { HELPERS } from './helpers';
 
 const boot = async (search: string) => {
@@ -75,5 +75,60 @@ describe('the plain flesh shader is compile-time gated (?fleshshader)', () => {
     const net = body.slice(body.indexOf('if (nfGate > 0.0'), body.indexOf('{', body.indexOf('if (nfGate > 0.0')));
     expect(net).toContain('49.5');
     expect(body).toContain('!(debugCfg.x > 49.5 && debugCfg.x < 50.5)');
+  });
+});
+
+describe('the corpse skin is an option of the plain shader (?fleshshader=corpse)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('reads the option from the query, and it turns the plain shader on', () => {
+    expect(fleshShaderCorpseOn('')).toBe(false);
+    expect(fleshShaderCorpseOn('?fleshshader')).toBe(false);
+    expect(fleshShaderCorpseOn('?fleshshader=1')).toBe(false);
+    expect(fleshShaderCorpseOn('?fleshshader=corpse')).toBe(true);
+    expect(fleshShaderOn('?fleshshader=corpse')).toBe(true);
+    expect(FLESH_SHADER_CORPSE).toBe(false);
+  });
+
+  it('the plain shader without the option carries none of it', async () => {
+    const { body } = await boot('?fleshshader=1');
+    expect(body).not.toContain('fshSkin');
+    expect(body).not.toContain('fshDead');
+    expect(body).not.toContain('54.5');
+  });
+
+  // It works from the body's own colour (a grey of ITS albedo, then a tint), so it is not one skin colour for every
+  // character the way the 'pale' flesh look is; and it leaves open flesh's place to the wound's own layers.
+  it('retints the skin from the body\'s own colour before the lighting, and takes the shine off after it', async () => {
+    const { body } = await boot('?fleshshader=corpse');
+    const dead = body.indexOf('var fshDead = mix(fshA, vec3<f32>(fshGrey)');
+    const sum = body.indexOf('var fleshLit = albedo * ');
+    expect(dead).toBeGreaterThan(0);
+    expect(dead).toBeLessThan(sum);
+    expect(body).toContain('let fshGrey = dot(fshA, ');
+    // Whole skin only: the weight falls to nothing where the crater has dug in or the wound mask is up, and on char.
+    expect(body).toContain('fshSkin = (1.0 - max(smoothstep(0.01, 0.05, fshDrn), smoothstep(0.33, 0.42, wm))) * (1.0 - cm);');
+    const matte = body.indexOf('fleshLit = mix(fleshLit, albedo * (amb + flashDirect + diff * wShadow * lvl * keyI * keyC + listDiff) * ao, fshSkin * ');
+    expect(matte).toBeGreaterThan(sum);
+    // Before the wet coat's highlight is added, so a wound stays wet on matte skin.
+    expect(matte).toBeLessThan(body.indexOf('fleshLit = fleshLit + fshCoat'));
+  });
+
+  it('mode 55 is the plain shader without it: alone, and beside the network', async () => {
+    const alone = await boot('?fleshshader=corpse');
+    expect(alone.body).toContain('if (!(debugCfg.x > 54.5 && debugCfg.x < 55.5)) {');
+    const on = (body: string) => body.slice(body.indexOf('let fshOn = '), body.indexOf(';', body.indexOf('let fshOn = ')));
+    expect(on(alone.body)).toContain('45.5');
+    expect(alone.body).toContain('debugCfg.x > 0.5 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5) && !(debugCfg.x > 54.5 && debugCfg.x < 55.5)');
+    const both = await boot('?fleshnet=1&fleshshader=corpse');
+    // The plain shader is the frame in 50 (with the skin) and in 55 (without), and the network stands down in both.
+    expect(on(both.body)).toContain('49.5');
+    expect(on(both.body)).toContain('54.5');
+    const net = both.body.slice(both.body.indexOf('if (nfGate > 0.0'), both.body.indexOf('{', both.body.indexOf('if (nfGate > 0.0')));
+    expect(net).toContain('49.5');
+    expect(net).toContain('54.5');
   });
 });

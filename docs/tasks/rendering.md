@@ -96,6 +96,23 @@ The same look without a network is `?fleshshader` (below); the colours alone are
   - **What the network still has that this does not:** yellow fat showing at some crater lips, redder and less black
     blood close up, soft scattering in the skin. What this has that the network does not: glints on the pools with
     the torch at the eye, every albedo layer, any character without retraining.
+- [x] **The corpse skin, an option of the plain shader, 2026-11-30** (`?fleshshader=corpse`, off by default; owner:
+  wants the shader version as close to the network as it can get, because the network "gives them a more corpse like
+  appearance"). Three things, all in `flesh-shader.wgsl.ts` (`FLESH_SHADER_TUNE.corpse*`), all from the body's OWN
+  albedo, so it is not one skin colour for every character the way the `pale` look is:
+  whole skin goes 60 % toward its own grey, takes a sallow tint and livid blotches on the network's mottle pattern;
+  70 % of the skin's highlight, rim and scatter is taken away; open fat and muscle are tinted darker and more orange.
+  March debug mode 55 is the plain shader without it (alone or beside the network), for an A/B in one boot.
+  - **Against the network** (`capture-look.mjs` with `LOOK_CORPSE=1`, `fit_look.py`; seeds 79 and 977, two eyes each,
+    sqrt domain): plain shader 12.8 dB over the flesh and 16.4 over the wounded part; with the corpse skin 19.8 and
+    18.5. The skin's mean colour is the network's to three decimals (0.497, 0.223, 0.207 against 0.498, 0.222, 0.208).
+    The network is itself about 20 dB from its teacher.
+  - **Still the network's alone:** a yellow fat ring at crater lips, redder skin at the limbs' edges, blood with no
+    grey in it (the shader's wet coat reflects the surround). Fat is still too pale and blue (0.317, 0.089, 0.069
+    against 0.277, 0.054, 0.016).
+  - **Tried and wrong:** giving open flesh the key light back past the occlusion probe. The network's open flesh is
+    darker than the shader's, not brighter; it made fat and muscle two to four times too bright.
+  - Checked on the zombie and, by eye only, on the butcher. Not checked: other characters, painted parts, char.
 - [x] **Cost, measured 2026-11-29** (`cost-modes.mjs`: one boot with both switches, the three shadings timed in turn
   for 40 rounds, 240 frames each; the wounded zombie filling the frame at 0.7 m, ship path). Median `compute:sdf-march`:
   old 7.00, plain shader 6.98, network 7.57 ms; a second run 10.08, 10.00, 10.65 ms. So **the network adds about

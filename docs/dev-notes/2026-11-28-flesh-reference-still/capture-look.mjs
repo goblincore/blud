@@ -26,12 +26,15 @@ const SEEDS = (process.env.LOOK_SEEDS ?? '79:30:0.32').split(',').map((s) => s.s
 // [orbit round the body in degrees, distance in metres, pitch in radians]
 const CAMS = [[0, 1.0, -0.2], [0, 1.9, -0.08]];
 // [file, march debug mode, flesh look]
-const FRAMES = [['f0', 40, null], ['f1', 41, null], ['f2', 42, null], ['f3', 43, null], ['old', 46, null], ['hand', 50, null], ['net', 0, null],
-  ['look', 46, LOOK], ['handlook', 50, LOOK]];
+// LOOK_CORPSE=1 boots with ?fleshshader=corpse and takes the plain shader without the corpse skin (mode 55) as
+// hand.f32 and with it (mode 50) as corpse.f32, and no flesh look.
+const CORPSE = !!process.env.LOOK_CORPSE;
+const FRAMES = [['f0', 40, null], ['f1', 41, null], ['f2', 42, null], ['f3', 43, null], ['old', 46, null], ['net', 0, null],
+  ...(CORPSE ? [['hand', 55, null], ['corpse', 50, null]] : [['hand', 50, null], ['look', 46, LOOK], ['handlook', 50, LOOK]])];
 
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: 1280, height: 800 });
 for (const [seed, shots, spread] of SEEDS) {
-  await bootCloseupPage({ send, evaluate, url: `http://localhost:${VITE}/sdf-game.html?frozen=1&vhs=off&upscale=0&fleshnet=1&fleshshader=1` });
+  await bootCloseupPage({ send, evaluate, url: `http://localhost:${VITE}/sdf-game.html?frozen=1&vhs=off&upscale=0&fleshnet=1&fleshshader=${CORPSE ? 'corpse' : '1'}` });
   await waitForLoader(evaluate, { fail: failHard });
   let crowd = 'pending';
   for (let i = 0; i < 1200 && crowd !== 'ready' && crowd !== 'failed'; i++) {
@@ -57,7 +60,7 @@ for (const [seed, shots, spread] of SEEDS) {
       base = r.l.base;
       if (look) { applied = r.l.look; values = r.l.values; }
     }
-    if (applied !== LOOK) failHard(`the game does not know the look '${LOOK}'`);
+    if (!CORPSE && applied !== LOOK) failHard(`the game does not know the look '${LOOK}'`);
     writeFileSync(join(dir, 'meta.json'), JSON.stringify({ seed, shots, spread, orbit: deg, dist, pitch, size, look: LOOK, values, base, still }));
   }
   console.log(`seed ${seed}: ${still.landed}/${shots} wounds, ${CAMS.length} eyes`);

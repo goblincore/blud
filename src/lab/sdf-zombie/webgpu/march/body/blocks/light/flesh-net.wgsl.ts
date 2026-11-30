@@ -16,7 +16,7 @@
 // would read 1), so the game's own lights drive it: the answer is scaled by the key's colour and strength and by the
 // shadows the march already has. With the ambient flag set it answers for an even white surround instead.
 import { MAX_WOUNDS } from '../../../../../damage';
-import { FLESH_LAYER, FLESH_NET, FLESH_SHADER } from '../../../flesh-net-flag';
+import { FLESH_LAYER, FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
 import { ROW_WOUND, ROW_WOUND_FLAGS } from '../../../layout';
 
 /** The network's inputs, in order. scripts and the generated weights (flesh-net-weights.ts) follow this list. */
@@ -144,7 +144,7 @@ export const FLESH_NET_FEATURES = !FLESH_LAYER ? '' : /* wgsl */ `
 export const FLESH_NET_COMPOSE = !FLESH_NET ? '' : /* wgsl */ `
   // THE FLESH NET: the network's answer for the ambient and for the dominant light, in place of the sum above.
   // Mode 46 keeps the old shading, for an A/B inside one boot.
-  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)${FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}) {
+  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)${FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}${FLESH_SHADER_CORPSE ? ' && !(debugCfg.x > 54.5 && debugCfg.x < 55.5)' : ''}) {
     var nfX: array<f32, ${FLESH_NET_INPUTS.length}>;
     nfX[0] = wm; nfX[1] = wmRim; nfX[2] = wmCav; nfX[3] = cm; nfX[4] = nfDepth; nfX[5] = nfThick; nfX[6] = nfStain;
     nfX[7] = nfGrain; nfX[8] = nfLob; nfX[9] = nfMottle; nfX[10] = nfFine;

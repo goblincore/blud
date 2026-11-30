@@ -29,6 +29,8 @@
 //   ?fleshshader, ?fleshshader=1          the plain shader shades the flesh; mode 46 is the old shading
 //   ?fleshnet=1&fleshshader=1             the network is the frame, mode 50 is the plain shader, mode 46 the old
 //                                         shading: all three from one boot, for a comparison
+//   ?fleshshader=corpse                   the plain shader with THE CORPSE SKIN (paler, greyer, matte skin on every
+//                                         body); mode 55 is the plain shader without it
 /** The networks the game can compile, each named for the teacher that taught it: 'flesh' is the first (skin, fat,
  *  muscle, blood); the others are the nightmare teachers of 2026-11-30 (docs/dev-notes/2026-11-28-flesh-reference-still/
  *  net_looks.py). Their weights are in body/blocks/light/flesh-nets.ts. */
@@ -65,6 +67,22 @@ export function fleshShaderOn(search: string): boolean {
 export const FLESH_SHADER: boolean = (() => {
   try {
     return fleshShaderOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
+  } catch {
+    return false;
+  }
+})();
+
+/** ?fleshshader=corpse: the plain shader, and THE CORPSE SKIN with it (2026-11-30, owner: the network "gives them a
+ *  more corpse like appearance"): the skin it shades is made paler, greyer and matte, the way the network's skin is,
+ *  working from each body's own colour (flesh-shader.wgsl.ts). March debug mode 55 is then the plain shader without
+ *  it, for an A/B in one boot. */
+export function fleshShaderCorpseOn(search: string): boolean {
+  return new URLSearchParams(search).get('fleshshader') === 'corpse';
+}
+
+export const FLESH_SHADER_CORPSE: boolean = (() => {
+  try {
+    return fleshShaderCorpseOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {
     return false;
   }
