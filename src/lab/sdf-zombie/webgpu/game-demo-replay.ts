@@ -24,7 +24,9 @@ import { setRngSeed } from './rng';
 import { resetSimClock } from './sim-clock';
 
 export type DemoReplayOpts = { hold?: boolean; hash?: boolean; every?: number; hashFrom?: number; label?: string;
-  speed?: number; stopAt?: number; resume?: boolean };
+  speed?: number; stopAt?: number; resume?: boolean;
+  /** Called after every played frame (progress readouts). */
+  onFrame?: (frame: number, total: number, matches: boolean | null) => void };
 
 
 /** Apply the DEMO-BOOT flags a replay cares about — the ones that change the
@@ -222,10 +224,12 @@ export async function runDemoReplay(ctx: GameContext, file: DemoFile, opts: Demo
       if (opts.speed && opts.speed > 0) {
         const due = started + (simMs / opts.speed);
         const wait = due - performance.now();
-        await new Promise(r => (wait > 1 ? setTimeout(r, wait) : requestAnimationFrame(() => r(null))));
+        // rAF never fires in a background tab, so a hidden page paces on timers instead of stalling.
+        await new Promise(r => (wait > 1 || document.hidden ? setTimeout(r, Math.max(0, wait)) : requestAnimationFrame(() => r(null))));
       }
       const played = await session.stepOne();
       if (!played) break;
+      opts.onFrame?.(played.frame, session.total, played.matches);
       simMs += (file.frames[f]!.dt ?? file.dt) * 1000;
       // `hashFrom` skips the RENDER warm-up frames: the scripted recorder
       // settles `warmup` frames before its first hash, and a replay gets the

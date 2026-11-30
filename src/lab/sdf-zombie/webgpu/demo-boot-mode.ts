@@ -25,8 +25,48 @@ export type DemoBootMode = 'off' | 'record' | 'replay';
 /** `?demo=` -> mode. Anything else (absent, typo) is 'off': a switch that
  *  defaults off and cannot be half-on. */
 export function demoBootMode(search: string): DemoBootMode {
-  const v = new URLSearchParams(search).get('demo');
-  return v === 'record' || v === 'replay' ? v : 'off';
+  const q = new URLSearchParams(search);
+  const v = q.get('demo');
+  if (v === 'record' || v === 'replay') return v;
+  // `?demofile=` alone means "play this file": it implies replay.
+  return q.get('demofile') ? 'replay' : 'off';
+}
+
+/** `?demofile=<name>|latest`: the saved recording a replay page plays by
+ *  itself once it is ready. A bare name is looked up in
+ *  docs/dev-notes/demos/ (the F7 save folder); null when absent. */
+export function demoFileParam(search: string): string | null {
+  const v = new URLSearchParams(search).get('demofile');
+  return v ? v : null;
+}
+
+/** Where `demofile` lives on the dev server ('latest' is resolved by the
+ *  caller from /__lab/list-demos). */
+export function demoFilePath(name: string): string {
+  if (name.includes('/')) return name;
+  return `/docs/dev-notes/demos/${name.endsWith('.json') ? name : `${name}.dem.json`}`;
+}
+
+/** The boot flags that decide the world: the query minus the demo switches. */
+function worldFlags(query: string): string {
+  const q = new URLSearchParams(query);
+  q.delete('demo');
+  q.delete('demofile');
+  return [...q.entries()].map(([k, v]) => `${k}=${v}`).sort().join('&');
+}
+
+/** Did this page boot with the same world flags (level, seed, ...) the
+ *  recording was made with? If not, it must reload with them before playing. */
+export function sameWorldFlags(recordedQuery: string, pageSearch: string): boolean {
+  return worldFlags(recordedQuery) === worldFlags(pageSearch);
+}
+
+/** The one-click playback link for a saved recording: its world flags, replay
+ *  mode, and the file to play. */
+export function playbackQueryFor(recordedQuery: string, demofile: string): string {
+  const q = new URLSearchParams(replayQueryFor(recordedQuery));
+  q.set('demofile', demofile);
+  return q.toString();
 }
 
 /** The query a replay page must boot with for a recording: the recorded boot

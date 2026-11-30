@@ -95,8 +95,15 @@ export function neutralInput(ctx: GameContext, prev: DemoFrame): DemoFrame {
   return { keys: [], dx: 0, dy: 0, fire: 0, reload: false, look: [prev.look[0], prev.look[1]] };
 }
 
+/** A one-line demo message in the REC slot (saved file, replay progress), or
+ *  null to clear it. The REC counter wins while recording. */
+export function setDemoBanner(ctx: GameContext, text: string | null): void {
+  ctx.demo.banner = text;
+  updateDemoHud(ctx);
+}
+
 export function updateDemoHud(ctx: GameContext): void {
-  if (!ctx.demo.recorder) {
+  if (!ctx.demo.recorder && ctx.demo.banner === null) {
     if (ctx.demo.hudEl) ctx.demo.hudEl.hidden = true;
     return;
   }
@@ -110,7 +117,11 @@ export function updateDemoHud(ctx: GameContext): void {
     document.body.appendChild(ctx.demo.hudEl);
   }
   ctx.demo.hudEl.hidden = false;
-  ctx.demo.hudEl.textContent = `REC \u25cf  frames: ${ctx.demo.recorder.frames}`;
+  ctx.demo.hudEl.style.pointerEvents = 'none';
+  ctx.demo.hudEl.style.userSelect = 'text';
+  ctx.demo.hudEl.textContent = ctx.demo.recorder
+    ? `REC \u25cf  frames: ${ctx.demo.recorder.frames}  (F7 stops and saves)`
+    : ctx.demo.banner;
 }
 
 /** Turn a recording into a bench Scenario: one `input` action per frame, and

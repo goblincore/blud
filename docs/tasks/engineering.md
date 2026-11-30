@@ -10,6 +10,11 @@ Tests, harnesses, the game-main decomposition, tooling, process notes. Part of t
 saved to `docs/dev-notes/demos/<timestamp>-room<N>.dem.json` (dev server only) and `__sdfGame.demoRecord('stop')` also
 returns it. Do not commit recordings casually: they replay only on the build that made them.
 
+**How to watch it back.** Open `/sdf-game.html?demofile=latest` (or `?demofile=<name>`, the name F7 shows on screen
+and logs to the console with a full link). The page reloads itself into the recording's level and seed, waits for the
+warm-up, plays the run at recorded speed and ends with a line saying whether every frame matched the recording. Reload
+to play it again. Recordings are plain JSON files in `docs/dev-notes/demos/`; copy one there to play it.
+
 **How a script replays it.** Load a fresh page with the SAME query and `demo=replay` instead of `demo=record`
 (`replayQueryFor(file.query)` in `demo-boot-mode.ts`). The sim loop is held, so nothing ticks until the replay drives it.
 After the warm gate (`window.__warmGate.phase === 'ready'`):

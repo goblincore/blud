@@ -348,7 +348,8 @@ import { registerBleed, registerCutBleed, stepGutRopes } from './game-bleed';
 import { headPopDebris } from '../head-pop';
 import { demoRecordStop } from './game-demo-save';
 import { traceSimState } from './game-sim-state';
-import { demoBootMode } from './demo-boot-mode';
+import { demoBootMode, demoFileParam } from './demo-boot-mode';
+import { autoplayDemoFile } from './game-demo-autoplay';
 import { createFireSeams } from './game-seams-fire';
 import { createFlailSeams } from './game-seams-flail';
 import { createSkeletonSeams } from './game-seams-skeleton';
@@ -5859,7 +5860,12 @@ async function main() {
   // then the page's first tick, and a replay page never ticks on its own.
   ctx.demo.bootMode = demoBootMode(location.search);
   if (ctx.demo.bootMode === 'record') demoRecordStart(ctx, { fromBoot: true });
-  else if (ctx.demo.bootMode === 'replay') ctx.boot.handle.setLoopRunning(false);
+  else if (ctx.demo.bootMode === 'replay') {
+    ctx.boot.handle.setLoopRunning(false);
+    // ?demofile=<name>|latest: play that saved recording by itself.
+    const demofile = demoFileParam(location.search);
+    if (demofile) void autoplayDemoFile(ctx, demofile);
+  }
   updateHud(ctx);
 
   // -----------------------------------------------------------------------
@@ -6054,8 +6060,10 @@ async function main() {
   // -------------------------------------------------------------------------
   mark('demo-start');
 
-  /** The F7 HUD line, created lazily and parked above the telemetry controls. */
-  ctx.demo.hudEl = null;
+  // The F7 HUD line (ctx.demo.hudEl) is created lazily and starts null in
+  // makeDemoState. It is NOT reset here: ?demo=record arms the recorder (and
+  // creates the line) earlier in boot, and a reset orphaned that element — a
+  // second, frozen "REC frames: 0" line stayed on screen.
 
   // F7 toggles the input recorder. F8/F9 are telemetry (game-telemetry-controls).
   window.addEventListener('keydown', (e) => {

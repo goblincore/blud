@@ -25,7 +25,8 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error — node:fs available in vitest
 import { readFileSync } from 'node:fs';
 import {
-  demoBootMode, fromBootReplayProblem, replayFreeAimPin, replayQueryFor, syncsAimStyle,
+  demoBootMode, demoFileParam, demoFilePath, fromBootReplayProblem, playbackQueryFor, replayFreeAimPin, replayQueryFor,
+  sameWorldFlags, syncsAimStyle,
 } from './demo-boot-mode';
 import { asyncGate, beginReplayEvents } from './demo-async-gate';
 import { createDemoPlayer, createDemoRecorder } from './demo-recorder';
@@ -258,5 +259,27 @@ describe('cause 5: worker results are consumed on the frames the recording consu
     const tick = read('game-tick.ts');
     expect(tick).toContain('if (ctx.demo.replayFromBoot) beginReplayEvents(ctx.demo, inputFrame.events ?? []);');
     expect(tick.match(/soldierCorpses\?\.update\(ctx\.world\.actors,\w+,demoAsyncGate\(ctx\)\)/g)?.length).toBe(2);
+  });
+});
+
+describe('?demofile= playback links', () => {
+  it('a demofile alone means replay, and names the file', () => {
+    expect(demoBootMode('?demofile=latest')).toBe('replay');
+    expect(demoFileParam('?demofile=latest')).toBe('latest');
+    expect(demoFileParam('?level=x')).toBeNull();
+    expect(demoFilePath('2026-11-30T18-00-00-000Z-room1')).toBe('/docs/dev-notes/demos/2026-11-30T18-00-00-000Z-room1.dem.json');
+    expect(demoFilePath('/elsewhere/run.dem.json')).toBe('/elsewhere/run.dem.json');
+  });
+
+  it('the world flags ignore the demo switches and their order', () => {
+    expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', '?demofile=a&seed=7&demo=replay&level=doom-e1m1')).toBe(true);
+    expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', '?demofile=a')).toBe(false);
+    expect(sameWorldFlags('level=doom-e1m1&seed=7', '?level=doom-e1m1&seed=8')).toBe(false);
+  });
+
+  it('the playback link boots the recorded world in replay mode with the file', () => {
+    const q = new URLSearchParams(playbackQueryFor('level=doom-e1m1&seed=7&demo=record', 'run1'));
+    expect(Object.fromEntries(q)).toEqual({ level: 'doom-e1m1', seed: '7', demo: 'replay', demofile: 'run1' });
+    expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', `?${q}`)).toBe(true);
   });
 });

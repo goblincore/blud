@@ -65,6 +65,8 @@ export interface DemoState {
   replayEventMisses: number;
   /** The open frame-by-frame replay (__sdfGame.demoReplayOpen/Step/Close). */
   replaySession: DemoReplaySession | null;
+  /** The demo HUD line when not recording (saved file, replay progress). */
+  banner: string | null;
 }
 
 export function makeDemoState(): DemoState {
@@ -86,6 +88,7 @@ export function makeDemoState(): DemoState {
     replayEvents: null,
     replayEventMisses: 0,
     replaySession: null,
+    banner: null,
   };
 }
 

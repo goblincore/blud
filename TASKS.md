@@ -11,7 +11,7 @@
 ## In flight / next
 
 - [x] **Demo record/replay is deterministic** (2026-11-30; branch `claude/nice-dewdney-9d3787`). Record while playing with
-  `?level=…&seed=N&demo=record` (F7 stops and saves); replay on a fresh `?demo=replay` page with `__sdfGame.demoReplay(file)`
+  `?level=…&seed=N&demo=record` (F7 stops and saves); watch it with `?demofile=latest`; scripts replay on a fresh `?demo=replay` page with `__sdfGame.demoReplay(file)`
   or step it frame by frame (`demoReplayOpen/Step/Close`, `scripts/sdf-demo-capture.mjs`). Five causes fixed; 40 s E1M1
   fights replay to the same sim state hash on every frame. Pixels still carry render noise. [Engineering](docs/tasks/engineering.md#recording-and-replaying-a-run--demo-replay-made-deterministic-2026-11-30)
 - [~] **Goblin hands** (owner, 2026-10-24..26; branch `claude/character-hand-design-a5dcee`, PR goblincore/blud#75) — the orb hands became bony,
