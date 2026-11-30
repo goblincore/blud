@@ -71,6 +71,14 @@ the hash after every recorded tick (`meta.stateTrace`); a replay compares itself
   as fine noise over the frame, matching the render-side temporal state already noted above for `sdf-demo-hash`
   (post-aa's temporal blend and other render clocks are not pinned across boots). Fine for training frames; not for
   pixel hashes. The debug panels and HUD are also in the screenshot; hide them in the capture script if they matter.
+- [x] **Playback freezes fixed (owner's first recording, 128 s, 3826 frames, 207 clicks, ~30 gib bakes, corpse
+  bakes):** it replays exactly (two fresh loads, every frame), but playback froze 15-60 s at a time and then ran
+  fast-forwarded. Cause 1: the replay waited for EVERY outstanding bake job before every frame, and a soldier-corpse
+  bake takes ~20 s on the worker; live play never waited. A from-boot replay now waits only on frames where the
+  recording consumed a result (`bakesToAwait`). Cause 2: paced playback sprinted to catch up after a hitch; it now drops
+  the lost time (`paceStep`). Left: on the frames that DO use a corpse bake, playback can still pause if the worker is
+  slower than during the recording (measured 1-19 s on a loaded machine, headless). Making the corpse bake itself
+  faster is the real fix.
 - [ ] **Still not recorded:** pointer-lock loss and window blur mid-swing (the flail, rod and axe drop their held state
   in their own listeners); `__sdfGame` dev setters used mid-run; `bench({ demo })` and mid-session F7 recordings keep
   the old best-effort path (no world reset), so they still diverge.

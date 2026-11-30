@@ -61,3 +61,21 @@ export function beginReplayEvents(s: AsyncGateState, events: readonly string[] |
   if (s.replayEvents) s.replayEventMisses += s.replayEvents.length;
   s.replayEvents = events ? [...events] : null;
 }
+
+/** The workers a from-boot replay must wait for before playing a frame: only
+ *  those whose result the recording consumed on it. Waiting for every
+ *  outstanding job instead froze playback for 15-60 s whenever a soldier-corpse
+ *  bake (~20 s on the worker) was cooking that live play never waited for. */
+export function bakesToAwait(events: readonly string[] | undefined): AsyncChannel[] {
+  if (!events) return [];
+  return (['chunk', 'corpse'] as const).filter((ch) => events.includes(ch));
+}
+
+/** Paced playback: how long to wait before the next frame, and the (possibly
+ *  shifted) wall-clock origin. More than `slackMs` behind = a hitch: the lost
+ *  time is dropped (origin moves forward) rather than sprinted through, which
+ *  played the seconds after every freeze visibly fast-forwarded. */
+export function paceStep(origin: number, simMs: number, speed: number, now: number, slackMs = 100): { wait: number; origin: number } {
+  const wait = origin + simMs / speed - now;
+  return wait < -slackMs ? { wait: 0, origin: origin - wait } : { wait, origin };
+}

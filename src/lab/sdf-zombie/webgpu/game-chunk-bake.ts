@@ -10,6 +10,7 @@
 
 import { type GameContext } from './game-context';
 import { demoAsyncGate } from './game-demo-record';
+import { bakesToAwait } from './demo-async-gate';
 import { type BakedChunkMaterial, chunkObjectLight, createBakedChunkMaterial } from './baked-chunks';
 import * as THREE from 'three/webgpu';
 import { type ChunkLook } from '../chunk-bake-field';
@@ -173,6 +174,15 @@ export function pickChunkObjects(ctx: GameContext, f: ChunkPickFrame): number {
 export async function awaitBakes(ctx: GameContext): Promise<void> {
   await ctx.bake.jobs.settled();
   if (ctx.world.soldierCorpses) await ctx.world.soldierCorpses.settled();
+}
+
+/** A from-boot replay's wait: only the workers whose result this recorded
+ *  frame consumed ('chunk' / 'corpse' in DemoFrame.events). */
+export async function awaitRecordedBakes(ctx: GameContext, events: readonly string[] | undefined): Promise<void> {
+  for (const ch of bakesToAwait(events)) {
+    if (ch === 'chunk') await ctx.bake.jobs.settled();
+    else if (ctx.world.soldierCorpses) await ctx.world.soldierCorpses.settled();
+  }
 }
 
 export function spawnGoreShowcase(ctx: GameContext): number {

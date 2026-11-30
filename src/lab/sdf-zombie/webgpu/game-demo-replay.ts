@@ -11,11 +11,11 @@ import type { GameContext } from './game-context';
 import { hashFrame } from './demo-hash';
 import { DEMO_VERSION, createDemoPlayer, createDemoRecorder, type DemoFile, type DemoFrame, type DemoRecorder } from './demo-recorder';
 import { actionsAt, buildFirefight, validateScenario } from './game-bench-scenario';
-import { awaitBakes } from './game-chunk-bake';
+import { awaitBakes, awaitRecordedBakes } from './game-chunk-bake';
 import { beginDemoRun, neutralInput, placeFromDemo } from './game-demo-record';
 import { fromBootReplayProblem, replayFreeAimPin } from './demo-boot-mode';
 import { firstDivergence } from './sim-state-hash';
-import { beginReplayEvents } from './demo-async-gate';
+import { beginReplayEvents, paceStep } from './demo-async-gate';
 import { applySdfScale } from './game-render-controls';
 import { rebuildCast } from './game-spawn';
 import { sceneCensus } from './game-telemetry-scene';
@@ -184,9 +184,15 @@ export async function openDemoReplay(ctx: GameContext, file: DemoFile): Promise<
       const frame = iter.next();
       if (!frame) return null;
       ctx.player.currentInputFrame = frame;
-      // The bake replies are in hand before the step, so a recorded
-      // consumption (demo-async-gate.ts) always finds its result.
-      await awaitBakes(ctx);
+      // The bake replies a recorded consumption needs are in hand before the
+      // step, so it always finds its result.
+      // A from-boot replay waits for a worker ONLY on a frame where the
+      // recording consumed its result (demo-async-gate.ts): live play never
+      // waited, and a soldier-corpse bake can take ~20 s on the worker, so
+      // waiting before every frame froze playback for 15-60 s at a time.
+      // A legacy replay keeps the old every-frame wait (its pin needs it).
+      if (fromBoot) await awaitRecordedBakes(ctx, frame.events);
+      else await awaitBakes(ctx);
       // Per-frame dt when the recording has it (live play is variable-rate).
       ctx.boot.handle.step(frame.dt ?? file.dt);
       const f = frames++;
@@ -215,15 +221,19 @@ export async function runDemoReplay(ctx: GameContext, file: DemoFile, opts: Demo
   const parity: number[] = [];
   const every = Math.max(1, Math.floor(opts.every ?? 4));
   const hashFrom = Math.max(0, Math.floor(opts.hashFrom ?? 0));
-  const started = performance.now();
+  // Wall-clock origin of the paced playback. Shifted forward after a hitch
+  // (see below), so it is not the replay's start time.
+  let paceOrigin = performance.now();
   let simMs = 0;
   try {
     for (let f = 0; ; f++) {
       if (opts.stopAt !== undefined && f >= opts.stopAt) break;
       if (session.done) break;
       if (opts.speed && opts.speed > 0) {
-        const due = started + (simMs / opts.speed);
-        const wait = due - performance.now();
+        // After a hitch the lost time is dropped, not sprinted through (paceStep).
+        const pace = paceStep(paceOrigin, simMs, opts.speed, performance.now());
+        paceOrigin = pace.origin;
+        const wait = pace.wait;
         // rAF never fires in a background tab, so a hidden page paces on timers instead of stalling.
         await new Promise(r => (wait > 1 || document.hidden ? setTimeout(r, Math.max(0, wait)) : requestAnimationFrame(() => r(null))));
       }

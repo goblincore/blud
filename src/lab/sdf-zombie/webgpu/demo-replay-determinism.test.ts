@@ -28,7 +28,7 @@ import {
   demoBootMode, demoFileParam, demoFilePath, fromBootReplayProblem, playbackQueryFor, replayFreeAimPin, replayQueryFor,
   sameWorldFlags, syncsAimStyle,
 } from './demo-boot-mode';
-import { asyncGate, beginReplayEvents } from './demo-async-gate';
+import { asyncGate, bakesToAwait, beginReplayEvents, paceStep } from './demo-async-gate';
 import { createDemoPlayer, createDemoRecorder } from './demo-recorder';
 import { timeScale } from './flail-impact';
 import { applyMouseButton } from './mouse-button';
@@ -281,5 +281,28 @@ describe('?demofile= playback links', () => {
     const q = new URLSearchParams(playbackQueryFor('level=doom-e1m1&seed=7&demo=record', 'run1'));
     expect(Object.fromEntries(q)).toEqual({ level: 'doom-e1m1', seed: '7', demo: 'replay', demofile: 'run1' });
     expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', `?${q}`)).toBe(true);
+  });
+});
+
+describe('playback does not freeze or fast-forward (owner, 2026-11-30)', () => {
+  it('a from-boot replay waits only for the workers the recorded frame consumed', () => {
+    expect(bakesToAwait(undefined)).toEqual([]);
+    expect(bakesToAwait([])).toEqual([]);
+    expect(bakesToAwait(['corpse'])).toEqual(['corpse']);
+    expect(bakesToAwait(['chunk', 'corpse'])).toEqual(['chunk', 'corpse']);
+    expect(read('game-demo-replay.ts')).toContain('if (fromBoot) await awaitRecordedBakes(ctx, frame.events);');
+  });
+
+  it('on time: wait out the remainder; slightly late: no wait, no shift', () => {
+    expect(paceStep(0, 100, 1, 90)).toEqual({ wait: 10, origin: 0 });
+    expect(paceStep(0, 100, 1, 150)).toEqual({ wait: -50, origin: 0 });
+  });
+
+  it('after a hitch the lost time is dropped, so the next frames keep recorded speed', () => {
+    // 20 s behind: no sprint — the origin moves so this frame is due now.
+    const p = paceStep(0, 1000, 1, 21_000);
+    expect(p).toEqual({ wait: 0, origin: 20_000 });
+    // The following frame (33 ms of sim later) is then due 33 ms later, not at once.
+    expect(paceStep(p.origin, 1033, 1, 21_000).wait).toBeCloseTo(33);
   });
 });
