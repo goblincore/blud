@@ -14,9 +14,27 @@ import { demoRecordStop } from './game-demo-save';
 import { updateHud } from './game-hud';
 import { playerRoomId } from './game-player-input';
 import { bodiesOnScreen } from './game-hit-trace';
+import { simStateHash, simStateSnap } from './game-sim-state';
 
 export function createDemoStepSeams(ctx: GameContext) {
   return {
+    /** CPU-only digest of the simulation (sim-state-hash.ts): the measure a
+     *  replay is checked with. `parts` names each component's own hash. */
+    simState: () => simStateHash(ctx),
+    /** The plain snapshot simState hashes (player, actors, counts). Read-only. */
+    simSnap: () => simStateSnap(ctx),
+    /** Queue a shot exactly as the pointer-locked mousedown does (1 = one
+     *  barrel, 2 = both): the next tick consumes it through readInputFrame, so
+     *  a headless driver can record a fight. Pointer lock is refused headless. */
+    queueFire: (barrels: 1 | 2 = 2) => { ctx.weapon.pendingFire = barrels === 1 ? 1 : 2; return ctx.weapon.pendingFire; },
+    /** Queue a mouse-button event exactly as the listeners do once their
+     *  pointer-lock gate passes ('d0' press, 'u0' locked release, 'x0'
+     *  unlocked release; DemoFrame.mouse). Drives every weapon headless. */
+    queueMouse: (ev: string) => {
+      if (!/^[dux][0-4]$/.test(ev)) throw new Error(`queueMouse: '${ev}' is not d|u|x + button 0-4`);
+      ctx.weapon.pendingMouse.push(ev);
+      return ctx.weapon.pendingMouse.length;
+    },
     /** STAGE-3 RECORDER SEAMS. `demoRecord('start')` begins logging the input
      *  frames the tick consumes; `'stop'` returns the DemoFile and saves it via
      *  POST /__lab/save-demo. F7 does the same toggle. */

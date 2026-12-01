@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 29 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: feature modules](#game-feature-modules) | 92 | Gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 94 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 9 | Blood views, the goo layer, impact splashes. |
@@ -56,8 +56,8 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
-| [Bench, demo and telemetry](#bench-demo-and-telemetry) | 8 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 67 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
+| [SDF march renderer](#sdf-march-renderer) | 69 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -364,6 +364,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-deferred-lights.ts` — THE SHARED GAME LIGHT LIST (hybrid deferred M2, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
 - `webgpu/game-deferred-renderer.ts` — THE GAME'S DEFERRED FRAME COORDINATOR (hybrid deferred M2 task 5, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
 - `webgpu/game-deferred-scene.ts` — THE GAME SCENE ROUTER (hybrid deferred M2 task 3, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
+- `webgpu/game-demo-autoplay.ts` — `?demofile=<name>|latest`: a page that plays a saved recording by itself (demo replay, 2026-11-30).
 - `webgpu/game-demo-record.ts` — Demo recording helpers: reading input frames, describing recorded wounds, placing from a demo, the demo HUD and recording start.
 - `webgpu/game-demo-replay.ts` — Demo replay: applying a recording's boot flags, the replay driver that owns the sim clock, and demo synthesis.
 - `webgpu/game-demo-save.ts` — Demo recording stop: ends the recorder and saves the demo file to the dev server.
@@ -415,6 +416,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-sector-light.ts` — SECTOR LIGHT AND GLOW at runtime (spec 2026-10-24 §7–§8): owns the per-sector level uniform array the sector meshes read, refreshes it every tick…
 - `webgpu/game-sector-mesh.ts` — SECTOR LEVEL MESHES (spec 2026-10-24-doom-sector-levels-design.md §6.4): floors, ceilings and walls from sector-geometry.ts, merged into one mesh per…
 - `webgpu/game-sequence.ts` — SCRIPTED SEQUENCES in the game (spec 2026-09-30-night-train-egg-ending-design.md §3).
+- `webgpu/game-sim-state.ts` — Builds the plain sim snapshot sim-state-hash.ts digests, from the live GameContext.
 - `webgpu/game-skeleton-actors.ts` — An actor's skeleton resources: bone field sources, the shared volume atlas (acquire, release), binding and release.
 - `webgpu/game-skull-shots.ts` — A PROJECTILE AT BONE WITH NO FLESH IN FRONT OF IT.
 - `webgpu/game-spawn.ts` — Spawning the cast: spawnEnemy (body, view, march settings, skeleton, kit), spawnAll, rebuildCast, and the game's march constants.
@@ -667,6 +669,8 @@ Benchmarks, demo record/replay, frame hashes, GPU timing.
 
 - `webgpu/bench-cloth.ts` — THE SDF-CLOTH COST SPIKE (2026-10-26, docs/dev-notes/2026-10-26-sdf-cloth-cost/).
 - `webgpu/bench-stats.ts` — Pure frame-time accumulator for the bench page.
+- `webgpu/demo-async-gate.ts` — WORKER RESULTS AS RECORDED EVENTS (demo replay, 2026-11-30).
+- `webgpu/demo-boot-mode.ts` — `?demo=record` / `?demo=replay` (demo replay, 2026-11-30).
 - `webgpu/demo-hash.ts` — THE FRAME HASH, in-page half.
 - `webgpu/demo-recorder.ts` — THE INPUT RECORDER/PLAYER (deterministic demo recordings stage 3, 2026-09-14).
 - `webgpu/frame-hash.ts` — THE FRAME HASH — deterministic demo recordings, stage 2 (2026-09-10).
@@ -708,6 +712,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/march-test-support.ts` — Shared fixtures for the march shader-text tests (split out of march.wgsl.test.ts by march split task 3, 2026-09-19).
 - `webgpu/march.wgsl.ts` — The WGSL raymarch shader barrel: re-exports the layout, field, body and helper pieces under march/ that make up the SDF march.
 - `webgpu/material-environment.ts` — Scopes a MeshStandardMaterial's environment texture to its owner so shared compiled shaders do not borrow another owner's disposed map.
+- `webgpu/mouse-button.ts` — Mouse buttons as recorded input (demo replay, 2026-11-30).
 - `webgpu/muzzle-smoke.ts` — MUZZLE SMOKE: soft grey puffs in the WORLD, for an enemy's gun (the tallow's arm-cannons, game-spawn.ts).
 - `webgpu/near-light-pick.ts` — Which of a level's point and spot lights matter at one point: a pure ranking by what each can deliver there, and a stable assignment of the winners…
 - `webgpu/near-lights.ts` — THE LIGHTS NEAR THE EYE, AS A FIXED SET OF PROXY LIGHTS: a few point, spot and directional lights that copy, every frame, the scene lights that…
@@ -729,6 +734,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/shell-hull-outer.ts` — A conservative OUTER hull of the bodies — geometry guaranteed to CONTAIN the real surface — rasterised so the march can start where the body starts…
 - `webgpu/shell-hull.ts` — CPU iso-surface extraction for the shell-march spike.
 - `webgpu/shell-spike.wgsl.ts` — The shell-march entry for the hull+shell spike.
+- `webgpu/sim-state-hash.ts` — THE SIM STATE HASH (demo replay, 2026-11-30).
 - `webgpu/soft-fade.ts` — SHARED SOFT-PARTICLE DEPTH FADE (flame-polish task 1, extracted for the explosion-curl task).
 - `webgpu/split-ablate.ts` — THE OPEN HEAD'S COST, TAKEN APART (docs/dev-notes/2026-10-06-open-head-cost/NOTES.md; scripts/open-head-cost.mjs is the driver).
 - `webgpu/stress-spawns.ts` — STRESS CAST (occlusion pass, 2026-10-28): `?stress=N` on a sector level adds N enemies to the level's own spawns, for measuring culling at Doom 2…

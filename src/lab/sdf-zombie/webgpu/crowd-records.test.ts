@@ -3,7 +3,7 @@ import {
   REC_VEC4S, MAX_CROWD_INSTANCES, REC_COUNTS, REC_COUNTS2, REC_WOUND_BOUND, REC_ANCHOR_BAND,
   REC_WIND_ALIVE, REC_MELT, REC_FLASH, REC_NOISE_YAW, REC_HEAD_WCOUNT, REC_HEAD_QUAT,
   REC_VOL_POSE0, REC_VOL_POSE1, REC_CENTRE_SEED, REC_HALF_REV, REC_GORE, REC_BURN,
-  REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R, REC_NMAP_ORIGIN, bareBonesFlag, createCrowdRecords, type RecordSource,
+  REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R, REC_NMAP_ORIGIN, REC_HEAD_AXES, bareBonesFlag, createCrowdRecords, type RecordSource,
 } from './crowd-records';
 import { DATA_ROWS } from './march.wgsl';
 import type { SplitWarp } from '../head-split';
@@ -21,11 +21,13 @@ describe('crowd records', () => {
   it('gives every field a distinct vec4 inside the record', () => {
     const rows = [REC_COUNTS, REC_COUNTS2, REC_WOUND_BOUND, REC_ANCHOR_BAND, REC_WIND_ALIVE, REC_MELT,
       REC_FLASH, REC_NOISE_YAW, REC_HEAD_WCOUNT, REC_HEAD_QUAT, REC_VOL_POSE0, REC_VOL_POSE1,
-      REC_CENTRE_SEED, REC_HALF_REV, REC_GORE, REC_BURN, REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R, REC_NMAP_ORIGIN];
+      REC_CENTRE_SEED, REC_HALF_REV, REC_GORE, REC_BURN, REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R, REC_NMAP_ORIGIN,
+      REC_HEAD_AXES];
     expect(new Set(rows).size).toBe(rows.length);
     expect(Math.max(...rows)).toBeLessThan(REC_VEC4S);
-    expect(REC_VEC4S).toBe(22);
+    expect(REC_VEC4S).toBe(23);
     expect(REC_NMAP_ORIGIN).toBe(21);
+    expect(REC_HEAD_AXES).toBe(22);
     expect(REC_LIGHTS).toBe(16);
     expect([REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R]).toEqual([17, 18, 19, 20]);
     expect(MAX_CROWD_INSTANCES).toBe(64);
@@ -48,6 +50,30 @@ describe('crowd records', () => {
     expect(at(1)).toEqual([3, 0, -7]);
     expect(at(2)).toEqual([-4, 0.5, 9]);
     expect(at(3)).toEqual([0, 0, 0]);
+  });
+
+  it('carries each body\'s own head axes (the crowd shares one copy of the headAxes uniform)', () => {
+    // The face sheet's projection divides by these. Shared, every member of a type projected its face with the
+    // SOURCE body's head size: one zombie melting (its head flattened to a third and doubled in width) spread the
+    // faces of every other zombie in the room into wide flat bands (2026-11-30).
+    const r = createCrowdRecords(4);
+    const src: RecordSource = {
+      counts: [1, 1, 0, 0], counts2: [0, 0, 0, 0], woundBound: [0, 0, 0, 1e9],
+      bodyAnchor: [0, 0, 0], windDrift: [0, 0, 0], meltCfg: [0, 0, 0, 0], bodyFlash: [0, 0, 0, 0],
+      noiseShift: [0, 0, 0], bodyYaw: 0, headCentre: [0, 0, 0], woundCount: 0,
+      headQuat: [0, 0, 0, 1], volumePose0: [0, 0, 0, 0], volumePose1: [0, 0, 0, 0],
+      bodyCentre: [0, 0, 0], variantSeed: 0, bodyHalf: [0, 0, 0], damageRevision: 0, gore: 0,
+      burn: 0, burnSec: 0, charAmount: 0,
+    };
+    r.write(1, { ...src, headAxes: [0.0897, 0.137, 0.1055] });
+    r.write(2, { ...src, headAxes: [0.1867, 0.0456, 0.2196] });
+    r.write(3, src);
+    const at = (slot: number) => Array.from(r.floats.slice((slot * REC_VEC4S + REC_HEAD_AXES) * 4, (slot * REC_VEC4S + REC_HEAD_AXES) * 4 + 3))
+      .map(v => +v.toFixed(4));
+    expect(at(1)).toEqual([0.0897, 0.137, 0.1055]);
+    expect(at(2)).toEqual([0.1867, 0.0456, 0.2196]);
+    // Omitted: the per-view uniform's default (zombie-gpu.ts defaultUniforms), never zero (the shader divides by it).
+    expect(at(3)).toEqual([0.12, 0.13, 0.12]);
   });
 
   it('writes a slot and stores the band as slot * DATA_ROWS', () => {

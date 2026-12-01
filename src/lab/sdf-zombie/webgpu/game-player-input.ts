@@ -20,7 +20,9 @@ import { applyUpscaleAbMode } from './game-render-controls';
 import { MAGAZINE_CAPACITY, RELOAD } from './game-viewmodel';
 import { startReload, fire } from './game-weapon-rig';
 import { requestSlot, slotForKey } from './game-weapon-slots';
+import { applyMouseButton } from './mouse-button';
 import { type DemoFrame } from './demo-recorder';
+import { syncsAimStyle } from './demo-boot-mode';
 import { arenaRespawn } from './game-arena';
 import { toggleBulletTime } from '../bullet-time';
 import { freeAimFor, mouselookTurn, pinLook } from './aim-style';
@@ -159,7 +161,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
 export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   const next = new Set(f.keys);
   applyInputEdges(ctx, next);
-  if (!ctx.demo.replayActive) syncAimStyle(ctx);
+  if (syncsAimStyle(ctx.demo.replayActive, ctx.demo.replayFromBoot)) syncAimStyle(ctx);
   if (f.dx !== 0 || f.dy !== 0) applyMouseDelta(ctx, f.dx, f.dy);
   // Anti-drift absolute pin. Skipped in free aim, where the pose is a
   // consequence of the reticle rather than a thing the mouse set directly.
@@ -174,8 +176,13 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
     ctx.player.player.pitch = look[1];
     f.look = look;
   }
-  if (f.fire === 1) fire(ctx, 1);
-  else if (f.fire === 2) fire(ctx, 2);
+  // Mouse buttons, in the order they happened. A shotgun click resolves to a
+  // barrel count that OVERWRITES the frame's `fire`, as the old listener's
+  // `pendingFire = n` did — one shot per frame, never two.
+  let barrels: 0 | 1 | 2 = f.fire;
+  if (f.mouse) for (const ev of f.mouse) { const b = applyMouseButton(ctx, ev); if (b) barrels = b; }
+  if (barrels === 1) fire(ctx, 1);
+  else if (barrels === 2) fire(ctx, 2);
   // Prototype slot edges are consumed on the tick like every other verb.
   ctx.weapon.flare?.consumeEdge();
   ctx.weapon.melter?.consumeEdge();

@@ -8,6 +8,9 @@
 import { describe, it, expect } from 'vitest';
 import { MARCH_BODY, FACE_MELT_SAG, FACE_MELT_STRETCH, FACE_MELT_FADE_LO, FACE_EYE_UV, INSTANCE_STATE, FOLD_GROUP } from '../../march.wgsl';
 import { MARCH_SURFACE } from '../../deferred-sdf';
+import { CHUNK_FACE_SHADE_WGSL } from '../../baked-chunks';
+import { REC_HEAD_AXES, REC_VEC4S } from '../../crowd-records';
+import { FACE_LAYER_WGSL } from './face.wgsl';
 
 describe('ported features reach the entry point', () => {
 
@@ -98,5 +101,36 @@ describe("the face sheet's own coverage, for the body grain (body-grain.ts)", ()
     const set = FACE.indexOf('faceSheetCover = facing * tex.a;');
     expect(set).toBeGreaterThan(-1);
     expect(set).toBeGreaterThan(FACE.indexOf('let tex = texel(faceTex, base);'));
+  });
+});
+
+describe("the face projection's head size rides the hit body's record (2026-11-30)", () => {
+  // The crowd draws every body of a type with ONE copy of the per-view uniforms, copied from a single source body.
+  // headCentre and headQuat already rode the record; headAxes did not, so every member projected its face with the
+  // SOURCE body's head size: one zombie melting (head flattened to a third, doubled in width) spread the faces of the
+  // others in its room into wide, flat bands.
+  const FACE = MARCH_BODY.slice(
+    MARCH_BODY.indexOf('if (faceCfg.x > 0.5) {'),
+    MARCH_BODY.indexOf('// PER-PRIMITIVE COLOUR'),
+  );
+  it('the face layer normalises by faceAxes, the frame its caller hands it, never the shared headAxes uniform', () => {
+    expect(FACE_LAYER_WGSL).toContain('let hs = hrot / max(faceAxes, vec3<f32>(1e-4, 1e-4, 1e-4));');
+    expect(FACE_LAYER_WGSL).not.toMatch(/\bheadAxes\b/);
+    expect(FACE).not.toMatch(/\bheadAxes\b/);
+  });
+  it('the march hands it the HIT slot\'s own record (REC_HEAD_AXES), read once after the hit', () => {
+    expect(MARCH_BODY).toContain(`let faceAxes = (*inst)[gSlot * ${REC_VEC4S} + ${REC_HEAD_AXES}].xyz;`);
+    // After the hit slot is reloaded, so gSlot is the hit body's slot; before the face layer reads it.
+    const read = MARCH_BODY.indexOf('let faceAxes = ');
+    expect(read).toBeGreaterThan(MARCH_BODY.indexOf('loadInstance(inst, gHitSlot);'));
+    expect(read).toBeLessThan(MARCH_BODY.indexOf('if (faceCfg.x > 0.5) {'));
+    // Not in the walk: loadInstance runs inside the field fold, and the axes are read only by the face layer.
+    expect(INSTANCE_STATE).not.toContain(`${REC_HEAD_AXES}]`);
+  });
+  it('the deferred surface march does the same', () => {
+    expect(MARCH_SURFACE).toContain(`let faceAxes = (*inst)[gSlot * ${REC_VEC4S} + ${REC_HEAD_AXES}].xyz;`);
+  });
+  it('a settled head mesh (baked chunk) hands its own headAxes argument', () => {
+    expect(CHUNK_FACE_SHADE_WGSL).toContain('let faceAxes = headAxes;');
   });
 });

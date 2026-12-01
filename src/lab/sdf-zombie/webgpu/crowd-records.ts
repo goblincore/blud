@@ -18,7 +18,7 @@ export function bareBonesFlag(bare: boolean, boneCount: number): 0 | 1 {
   return bare && boneCount > 0 ? 1 : 0;
 }
 
-export const REC_VEC4S = 22;
+export const REC_VEC4S = 23;
 export const MAX_CROWD_INSTANCES = 64;
 
 export const REC_COUNTS = 0;        // primCount, clusterCount, carveCount, maxBlendK
@@ -63,6 +63,15 @@ export const REC_SPLIT_R = 20;     // x = r (the region sphere's radius about h)
  *  (game-main.ts copyUniformValues), so with the origin in bodyNormCfg every crowd member but the source tested
  *  the map's regions at the source's spawn point and drew the sutures as stray lines or not at all (2026-11-06). */
 export const REC_NMAP_ORIGIN = 21; // xyz origin, w spare
+/** THE FACE SHEET'S HEAD SIZE (face.wgsl.ts): xyz = the head's semi-axes (headAxes), w spare. The face projection
+ *  divides by these. Per-body for the same reason as REC_NMAP_ORIGIN: headCentre and headQuat rode the record, the
+ *  axes did not, so every crowd member projected its face with the SOURCE body's head size, and one zombie melting
+ *  (its head flattened to a third and doubled in width) spread the faces of the others in its room into wide flat
+ *  bands (2026-11-30). Read once per lit pixel where the march hands the face layer its frame, never in the walk. */
+export const REC_HEAD_AXES = 22;   // xyz head semi-axes, w spare
+/** What an omitted `headAxes` writes: the per-view uniform's own default (zombie-gpu.ts defaultUniforms). Never zero,
+ *  which the face layer would divide by. */
+export const DEFAULT_HEAD_AXES: readonly [number, number, number] = [0.12, 0.13, 0.12];
 
 function createRecordNode(attribute: THREE.StorageBufferAttribute, count: number) {
   return storage(attribute, 'vec4', count).toReadOnly();
@@ -91,6 +100,8 @@ export interface RecordSource {
   split?: SplitWarp | null;
   /** Body normal map placement origin (REC_NMAP_ORIGIN). Omitted = the world origin. */
   nmapOrigin?: ArrayLike<number>;
+  /** The face sheet's head semi-axes (REC_HEAD_AXES). Omitted = DEFAULT_HEAD_AXES. */
+  headAxes?: ArrayLike<number>;
 }
 
 export interface CrowdRecords {
@@ -137,6 +148,7 @@ export function createCrowdRecords(capacity = MAX_CROWD_INSTANCES): CrowdRecords
       put4(b + REC_GORE * 4, [s.gore, em ? 1 - (em[0] ?? 1) : 0, em ? 1 - (em[1] ?? 1) : 0, em ? (em[2] ?? 0) : 0]);
       put4(b + REC_BURN * 4, [s.burn, s.burnSec, s.charAmount, 0]);
       put4(b + REC_NMAP_ORIGIN * 4, s.nmapOrigin ?? [0, 0, 0], 0);
+      put4(b + REC_HEAD_AXES * 4, s.headAxes ?? DEFAULT_HEAD_AXES, 0);
       const l = s.lights;
       const lo = b + REC_LIGHTS * 4;
       floats[lo] = l?.[0] ?? -1; floats[lo + 1] = l?.[1] ?? -1;

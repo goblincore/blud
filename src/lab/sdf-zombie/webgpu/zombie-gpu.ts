@@ -1876,6 +1876,8 @@ export function writeViewRecord(
     // The body normal map's placement (setBodyNormal writes it to bodyNormCfg.yzw): per body, because the crowd
     // shares one copy of the uniforms (REC_NMAP_ORIGIN).
     nmapOrigin: [u.bodyNormCfg.value.y, u.bodyNormCfg.value.z, u.bodyNormCfg.value.w],
+    // The face sheet's head size (setHeadShape writes it every frame): per body for the same reason (REC_HEAD_AXES).
+    headAxes: u.headAxes.value.toArray(),
   }, band);
 }
 

@@ -5,12 +5,13 @@
 // after the world hit point, so marchBody, refineBody and the deferred marchSurface all run it.
 import { SPLIT_SHADE } from '../../../../../head-split';
 import { SPLIT_ABL, ablWgsl } from '../../../../split-ablate';
+import { REC_HEAD_AXES, REC_VEC4S } from '../../../../crowd-records';
 
 export const SPLIT_HIT_BLOCK = /* wgsl */ `  // THE HEAD SPLIT. The hit is on ONE rigid piece of its body (hitPiece, the walk's copy of gHitPiece: 0 the unmoved
   // rest and every closed body, 1 / 2 a half turned open by splitTheta), and the body's wounds, rest rows, bones and
   // face live on the CLOSED head. So what is anchored to the body reads the piece's UN-WARPED point pS (the rest
   // anchor, the wound and char masks, the bone taps) or the head frame turned with the piece (the face layer:
-  // faceCentre, faceQuat), and a direction crosses between the two frames by the piece's turn splitQ. Lighting, the
+  // faceCentre, faceQuat; faceAxes, the head's size, does not turn), and a direction crosses between the two frames by the piece's turn splitQ. Lighting, the
   // normal's taps and the probes stay at the world point p.
   // A hit that is not on a turned half takes p, the record's frame and the identity themselves: h + R(a, 0)(p - h) is
   // not bit-equal to p, and a closed body must shade to the bit as it did.
@@ -21,6 +22,9 @@ export const SPLIT_HIT_BLOCK = /* wgsl */ `  // THE HEAD SPLIT. The hit is on ON
   var splitQ = vec4<f32>(0.0, 0.0, 0.0, 1.0);
   var faceCentre = gInstHeadCentre;
   var faceQuat = gInstHeadQuat;
+  // The head's semi-axes, from the HIT body's record (gSlot is the hit slot here: MARCH_TRACE_POST reloaded it). Read
+  // here, once per lit pixel, and not in loadInstance, which runs inside the field fold and has no use for them.
+  let faceAxes = (*inst)[gSlot * ${REC_VEC4S} + ${REC_HEAD_AXES}].xyz;
   if (splitTheta != 0.0) {
     pS = splitMoveBack(p, gInstSplitH.xyz, gInstSplitA.xyz, splitTheta);
     splitQ = vec4<f32>(gInstSplitA.xyz * sin(0.5 * splitTheta), cos(0.5 * splitTheta));

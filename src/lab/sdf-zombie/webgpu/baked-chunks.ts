@@ -211,9 +211,11 @@ export type BakedChunkUniforms = ReturnType<typeof bakedChunkUniforms>;
 // eyes/teeth. Settled heads have no melt animation. What the march's
 // split-hit block hands the layer is declared ahead of it here: the head frame
 // (faceCentre / faceQuat: in the march, the record's frame turned with the hit
-// piece of a split head) is the mesh's own, and a mesh has no cut face.
+// piece of a split head; faceAxes: in the march, the hit body's record) is the
+// mesh's own, and a mesh has no cut face.
 const MESH_FACE_LAYER = `  let faceCentre = headCentre;
   let faceQuat = headQuat;
+  let faceAxes = headAxes;
   let cutFace = 0.0;
 ${FACE_LAYER_WGSL
   .replace(/\balbedo\b/g, 'faceAlbedo').replace(/\bn\b/g, 'nrm')

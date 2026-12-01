@@ -15,7 +15,7 @@ import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import { ZOMBIE } from '../body';
 import { makeChunk } from '../gib-chunks';
 import { ROW_CLUSTER_BOUNDS, ROW_GROUP_BOUNDS, ROW_PRIM_A, ROW_PRIM_BEND } from './march.wgsl';
-import { REC_ANCHOR_BAND, REC_COUNTS, REC_GORE, REC_HALF_REV, REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_R, REC_VEC4S, createCrowdRecords } from './crowd-records';
+import { REC_ANCHOR_BAND, REC_COUNTS, REC_GORE, REC_HALF_REV, REC_HEAD_AXES, REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_R, REC_VEC4S, createCrowdRecords } from './crowd-records';
 import { createCrowdPrimAtlas } from './crowd-atlas';
 import {
   SPLIT_REOPEN_FRAC, forcedSplit, headFrameOf, splitBound, splitDrawDistance, splitFrame, splitHoldBall, splitWarpOf,
@@ -200,6 +200,20 @@ describe('the head split in the view record', () => {
     b.rebind({ sink: atlas.sink(2), records, slot: 2 });
     expect(lanes(records.floats, 2)).toEqual(ZERO);
     a.dispose(); b.dispose(); atlas.texture.dispose();
+  });
+
+  it('writeViewRecord carries the view\'s OWN head axes into its slot (the crowd shares one headAxes uniform)', () => {
+    const records = createCrowdRecords(3);
+    const a = defaultUniforms(blankFaceTexture());
+    const b = defaultUniforms(blankFaceTexture());
+    a.headAxes.value.set(0.0897, 0.137, 0.1055);
+    b.headAxes.value.set(0.1867, 0.0456, 0.2196);   // a melted head
+    writeViewRecord(records, 1, a, new THREE.Vector3());
+    writeViewRecord(records, 2, b, new THREE.Vector3());
+    const at = (slot: number) => Array.from(records.floats.slice((slot * REC_VEC4S + REC_HEAD_AXES) * 4, (slot * REC_VEC4S + REC_HEAD_AXES) * 4 + 3))
+      .map(v => +v.toFixed(4));
+    expect(at(1)).toEqual([0.0897, 0.137, 0.1055]);
+    expect(at(2)).toEqual([0.1867, 0.0456, 0.2196]);
   });
 
   it('writeViewRecord with no split (chunks, the FPV arm) writes zeros over whatever the slot held', () => {

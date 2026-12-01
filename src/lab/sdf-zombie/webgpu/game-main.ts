@@ -348,6 +348,9 @@ import { setLoader } from './game-loader-status';
 import { registerBleed, registerCutBleed, stepGutRopes } from './game-bleed';
 import { headPopDebris } from '../head-pop';
 import { demoRecordStop } from './game-demo-save';
+import { traceSimState } from './game-sim-state';
+import { demoBootMode, demoFileParam } from './demo-boot-mode';
+import { autoplayDemoFile } from './game-demo-autoplay';
 import { createFireSeams } from './game-seams-fire';
 import { createFlailSeams } from './game-seams-flail';
 import { createSkeletonSeams } from './game-seams-skeleton';
@@ -430,7 +433,7 @@ import { acquireVolumeAtlas, bindSkeletonVolume, buildSkeletonSources, releaseSk
 import { GAME_HULL_EXIT_BOUND, GAME_LAST_STEP, GAME_LEVEL_SHADOW, GAME_OMEGA, GAME_RELAX, GAME_WOUND_EARLY_OUT, GAME_WOUND_STEP, SMG_TARGET_CHEST_Y, rebuildCast, setFleshLook, spawnAll, spawnEnemy } from './game-spawn';
 import { arenaRespawn, installArena } from './game-arena';
 import { applyWoundTuning } from './game-wound-tuning';
-import { DemoReplayOpts, applyDemoQuery, demoSynthesize, runDemoReplay } from './game-demo-replay';
+import { DemoReplayOpts, applyDemoQuery, demoSynthesize, openDemoReplay, runDemoReplay } from './game-demo-replay';
 import { applyRig } from './game-ambient-rig';
 import { boneExposedActors, nearestCrowdBody } from './game-crowd-queries';
 import { ENGAGED_RADIUS, FORE_HAND_REST, GRIP_HAND_REST, GUN_REST, SPRITE_TRAIL_ID_BASE, Y_UP, _tmpV, tick } from './game-tick';
@@ -3368,45 +3371,22 @@ async function main() {
   // lights the fuse, release throws (fpv.ts's cook machine). Right button stays
   // a shotgun verb — a bundle has no second barrel.
   ctx.boot.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Every button press and release is QUEUED for the next tick, which applies
+  // it through applyMouseButton (game-player-input.ts) and logs it in the
+  // demo frame — so a recording carries every weapon's clicks, not only the
+  // shotgun's. The listener keeps only the input gates: a press needs pointer
+  // lock (a stray desktop click must not fire), a release is tagged with
+  // whether the pointer was locked (the dynamite throw needs it; the flail,
+  // rod and axe let go anywhere).
   ctx.boot.canvas.addEventListener('mousedown', (e) => {
     if (document.pointerLockElement !== ctx.boot.canvas) return;
     if (ctx.demo.replayActive) return; // the player owns the shot
-    if (!slotReady(ctx.weapon.slotState)) return;            // mid-switch: no verbs at all
-    if (ctx.weapon.slotState.live === 'dynamite') {
-      if (e.button === 0) ctx.dynamite.press = true;        // light it
-      return;
-    }
-    // SLOT 1: a click edge + the held button, read by the tick.
-    if (ctx.weapon.flail?.onMouseDown(e.button)) return;
-    // SLOT 5 (flare): left click only, deferred to the tick like every other edge.
-    if (ctx.weapon.flare?.onMouseDown(e.button)) return;
-    // SLOT 8 (the melter): left click only, deferred to the tick like the flare.
-    if (ctx.weapon.melter?.onMouseDown(e.button)) return;
-    // SLOT 6 (the rod): hold + sweep; the cut lands on release.
-    if (ctx.weapon.rod?.onMouseDown(e.button)) return;
-    // SLOT 7 (the axe): a click starts the combo's next chop.
-    if (ctx.weapon.axe?.onMouseDown(e.button)) return;
-    // SLOT 4 (opt-in launcher prototype): acts only while it is the live slot.
-    if (ctx.weapon.launcher?.onMouseDown(e.button)) return;
-    // Deferred to the tick (see the input seam note): an edge event must land
-    // on exactly one frame or a recording cannot replay it. The dynamite press
-    // above is already a flag the tick consumes, so it is on the same seam.
-    if (e.button === 0) ctx.weapon.pendingFire = 2;
-    else if (e.button === 2) ctx.weapon.pendingFire = 1;
+    ctx.weapon.pendingMouse.push(`d${e.button}`);
   });
-  // The release half of the cook. Without this the bundle could only ever cook
-  // to an overcook, which is not the weapon.
   window.addEventListener('mouseup', (e) => {
-    if (e.button !== 0) return;
-    if (document.pointerLockElement !== ctx.boot.canvas) return;
-    if (ctx.weapon.slotState.live !== 'dynamite') return;
-    ctx.dynamite.release = true;
+    if (ctx.demo.replayActive) return;
+    ctx.weapon.pendingMouse.push(`${document.pointerLockElement === ctx.boot.canvas ? 'u' : 'x'}${e.button}`);
   });
-  // The flail's release: no pointer-lock check, so letting go anywhere ends a held chain.
-  window.addEventListener('mouseup', (e) => ctx.weapon.flail?.onMouseUp(e.button));
-  // The rod's release: likewise unlocked, so letting go anywhere ends the sweep.
-  window.addEventListener('mouseup', (e) => ctx.weapon.rod?.onMouseUp(e.button));
-  window.addEventListener('mouseup', (e) => ctx.weapon.axe?.onMouseUp(e.button));
   // The seam for the grapeshot dispatch: a view-model hangs off this group,
   // which rides the camera every frame.
   // The FOV-compensation rig sits between the camera and everything the
@@ -5875,8 +5855,21 @@ async function main() {
     // carries the frame it was recorded in.
     if (ctx.telemetry.telemetry.active) ctx.telemetry.gpuFrame = beginPassFrame();
     tick(ctx, Math.min(dt, 1 / 20));
+    // Recording or replaying: log this tick's sim state, the replay's measure.
+    if (ctx.demo.stateTrace) traceSimState(ctx, ctx.demo.stateTrace);
     if (ctx.demo.frameCount++ % 10 === 0) updateHud(ctx);
   });
+  // ?demo=record / ?demo=replay (demo-boot-mode.ts). Armed HERE, the moment the
+  // tick is installed and before the loop can run it: a recording's frame 0 is
+  // then the page's first tick, and a replay page never ticks on its own.
+  ctx.demo.bootMode = demoBootMode(location.search);
+  if (ctx.demo.bootMode === 'record') demoRecordStart(ctx, { fromBoot: true });
+  else if (ctx.demo.bootMode === 'replay') {
+    ctx.boot.handle.setLoopRunning(false);
+    // ?demofile=<name>|latest: play that saved recording by itself.
+    const demofile = demoFileParam(location.search);
+    if (demofile) void autoplayDemoFile(ctx, demofile);
+  }
   updateHud(ctx);
 
   // -----------------------------------------------------------------------
@@ -6071,8 +6064,10 @@ async function main() {
   // -------------------------------------------------------------------------
   mark('demo-start');
 
-  /** The F7 HUD line, created lazily and parked above the telemetry controls. */
-  ctx.demo.hudEl = null;
+  // The F7 HUD line (ctx.demo.hudEl) is created lazily and starts null in
+  // makeDemoState. It is NOT reset here: ?demo=record arms the recorder (and
+  // creates the line) earlier in boot, and a reset orphaned that element — a
+  // second, frozen "REC frames: 0" line stayed on screen.
 
   // F7 toggles the input recorder. F8/F9 are telemetry (game-telemetry-controls).
   window.addEventListener('keydown', (e) => {
@@ -6157,6 +6152,42 @@ async function main() {
     },
     /** Recordings on disk, newest first. */
     demoList: () => fetch('/__lab/list-demos', { cache: 'no-store' }).then(r => r.json() as Promise<string[]>),
+    /** FRAME-BY-FRAME REPLAY, for capture scripts. Open a recording (a
+     *  DemoFile or a URL path to one) on a fresh `?demo=replay` page, then
+     *  `demoReplayStep(n)` plays n frames and resolves once the last one is
+     *  drawn and the GPU is idle, so the canvas IS that frame — screenshot it
+     *  — and `demoReplayClose()` restores the page and returns the summary.
+     *  See docs/tasks/engineering.md "Recording and replaying a run". */
+    demoReplayOpen: async (fileOrPath: DemoFile | string) => {
+      if (ctx.demo.replaySession && !ctx.demo.replaySession.done) throw new Error('demoReplayOpen: a replay is already open (demoReplayClose() first)');
+      const file = typeof fileOrPath === 'string'
+        ? await fetch(fileOrPath, { cache: 'no-store' }).then((r) => {
+          if (!r.ok) throw new Error(`demoReplayOpen: fetch ${fileOrPath} -> ${r.status}`);
+          return r.json() as Promise<DemoFile>;
+        })
+        : fileOrPath;
+      ctx.demo.replaySession = await openDemoReplay(ctx, file);
+      return { total: ctx.demo.replaySession.total, fromBoot: file.meta?.fromBoot === true, traced: Array.isArray(file.meta?.stateTrace) };
+    },
+    demoReplayStep: async (n = 1) => {
+      if (!ctx.demo.replaySession) throw new Error('demoReplayStep: no replay open (demoReplayOpen first)');
+      let last: { frame: number; stateHash: string; matches: boolean | null } | null = null;
+      let mismatches = 0;
+      for (let i = 0; i < Math.max(1, Math.floor(n)); i++) {
+        const r = await ctx.demo.replaySession.stepOne();
+        if (!r) break;
+        last = r;
+        if (r.matches === false) mismatches++;
+      }
+      await ctx.boot.handle.resolveGpu();
+      return { ...(last ?? { frame: ctx.demo.replaySession.frame - 1, stateHash: null, matches: null }), mismatches, done: ctx.demo.replaySession.done, total: ctx.demo.replaySession.total };
+    },
+    demoReplayClose: (opts: { resume?: boolean } = {}) => {
+      if (!ctx.demo.replaySession) return null;
+      const r = ctx.demo.replaySession.close(opts);
+      ctx.demo.replaySession = null;
+      return r;
+    },
     demoReplay: (fileOrPath: DemoFile | string, opts: DemoReplayOpts = {}) => {
       if (typeof fileOrPath === 'string') {
         return fetch(fileOrPath, { cache: 'no-store' })

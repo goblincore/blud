@@ -47,11 +47,13 @@ export const FACE_LAYER_WGSL = /* wgsl */ `  // Emissive mask from the face shee
     // front — nose mass out the ear, eyes off the brow. Rotation by the
     // CONJUGATE of the head quaternion (v' = v + 2*cross(-q.xyz, cross(-q.xyz, v) + q.w*v)).
     // faceCentre / faceQuat are the head frame THE CALLER hands this layer: the record's, or, for a hit on a half of
-    // a split head, the record's turned open with that half (split-hit.wgsl.ts), so the sheet rides the half.
+    // a split head, the record's turned open with that half (split-hit.wgsl.ts), so the sheet rides the half. faceAxes,
+    // the head's semi-axes, too: in the march the HIT body's own record (REC_HEAD_AXES), never the per-view head-axes
+    // uniform, which the crowd shares across a type (one melted zombie spread every other face in its room flat).
     let hql = -faceQuat.xyz;
     let hpv = p - faceCentre;
     let hrot = hpv + 2.0 * cross(hql, cross(hql, hpv) + faceQuat.w * hpv);
-    let hs = hrot / max(headAxes, vec3<f32>(1e-4, 1e-4, 1e-4));
+    let hs = hrot / max(faceAxes, vec3<f32>(1e-4, 1e-4, 1e-4));
     var raw = vec2<f32>(hs.x * forward, hs.y);
     if (faceCfg2.x > 0.5) {
       let dir = normalize(hs);
