@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchedSkin, rimColour, type FaceWindow } from './face-skin';
+import { dividedSheet, matchedSkin, rimColour, rimMultiplier, type FaceWindow } from './face-skin';
 
 const WIN: FaceWindow = { cx: 0.5, cy: 0.5, rx: 0.4, ry: 0.4 };
 
@@ -56,5 +56,36 @@ describe('matchedSkin', () => {
 
   it('bounds the ratio and the result', () => {
     expect(matchedSkin([0.2, 0.2, 0.9], [0, 0.9, 0.3], [0.9, 0.001, 0.9])).toEqual([0.8, 0.05, 1]);
+  });
+});
+
+describe('rimMultiplier', () => {
+  it('is 1 where the sheet is transparent, whatever its colour', () => {
+    const c = rimMultiplier(picture(64, [10, 20, 30], [10, 20, 30], 0.5, () => 0), 64, 64, WIN, 1)!;
+    for (const v of c) expect(v).toBeCloseTo(1, 5);
+  });
+
+  it('is rgb / mean where the sheet is opaque, the middle left out', () => {
+    const c = rimMultiplier(picture(64, [64, 128, 255], [0, 0, 0], 0.5), 64, 64, WIN, 0.5)!;
+    expect(c[0]).toBeCloseTo(64 / 255 / 0.5, 4);
+    expect(c[1]).toBeCloseTo(128 / 255 / 0.5, 4);
+    expect(c[2]).toBeCloseTo(2, 4);
+  });
+
+  it('mixes by alpha', () => {
+    const c = rimMultiplier(picture(64, [0, 0, 0], [0, 0, 0], 0.5, () => 51), 64, 64, WIN, 1)!;
+    expect(c[0]).toBeCloseTo(0.8, 4);
+  });
+});
+
+describe('dividedSheet', () => {
+  it('divides colour a channel at a time and keeps alpha', () => {
+    const out = dividedSheet([100, 100, 100, 7], [2, 0.5, 1]);
+    expect(Array.from(out)).toEqual([50, 200, 100, 7]);
+  });
+
+  it('keeps the ratio within 1/4 .. 4 and the bytes within 0..255', () => {
+    const out = dividedSheet([200, 100, 0, 255], [0.01, 100, 1]);
+    expect(Array.from(out)).toEqual([255, 25, 0, 255]);
   });
 });

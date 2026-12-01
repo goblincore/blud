@@ -291,7 +291,7 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   const face = name === 'zombie'
     ? { tex: ctx.vfx.faceTex, atlas: ctx.vfx.faceAtlas, mean: ZOMBIE_FLAT.mean }
     : faceFor(ctx, name);
-  view.setFaceTexture(face.tex, face.atlas, face.mean);
+  view.setFaceTexture(face.tex, face.atlas, ctx.vfx.faceMean.get(name) ?? face.mean);
   // The character's baked BODY NORMAL MAP, if it has one (body-normal-load.ts). Async: the body shades without
   // it for the frames the PNG takes to arrive, then the crowd type picks it up from this view by reference.
   const bodyNormalSpec = characterEntry(name).bodyNormal;

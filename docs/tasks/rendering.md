@@ -209,6 +209,52 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   coloured face and a two-colour face (the half-purple wax) gets one in-between colour; the edge where the
   painted detail stops is still visible from the side; painted parts (his green hair cap) keep their paint; his
   bare arms change too (wanted: they are the same skin). **The owner has seen stills only.**
+- [x] **Generated skins, step 1: faces for the rest of the cast** (2026-12-01; scripts in
+  [`docs/dev-notes/2026-12-01-generated-skins/`](../dev-notes/2026-12-01-generated-skins/)). The soldier's sheet is a
+  whole picture of a face pasted on (`decal 1`); the butcher, deadeye and flayer wear a soft stain MULTIPLIER
+  (`decal 0`: rgb times the flesh where the alpha is set, its luminance the relief), the tallow the same by
+  luminance only (`blendLuma` on by default), and the zombie a shared 64 x 64 luminance mask whose bright texels
+  glow. None has a picture of the face to repaint, so the model paints over a RENDER of the head:
+  `skin-views.ts` marches the rest body through the body-normal bake's own GPU field (`scripts/lib/dawn-field.ts`,
+  a lockstep sphere trace, about 1 s) straight into the sheet's own coordinates (each texel the head point the face
+  layer samples it at: `headShape()`, the sheet's projection), with its depth and a plain lit render.
+  `skin_face.py` paints over that (SD 1.5, depth ControlNet held at 0.8 to the head's own depth, so the SDF's
+  sockets, nose and mouth stay the character's; about 50 s a face with nothing else on the GPU) and turns the
+  painting into a multiplier: painting / (flesh colour x shading), stored at HALF so it can lighten as well as
+  darken. The game side: `setFaceImage(name, url, { mean: 0.5 })` (`mean`, new, the level the sheet is divided by:
+  `ctx.vfx.faceMean`, default empty, read by the spawn), and `matchSkin` for a multiply sheet moves the skin by the
+  rim's MULTIPLIER and wears the sheet divided by the same ratio, so the face stays as painted (`face-skin.ts`
+  `rimMultiplier`, `dividedSheet`, pure, tested). The zombie: the multiplier's luminance x 0.406 (its mean), kept
+  under the 0.88 glow cut, shrunk to 64 x 64, its own bright eye texels pasted back, so only the eyes glow, where
+  the per-eye glow switch expects them. **Seen in the arena** (four looks: rot, flayed, filth, burnt; near, 55
+  degrees round, 2.6 m; `.lab-tmp/skins/stills/step1-faces-*.jpg`): every one sits on its own head. Limits: the
+  butcher's respirator and the flayer's helmet hide most of their faces; the skin match makes rot faces' bodies
+  pale grey-green to near white in the arena's bright key (the match is to the rim, which the painting keeps
+  light); a luminance sheet (tallow, zombie) carries no colour, so its skin never moves; nothing glows that the
+  stock did not. **The owner saw stills: "those look quite good".**
+- [x] **Generated skins, step 2: body relief** (2026-12-01). The baked body normal atlas (rest-space cylinder regions,
+  `body-normal-bake/regions.ts`) takes a new picture of the same size and header with no engine change:
+  `__sdfGame.setBodyNormalImage(name, url | null)` (`game-seams-face.ts`, off unless called) puts it into the ONE
+  texture every body of the character shares. **How the model is held to the body:** NOT in atlas space (an unrolled
+  cylinder is a strip the model has never seen, and wallpaper is what it paints there): `skin-views.ts` renders four
+  orthographic views of the rest body (front, right, back, left, one scale) and `skin_body.py` paints each held to
+  its own depth, from a plain lit render in the character's flesh colour. It sees a body: on the butcher's rot
+  skin it painted a ribcage and sternum on the chest, a spine and ribs on the back, a sunken belly. The relief is
+  each painting's luminance band-passed (about 3 to 30 mm; the painted lighting goes, folds and creases stay),
+  dark sinks. **Seams:** `skin-views.ts` also marches every atlas texel's own ray (the bake's `frame.ts`, its
+  region's limb only), so each texel knows its rest skin point; it reads each view that SEES that point (within 12
+  mm, the painting's own white ground left out) weighted by cos^2 of its facing. Two regions that meet on the body
+  read the same paint there, so region seams are continuous by construction; what remains is where two views'
+  paintings disagree (softened by the weights) and the 24% of skin no view sees (armpits, inner arms, filled from
+  atlas neighbours). Normals from the height's metric gradient in the bake's tangent frame; `--keep` folds the
+  baked `.detail` muscles back in (whiteout blend). **Seen on the butcher** (`.lab-tmp/skins/stills/step2-*.jpg`):
+  at 6 mm a unit of luminance nothing showed; at 30 mm the ribcage stands in ridges across the chest and the back
+  is ribbed; 60 mm is crinkly. With the rot face and matched skin together it is one pale ribbed ghoul (owner had
+  asked to see a fully skinned character). Limits: about 1.5 min a view with the GPU free (7 min while the other
+  session's teacher server was resident and the machine swapped), so 6 min a body; the butcher's kit covers his
+  legs, back plate and mouth; the relief is fine-grained, a little noisy at 60 mm; the matched skin does not carry
+  the painting's colour (green, dark), which is step 3. **Owner look pending.** Next: step 3, the body colour (the
+  same projection already writes a colour atlas, `-body-c.png`; it needs a march block), and step 4, shape.
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the
