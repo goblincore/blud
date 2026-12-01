@@ -7,7 +7,7 @@
 //
 //   LAB_TMP=.lab-tmp LAB_VITE_PORT=5398 LAB_CDP_PORT=9398 scripts/native-spike/servers.sh \
 //     node docs/dev-notes/2026-12-01-generated-skins/check-skin.mjs 5398 9398 <out dir> <character> <headY> \
-//     [--faces a.png,b.png] [--mean 0.5] [--match] [--bodies x.png,y.png] [--wear face.png] [--query bodycolour]
+//     [--faces a.png,b.png] [--mean 0.5] [--match] [--bodies x.png,y.png] [--wear face.png] [--query bodycolour] [--source variant.blob]
 //
 // Faces: stands near (0.8 m), side (55 degrees round, with --match only) and far (2.6 m), aimed at the head; with
 // --match each face is taken as it is and with { matchSkin: true }. Bodies: front (1.8 m), side (90 degrees),
@@ -34,6 +34,14 @@ for (let i = 0; ; i++) {
 }
 for (let i = 0; i < 240 && !(await evaluate('__sdfGame.zombies().length')); i++) await sleep(500);
 await sleep(2500);
+// --source variant.blob: that .blob in place of the character's own (skin-shape.ts's shape suggestion), the enemy
+// respawned to build it.
+const SOURCE = opt('--source');
+if (SOURCE) {
+  console.log('source', await evaluate(`fetch('${url(SOURCE)}').then(r => r.text()).then(t => { const n = __sdfGame.setCharacterSource('${WHO}', t); __sdfGame.arena(0); return n + ' chars'; })`));
+  for (let i = 0; i < 240 && !(await evaluate('__sdfGame.zombies().length')); i++) await sleep(500);
+  await sleep(3000);
+}
 await evaluate('__sdfGame.setViewModelVisible?.(false); 1');   // the player's weapon would cover the body
 const stand = (d, turn, aimY) => evaluate(`(() => {
   __sdfGame.freeze(true);

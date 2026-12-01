@@ -13,7 +13,7 @@ character DECLARES, where the hand-made ones live; the console hooks are only th
 | after step 2 (the flesh and head are fixed): **a face** | `skin-views.ts <name> <dir> head`, `skin_face.py` | `__sdfGame.setFaceImage(name, url, { mean: 0.5, matchSkin })` | `faces/<name>-<label>-face.png` (`install_skin.py face`), the `.blob` sheet's `image`, the registry `face` with `mean: 0.5` |
 | step 3, after the `.detail` bake: **generated relief** | `skin-views.ts <name> <dir> body`, `skin_body.py --depth 30 --keep 1` | `__sdfGame.setBodyNormalImage(name, url)` | `<name>-<label>-body-n.png` + `.json` (`install_skin.py body`), the registry `bodyNormal` |
 | step 3 again: **body colour** | the same `skin_body.py` run (its `-body-nc.png`: the atlas with a colour band below) | a game started with `?bodycolour`, then `setBodyNormalImage(name, url)` | the same atlas file (`install_skin.py body` takes either); drawn only while `?bodycolour` is on, so shipping one needs the flag made a default |
-| step 2, as a suggestion: **shape** | (not built: the relief's swellings as candidate `.blob` prims for the author to keep or not) | `__sdfGame.setCharacterSource` then `arena(0)` | `.blob` lines |
+| step 2, as a suggestion: **shape** | `skin-shape.ts <name> <views> <height.npy> <out> [--proud 0.03]` (the relief's swellings as `.blob` lumps, each measured) | `__sdfGame.setCharacterSource(name, text)` then `__sdfGame.arena(0)` | the `.lines` the author keeps, pasted into the `.blob` |
 
 A re-baked `.detail` does not need a repaint: `skin_body.py --paints <dir>` re-projects the saved paintings onto the
 new atlas in seconds. Ship only pictures painted with SD 1.5 and its depth ControlNet (Hyper-SD has no stated
@@ -27,6 +27,7 @@ licence), and nothing derived from extracted Blood assets.
 | `skin_common.py` | The model (SD 1.5 + depth ControlNet, offline), the looks, blur helpers. |
 | `check-skin.mjs` | Arena stills: faces (near, side, far; `--match`), bodies (front, side, back, far), `--wear` a face during the body stands. |
 | `contact.py` | Side-by-side sheet of a check's stills. |
+| `skin-shape.ts` | Shape suggestion: the painted relief's swellings as `.blob` lumps, folded into a variant `.blob`, built and measured. |
 | `install_skin.py` | A chosen candidate into `public/assets/lab/` under its own name, and the lines that declare it (it edits neither the `.blob` nor the registry). |
 
 Run (model root and python are the dream worktree's; outputs under `.lab-tmp/`, gitignored):
@@ -50,5 +51,5 @@ __sdfGame.setFaceImage('butcher', '/.lab-tmp/skins/try/butcher-rot-face.png', { 
 ```
 
 `null` in place of a url puts the character's own back. The zombie's 64 x 64 sheet is worn without `mean` (it keeps its own 0.406); every other generated sheet with `mean: 0.5`.
-`__sdfGame.setCharacterSource(name, src | null)` (for the shape step, then `__sdfGame.arena(0)` to respawn) is in
-but not yet exercised.
+`__sdfGame.setCharacterSource(name, src | null)` previews a shape variant (then `__sdfGame.arena(0)` respawns the
+enemy); check-skin.mjs `--source variant.blob` does both.

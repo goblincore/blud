@@ -284,6 +284,30 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   pale flesh out, so colour shows mostly in the dark parts; 24 to 40% of the skin no view sees takes its
   neighbours' colour; shipping a colour skin needs the flag made a default (a march golden re-record, the owner's
   call). **Owner look pending.**
+- [x] **Generated skins, step 4: shape, as `.blob` suggestions** (2026-12-01). `skin-shape.ts` takes the relief a
+  body skin painted (`skin_body.py`'s `-height.npy`) and turns its strongest SWELLINGS (positive peaks of the height
+  band-passed at about 1 to 5 cm, at least 6 cm apart, up to 14 on the torso and 3 a limb region, none where another
+  part covers the region's skin) into ordinary `.blob` lines: `blob <limb> on <bone> at= offset= r= blend= [side=]`,
+  a sphere sunk so 4 mm (weakest) to `--proud` (strongest) stands out, on the nearest bone of its own limb, the
+  offset in rest metres as the `.detail` generators write it. It folds them into the body block, BUILDS the variant
+  and measures each lump against the stock skin along the same normal (all within 2 mm of what was asked) and the
+  cluster budget (64), and writes the lines (to keep, edit or drop) and a whole variant `.blob`. Preview:
+  `__sdfGame.setCharacterSource(name, text)` (new, off unless called: puts a source in place of the registry's
+  for bodies spawned after; the body cache keys on the whole source) and `__sdfGame.arena(0)`. **Seen on the zombie
+  and the butcher with their rot skins** (`.lab-tmp/skins/stills/step4-*.jpg`): at 14 mm the outline is only a
+  little lumpier; at 30 mm (`--proud 0.03`) the shoulders, arms and torso outline swell into knobs, a lumpy,
+  diseased body, and with the rot skin a swollen corpse. The lumps follow the painting's bright peaks, not anatomy:
+  a suggestion, not a fit. **Cost:** the zombie goes from 29 prims to 68 (torso cluster 6 to 20), the butcher 43
+  to 69: no shader change and no compile, ordinary march rules (no march-safety change), but a close-up body folds
+  that many more prims (not measured). **Displacement in the march instead, not built:** reading the atlas height in
+  the FIELD means the region lookup (five taps a region) and four taps at every walk step of every body near the
+  ray, a Lipschitz bound raised by the displacement's slope (shorter steps, more of them), a change to the field
+  text that recompiles every march variant (80 to 100 s) and re-records the march golden; a post-hit refine
+  against the displaced field would only move the outline within its band. Prims are the feasible route.
+  **For the authoring flow:** yes, the lines are `.blob` text in the skill's own conventions, so the author keeps
+  what reads. Next on the same route (owner, 2026-12-01): the base zombie's face scarier, the nose gone and the
+  mouth and nasal cavity open, as `carve` lines (the painting's deep places are the carve suggestions). **Owner look
+  pending.**
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the
