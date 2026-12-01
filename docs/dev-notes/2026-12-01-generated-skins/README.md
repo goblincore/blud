@@ -3,6 +3,22 @@
 The image model paints a character's skin ONCE; the enemy then wears it as an ordinary enemy at no cost a frame.
 Record and results: [`docs/tasks/rendering.md`](../../tasks/rendering.md) ("Generated skins").
 
+**An authoring tool, not a runtime one** (owner, 2026-12-01: "run it on my machine for dev purposes and have
+predefined skins for now", "more interested in this as part of the character authoring flow"). The model runs on the
+dev machine only; nothing is generated at level start and no model ships. Each stage ends in an ordinary asset the
+character DECLARES, where the hand-made ones live; the console hooks are only the preview.
+
+| Stage (the skill's default pipeline) | The author runs | Previews with | Commits |
+| --- | --- | --- | --- |
+| after step 2 (the flesh and head are fixed): **a face** | `skin-views.ts <name> <dir> head`, `skin_face.py` | `__sdfGame.setFaceImage(name, url, { mean: 0.5, matchSkin })` | `faces/<name>-<label>-face.png` (`install_skin.py face`), the `.blob` sheet's `image`, the registry `face` with `mean: 0.5` |
+| step 3, after the `.detail` bake: **generated relief** | `skin-views.ts <name> <dir> body`, `skin_body.py --depth 30 --keep 1` | `__sdfGame.setBodyNormalImage(name, url)` | `<name>-<label>-body-n.png` + `.json` (`install_skin.py body`), the registry `bodyNormal` |
+| step 3 again, later: **body colour** | (not built: needs a march block) | | |
+| step 2, as a suggestion: **shape** | (not built: the relief's swellings as candidate `.blob` prims for the author to keep or not) | `__sdfGame.setCharacterSource` then `arena(0)` | `.blob` lines |
+
+A re-baked `.detail` does not need a repaint: `skin_body.py --paints <dir>` re-projects the saved paintings onto the
+new atlas in seconds. Ship only pictures painted with SD 1.5 and its depth ControlNet (Hyper-SD has no stated
+licence), and nothing derived from extracted Blood assets.
+
 | File | What |
 | --- | --- |
 | `skin-views.ts` | Renders the REST body on the GPU (the body-normal bake's field): the head in face-sheet coordinates, four orthographic body views, and every body-normal atlas texel's skin point. |
@@ -11,6 +27,7 @@ Record and results: [`docs/tasks/rendering.md`](../../tasks/rendering.md) ("Gene
 | `skin_common.py` | The model (SD 1.5 + depth ControlNet, offline), the looks, blur helpers. |
 | `check-skin.mjs` | Arena stills: faces (near, side, far; `--match`), bodies (front, side, back, far), `--wear` a face during the body stands. |
 | `contact.py` | Side-by-side sheet of a check's stills. |
+| `install_skin.py` | A chosen candidate into `public/assets/lab/` under its own name, and the lines that declare it (it edits neither the `.blob` nor the registry). |
 
 Run (model root and python are the dream worktree's; outputs under `.lab-tmp/`, gitignored):
 

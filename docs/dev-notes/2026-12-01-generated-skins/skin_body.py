@@ -148,8 +148,9 @@ for look in LOOK_LIST.split(','):
     tag = f'{NAME}-{look}-{SEED}'
     paints, reliefs, colours = [], [], []
     for k, v in enumerate(views):
-        if PAINTS:
-            img = Image.open(f'{PAINTS}/{tag}-view{k}.png').convert('RGB')
+        done = f'{OUT}/{tag}-view{k}.png'
+        if PAINTS or os.path.exists(done):   # a saved painting (--paints, or a run stopped part way) is reused
+            img = Image.open(f'{PAINTS}/{tag}-view{k}.png' if PAINTS else done).convert('RGB')
         else:
             img = paint(pipe, f'{LOOKS[look][1]}, {SIDE[k]}, {FRAME}', v['init'], v['depth'], FAR, HOLD, 500 + SEED, steps=24)
             img.save(f'{OUT}/{tag}-view{k}.png')

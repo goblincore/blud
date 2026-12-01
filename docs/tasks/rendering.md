@@ -209,6 +209,16 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   coloured face and a two-colour face (the half-purple wax) gets one in-between colour; the edge where the
   painted detail stops is still visible from the side; painted parts (his green hair cap) keep their paint; his
   bare arms change too (wanted: they are the same skin). **The owner has seen stills only.**
+- [~] **Generated skins are an AUTHORING tool; the game ships predefined skins** (owner, 2026-12-01: "run it on my
+  machine for dev purposes and have a predefined skins for now", "more interested in this a part of the character
+  authoring flow"). The model runs on the dev machine only: nothing is generated at level start, no model ships.
+  Each stage ends in an asset the character declares where the hand-made ones live (a face sheet under
+  `public/assets/lab/faces/` named in the `.blob`'s `sheet` and the registry's `face`, with `mean: 0.5`; a body
+  normal atlas beside the baked one, named in the registry's `bodyNormal`), copied there and printed as
+  declaration lines by `install_skin.py` (it edits neither file). The console seams are the preview. Stages against
+  the skill's default pipeline, and what it would need to gain: in the
+  [README](../dev-notes/2026-12-01-generated-skins/README.md). Only SD 1.5 and its depth ControlNet paint anything
+  committed (Hyper-SD has no stated licence). **No generated skin is declared yet: the owner picks which.**
 - [x] **Generated skins, step 1: faces for the rest of the cast** (2026-12-01; scripts in
   [`docs/dev-notes/2026-12-01-generated-skins/`](../dev-notes/2026-12-01-generated-skins/)). The soldier's sheet is a
   whole picture of a face pasted on (`decal 1`); the butcher, deadeye and flayer wear a soft stain MULTIPLIER
