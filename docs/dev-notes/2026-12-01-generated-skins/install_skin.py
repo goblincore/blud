@@ -50,7 +50,8 @@ if KIND == 'face':
     print(f'painted with {MODEL}' + (f', look {EXTRA[0]}, seed {EXTRA[1]}' if len(EXTRA) > 1 else '') + ' (docs/dev-notes/2026-12-01-generated-skins/skin_face.py)')
 elif KIND == 'body':
     stock = Image.open(f'{LAB}/{NAME}-body-n.png')
-    assert img.size == stock.size, f'{SRC} is {img.size}, the stock atlas {stock.size}'
+    colour = img.size == (stock.size[0], stock.size[1] * 2)          # a -body-nc.png: the colour band below
+    assert img.size == stock.size or colour, f'{SRC} is {img.size}, the stock atlas {stock.size} (or twice as tall)'
     meta = json.load(open(f'{LAB}/{NAME}-body-n.json'))
     meta['painted'] = {'by': 'docs/dev-notes/2026-12-01-generated-skins/skin_body.py', 'model': MODEL,
                        **dict(zip(['look', 'seed', 'depthMm', 'keepBaked'], EXTRA))}
@@ -59,6 +60,9 @@ elif KIND == 'body':
     json.dump(meta, open(f'{LAB}/{file}.json', 'w'), indent=2)
     open(f'{LAB}/{file}.json', 'a').write('\n')
     print(f'wrote public/assets/lab/{file}.png and .json (the baked regions, plus how it was painted)')
+    if colour:
+        print('it carries the BODY COLOUR band (header version 3): drawn only while march/body-colour-flag.ts is on,')
+        print('which today means ?bodycolour; shipping it needs that flag made a default (a march golden re-record).')
     print('declare (character-registry.ts):')
     print(f"  bodyNormal: {{ url: '/assets/lab/{file}.png', meta: '/assets/lab/{file}.json', strength: 1 }},")
 else:

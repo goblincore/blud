@@ -12,7 +12,7 @@ character DECLARES, where the hand-made ones live; the console hooks are only th
 | --- | --- | --- | --- |
 | after step 2 (the flesh and head are fixed): **a face** | `skin-views.ts <name> <dir> head`, `skin_face.py` | `__sdfGame.setFaceImage(name, url, { mean: 0.5, matchSkin })` | `faces/<name>-<label>-face.png` (`install_skin.py face`), the `.blob` sheet's `image`, the registry `face` with `mean: 0.5` |
 | step 3, after the `.detail` bake: **generated relief** | `skin-views.ts <name> <dir> body`, `skin_body.py --depth 30 --keep 1` | `__sdfGame.setBodyNormalImage(name, url)` | `<name>-<label>-body-n.png` + `.json` (`install_skin.py body`), the registry `bodyNormal` |
-| step 3 again, later: **body colour** | (not built: needs a march block) | | |
+| step 3 again: **body colour** | the same `skin_body.py` run (its `-body-nc.png`: the atlas with a colour band below) | a game started with `?bodycolour`, then `setBodyNormalImage(name, url)` | the same atlas file (`install_skin.py body` takes either); drawn only while `?bodycolour` is on, so shipping one needs the flag made a default |
 | step 2, as a suggestion: **shape** | (not built: the relief's swellings as candidate `.blob` prims for the author to keep or not) | `__sdfGame.setCharacterSource` then `arena(0)` | `.blob` lines |
 
 A re-baked `.detail` does not need a repaint: `skin_body.py --paints <dir>` re-projects the saved paintings onto the

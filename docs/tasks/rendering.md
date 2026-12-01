@@ -265,6 +265,25 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   legs, back plate and mouth; the relief is fine-grained, a little noisy at 60 mm; the matched skin does not carry
   the painting's colour (green, dark), which is step 3. **Owner look pending.** Next: step 3, the body colour (the
   same projection already writes a colour atlas, `-body-c.png`; it needs a march block), and step 4, shape.
+- [x] **Generated skins, step 3: body colour, behind `?bodycolour`** (2026-12-01). Step 2 read as more than a
+  texture (a ribcage where the chest is), so the painting's colour goes on the body too. **No new binding, uniform
+  or block:** the colour rides in the SAME texture as the body normals, a second band of the same layout below
+  them (twice the height), the header's version byte 3 saying it is there; each texel the painting as a multiplier
+  of the plain flesh (painting / (flesh x shading), per view, carried onto the atlas like the relief), stored at
+  half, alpha its weight. The body-normal block reads it with its own four taps' coordinates, under its own mask
+  (off the face sheet, gloss, metal, painted prims, wounds, cut faces): `albedo *= rgb x 2`. **Behind a compile-time
+  flag, off by default** (`march/body-colour-flag.ts`, `?bodycolour`, the `shade-bound-flag.ts` contract): off, the
+  shader text is byte-identical (the march golden passes unchanged, no recompile); on, four more texture loads per
+  lit body pixel on an atlas with a band and one compare on any other, and a cold compile of the changed shader
+  (the usual 80 to 100 s). Tests: `body-colour.wgsl.test.ts` (the switch, the band's rows, the mask). One fault on
+  the way: three keeps a GPU texture at its first size, so the taller picture was cut to the old height and the
+  shader read the middle of the normals (magenta bodies); `setBodyNormalImage` now disposes the texture when the
+  height changes. **Seen in the arena with `?bodycolour`** (`.lab-tmp/skins/stills/step3-*.jpg`): the zombie's rot
+  body a dark open ribcage over greenish rot front and back, flayed red muscle all over, filth a raw belly; the
+  butcher fully skinned (rot face, matched skin, green ribbed body, relief). Limits: the arena's key light washes
+  pale flesh out, so colour shows mostly in the dark parts; 24 to 40% of the skin no view sees takes its
+  neighbours' colour; shipping a colour skin needs the flag made a default (a march golden re-record, the owner's
+  call). **Owner look pending.**
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the

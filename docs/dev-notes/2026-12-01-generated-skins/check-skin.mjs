@@ -7,7 +7,7 @@
 //
 //   LAB_TMP=.lab-tmp LAB_VITE_PORT=5398 LAB_CDP_PORT=9398 scripts/native-spike/servers.sh \
 //     node docs/dev-notes/2026-12-01-generated-skins/check-skin.mjs 5398 9398 <out dir> <character> <headY> \
-//     [--faces a.png,b.png] [--mean 0.5] [--match] [--bodies x.png,y.png] [--wear face.png]
+//     [--faces a.png,b.png] [--mean 0.5] [--match] [--bodies x.png,y.png] [--wear face.png] [--query bodycolour]
 //
 // Faces: stands near (0.8 m), side (55 degrees round, with --match only) and far (2.6 m), aimed at the head; with
 // --match each face is taken as it is and with { matchSkin: true }. Bodies: front (1.8 m), side (90 degrees),
@@ -21,11 +21,11 @@ const [vite, cdp, OUT, WHO, headY, ...rest] = process.argv.slice(2);
 const VITE = Number(vite), CDP = Number(cdp), HEAD_Y = Number(headY);
 const opt = (name) => { const i = rest.indexOf(name); return i < 0 ? null : rest[i + 1]; };
 const FACES = (opt('--faces') ?? '').split(',').filter(Boolean), BODIES = (opt('--bodies') ?? '').split(',').filter(Boolean);
-const MEAN = opt('--mean'), MATCH = rest.includes('--match');
+const MEAN = opt('--mean'), MATCH = rest.includes('--match'), QUERY = opt('--query') ?? '';
 const url = (f) => '/' + relative(process.cwd(), resolve(f));
 mkdirSync(OUT, { recursive: true });
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: 800, height: 600 });
-await send('Page.navigate', { url: `http://localhost:${VITE}/sdf-game.html?level=arena&spawn=${WHO}&vhs=off` });
+await send('Page.navigate', { url: `http://localhost:${VITE}/sdf-game.html?level=arena&spawn=${WHO}&vhs=off${QUERY ? '&' + QUERY : ''}` });
 for (let i = 0; ; i++) {
   await sleep(500);
   const phase = await evaluate('window.__warmGate?.phase ?? "pending"').catch(() => 'pending');

@@ -33,8 +33,9 @@
 #   <dream venv python> docs/dev-notes/2026-12-01-generated-skins/skin_body.py <model root> <character> <views dir> \
 #     <out dir> [--looks rot,flayed] [--seed 0] [--far 0.95] [--hold 0.8] [--depth 6] [--keep 1]
 #
-# Writes <out>/<character>-<look>-<seed>-body-n.png (the atlas), -body-c.png (the painted colour in the same atlas,
-# for a colour march block later), -views.jpg (the four views painted, and their relief) and -atlas.jpg.
+# Writes <out>/<character>-<look>-<seed>-k<keep>-body-n.png (the atlas), -body-nc.png (the same with the BODY COLOUR
+# band below it: the painting as a multiplier of the plain flesh, stored at half, header version 3, read only with
+# ?bodycolour), -views.jpg (the four views painted, and their relief) and -atlas.jpg.
 import json
 import os
 import sys
@@ -162,7 +163,8 @@ for look in LOOK_LIST.split(','):
         v['paint'] = m > 0
         lum = p @ W3
         relief = (masked_blur(lum, m, 1.0) - masked_blur(lum, m, 10.0)) * m     # ~3 mm to ~30 mm at mpp ~2.7 mm
-        paints.append(img); reliefs.append(relief); colours.append(p)
+        paints.append(img); reliefs.append(relief)
+        colours.append(np.clip(p / np.maximum(v['ref'], 0.08), 0, 1.94))   # a multiplier of the plain flesh
         print(f'{look} view {k}: {time.time() - t0:.0f} s', flush=True)
     hsum, wsum = project(reliefs)
     csum, _ = project(colours)
@@ -182,11 +184,15 @@ for look in LOOK_LIST.split(','):
     out[A_HIT, :3] = encode(n)[A_HIT]
     out[0] = stock[0]                                                 # the header row: the region table
     Image.fromarray(out.astype(np.uint8), 'RGBA').save(f'{OUT}/{tag}-k{KEEP:g}-body-n.png')
-    col = np.full((AH, AW, 4), 255, np.uint8)
-    col[..., :3] = (np.clip(colour, 0, 1) * 255 + 0.5).astype(np.uint8)
-    col[~A_HIT, :3] = 0
-    col[0] = stock[0].astype(np.uint8)
-    Image.fromarray(col, 'RGBA').save(f'{OUT}/{tag}-body-c.png')
+    # The colour band (step 3): the multiplier stored at half, alpha 1 on the skin; under the normals in one
+    # texture of twice the height, the header's version byte 3 (body-normal.wgsl.ts BODY_COLOUR_WGSL, ?bodycolour).
+    col = np.zeros((AH, AW, 4), np.uint8)
+    col[..., :3] = (np.clip(colour * 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
+    col[A_HIT, 3] = 255
+    col[0] = 0
+    both = np.concatenate([out.astype(np.uint8), col], 0)
+    both[0, 0, 2] = 3
+    Image.fromarray(both, 'RGBA').save(f'{OUT}/{tag}-k{KEEP:g}-body-nc.png')
     # To look at: the views painted over their relief, and the atlas (stock, new, colour, coverage).
     T = 256
     sheet = Image.new('RGB', (T * 4, int(T * 1.5) * 2), 'white')
@@ -195,6 +201,6 @@ for look in LOOK_LIST.split(','):
         sheet.paste(rgb(np.repeat((0.5 + rel * 2)[..., None], 3, -1)).resize((T, int(T * 1.5))), (k * T, int(T * 1.5)))
     sheet.save(f'{OUT}/{tag}-views.jpg', quality=88)
     cover = np.where(A_HIT, np.clip(wsum, 0, 1), 0)
-    strip = np.concatenate([stock[..., :3] / 255, out[..., :3] / 255, np.clip(colour, 0, 1), np.repeat(cover[..., None], 3, -1)], 1)
+    strip = np.concatenate([stock[..., :3] / 255, out[..., :3] / 255, np.clip(colour * 0.5, 0, 1), np.repeat(cover[..., None], 3, -1)], 1)
     rgb(strip).save(f'{OUT}/{tag}-k{KEEP:g}-atlas.jpg', quality=88)
     print(f'{look}: atlas {AW} x {AH}, {100 * known[A_HIT].mean():.0f}% of the skin seen by a view, {time.time() - t0:.0f} s', flush=True)

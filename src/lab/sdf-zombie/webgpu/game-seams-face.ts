@@ -129,7 +129,8 @@ export function createFaceSeams(ctx: GameContext) {
     /**
      * Give every `name` body the BODY normal atlas at `url` in place of its baked one (character-registry.ts
      * `bodyNormal`), or with null put the baked one back. The picture must be the baked atlas's size and keep its
-     * header row (the region table): only the normals change. Resolves with the atlas's size.
+     * header row (the region table), or twice as tall with the body colour band below (header version 3; drawn only
+     * in a game started with ?bodycolour). Resolves with the atlas's size.
      */
     /**
      * Put `src` in place of `name`'s .blob source (or with null its own back), for bodies spawned FROM NOW ON: the
@@ -151,16 +152,27 @@ export function createFaceSeams(ctx: GameContext) {
       if (!spec) throw new Error(`${name} has no body normal map`);
       const { tex } = await loadBodyNormal(spec);
       const now = tex.image as Picture;
+      // three keeps a GPU texture at the size it was first made: a picture of another height (the colour band on or
+      // off) needs the texture made again, so it is disposed first and rebuilt on its next use.
+      const swap = (img: Picture) => {
+        if (img.height !== (tex.image as Picture).height) tex.dispose();
+        tex.image = img;
+        tex.needsUpdate = true;
+      };
       if (url === null) {
         const own = stockBody.get(name);
-        if (own) { tex.image = own; tex.needsUpdate = true; }
+        if (own) swap(own);
         return { w: now.width, h: now.height };
       }
       const img = await loadPicture(url);
-      if (img.width !== now.width || img.height !== now.height) throw new Error(`${url} is ${img.width} x ${img.height}; ${name}'s atlas is ${now.width} x ${now.height}`);
+      const own = stockBody.get(name) ?? now;
+      // The baked atlas's size, or twice its height: a version-3 atlas with the body COLOUR band below the normals
+      // (read only with ?bodycolour: march/body-colour-flag.ts).
+      if (img.width !== own.width || (img.height !== own.height && img.height !== own.height * 2)) {
+        throw new Error(`${url} is ${img.width} x ${img.height}; ${name}'s atlas is ${own.width} x ${own.height} (or ${own.height * 2} tall with a colour band)`);
+      }
       if (!stockBody.has(name)) stockBody.set(name, now);
-      tex.image = img;
-      tex.needsUpdate = true;
+      swap(img);
       return { w: img.width, h: img.height };
     },
   };
