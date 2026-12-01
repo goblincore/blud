@@ -173,6 +173,9 @@ export interface RenderState {
   bonesVisible: boolean;
   /** Whether the hulls have been built for the CURRENT frozen stretch. */
   frozenHullBuilt: boolean;
+  /** A head turn for the VIEW only (rad; yaw right, pitch up), applied after the tick aims the camera, or null:
+   *  a capture script's second cameraman (game-seams-capture-views.ts). Null unless a script sets it. */
+  viewTurn: { yaw: number; pitch: number } | null;
   /** Sprites that composite depth-tested over the presented frame. */
   depthProbes: THREE.Sprite[];
 }
@@ -228,6 +231,7 @@ export function makeRenderState(): RenderState {
     boneRatioOverride: null,
     bonesVisible: true,
     frozenHullBuilt: false,
+    viewTurn: null,
     depthProbes: [],
   };
 }

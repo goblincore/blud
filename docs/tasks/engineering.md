@@ -30,6 +30,14 @@ Scripts (both take the repo's server wrapper, e.g. `LAB_TMP=.lab-tmp LAB_VITE_PO
 scripts/native-spike/servers.sh node <script> 5399 9399 ...`):
 - `scripts/sdf-demo-capture.mjs <vite> <cdp> <file.dem.json> [every] [outDir]` — steps the replay and saves every
   Nth frame as PNG plus `manifest.jsonl` (`frame, stateHash, matches, png, sha`). `CAPTURE_FROM`/`CAPTURE_TO` limit it.
+- `scripts/sdf-demo-views.mjs <vite> <cdp> <file.dem.json> [outDir]` — the DISTINCT views of a run, for training
+  frames (2026-12-01): replays it several times (`VIEW_PASSES`, default `0,1,2,3`), pass 0 from the player's eyes
+  and each later pass with the camera turned elsewhere (`__sdfGame.captureViewStep`; the turn is for the draw only),
+  keeping a frame when the view has moved, turned or waited enough, as JPEG plus `views.jsonl` (`pass, frame, file,
+  pose, turn`). **A turned camera changes the run with the game as shipped** (the sim's LOD step rate and the draw
+  set follow what the camera sees), so by default it replays with `cull=0&visualcull=0&god=1`: the recorded walk
+  and shots, different fights, the same run on every pass (checked by end state). `VIEW_QUERY=vhs=off
+  VIEW_PASSES=0` replays the recording exactly. Detail: [Rendering](rendering.md), the distilled-model entry.
 - `scripts/sdf-demo-replay-check.mjs <vite> <cdp> record <level|ring> [seconds]` records a headless run (a crude bot
   turns, walks and fires through the input seams; `DEMO_WEAPON=flail|dynamite` for the other paths), and
   `... replay <file> [runs]` replays it from fresh loads and compares. `DEMO_DUMP=1` keeps every frame's snapshot for

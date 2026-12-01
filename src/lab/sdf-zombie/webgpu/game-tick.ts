@@ -63,6 +63,7 @@ import { applyInputFrame } from './game-player-input';
 import { gibBlurSubjects } from './game-render-controls';
 import { applySequenceCamera, stepSequence } from './game-sequence';
 import { applyEmergenceCamera, stepEmergence } from './game-emergence';
+import { applyViewTurn, restoreViewTurn } from './game-seams-capture-views';
 import { applyTrainCamera, lightSteam, stepTrain } from './game-train';
 import { setShellHold } from './game-arms';
 /** The rig's toward-the-viewer direction: the fore hand's turn rolls its thumb this way. */
@@ -136,6 +137,8 @@ export const SPRITE_TRAIL_ID_BASE = 0x4000_0000;
 export const MESH_TRAIL_ID_BASE = 0x2000_0000;
 
 export function tick(ctx: GameContext, dt: number) {
+  // A capture's head turn (game-seams-capture-views.ts) was for the last draw only: the sim reads the camera.
+  restoreViewTurn(ctx.boot.handle.camera);
   if (ctx.demo.simLocked) return; // render-lock: drawFn still runs; nothing mutates.
   // The step this tick was GIVEN, before any scaling: what the demo recorder
   // stores. A replay calls tick() with it and every scale below is re-derived
@@ -1581,6 +1584,7 @@ export function tick(ctx: GameContext, dt: number) {
   applyDeathCamera(ctx, ctx.boot.handle.camera);
   applySequenceCamera(ctx, ctx.boot.handle.camera);
   applyEmergenceCamera(ctx, ctx.boot.handle.camera);
+  applyViewTurn(ctx, ctx.boot.handle.camera);
   ctx.boot.handle.camera.updateMatrixWorld();
 
   // Optional impact crown: rebuild from the current event times after the
