@@ -359,6 +359,8 @@ import { createBarrelRuntime } from './game-barrels';
 import { barrelBox } from './barrel-runtime';
 import { createMarchDebugSeams } from './game-seams-march-debug';
 import { createEarlyzSeams } from './game-seams-earlyz';
+import { createBodyDiscSeams } from './game-seams-body-discs';
+import { createFaceSeams } from './game-seams-face';
 import { EARLYZ_FLAG } from './earlyz/flag';
 import { bootEarlyz, applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earlyz-boot';
 import { ensureImpactSplashLayer } from './game-wound-vfx';
@@ -6106,6 +6108,8 @@ async function main() {
     createDoorSeams(ctx),
     createMarchDebugSeams(ctx),
     createEarlyzSeams(ctx),
+    createBodyDiscSeams(ctx),
+    createFaceSeams(ctx),
     createMiscSeams(ctx),
     createFxSeams(ctx),
     createWeaponPlayerSeams(ctx),

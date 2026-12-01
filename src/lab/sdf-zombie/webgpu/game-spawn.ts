@@ -22,7 +22,7 @@ import { headPopDebris } from '../head-pop';
 import { decapitationRule } from '../head-burst';
 import { splitsHead } from '../head-split';
 import { HEAD_LEAF } from './game-head-damage';
-import { LIGHT_PRESETS } from '../material';
+import { LIGHT_PRESETS, type FleshMaterial } from '../material';
 import { hitFeedback } from '../player-hit-feedback';
 import { ROCKET, spawnRocket } from '../rockets';
 import { GUNNER_TUNING } from '../soldier-brain';
@@ -49,6 +49,7 @@ import { clearMeshGibs } from './game-mesh-gibs';
 import { applyMoonKey } from './game-outdoor';
 import { bindSkeletonVolume, buildSkeletonSources, releaseSkeletonActor } from './game-skeleton-actors';
 import { spawnPellets, spawnRound } from './game-weapon';
+import { matchedSkin } from './face-skin';
 import { fleshLookNamed, withFleshLook, type FleshLook } from './flesh-look';
 import { applyWoundRamp, faceFor } from './game-wound-vfx';
 import { igniteExplosionLight } from './game-dynamite-throw';
@@ -262,7 +263,7 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   const fleshBase = name !== 'zombie' ? character.palette ?? ctx.vfx.flesh : ctx.vfx.flesh;
   ctx.vfx.fleshBase.set(view, fleshBase);
   // A flesh look (flesh-look.ts, off by default) rides over the body's own material.
-  view.applyMaterial(withFleshLook(fleshBase, lookNow(ctx)), LIGHT_PRESETS['practical-hard-key']);
+  view.applyMaterial(fleshNow(ctx, fleshBase, name), LIGHT_PRESETS['practical-hard-key']);
   // Outdoor v1 §7: a body in an open room takes the moon as its key light.
   if ((room as Partial<LevelRoom>).sky) applyMoonKey(ctx, view.uniforms);
   // Storm levels (Night Train): the body's base key is cold, not the practical's orange — the
@@ -732,21 +733,40 @@ function lookNow(ctx: GameContext): FleshLook | null {
   return fleshLookNamed(ctx.vfx.fleshLook);
 }
 
-/** Switch the flesh look on every live body and every body spawned from now on (`null` = each body's own material).
- *  The light a body carries (its key, the storm's, the moon's) is read back off its uniforms and handed to
- *  applyMaterial again, so only the flesh changes. Returns the look in force. */
-export function setFleshLook(ctx: GameContext, name: string | null): string | null {
-  ctx.vfx.fleshLook = fleshLookNamed(name) ? name : null;
+/** A body's flesh as it is drawn: its own material, then its character's skin shift (ctx.vfx.skinShift, empty
+ *  unless a face swap asked for a matching skin: the skin and its mottle move by the change in the face's rim
+ *  colour), then the flesh look. */
+function fleshNow(ctx: GameContext, base: FleshMaterial, character: string): FleshMaterial {
+  const shift = ctx.vfx.skinShift.get(character);
+  const skinned = shift ? {
+    ...base,
+    baseColor: matchedSkin(base.baseColor, shift.from, shift.to),
+    mottleColor: matchedSkin(base.mottleColor, shift.from, shift.to),
+  } : base;
+  return withFleshLook(skinned, lookNow(ctx));
+}
+
+/** Put every live body's flesh on again (after the look or a skin override changed). The light a body carries
+ *  (its key, the storm's, the moon's) is read back off its uniforms and handed to applyMaterial again, so only
+ *  the flesh changes. */
+export function reapplyFlesh(ctx: GameContext): void {
   for (const a of ctx.world.actors) {
     const base = ctx.vfx.fleshBase.get(a.view);
     if (!base) continue;
     const u = a.view.uniforms;
     const d = u.lightDir.value, k = u.keyColor.value, l = u.lightCfg.value, b = u.bounceCfg.value;
-    a.view.applyMaterial(withFleshLook(base, lookNow(ctx)), {
+    a.view.applyMaterial(fleshNow(ctx, base, a.characterName()), {
       keyDir: [d.x, d.y, d.z], keyColor: [k.r, k.g, k.b], keyIntensity: l.x, fillIntensity: l.y,
       probeWeight: b.x, ambientGain: b.y, chromaGain: b.w,
     });
     applyWoundRamp(ctx, a.view);
   }
+}
+
+/** Switch the flesh look on every live body and every body spawned from now on (`null` = each body's own material).
+ *  Returns the look in force. */
+export function setFleshLook(ctx: GameContext, name: string | null): string | null {
+  ctx.vfx.fleshLook = fleshLookNamed(name) ? name : null;
+  reapplyFlesh(ctx);
   return ctx.vfx.fleshLook;
 }

@@ -2,6 +2,226 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## The dream look: a full-frame teacher, and the first small network — 2026-11-30
+
+Scripts: [`docs/dev-notes/2026-11-30-dream-look-test/`](../dev-notes/2026-11-30-dream-look-test/). No game code yet.
+After the per-pixel work the owner's conclusion was that a network on a SURFACE is a roundabout shader or texture, and
+that the full-frame kind (what the upscaler is) is the one to think about. Owner's direction for it: flesh, rot,
+horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fine.
+
+- [x] **The look test: does an image model over the game's frames make what a shader or texture cannot? Yes.**
+  22 presented frames (`capture-frames.mjs`: Night Train, the ring, a mob, a wounded zombie, the arena) through
+  Stable Diffusion 1.5 image-to-image under a depth ControlNet (`look_test.py`; depth estimated from the frame),
+  looks `flesh`, `eyes`, `rot`, `fever` (`look_tables.py`). It invents: a second room with a bed behind a doorway,
+  flayed anatomical figures, sinew on floors, a face pushing out of a wall. Owner: "the hallucinated ones look
+  awesome". It pulls everything toward a photographed derelict building, and it will not tile a wall with eyes while
+  held to the room's depth (loosened to 0.45, it invents faces and heads instead).
+  50 s a picture on the dev M3 at 640 x 480 (half precision; full precision ran out of memory).
+- [x] **Faster teachers, same model** (`teach.py`, `try_hyper.py`; 512 x 384, seconds a frame on the M3):
+  16 steps 20 s (the look); LCM-LoRA at 4 steps 5 s but bland (a zombie comes out a smooth pink mannequin), at 8 steps
+  with guidance 2.5 12 s and lurid; **Hyper-SD 1 step 1.4 s and most of the look kept**, 4 steps 3.2 s (crisper, like
+  an anatomical drawing), 8 steps with guidance 10.5 s (closest to the slow teacher). On a rented RTX 4090 the
+  16-step teacher is 1 s a frame. Hyper-SD's page states no licence for its SD 1.5 files; owner's reading is that
+  they inherit SD 1.5's. Get that in writing before it teaches anything that ships.
+- [x] **Could a fast model run live? No** (research pass, late 2026; figures from sources unless marked): the
+  fastest suitable one (SDXS, one step) is 44 ms a frame on an M3 Ultra using its whole GPU; a base M3 beside the
+  march is an ESTIMATE of 2 to 4 pictures a second. About one a second in a browser is plausible and unproven.
+  Several newer fast models are non-commercial.
+- [x] **The first small network does NOT keep the look** (`train_student.py`; 334 pairs from `capture-train.mjs`,
+  33 held out; a 3.2 M-weight U-Net at 320 x 240; 6,000 steps; RunPod RTX 4090, 26 minutes, about $0.36,
+  `pod-run.sh`). On frames it never saw it gives the game's frame smeared and streaked: no flayed muscle, nothing
+  invented. Trained plain (difference from the teacher only) it is a blur with 53 % of the teacher's fine detail;
+  with a critic 80 %, but as streaks. Its difference from the teacher (0.034) is barely under leaving the frame
+  untouched (0.038). And it costs 20.4 thousand million multiply-adds a frame at 400 x 300, eleven times the
+  shipped upscaler.
+- [ ] **Why, and what would have to change:** 301 pairs is far too few to learn invention; the teacher's answer is a
+  different invention for every frame. Next try if the owner wants it: thousands of frames (the teacher is now 1 s a
+  frame or less), a longer run, a stronger critic or a perceptual loss, and a narrower target (surface flesh, rot
+  and filth, which is texture-sized, not "a bed behind a door"). A much smaller network is needed for the game
+  whatever the look.
+- [x] **The second small network DOES carry the look** (2026-11-30; `pod-run2.sh`, RunPod RTX 4090, one hour,
+  $0.89). 4,913 frames of the Doom E1M1 experiment: 3,000 seeded standing places (`capture-level.mjs`) and every
+  second frame of the owner's recorded 3,826-frame run (`capture-demo.mjs`, which steps the replay of
+  [engineering](engineering.md) "Recording and replaying a run"; all 3,826 frames stayed on the recording). Teacher:
+  Hyper-SD 1 step, look `filth` (about 5 frames a second on the 4090). 30,000 steps, 491 frames held out (every
+  tenth place, the run's last tenth).
+  - **Width 16** (0.80 M weights, 5.1 thousand million multiply-adds at 400 x 300, 3.3 at 320 x 240): on held-out
+    frames its difference from the teacher is 0.033 against 0.039 for the untouched frame, with 86 % of the
+    teacher's fine detail. By eye it has learnt what the teacher does EVERY time: the shotgun becomes a grey hand
+    with fingers, enemies go flayed and yellowed, walls darken with grime and stains. It still invents no rooms.
+  - **Width 32 collapsed** between steps 15,000 and 19,000 (output went flat; detail 0). Its sheet at step 12,000 is
+    the sharper of the two, but only final weights were saved. Next run: save a checkpoint with every sheet, and
+    lower the critic's learning rate.
+- [x] **The third run is sharp: graded on what the picture looks like, answering at 512 x 384** (2026-11-30;
+  `pod-run3.sh`, RunPod RTX 4090, 68 minutes, $1.02; same 4,913 frames and teacher answers). The owner called the
+  second network "a Monet". Three changes to `train_student.py`: `--percep` (LPIPS, a pretrained VGG's view of edges
+  and texture, weight 10, with the plain difference down from 40 to 10); `--shuffle --size 512x384` (the frame folded
+  2 x 2, the U-Net at 256 x 192, the answer unfolded to 512 x 384); `--steady` (clipped gradients, a spectrally
+  normalised critic, a falling learning rate, rollback to the last checkpoint; neither run fell over). 15,000 steps,
+  two networks side by side (5.6 steps a second each; the perceptual loss halves the speed).
+  - **Width 32** (3.2 M weights, 8.7 thousand million multiply-adds at 512 x 384): held-out difference from the
+    teacher 0.032 (untouched frame 0.040), LPIPS 0.355 (untouched 0.419), 92 % of the teacher's fine detail. Crisp
+    bricks, the hand with knuckles and nails, the soldier flayed yellow. 9.9 ms a frame on the dev M3 (PyTorch, half
+    precision, game throttled).
+  - **Width 16** (0.80 M weights, 2.3 thousand million multiply-adds, LESS than the second run's network at
+    320 x 240): 0.035, LPIPS 0.376, 92 % detail, a little grainier and a little less changed. 6.0 ms a frame.
+  - Not run: the two 320 x 240 variants (so the gain is not split between the loss and the resolution), and the
+    30,000 steps planned. Still no invented rooms. Frame-to-frame behaviour not looked at.
+- [x] **Owner on the third network: sharper and steadier, but "still reads as a smeary paint filter rather than
+  hallucinations".** Agreed, and not a tuning problem: a 1 to 3 M-weight network learns what the teacher does EVERY
+  time (gun to hand, flayed soldier, grime); an invention that differs on every frame is averaged away, and the
+  network has no notion of what things are. Hallucination has to come from the large model itself: run it live at a
+  low rate and cross-fade, bake its pictures into content offline, or train a game-specific generative model.
+- [x] **The 1-step teacher made 2 to 7 times faster on the dev M3** (`profile_teacher.py`; milliseconds a picture,
+  PyTorch half precision, game throttled). At 512 x 384 held to depth it was 1,596: VAE out 547, U-Net 453, VAE in
+  299, ControlNet 185, depth estimate 69, text encoder 13. **Over half was the VAE.** With the tiny autoencoder
+  (`--tiny`, `madebyollin/taesd`, 10 MB) the VAE is 73 and the whole picture:
+
+  | | held to depth | free (no ControlNet, no depth estimate) |
+  | --- | --- | --- |
+  | 512 x 384 | 769 | 534 |
+  | 384 x 288 | 432 | 287 |
+  | 320 x 240 | not run | 209 |
+
+  (SD's own VAE: 1,596 / 1,241, 800 / 673, - / 472.) Pictures with the tiny one are not visibly softer, a little
+  greener. **Free of the depth hold it invents far more** (a carved door, a chair with antlers, a skeletal green
+  figure, a screaming pale head where the gun was) and loses the room's layout; at 320 x 240 nothing of the room is
+  left. Not tried: Core ML or MLX in place of PyTorch, a smaller distilled U-Net, the game's own depth in place of
+  the estimate. All slower beside the running game.
+- [x] **The large model live over the game, with one dial** (2026-11-30; `teacher_server.py` + `live.html`, a dev
+  toy). The page cross-fades from one of the teacher's pictures to the next. Dial `j`/`l`, 9 levels: held to depth
+  0.9 at noise 300, 450, 550 (the teacher of the small networks), held 0.5 at 600, then free at 500, 600, 700, 850,
+  950. "Noise" is the timestep the single step starts from, set outright on the scheduler (image-to-image's
+  `strength` leaves a 1-step model only 1/2, 1/3, 1/4 ...). Size is its own key (`y`: 384 x 288, 320 x 240,
+  256 x 192, 512 x 384), look `v`, amount `z`/`x`. Server alone, 384 x 288: 0.39 s held, 0.26 s free; 320 x 240 free
+  0.18 s; 256 x 192 free 0.12 s. **Beside the running game (headless Chrome, `check-live.mjs`): 0.4 to 1.6 s a
+  picture, 1 to 2 pictures a second, the game at about 50 display frames a second.** By eye: level 3 keeps the room
+  and makes the gun a ragged hand; 5 puts a draped table in it; 7 is another green room. Below 384 x 288 the top of
+  the dial turns into tiled glyphs. A grey input is no faster (the model works on 4-channel latents either way).
+  Not done: Core ML or a smaller U-Net.
+  - **Owner: "still too slow"; his idea, not rendering the game fully before it goes in, measured: no gain.** At the
+    E1M1 start, free at 384 x 288, the model beside the game is 275 ms a picture (3.3 a second) against 265 alone;
+    with the march at quarter resolution it was 285, and with a third of the march steps and no FXAA as well, 300.
+    The game is not what the model waits for at a quiet spot (not measured in a fight). The earlier "1 to 2 a
+    second" was read while the game was still warming up.
+  - **The camera carry** (`;`, on by default): each picture remembers the camera's facing (`__sdfGame.pose()`) and is
+    slid on every display frame by how far the camera has turned since: 1.167 screen heights a radian at screen
+    centre, left for a right turn, down for a look up (measured by matching the game's own frames). Looking round is
+    then immediate and the model only repaints. Walking is not carried, and the weapon slides with the picture
+    until the next repaint. Checked in headless Chrome (a 0.15 rad turn slid the picture 132 px of 750); the owner
+    has not played it.
+- [x] **A smaller one-step model, SDXS-512-DreamShaper: 2.3 times faster, but it does not follow the frame**
+  (2026-11-30; `IDKiro/sdxs-512-dreamshaper`, OpenRAIL++, 1.77 GB; U-Net 316 M weights, three levels,
+  no middle block, no attention at the largest size). On the dev M3: its one step 62 ms at 384 x 288 (SD 1.5's is
+  200), a whole picture with its tiny autoencoder **117 ms** (265), 88 ms at 320 x 240, 178 ms at 512 x 384. Its
+  pictures from text alone are good (a filthy corridor, things hanging, viscera on the floor). It was only trained
+  to start from pure noise at timestep 999, and making it follow the game's frame failed three ways: the frame
+  noised to a lower timestep and the step run there gives brown fog; the frame's latent mixed raw into its noise
+  goes black from 0.3; mixed in WHITENED (each channel zero mean, unit spread) it stays a picture, but the same
+  corridor every time with only the frame's light and dark and a tint showing through from about 0.45.
+  **Its sketch ControlNet does hold it to the frame** (`IDKiro/sdxs-512-dreamshaper-sketch`,
+  746 MB, 187 M weights; black lines on white): fed the frame's edges (Sobel, thresholded, thickened) the two
+  soldiers become two hanging shapes where they stood and the gun a knot of flesh at the bottom, 126 ms a picture at
+  384 x 288. It follows only the edges it is given, and a dark frame gives few: walls and floor are still its own.
+  The game's own depth and normals would give exact, steady edges (not done). A depth ControlNet for it does not
+  exist and would have to be trained.
+  **Owner on the look (2026-11-30): not sure he likes anything SDXS makes; "original SD 1.5 still looked best" for
+  the kind of pictures.** So SDXS is a speed reference, not the model, and **the owner had it deleted** (2026-11-30:
+  both models, 2.5 GB, the two `try_sdxs*.py` scripts and their sheets; this entry is the record). Other small
+  models looked at: BK-SDM-tiny (1.65 times less work a step, not one-step); NanoSD (January 2026 paper, no weights
+  found); SD-Turbo is full size.
+- [x] **Token merging on SD 1.5's own step: 11 to 15% quicker, no more** (2026-11-30; `try_tome.py`; the `tomesd`
+  package 0.1.3 in the dream venv, no new weights). It folds similar patches together before the U-Net's attention
+  and unfolds them after. On the dev M3 at 384 x 288, ms a picture (the U-Net's part): off 237 (190) free, 363
+  (185) held; half the patches merged at the top level **202 (156) free, 322 (156) held**; three quarters merged
+  two levels deep 198 / 317; merging for the cross-attention and the MLP as well gives the gain back (232 / 366:
+  the folding and unfolding cost what they save on this GPU). The gain is small because at this size the top level
+  has only 1,728 patches and the step's time is mostly convolutions. The look: held to depth, half merging is
+  hard to tell from off; free, the inventions change (a face where there was a man, a door where there was a
+  figure) but are of the same kind; three quarters at every level washes out to fog. In the live preview as
+  `teacher_server.py`'s `merge` and `live.html`'s `'` key, off to begin with (the server's switch checked: 234 ->
+  204 ms free, 364 -> 324 held, and off again returns the same picture; the key itself not pressed in a browser).
+  **What is left for SD 1.5's speed is a different runtime (Apple's) or distilling its look into a smaller U-Net.**
+- [x] **The split: the dream on the bodies only, or on the room only** (2026-11-30, the owner's idea; `live.html`'s
+  `/` key, to begin with on everything). The half that is not dreamed is the game's own frame, live at the game's
+  rate, drawn back over the dream through a mask of the bodies. The mask needs no readback and no renderer change:
+  a new seam, `__sdfGame.bodyDiscs()` (`webgpu/body-discs.ts`, pure, tested; `game-seams-body-discs.ts`), projects
+  each drawn body's outer hull spheres to the screen through the fisheye lens as discs, and the page fills and
+  feathers them on every game frame (0.05 ms a call for one zombie's 92 spheres). Nothing in the game calls the
+  seam. Checked in headless Chrome on the test arena (`check-split.mjs`): the mask sits on the enemy, the cut-out
+  never blanks between the game's frames (0 of 120), and both directions read at a held and a free dial level.
+  Seen in the stills, not fixed: (1) **room only shows a ghost of the body**: the model still paints the whole
+  frame, so its picture of the room has its own picture of the enemy in it, where the enemy was a third of a
+  second ago, and that peeks out round the real one (an arm, a club); (2) a halo of real room round the real body,
+  since the discs are fatter than the flesh; (3) the mask knows only bodies, so the weapon in the hand is dreamed
+  with whatever body is behind it, and gibs and blood go with the room; (4) no hole where a wall hides part of a
+  body. The model is not faster for it (it paints everything). **The owner has not played it.** Next if he likes
+  it: for bodies only, send the model just the box round each body (a smaller picture, so quicker); for room only,
+  keep the body out of what the model is sent.
+- [x] **A face painted by the model ONCE and worn as an ordinary face** (2026-11-30, the owner's idea: generate a
+  texture fitted to the body at the start of a dream, so the enemy is a normal, consistent enemy; "would work good
+  for face in particular"). The slot already exists: a character's face is a picture projected on the front of its
+  head (the `.blob`'s `sheet` block; the soldier's is `faces/soldier-face.png`, 512 x 512, colours as the skin in
+  `decal` mode, the same values as relief). `dream_face.py` has plain Stable Diffusion 1.5 (24 steps, about 38 s a
+  face on the dev M3; nobody waits for a frame) repaint that sheet from 80% noise, held to the old face's
+  estimated depth and kept inside the old head's outline, so eyes, mouth and outline stay where the projection
+  expects them. Twelve faces from six prompts (flayed, rot, filth, eyes, wax, maw). A new seam,
+  `__sdfGame.setFaceImage(character, url | null)` (`game-seams-face.ts`; nothing calls it), puts a picture into
+  the ONE texture every body of a character shares, so it changes them all with no uniform touched.
+  **Seen on the soldier in the arena** (`check-face.mjs`, headless Chrome, close and from 2.6 m): all seven tried
+  sit on the head with eyes and mouth in place, and each is a different creature at no cost a frame. Also seen:
+  (1) the soldier's sheet makes bright RED texels glow (for his eyes), so a flayed face's red muscle lights up
+  like neon; (2) his own green hair tints most results green (the repaint starts from his sheet); (3) the head's
+  own nose prim and the helmet's visor stay his; (4) "maw" and "eyes" mostly came out as ordinary men (the depth
+  hold keeps a normal face's layout; a lower hold or a prompt per region is the lever); (5) only the face: the
+  rest of the head and body are unchanged. Not done: a body skin (the body normal map atlas takes relief with no
+  engine change, colour needs a new march block), generating at level start in the game, the zombie's 64 x 64
+  mask sheet. **The owner has seen the stills, not played it.**
+- [x] **Generated faces, second round: wilder, and only the eyes glow** (2026-12-01; owner: "its supposed to be
+  just the eyes like red eyes glow"). All in `dream_face.py`, no engine change. (1) **Glow:** a sheet with
+  `eyeGlowRedOnly` lights every texel whose red dominates (`march/body/face.wgsl.ts`:
+  `smoothstep(cut, 1, (r - max(g, b)) / r) * smoothstep(0.35, 0.7, r)`, the sheet read as raw sRGB, nearest
+  filtered), so the painter raises green and blue just far enough that no texel passes (`--glowcut`, default the
+  soldier's 0.55; dark reds never glow and are left), then pastes the sheet's OWN strongly red texels back (417 of
+  them, the two irises; `--eyes`). (2) **Tint:** the repaint starts from a grey copy of the sheet (`--grey`).
+  (3) **Wilder:** depth hold 0.45 (was 1.0), 95% noise (was 80%), harder prompts, two new looks (tumour,
+  stitched). An outline-only hold (`--shape dome`: a smooth mound the shape of the sheet's alpha) frees the
+  features entirely: it gave the one real "maw" (a head that is a mouth), but also once the BACK of a head, and
+  the pasted eyes no longer sit in sockets, so it is run with `--eyes 0`. (4) **A fault of the first round found
+  and fixed:** the stock sheet has an alpha cut-out and the first faces were saved without it (opaque everywhere,
+  so the white ground was part of the face and shielded the gore); the new ones keep the sheet's alpha.
+  **Seen on the soldier in the arena** (ten faces, close and from 2.6 m; `.lab-tmp/dream2/face2-game/`): skulls,
+  rot, a half-purple wax face, a stitched half-mask, the maw; in every one the red eyes glow and nothing else
+  does. Still his: the nose prim, the visor, and the SIDES of the head, which stay his own beige skin round a
+  green or grey face (the sheet covers the front of the head only). "Many eyes" still fails (plain SD 1.5 paints a
+  scarred man). About 40 to 60 s a face beside the live teacher server. **The owner has seen stills only.**
+- [x] **The head's skin goes with a swapped face** (2026-12-01, owner: "Match head to face"). The face sheet
+  covers the front of the head and fades out toward the sides, where the character's flesh `baseColor` takes
+  over. `setFaceImage(name, url, { matchSkin: true })` (off unless asked) measures the colour at the RIM of the
+  face window on the character's own sheet and on the new one (`face-skin.ts`, pure, tested: the window is the
+  sheet's projection, centre +/- scale, its inner 55% left out so eyes and mouth do not count) and moves
+  `baseColor` and `mottleColor` by that ratio, a channel at a time. The shift is kept by character name
+  (`ctx.vfx.skinShift`, empty by default) and applied in `game-spawn.ts`'s one flesh path (`fleshNow`), so live
+  bodies (`reapplyFlesh`, the loop `setFleshLook` already had) and later spawns both get it; uniforms only, no
+  shader edit. **Seen on the soldier in the arena from 55 degrees to the side** (six faces, with and without;
+  `.lab-tmp/dream2/face3-game/side-pairs.jpg`): the head, neck and nose go grey-green, yellow, lilac or pink
+  with the face instead of beige. Limits: the match is to the rim's MEAN, so it is paler than a strongly
+  coloured face and a two-colour face (the half-purple wax) gets one in-between colour; the edge where the
+  painted detail stops is still visible from the side; painted parts (his green hair cap) keep their paint; his
+  bare arms change too (wanted: they are the same skin). **The owner has seen stills only.**
+- [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
+  toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
+  trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the
+  Browser pane shown: hidden, its page gets about 4 frames a second.) The game draws on every other display
+  frame and its canvas reads back cleared in between: the page skips those (sending them flashed the dream black).
+  The page takes its frame size from the server, which reads `student.json` beside the weights.
+- [ ] **Not done:** the game's own depth and normals as the guide (the test estimates depth from the picture); any
+  game code; frame-to-frame behaviour; a low-rate live teacher blended over the game's frames.
+- RunPod: `runpodctl` upgraded 2.1.9 to 3.1.1 (the old one's pod commands pointed at a retired address);
+  community-cloud 4090 and 3090 were unavailable, secure-cloud 4090 is $0.89 an hour. A pod is reached with plain
+  `ssh`/`scp` using `runpodctl pod get <id>`'s address and the key in `~/.runpod/ssh` (`runpodctl ssh info` kept
+  saying "not ready" on a running pod). The pod is deleted.
+
 ## Nightmare teachers, and the learnt texture tried and stopped — 2026-11-30
 
 Owner, 2026-11-30: the wound comparison is settled enough; the interest now is the research, in this order: nightmare

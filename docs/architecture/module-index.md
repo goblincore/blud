@@ -45,7 +45,7 @@ Each line is the first sentence of the module's header comment.
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
-| [Game: debug seams](#game-debug-seams) | 27 | `window.__sdfGame` members, read by the gate and capture scripts. |
+| [Game: debug seams](#game-debug-seams) | 29 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: feature modules](#game-feature-modules) | 92 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
@@ -57,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 8 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 65 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 67 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -311,6 +311,7 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-barrels.ts` — Barrel seams (plan docs/superpowers/plans/2026-10-25-sector-levels-3b-debris-and-barrels.md Task 13): the level's barrels as plain data, a hit by…
 - `webgpu/game-seams-bench.ts` — Seam module: the `bench` and `demoScenario` members lifted verbatim out of the `__sdfGame` object literal in game-main.ts.
 - `webgpu/game-seams-blast-trace.ts` — READ-ONLY diagnostic seam for the blast -> damage -> gib frame-strip probe (2026-10-29, "the explosion and the gib do not feel connected").
+- `webgpu/game-seams-body-discs.ts` — The dream preview's body mask seam (docs/dev-notes/2026-11-30-dream-look-test/live.html): where the drawn bodies are on screen, as discs…
 - `webgpu/game-seams-boot.ts` — The window.__sdfGame boot and frame diagnostics: backend, tiles, frame hash, pass timings, draw counts, frame cap and shadow toggles.
 - `webgpu/game-seams-debris.ts` — Debris seams (plan docs/superpowers/plans/2026-10-25-sector-levels-3b-debris-and-barrels.md Task 9): where every loose piece a fight leaves behind…
 - `webgpu/game-seams-debug-probe.ts` — Debug probe and world inspection seams, lifted verbatim out of the window.__sdfGame object literal in game-main.ts.
@@ -318,6 +319,7 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-doors.ts` — Door seams (game-doors.ts): the level's doors as plain data, forcing one open or shut, the phase-change log, and `doorRay` — the same sector ray…
 - `webgpu/game-seams-dynamite.ts` — Dynamite/explosion seams: the panel's tuning surface and the wound-only diagnostic detonation (the real `detonate`/`overcook` stay in game-main.ts's…
 - `webgpu/game-seams-earlyz.ts` — EARLY-Z console/capture seam (spec 2026-10-01): plain data only.
+- `webgpu/game-seams-face.ts` — Swap a character's face sheet picture while the game runs (2026-11-30): the dream research's generated faces…
 - `webgpu/game-seams-fire.ts` — Fire/burn seams: the flare test harness plus every burn/fire-technique tuning readback.
 - `webgpu/game-seams-flail.ts` — Flail automation seams (scripts/flail-gate.mjs): swing without a mouse, read the swing and the damage back.
 - `webgpu/game-seams-fx.ts` — The window.__sdfGame effects members: light clock, bleed, bounce and flash gains, probe gather and ray tuning, and tracer lights.
@@ -679,6 +681,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/actor-lod.ts` — ENEMY UPDATE LOD (occlusion pass, 2026-10-28; owner: "not rendering or updating enemies that aren't visible").
 - `webgpu/aim-style.ts` — PER-WEAPON AIM STYLE (owner 2026-10-27): "the dead-zone free look (inspired by Realms of the Haunting) will be a per-weapon setting.
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
+- `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
 - `webgpu/cloth-proxy.ts` — THE RASTERISED CLOTH PROXY (SDF-cloth cost spike, option 1, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
 - `webgpu/curl-volume-node.ts` — THE SHARED CURL VOLUME, TSL SIDE (extracted from flame-cards.ts for the explosion-curl task).
@@ -692,6 +695,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/emergence-timeline.ts` — THE SCREEN EMERGENCE's cue curves (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 5): from a time `t` in…
 - `webgpu/emit-push.ts` — EMITTER PUSH (owner 2026-10-29, after the B1 sheet: "push the screens and exit signs harder").
 - `webgpu/emitter-glow.wgsl.ts` — EMITTER GLOW (hand-off item 2g, part A): the animated self-light of the four emitter panel kinds, drawn in the fragment shader on the sim clock.
+- `webgpu/face-skin.ts` — The skin colour that goes with a swapped face sheet (2026-12-01, the dream research's generated faces: game-seams-face.ts).
 - `webgpu/field-render.ts` — INTERLACED FIELD RENDERING — the pure math.
 - `webgpu/flesh-look.ts` — A FLESH LOOK: a named set of FleshMaterial values laid over a body's own material.
 - `webgpu/floater-move.ts` — FLOATERS ON SECTOR LEVELS (the teratoma; owner 2026-10-27: "replicate the logic from Doom for their wandering").

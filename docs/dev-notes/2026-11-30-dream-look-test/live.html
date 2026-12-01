@@ -1,0 +1,244 @@
+<!doctype html>
+<!-- docs/dev-notes/2026-11-30-dream-look-test/live.html
+
+  THE DREAM OVER THE RUNNING GAME (a dev preview, 2026-11-30). Open it through the game's own dev server so it
+  shares the game's origin:
+
+    http://localhost:5173/docs/dev-notes/2026-11-30-dream-look-test/live.html
+    ?game=<the game's query, URL-encoded; default level=doom-e1m1&god=1&vhs=off>   &server=http://localhost:8765
+
+  The game runs untouched in a frame. After a frame of its own this page reads its canvas, sends that to a local
+  server, and draws the answer over the game. Two servers speak the same way (GET /info says which):
+
+    dream_server.py    a small trained network: every frame, 6 to 10 ms. A filter.
+    teacher_server.py  the large model itself, one step: a few pictures a second, which this page CROSS-FADES from
+                       one to the next. It invents. Its settings ride on each request, on one dial (LEVELS below):
+                       how much noise the frame is drowned in and whether the picture is held to the room's depth.
+
+  Keys (click the game first; none of these is a key of the game's):
+    j  l   the dial: closer to the game, further into the dream (teacher only)
+    v      the next look (teacher only)
+    y      the next picture size (teacher only)
+    z  x   less and more of the dream over the game
+    \      dream on and off
+    ;      the camera carry on and off
+    '      token merging on and off (teacher only; off to begin with): 11 to 15% quicker, other inventions
+    /      the split: the dream on everything (to begin with), on the BODIES only, on the ROOM only
+
+  THE SPLIT (2026-11-30). The half that is not dreamed is the game's own frame, live at the game's rate, drawn
+  back over the dream through a mask of the bodies. The mask is the game's __sdfGame.bodyDiscs(): each drawn body's
+  hull spheres as screen discs (src/lab/sdf-zombie/webgpu/body-discs.ts), filled and feathered here on every game
+  frame, so it follows the bodies with no lag. It is a little fatter than the flesh, it has no hole where a wall
+  hides part of a body, and it knows only bodies: not the weapon in the hand, gibs or blood. The model still paints
+  the whole frame; only what is shown of it changes.
+
+  THE CAMERA CARRY. A picture every third of a second is slow to LOOK ROUND in. So each picture remembers which way
+  the camera faced when its frame was taken, and on every display frame it is slid across the screen by however far
+  the camera has turned since (measured 2026-11-30: 1.167 screen heights a radian at screen centre, left for a turn
+  to the right, down for a look up). Turning is then immediate; the model only repaints. Walking is not carried.
+  Where a slid picture leaves the screen uncovered, the game shows through.
+  The game is not changed and nothing here ships.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Blud: dream preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #dream { position: absolute; pointer-events: none; overflow: hidden; }
+  #dream canvas { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform, opacity; }
+  #cut { position: absolute; pointer-events: none; image-rendering: pixelated; display: none; }
+  #hud { position: absolute; right: 10px; bottom: 10px; font: 12px ui-monospace, Menlo, monospace; color: #cfc; background: rgba(0, 0, 0, .6);
+         padding: 6px 9px; pointer-events: none; white-space: pre; }
+</style>
+</head>
+<body>
+<iframe id="game" allow="pointer-lock; fullscreen"></iframe>
+<div id="dream"><canvas id="back" width="8" height="8"></canvas><canvas id="front" width="8" height="8"></canvas></div>
+<canvas id="cut" width="8" height="8"></canvas>
+<div id="hud">dream preview: starting</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const SERVER = q.get('server') ?? 'http://localhost:8765';
+  // THE DIAL (teacher only), from "the game with a skin on it" to "nothing of the game left". t is the noise the frame
+  // is drowned in (teacher_server.py); hold is how firmly the picture keeps the room's depth (0: not at all, and a
+  // third faster). Times are the dev M3's with the GPU to itself (profile_teacher.py); slower beside the game.
+  const LEVELS = [
+    { hold: 0.9, t: 300 },   // 1  the room, re-skinned
+    { hold: 0.9, t: 450 },   // 2
+    { hold: 0.9, t: 550 },   // 3  the teacher that taught the small networks
+    { hold: 0.5, t: 600 },   // 4
+    { hold: 0, t: 500 },     // 5  free of the room's depth: things appear
+    { hold: 0, t: 600 },     // 6
+    { hold: 0, t: 700 },     // 7  figures, doors that are not there
+    { hold: 0, t: 850 },     // 8
+    { hold: 0, t: 950 },     // 9  the game is only a colour
+  ];
+  // The picture's size is its own key. 384 x 288 is 0.39 s held and 0.26 s free on the dev M3 with the GPU to itself,
+  // 320 x 240 free 0.18 s, 256 x 192 free 0.12 s. Below 384 x 288 the high end of the dial turns into tiled glyphs.
+  const SIZES = [[384, 288], [320, 240], [256, 192], [512, 384]];
+  const frame = document.getElementById('game'), dream = document.getElementById('dream'), hud = document.getElementById('hud');
+  const back = document.getElementById('back'), front = document.getElementById('front');
+  const backCtx = back.getContext('2d'), frontCtx = front.getContext('2d');
+  frame.src = '/sdf-game.html?' + (q.get('game') ?? 'level=doom-e1m1&god=1&vhs=off');
+  let W = 320, H = 240, teacher = false, looks = ['filth'], look = 0, level = Number(q.get('dial') ?? 5), size = 0;
+  let grab = null, grabW = 0, grabH = 0;
+  let amount = 1, on = true, busy = false, got = 0, since = performance.now(), fps = 0, ms = 0, error = '', lastShown = 0, every = 0, carry = true, merge = Number(q.get('merge') ?? 0);
+  // The split: 0 the dream on everything, 1 on the bodies only, 2 on the room only.
+  const SPLITS = ['everything', 'bodies only', 'room only'], MASK_H = 240, MARGIN = 0.05, FEATHER = 3;
+  const cut = document.getElementById('cut'), cutCtx = cut.getContext('2d');
+  const mask = document.createElement('canvas'), maskCtx = mask.getContext('2d');
+  let split = Math.max(0, SPLITS.indexOf(q.get('split') ?? 'everything')), lastCalls = -1, bodies = 0;
+  const FOCAL = 1.167;                                       // screen heights a radian of turn, at screen centre
+  let frontFaced = null, backFaced = null;                   // the camera's facing when each picture's frame was taken
+
+  // What the server is: a small network with its own frame size, or the teacher with the dial.
+  const sized = fetch(SERVER + '/info').then((r) => r.json()).then((i) => {
+    teacher = i.kind === 'teacher';
+    if (teacher) { looks = i.looks; look = Math.max(0, looks.indexOf(q.get('look') ?? 'filth')); } else { W = i.w; H = i.h; }
+  }).catch(() => {});
+
+  const keys = (e) => {
+    if (e.key === 'z') amount = Math.max(0, amount - 0.1);
+    else if (e.key === 'x') amount = Math.min(1, amount + 0.1);
+    else if (e.key === '\\') on = !on;
+    else if (e.key === 'j') level = Math.max(1, level - 1);
+    else if (e.key === 'l') level = Math.min(LEVELS.length, level + 1);
+    else if (e.key === 'v') look = (look + 1) % looks.length;
+    else if (e.key === 'y') size = (size + 1) % SIZES.length;
+    else if (e.key === ';') carry = !carry;
+    else if (e.key === "'") merge = merge ? 0 : 0.5;
+    else if (e.key === '/') { split = (split + 1) % SPLITS.length; e.preventDefault(); }
+  };
+  addEventListener('keydown', keys);
+
+  function gameCanvas() {
+    const all = [...frame.contentDocument.querySelectorAll('canvas')];
+    return all.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? null;
+  }
+
+  function place(c) {
+    const r = c.getBoundingClientRect(), f = frame.getBoundingClientRect();
+    Object.assign(dream.style, { left: f.left + r.left + 'px', top: f.top + r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+      opacity: on ? String(amount) : '0' });
+  }
+
+  // A new answer: what was in front goes behind, and the new one fades in over it for as long as answers are apart.
+  // (A small network's answers are a frame apart: no fade.)
+  function show(buf, w, h, faced) {
+    backFaced = frontFaced; frontFaced = faced;
+    const now = performance.now();
+    every = lastShown ? every * 0.6 + (now - lastShown) * 0.4 : 0;
+    lastShown = now;
+    if (back.width !== front.width || back.height !== front.height) { back.width = front.width; back.height = front.height; }
+    backCtx.drawImage(front, 0, 0);
+    front.style.transition = 'none';
+    front.style.opacity = every > 80 ? '0' : '1';
+    if (front.width !== w || front.height !== h) { front.width = w; front.height = h; }
+    frontCtx.putImageData(new ImageData(new Uint8ClampedArray(buf), w, h), 0, 0);
+    if (every > 80) {
+      void front.offsetWidth;                                // the browser must see the 0 before the fade starts
+      front.style.transition = `opacity ${Math.round(Math.min(every, 2000) * 0.9)}ms linear`;
+      front.style.opacity = '1';
+    }
+  }
+
+  // The game's frame, cut to the half that is NOT dreamed, over the dream. Only on a frame the game has just drawn
+  // (its render-call count moved): on the others its canvas reads back cleared, and the last cut stays up.
+  function cutGame(win, c) {
+    if (!split || !on) { cut.style.display = 'none'; lastCalls = -1; return; }
+    let b = null;
+    try { b = win.__sdfGame.bodyDiscs(MARGIN); } catch { /* a game without the seam: no split */ }
+    if (!b) { cut.style.display = 'none'; return; }
+    if (b.calls !== lastCalls) {
+      lastCalls = b.calls;
+      if (cut.width !== c.width || cut.height !== c.height) { cut.width = c.width; cut.height = c.height; }
+      const mw = Math.round(MASK_H * c.width / c.height);
+      if (mask.width !== mw || mask.height !== MASK_H) { mask.width = mw; mask.height = MASK_H; }
+      maskCtx.clearRect(0, 0, mw, MASK_H);
+      maskCtx.filter = `blur(${FEATHER}px)`;
+      maskCtx.fillStyle = '#fff';
+      maskCtx.beginPath();
+      for (let i = 0; i < b.discs.length; i += 3) {
+        const x = b.discs[i] * mw, y = b.discs[i + 1] * MASK_H, r = b.discs[i + 2] * MASK_H;
+        maskCtx.moveTo(x + r, y); maskCtx.arc(x, y, r, 0, Math.PI * 2);
+      }
+      maskCtx.fill();
+      bodies = b.discs.length / 3;
+      cutCtx.globalCompositeOperation = 'copy';
+      cutCtx.drawImage(c, 0, 0);
+      // Bodies dreamed: the game shows everywhere BUT the mask. Room dreamed: the game shows only IN the mask.
+      cutCtx.globalCompositeOperation = split === 1 ? 'destination-out' : 'destination-in';
+      cutCtx.drawImage(mask, 0, 0, cut.width, cut.height);
+    }
+    const r = c.getBoundingClientRect(), f = frame.getBoundingClientRect();
+    Object.assign(cut.style, { display: 'block', left: f.left + r.left + 'px', top: f.top + r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  }
+
+  function facing() {
+    try { const p = frame.contentWindow.__sdfGame.pose(); return { yaw: p.yaw, pitch: p.pitch }; } catch { return null; }
+  }
+
+  // Slide a picture by how far the camera has turned since its frame was taken.
+  function slide(canvas, faced, now, height) {
+    if (!carry || !faced || !now) { canvas.style.transform = ''; return; }
+    let dyaw = now.yaw - faced.yaw;
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    const lim = (a) => Math.tan(Math.max(-1.2, Math.min(1.2, a)));
+    canvas.style.transform = `translate(${(-FOCAL * height * lim(dyaw)).toFixed(1)}px, ${(FOCAL * height * lim(now.pitch - faced.pitch)).toFixed(1)}px)`;
+  }
+
+  // Runs on the GAME's own animation clock, registered after the game's callback, so the canvas still holds the frame
+  // the game has just drawn.
+  function tick() {
+    const win = frame.contentWindow;
+    win.requestAnimationFrame(tick);
+    const c = gameCanvas();
+    if (c && c.width > 0) {
+      place(c);
+      cutGame(win, c);
+      const now = facing(), height = c.getBoundingClientRect().height;
+      slide(front, frontFaced, now, height); slide(back, backFaced, now, height);
+      if (on && !busy) {
+        try {
+          const L = LEVELS[level - 1];
+          const w = teacher ? SIZES[size][0] : W, h = teacher ? SIZES[size][1] : H;
+          if (w !== grabW || h !== grabH) { grab = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); grabW = w; grabH = h; }
+          grab.globalCompositeOperation = 'copy';
+          grab.drawImage(c, 0, 0, w, h);
+          const px = grab.getImageData(0, 0, w, h).data;
+          // The game draws on every OTHER display frame; in between its canvas reads back cleared (alpha 0). Sending
+          // those made the dream flash black (2026-11-30). Skip them: the last dream frame stays up.
+          if (px[3] + px[(w * h / 2 + w / 2) * 4 + 3] + px[px.length - 1] !== 0) {
+            busy = true;
+            const faced = facing();
+            const t0 = performance.now();
+            const ask = teacher ? `?w=${w}&h=${h}&t=${L.t}&hold=${L.hold}&look=${looks[look]}&seed=23${merge ? '&merge=' + merge : ''}` : '';
+            fetch(SERVER + '/frame' + ask, { method: 'POST', body: px, headers: { 'Content-Type': 'application/octet-stream' } })
+              .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+              .then((buf) => { show(buf, w, h, faced); ms = performance.now() - t0; got++; error = ''; })
+              .catch(() => { error = 'no answer from ' + SERVER + ' (is dream_server.py or teacher_server.py running?)'; })
+              .finally(() => { busy = false; });
+          }
+        } catch (e) { error = String(e); }
+      }
+    }
+    const now = performance.now();
+    if (now - since > 1000) { fps = got * 1000 / (now - since); got = 0; since = now; }
+    const L = LEVELS[level - 1];
+    hud.textContent = error || (teacher
+      ? `dream ${on ? Math.round(amount * 100) + '%' : 'off'}   dial ${level}/${LEVELS.length}: ${L.hold ? 'held ' + L.hold : 'free'}, noise ${L.t}   ${SIZES[size][0]} x ${SIZES[size][1]}   look ${looks[look]}\n`
+        + `${fps.toFixed(1)} pictures a second   ${ms.toFixed(0)} ms each\nj l dial   v look   y size   z x amount   \\ on/off   ; carry ${carry ? 'on' : 'off'}   ' merging ${merge ? 'on' : 'off'}\n/ split: ${SPLITS[split]}${split ? ' (' + bodies + ' discs)' : ''}`
+      : `dream ${on ? Math.round(amount * 100) + '%' : 'off'}   ${fps.toFixed(0)} dream frames a second   ${ms.toFixed(0)} ms round trip\nz x amount   \\ on/off`);
+  }
+
+  frame.addEventListener('load', () => {
+    frame.contentWindow.addEventListener('keydown', keys);
+    const wait = setInterval(() => {
+      if (frame.contentWindow.__sdfGame && gameCanvas()) { clearInterval(wait); sized.then(() => frame.contentWindow.requestAnimationFrame(tick)); }
+    }, 250);
+  });
+</script>
+</body>
+</html>
