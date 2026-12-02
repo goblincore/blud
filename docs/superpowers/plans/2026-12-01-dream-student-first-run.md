@@ -164,3 +164,54 @@ taught to answer in one step.
 
 The game's own depth as an input; the previous dream picture fed back in for steadiness; the half-wide second
 student; the "moves with the world" re-projection pass in the game; running any of it outside the dev machine.
+
+## After the first play: the steady clip (planned 2026-12-02, not yet run)
+
+**What the owner saw (arm A, one step, 256 x 192, about 9 pictures a second in the live preview):** it feels
+dreamlike and the invented flesh looks really good, but the picture shifts between every two frames, so detail
+cannot be read, nothing stays put, and faces are wrecked. He does not want perfect steadiness: a little
+instability is part of the dream.
+
+**His idea:** paint a recorded run with something that holds together over time, then teach a small network to
+paint that. **The other idea:** the student's noise is pinned to the screen (the same draw every frame), so its
+detail swims as soon as the view moves; noise carried along with the picture ("stuck noise") may hold the same
+student's detail in place with no retraining. The two combine: lessons whose detail stays put, and a student
+whose noise stays put.
+
+**The test, before any second training run:** one ten-second stretch of the E1M1 recording painted several ways,
+for the owner to watch. It answers three things: is a steadier picture what he wants, which way of getting it is
+worth teaching from, and how much drift to leave in.
+
+- **Stretch:** frames 1300 to 1900 of `docs/dev-notes/demos/2026-11-30T19-50-28-942Z-room5.dem.json` (a brick
+  room, several enemies near and far, a turn, the shotgun), every 4th frame: 150 frames, 15 a second. An exact
+  replay: `VIEW_QUERY=vhs=off VIEW_PASSES=0 VIEW_FRAMES=4 VIEW_METRES=1e9 VIEW_DEGREES=1e9 VIEW_FROM=1300
+  VIEW_TO=1900 node scripts/sdf-demo-views.mjs ...`.
+- **Every arm is Stable Diffusion 1.5, the flesh look, the lessons' prompt and strength, 512 x 384:**
+  1. the game;
+  2. the teacher a frame at a time on the same noise every frame (the lessons played as a film: the flicker to
+     beat);
+  3. the teacher a frame at a time on noise carried along with the picture's motion, at two settings: locked
+     (no new noise) and loose (about a quarter new noise a frame). No new model. The motion is optical flow
+     between frames for this test (RAFT, torchvision's weights); live, the game's own depth and camera give it
+     exactly;
+  4. the teacher with AnimateDiff's motion module beside the same SD 1.5 weights, video-to-video under the depth
+     ControlNet, in sliding windows of 16 frames (diffusers' `AnimateDiffVideoToVideoControlNetPipeline`; check
+     on the pod that it takes `enable_free_noise`, else overlap the windows by hand);
+  5. student arm A on the same noise every frame (what he played) and on the carried noise of arm 3, locked and
+     loose. No retraining.
+- **Left out:** the large video models (Wan 2.1 VACE and the like). They are not SD 1.5's look, they are 19 GB
+  and up, they paint a few seconds at a time so a run is many clips strung together, and the owner does not need
+  that much steadiness. A fallback if nothing above holds together.
+- **What he gets:** two films at 15 frames a second, the arms side by side: the teachers (1 to 4) and the
+  student (1 and 5).
+- **What it decides:**
+  - arm 5 already steady enough: no second run for steadiness; the work is the game supplying carried noise;
+  - arm 3 steady enough but arm 5 not: the second run's lessons are arm 3's (no new teacher), in runs of
+    consecutive frames, and the student is fed carried noise;
+  - only arm 4: the second run's lessons come from AnimateDiff over recorded runs, window by window;
+  - none: the large video models, or the watched dream.
+- **Cost:** the pod stays up after arm B. About 600 teacher frames (three minutes), AnimateDiff over 150 frames
+  (ten minutes or so), the student (seconds); the time is in getting the scripts right, so they are written and
+  tried on a few frames on the dev machine first. Estimate one to one and a half hours of pod, $1 to $1.50.
+  Downloads on the pod: AnimateDiff's motion adapter (about 1.8 GB), RAFT's weights (about 20 MB). Home: the
+  films, a few MB.
