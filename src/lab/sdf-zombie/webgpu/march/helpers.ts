@@ -20,6 +20,9 @@ import { FBM, HASH13, NOISE3, NOISE_LOCAL, Q_FROM_TO, Q_MUL, Q_ROT } from './mat
 import { CONE_BEND, CONE_CAP, CONE_STRAND, SD_BEZIER_T, SD_GROOVE, SD_PRIM, SD_PRIM_ORIENTED, SD_ROUND_BOX, SD_SHELL, SMAX, SMIN, SMIN_CHAMFER, STRAND_HASH4, STRAND_LIPSCHITZ } from './primitives.wgsl';
 import { FLICKER, LEVEL_SHADOW, SOFT_SHOULDER, TEXEL } from './shade-helpers.wgsl';
 import { BODY_LIGHTS } from './body-lights.wgsl';
+import { FLESH_BLOOD } from './body/blocks/light/flesh-net.wgsl';
+import { FLESH_NETS } from './body/blocks/light/flesh-nets';
+import { FLESH_LAYER, FLESH_NET_LOOK } from './flesh-net-flag';
 
 export const HELPERS = [
   // ORDER IS LOAD-BEARING: WGSL requires declaration before use, and wgslFn
@@ -53,4 +56,7 @@ export const HELPERS = [
   // Shared light list presentation loop (light list plan 1 task 9). Calls no
   // helper, so it rides last, ahead of MARCH_BODY's light block which calls it.
   BODY_LIGHTS,
+  // The flesh net and the plain flesh shader (?fleshnet, ?fleshshader, flesh-net-flag.ts): nothing with both off.
+  ...(FLESH_LAYER ? [FLESH_BLOOD] : []),
+  ...(FLESH_NET_LOOK ? [FLESH_NETS[FLESH_NET_LOOK]] : []),
 ];

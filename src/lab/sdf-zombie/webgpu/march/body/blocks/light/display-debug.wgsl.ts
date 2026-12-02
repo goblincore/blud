@@ -4,6 +4,14 @@
 // MOVE-ONLY: spliced back into its parent string by interpolation, so the
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 
+import { FLESH_LAYER, FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
+
+// Modes that are whole shaded frames, not heatmaps: 46 (the old shading) with either flesh switch, 50 (the plain
+// shader) with both, 55 (the plain shader without the corpse skin) with ?fleshshader=corpse.
+const SHADED_MODES = `${FLESH_LAYER ? ' && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)' : ''}${
+  FLESH_NET && FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}${
+  FLESH_SHADER_CORPSE ? ' && !(debugCfg.x > 54.5 && debugCfg.x < 55.5)' : ''}`;
+
 export const DISPLAY_DEBUG_BLOCK = /* wgsl */ `  // Legacy display look (lodCfg.y). Every flesh preset was hand-tuned in the
   // WebGL lab, which displayed the lit LINEAR value raw — no output sRGB
   // encode. This path encodes correctly, which lifts the low channels and
@@ -30,7 +38,7 @@ export const DISPLAY_DEBUG_BLOCK = /* wgsl */ `  // Legacy display look (lodCfg.
   if (debugCfg.x > 13.5 && debugCfg.x < 14.5) {
     return vec4<f32>(gDebugPrims, gDebugWoundRows, gDebugSteps + 1000.0 + select(0.0, 2000.0, hitNearWound), t);
   }
-  if (debugCfg.x > 0.5) {
+  if (debugCfg.x > 0.5${SHADED_MODES}) {
     // MODE 3 (hull-holes diagnosis, 2026-08-27): heat of occT itself — the
     // distance this pixel's march will be clamped by. 0 m = blue, 4 m = red,
     // no hull = white. Shows WHICH hull surface a wounded body's pixels are

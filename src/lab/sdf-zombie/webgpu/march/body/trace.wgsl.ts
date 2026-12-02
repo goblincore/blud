@@ -32,6 +32,8 @@ import { SOLDIER_MEAT_BLOCK } from './blocks/post/soldier-meat.wgsl';
 import { PAINT_CHAR_BLOCK } from './blocks/post/paint-char.wgsl';
 import { BURN_BLOCK } from './blocks/post/burn.wgsl';
 import { MELT_BLOCK } from './blocks/post/melt.wgsl';
+import { FLESH_NET_FACE_POST, FLESH_NET_FACE_PRE, FLESH_NET_FEATURES } from './blocks/light/flesh-net.wgsl';
+import { FLESH_SHADER_SURFACE } from './blocks/light/flesh-shader.wgsl';
 import { afterHitStop } from '../after-hit-flag';
 
 /**
@@ -412,9 +414,9 @@ ${CUT_FACE_BLOCK}
 
 ${ORGAN_BLOCK}${afterHitStop(33, 'albedo + n * (wmRim + cm + hitMat)')}
 
-${MOTTLE_BLOCK}
+${MOTTLE_BLOCK}${FLESH_NET_FACE_PRE}
 
-${FACE_LAYER_WGSL}
+${FACE_LAYER_WGSL}${FLESH_NET_FACE_POST}
 
 ${BODY_GRAIN_BLOCK}
 
@@ -428,7 +430,7 @@ ${PAINT_CHAR_BLOCK}
 
 ${BURN_BLOCK}
 
-${MELT_BLOCK}${afterHitStop(34, 'albedo + n * (wmRim + cm + gore)')}
+${MELT_BLOCK}${afterHitStop(34, 'albedo + n * (wmRim + cm + gore)')}${FLESH_NET_FEATURES}${FLESH_SHADER_SURFACE}
 `;
 
 export const MARCH_BODY_TRACE = /* wgsl */ `${MARCH_TRACE_SETUP}${MARCH_TRACE_LOOP}${MARCH_TRACE_POST}`;

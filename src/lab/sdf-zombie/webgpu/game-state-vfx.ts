@@ -36,6 +36,7 @@ import type { BakedChunkMaterial } from './baked-chunks';
 import type { BloodView } from './blood-view-gpu';
 import type { SurfaceBloodView } from './surface-blood-view';
 import type { ExplosionVfx } from './explosion-vfx';
+import type { Rgb } from './face-skin';
 import type { BurstLayer } from './fpv-view';
 import type { ZombieActor } from './game-actor';
 import type { SpritePieceSet } from './gib-sprite-pieces';
@@ -85,6 +86,14 @@ export interface VfxState {
   face: FaceParams;
   /** The zombie's flesh material (compiled palette, else preset fallback). */
   flesh: FleshMaterial;
+  /** The flesh look laid over every body's material (flesh-look.ts; ?fleshlook, __sdfGame.setFleshLook), else null. */
+  fleshLook: string | null;
+  /** Each live view's own material, before the look, so the look can be switched on a live body. */
+  fleshBase: WeakMap<object, FleshMaterial>;
+  /** By character name, a shift of its skin colour: the skin that goes with a swapped face sheet, as the rim
+   *  colour of its own sheet and of the new one (face-skin.ts; game-seams-face.ts setFaceImage's matchSkin).
+   *  Empty unless that seam is asked, so the game is unchanged. */
+  skinShift: Map<string, { from: Rgb; to: Rgb }>;
   /** The zombie's flat face texture. */
   faceTex: THREE.Texture;
   /** Face-atlas sub-rect (u0, v0, u1, v1) for the zombie sheet. */
@@ -186,6 +195,9 @@ export function makeVfxState(): VfxState {
     burning: null as unknown as GameBurning,
     face: null as unknown as FaceParams,
     flesh: null as unknown as FleshMaterial,
+    fleshLook: null,
+    fleshBase: new WeakMap(),
+    skinShift: new Map(),
     faceTex: null as unknown as THREE.Texture,
     faceAtlas: null as unknown as THREE.Vector4,
     faceCache: new Map<string, { tex: THREE.Texture; atlas: THREE.Vector4; mean: number }>(),
