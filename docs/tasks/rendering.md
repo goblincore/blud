@@ -215,6 +215,16 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   nothing and had no noise input; a distilled student starts from SD 1.5's weights and keeps the noise. Shape
   wanted: the frame and the game's own depth joined to the noise at the input (no ControlNet), fixed looks (no text
   encoder), one step, the tiny autoencoder. Nothing is rented or trained yet.
+  **The first training run is planned** in
+  [`docs/superpowers/plans/2026-12-01-dream-student-first-run.md`](../superpowers/plans/2026-12-01-dream-student-first-run.md):
+  two steps overall (a student that starts from SD 1.5's weights first, a half-as-wide one distilled from it
+  later); this run teaches BK-SDM-Tiny's U-Net (SD 1.5 cut down, published, same licence) to answer in one step at
+  256 x 192 from the frame and the teacher's own noise, about $14 on a rented 4090. Awaiting the owner's go-ahead.
+  **Prep done, nothing rented** (2026-12-01): `teach_pairs.py`, `train_distill.py`, `student_server.py` and
+  `pack_frames.py` written and smoke-tested on the M3 with untrained weights; 6,134 E1M1 frames packed. Found on
+  the way: one step from PURE noise through a many-step U-Net is a soft colour field, while one step from the
+  frame drowned in noise to the teacher's own starting level (562 of 999) already gives the frame's layout, so the
+  student is posed that way.
   - **How fast could a student be here** (`bench_students.py`: untrained cut-down U-Nets built from SD 1.5's
     configuration, one step, dev M3, quickest of 30, nothing else on the GPU; U-Net ms at 384x288 / 320x240 /
     256x192, whole picture with the tiny autoencoder in brackets): SD 1.5 as it is 197 / 148 / 102 (234 / 175 /
