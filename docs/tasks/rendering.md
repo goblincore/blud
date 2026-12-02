@@ -320,8 +320,12 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   ghoul have the nose gone to a skull's nasal cavity and a lipless grin of teeth, sunk by the sheet's relief, and
   only the red eyes glow. An SDF carve of the nose and mouth was tried first and dropped on the owner's word; one
   thing learnt there: every carve applies after all the additive prims, so SDF teeth inside a carved mouth are
-  cut away with it (the twinhead's teeth are kit mesh for that reason). To ship one: `install_skin.py face zombie
-  <label> <png>` and the zombie entry's `face` (512 rect, mean 0.406). **Owner look pending.**
+  cut away with it (the twinhead's teeth are kit mesh for that reason). Owner: "much better than the original ...
+  mostly the higher res and details". **Declared (owner, 2026-12-01: "use skullface-1 for the zombie"):**
+  `public/assets/lab/zombie-skullface-face.png` (`install_skin.py`), the zombie's registry `face` (512 rect, mean
+  0.406), and the game's zombie path (its face texture in game-main, the spawn's level, the preview hook) now reads
+  its face from that entry instead of game-zombie-face.ts's ZOMBIE_FLAT. Every other body with no sheet keeps the old
+  64 x 64 sheet (checked on the goblin). The first generated skin the game ships.
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the

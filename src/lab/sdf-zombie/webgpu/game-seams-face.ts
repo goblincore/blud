@@ -24,7 +24,6 @@ import { dividedSheet, rimColour, rimMultiplier, type FaceWindow, type Rgb } fro
 import { loadBodyNormal } from './body-normal-load';
 import { reapplyFlesh } from './game-spawn';
 import { faceFor } from './game-wound-vfx';
-import { ZOMBIE_FLAT } from './game-zombie-face';
 
 type Picture = CanvasImageSource & { width: number; height: number };
 
@@ -64,7 +63,7 @@ export function createFaceSeams(ctx: GameContext) {
     return !s ? 'luma' : s.decal ? 'decal' : s.blendLuma ? 'luma' : 'multiply';
   };
   /** The level the character's own sheet is divided by. */
-  const ownMean = (name: string) => (name === 'zombie' ? ZOMBIE_FLAT.mean : faceFor(ctx, name).mean);
+  const ownMean = (name: string) => (name === 'zombie' ? characterEntry('zombie').face.mean : faceFor(ctx, name).mean);
   /** The part of its sheet a character's head shows (its projection: uv = head xy * scale + centre, v up). */
   const windowOf = (name: string): FaceWindow => {
     const sheet = sheetOf(name);
