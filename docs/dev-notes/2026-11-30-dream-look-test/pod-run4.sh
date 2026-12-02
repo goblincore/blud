@@ -9,9 +9,10 @@
 #   bash pod-run4.sh trial > trial.log 2>&1     about 250 lessons and 300 steps of each arm with the published weights:
 #                                               the first time those weights, the lpips grade and 16-bit training
 #                                               are run at all (TRIAL_DONE / TRIAL_FAILED; trial-*.log has the speed)
-#   nohup bash pod-run4.sh full [steps] > full.log 2>&1 &     every lesson, then arm A, then arm B (DONE / FAILED),
-#                                               results in student-results.tar.gz
-#   bash pod-run4.sh cap <hours>                stop this pod after that long whatever is running (a spend cap)
+#   nohup bash pod-run4.sh full [steps] [batch] > full.log 2>&1 &     every lesson, then arm A, then arm B (DONE / FAILED),
+#                                               results in student-A.tar.gz, student-B.tar.gz, student-logs.tar.gz
+#   nohup bash pod-run4.sh train [steps] [batch] > full.log 2>&1 &    the two arms only, on lessons already made
+#   bash pod-run4.sh cap <hours>                stop this pod after that long whatever is running (a spend limit)
 set -uo pipefail
 STAGE=${1:-setup}
 cd /workspace
@@ -41,13 +42,19 @@ trial)
   }
   if trial; then date > TRIAL_DONE; else date > TRIAL_FAILED; fi
   ;;
-full)
+full|train)
+  # full: every lesson, then the students. train: the students only (the lessons are already made).
   STEPS=${2:-30000}
+  BATCH=${3:-32}                 # 64 does not fit a 24 GB card: one arm alone asked for over 23 GB (2026-12-02)
   rm -f DONE FAILED
   full() {
-    $PY scripts/teach_pairs.py dream frames --out pairs --looks $LOOKS --batch 8 > teach.log 2>&1 &&
+    if [ "$STAGE" = full ]; then
+      $PY scripts/teach_pairs.py dream frames --out pairs --looks $LOOKS --batch 8 > teach.log 2>&1 || return 1
+    fi
+    # One arm after the other: the card has no room for two (side by side they failed on the first step).
     for arm in A B; do
-      $PY scripts/train_distill.py dream pairs --out student-$arm --arm $arm --steps "$STEPS" --batch 64 --hold $HOLD > train-$arm.log 2>&1 || return 1
+      PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True $PY scripts/train_distill.py dream pairs --out student-$arm --arm $arm \
+        --steps "$STEPS" --batch "$BATCH" --hold $HOLD > train-$arm.log 2>&1 || return 1
       tar czf student-$arm.tar.gz student-$arm train-$arm.log
     done
   }
