@@ -6,6 +6,7 @@
 
     http://localhost:5173/docs/dev-notes/2026-11-30-dream-look-test/live.html
     ?game=<the game's query, URL-encoded; default level=doom-e1m1&god=1&vhs=off>   &server=http://localhost:8765
+    &size=256x192   the picture size to start at (one of the `y` key's sizes; default 384x288)
 
   The game runs untouched in a frame. After a frame of its own this page reads its canvas, sends that to a local
   server, and draws the answer over the game. Two servers speak the same way (GET /info says which):
@@ -82,7 +83,7 @@
   const back = document.getElementById('back'), front = document.getElementById('front');
   const backCtx = back.getContext('2d'), frontCtx = front.getContext('2d');
   frame.src = '/sdf-game.html?' + (q.get('game') ?? 'level=doom-e1m1&god=1&vhs=off');
-  let W = 320, H = 240, teacher = false, looks = ['filth'], look = 0, level = Number(q.get('dial') ?? 5), size = 0;
+  let W = 320, H = 240, teacher = false, looks = ['filth'], look = 0, level = Number(q.get('dial') ?? 5), size = Math.max(0, SIZES.findIndex((s) => s.join('x') === q.get('size')));
   let grab = null, grabW = 0, grabH = 0;
   let amount = 1, on = true, busy = false, got = 0, since = performance.now(), fps = 0, ms = 0, error = '', lastShown = 0, every = 0, carry = true, merge = Number(q.get('merge') ?? 0);
   // The split: 0 the dream on everything, 1 on the bodies only, 2 on the room only.

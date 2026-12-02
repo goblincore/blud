@@ -8,9 +8,11 @@
 # The student works at its own size (student.json, 256 x 192): a frame of any size is scaled to it and the answer
 # scaled back. It was taught at ONE noise level a look (student.json's t), so by default the request's `t` and
 # `hold` (the page's dial) are ignored; --dial lets `t` through, which is outside what it was taught and a toy.
+# --follow makes it work at the size the page asks for (the page's `y` key) instead of its own: the same weights
+# at a size they were not taught, to see whether more pixels helps small things (faces) before paying to retrain.
 #
 #   .lab-tmp/dream/venv/bin/python docs/dev-notes/2026-11-30-dream-look-test/student_server.py .lab-tmp/dream \
-#     <student dir> [--port 8765] [--dial]
+#     <student dir> [--port 8765] [--dial] [--follow]
 #   then open  http://localhost:5173/docs/dev-notes/2026-11-30-dream-look-test/live.html
 #
 # POST /frame?w=384&h=288&look=filth&seed=23[&t=..&hold=..]   body: w x h RGBA bytes  ->  w x h RGBA bytes
@@ -25,7 +27,7 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT, DIR = sys.argv[1], sys.argv[2]
 PORT = int(sys.argv[sys.argv.index('--port') + 1]) if '--port' in sys.argv else 8765
-DIAL = '--dial' in sys.argv
+DIAL, FOLLOW = '--dial' in sys.argv, '--follow' in sys.argv
 os.environ['HF_HOME'] = os.path.abspath(os.environ.get('DREAM_HF', f'{ROOT}/hf'))
 os.environ.setdefault('HF_HUB_OFFLINE', '1')
 import numpy as np
@@ -51,16 +53,17 @@ last_ms = [0.0]
 @torch.no_grad()
 def answer(rgba, w, h, look, seed, t=None):
     px = torch.frombuffer(bytearray(rgba), dtype=torch.uint8).reshape(h, w, 4)[..., :3].permute(2, 0, 1)[None].to(dev).float() / 255
-    if (w, h) != (SW, SH):
-        px = F.interpolate(px, (SH, SW), mode='bilinear', align_corners=False)   # ('area' needs whole ratios on this Mac's GPU)
+    sw, sh = (w, h) if FOLLOW else (SW, SH)
+    if (w, h) != (sw, sh):
+        px = F.interpolate(px, (sh, sw), mode='bilinear', align_corners=False)   # ('area' needs whole ratios on this Mac's GPU)
     xl = tae.encode(px.to(DT) * 2 - 1).latents
-    z = torch.randn((1, 4, SH // 8, SW // 8), generator=torch.Generator('cpu').manual_seed(seed)).to(dev, DT)
+    z = torch.randn((1, 4, sh // 8, sw // 8), generator=torch.Generator('cpu').manual_seed(seed)).to(dev, DT)
     t = 999 if meta['param'] == 'eps999' else (t if DIAL and t else meta['t'][look])
     sa, s1m = float(ABAR[t]) ** 0.5, (1 - float(ABAR[t])) ** 0.5
     noisy = z if meta['param'] == 'eps999' else sa * xl + s1m * z
     o = unet(torch.cat([noisy, xl], 1), torch.tensor([t], device=dev), encoder_hidden_states=LOOK_E[look]).sample
     img = (tae.decode(((noisy - s1m * o) / sa).to(DT)).sample.float() * 0.5 + 0.5).clamp(0, 1)
-    if (w, h) != (SW, SH):
+    if (w, h) != (sw, sh):
         img = F.interpolate(img, (h, w), mode='bilinear', align_corners=False)
     out = np.full((h, w, 4), 255, np.uint8)
     out[..., :3] = (img[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype(np.uint8)
@@ -78,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(204); self.cors(); self.end_headers()
 
     def do_GET(self):
-        body = json.dumps(dict(kind='teacher', student=meta['arm'], looks=list(LOOK_E), ms=last_ms[0], device=dev, size=[SW, SH])).encode()
+        body = json.dumps(dict(kind='teacher', student=meta['arm'], looks=list(LOOK_E), ms=last_ms[0], device=dev, size=[SW, SH], follow=FOLLOW)).encode()
         self.send_response(200); self.cors(); self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
@@ -108,5 +111,5 @@ class Handler(BaseHTTPRequestHandler):
 
 for _ in range(3):
     answer(bytes(384 * 288 * 4), 384, 288, next(iter(LOOK_E)), 23)                # warm up
-print(f'student server: arm {meta["arm"]}, {", ".join(LOOK_E)} at {SW} x {SH} on {dev}, http://localhost:{PORT}', flush=True)
+print(f'student server: arm {meta["arm"]}, {", ".join(LOOK_E)} at {"the size asked" if FOLLOW else f"{SW} x {SH}"} on {dev}, http://localhost:{PORT}', flush=True)
 ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
