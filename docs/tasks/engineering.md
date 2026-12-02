@@ -63,13 +63,35 @@ With no capture camera `drawnActors`/`drawnVisual` are the same objects as `visi
 assignment a frame), the cull runs once as before, and nothing else changes: pass 0 replays exactly.
 
 **Measured on the 3,826-frame E1M1 recording** (`docs/dev-notes/demos/2026-11-30T19-50-28-942Z-room5.dem.json`) with the
-shipped flags (`VIEW_QUERY=vhs=off`): RESULTS_TABLE
+shipped flags (`VIEW_QUERY=vhs=off`):
+
+| Pass | Camera | Views kept | Mismatched frames | End state |
+| --- | --- | --- | --- | --- |
+| 0 | the player's | 462 | 0 of 3,826 | d1e5df63 |
+| 1, 2, 3 | turned at the eye (behind, right, left) | 470 / 477 / 471 | 0 each | the same |
+| s1, s2 | shifted (behind, behind right) | 498 / 496 | 0 each | the same |
+
+2,874 views, 217 MB as JPEG, about 2 to 3 minutes a pass with the GPU to itself. Before the split, turned passes
+left the recording at frames 614 and 3131. A camera looking behind the player now draws the bodies there with their
+flesh: [sheet](../dev-notes/2026-12-01-free-camera/behind-before-after.png) (before, bare bones and a smear, because
+the per-body upkeep followed the player's cone); shifted views:
+[contact sheet](../dev-notes/2026-12-01-free-camera/shifted-views.jpg).
+
+Also found on the way, in a capture draw only: (a) the gib and flail shutter's `select`, at the tick's tail, puts its
+subjects back on their layer, so the weapon model is hidden in the draw itself (`hideViewModelForCaptureDraw`), not
+when the view is applied; (b) the kit pre-warm draws one kit a step "off-screen" for the player, which a capture
+camera can see (a kit standing in the open without its body): a capture draw does not show it; (c) the temporal
+accumulation still holds the boot's warm frames for the first frames of a pass (a ghost of the holstered weapons),
+so `captureViewStep` keeps no view for 15 frames (`settle`).
 
 **Still not possible.** The player has no body: from a shifted camera the player is absent (the first-person weapon
 model's geometry is taken off the draw; the torch and muzzle light stay where the player aims). What a visible body
 would take: [third-person-player.md](../dev-notes/2026-12-01-free-camera/third-person-player.md). The camera is kept out of
 walls along the line from the eye only (it stops 0.3 m short of the first wall, floor or ceiling on that line), so it
-can still graze a wall sideways; room levels have no floor or ceiling boxes (the shifts only go up from the eye). A
+can still graze a wall sideways; room levels have no floor or ceiling boxes (the shifts only go up from the eye). The
+rule keeps the camera in open space, not its VIEW clear: in a narrow corridor a side camera can stand in the open and
+face the corridor wall (s2, frame 2271). A next step would be to also pull the camera toward the eye until it can see
+the point the player looks at. A
 turn of half a turn in ONE frame leaves the temporal accumulation's history pointing the other way (ghosting for a few
 frames); the capture passes move smoothly. Effects the tick poses from the camera before the capture is applied face
 the player's camera unless re-posed: the blood droplets and the sprite bench are; anything else billboarded in the tick

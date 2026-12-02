@@ -255,7 +255,9 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
     line from the eye, 0.3 m short of the first wall, floor or ceiling the game's sight test meets). Away from the
     eye the first-person weapon model's geometry is taken off the draw; in every capture view the torch and the
     muzzle light stay where the PLAYER aims (before, they turned with the camera: turned views were lit by a torch
-    that was not there). RESULTS_SHORT Bodies behind the player are now drawn in a view that looks behind
+    that was not there). On the 3,826-frame E1M1 run with the shipped flags, passes 0, 1, 2, 3 (turned) and s1, s2
+    (shifted) each matched the recording on every frame and ended in the same state: 2,874 views, 217 MB, 2 to 3
+    minutes a pass ([shifted views](../dev-notes/2026-12-01-free-camera/shifted-views.jpg)). Bodies behind the player are now drawn in a view that looks behind
     ([sheet](../dev-notes/2026-12-01-free-camera/behind-before-after.png): before, bare bones and a smear where the
     flesh should be, because the per-body upkeep followed the player's cone). Couplings table and limits:
     [engineering](engineering.md) "A camera that is not the player's". Still not possible: a visible player body
