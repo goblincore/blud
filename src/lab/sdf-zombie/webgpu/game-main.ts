@@ -729,6 +729,8 @@ async function main() {
   // reason visibleActors is — a demo replay must not inherit the previous
   // run's sets.
   ctx.render.visualActors = new Set();
+  ctx.render.drawnActors = ctx.render.visibleActors;
+  ctx.render.drawnVisual = ctx.render.visualActors;
   ctx.render.visualCullEnabled = true;
   ctx.world.cullCounts = { visible: 0, total: 0 };
   ctx.world.coverage = { screenFrac: 0, nearestM: 0, biggestFrac: 0 };
@@ -1706,7 +1708,8 @@ async function main() {
     // Anything rendered before a site claims a label lands in 'frame:other'
     // — a non-zero row there means an unlabelled pass exists.
     setPassLabel('frame:other');
-    ctx.lighting.flashlight.update(camera);
+    // The torch is where the PLAYER aims, also while a capture camera draws from elsewhere (game-seams-capture-views.ts).
+    ctx.lighting.flashlight.update(ctx.render.simCamera ?? camera);
     // The flail's and the axe's torch FILLs follow this frame's torch (viewmodel-lights.ts OWN LIGHT LIST).
     ctx.weapon.flail?.syncFill();
     ctx.weapon.axe?.syncFill();
@@ -1795,7 +1798,7 @@ async function main() {
       // The same spheres, kept per actor: an organ mesh is drawn only where one of its owner's wounds reaches it.
       const organReach = ctx.render.organReach;
       organReach.clear();
-      for (const a of ctx.render.visualActors) {
+      for (const a of ctx.render.drawnVisual) {
         const spheres = boneExposureOf(a);
         if (spheres.length === 0) continue;
         organReach.set(a, spheres);
@@ -1820,7 +1823,7 @@ async function main() {
           return gone.size ? e.sources.filter(src => (src.kind === 'organ' ? !gone.has('cage') : !gone.has(meltGroupOf(src.prims?.[0]?.bone)))) : e.sources;
         }
         return e.sources;
-      }), ctx.world.actors, ctx.render.visualActors, boneExposedActors(ctx, ctx),
+      }), ctx.world.actors, ctx.render.drawnVisual, boneExposedActors(ctx, ctx),
       // Melee head damage: the skull segment squashes and dents with the flesh (game-head-damage affine).
       (owner, segment) => (segment === 'head' && ctx.weapon.headDamage ? ctx.weapon.headDamage.affine(owner as ZombieActor) : null),
       // The head split: the skull breaks with the split the march DRAWS (closed past the range cut-off, while the
@@ -2422,7 +2425,7 @@ async function main() {
         t.uniforms.tileCfg.value.x = 1;
         if (levelShadowMap !== null) t.levelShadowTex.value = levelShadowMap;
         vis.clear();
-        for (const a of ctx.render.visibleActors) {
+        for (const a of ctx.render.drawnActors) {
           if (a.crowd?.type !== t) continue;
           // A headless baked corpse is drawn by its mesh; its instance must not
           // march too (see soldier-corpse-bake bakedState).
@@ -2459,7 +2462,7 @@ async function main() {
       // hidden and drew as bare skull + bones until the crowd program landed
       // (minutes, cold). Membership mirrors the crowd's own `vis` set above, and
       // the proxies are hidden again the frame the crowd path takes over.
-      const shown = crowdMarch ? null : new Set(ctx.render.visibleActors);
+      const shown = crowdMarch ? null : new Set(ctx.render.drawnActors);
       for (const a of ctx.world.actors) {
         if (!a.crowd) continue;
         const on = shown !== null && shown.has(a)
@@ -2483,8 +2486,8 @@ async function main() {
         ? ((ctx.crowd.earlyz.on
             ? [...ctx.crowd.types.values()].flatMap(t => (t.frontMesh ? [t.mesh, t.frontMesh] : [t.mesh]))
             : [...ctx.crowd.types.values()].map(t => t.mesh)) as THREE.Object3D[])
-            .concat(ctx.render.visibleActors.filter(a => !a.crowd).map(a => a.view.object))
-        : ctx.render.visibleActors.map(a => a.view.object),
+            .concat(ctx.render.drawnActors.filter(a => !a.crowd).map(a => a.view.object))
+        : ctx.render.drawnActors.map(a => a.view.object),
       // GIBS DEGRADE (defer-compile task): the chunk/gib material is the only
       // user of the chunk program, and a draw before it is ready is the 47.8 s
       // synchronous freeze 87b8f71c exists to prevent. The pieces keep
