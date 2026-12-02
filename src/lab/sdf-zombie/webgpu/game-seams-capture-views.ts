@@ -23,7 +23,7 @@
 //   - the portal flood that cull pre-tests against (game-zone-cull.ts playerSectors).
 // What is DRAWN follows the capture camera: its march cull (ctx.render.drawnActors), the per-body visual upkeep
 // (ctx.render.drawnVisual: the player's visual set unioned with the capture camera's padded cone, game-tick.ts),
-// the hulls, the crowd's visible set, the level meshes the zone cull leaves on.
+// the hulls, the crowd's visible set, the level meshes the zone cull leaves on, and the camera-facing blood quads.
 //
 // THE PLAYER'S OWN THINGS. At the player's eye (a head turn) the first-person weapon model stays with the view, as
 // it was. Away from the eye it would float in front of the capture camera, so its geometry is taken off the draw
@@ -36,6 +36,7 @@ import {
   type FreeView, type Vec3, type ViewPickerOpts, type ViewTurn,
 } from './capture-views';
 import { clearSight } from './encounter-director';
+import { billboardGib } from './gib-sprites';
 import type { GameContext } from './game-context';
 
 const UP = new THREE.Vector3(0, 1, 0), DIR = new THREE.Vector3();
@@ -99,6 +100,10 @@ export function applyCaptureView(ctx: GameContext): void {
     });
   }
   camera.updateMatrixWorld(true);
+  // Camera-facing quads the tick already turned to the PLAYER's camera (it poses them before this runs): the blood
+  // droplets and the sprite bench, turned again to the capture camera. Both only read the simulation.
+  if (ctx.vfx.bleedEnabled) ctx.vfx.bloodView.sync(ctx.vfx.bloodSim, camera);
+  for (const s of ctx.vfx.spriteBenchSprites) billboardGib(s, camera);
   // The muzzle light where it hangs under the PLAYER's camera, not the capture camera.
   const light = ctx.weapon.flashLight;
   if (light?.parent) {
