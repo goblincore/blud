@@ -38,7 +38,8 @@ if (!name || !OUT) { console.error('usage: skin-views.ts <character> <out dir> [
 const doHead = !what.length || what.includes('head'), doBody = !what.length || what.includes('body');
 const ROOT = resolve(import.meta.dirname, '../../..');
 mkdirSync(OUT, { recursive: true });
-const src = readFileSync(resolve(ROOT, `src/lab/sdf-zombie/characters/${name}.blob`), 'utf8');
+// SKIN_BLOB=<path>: render that .blob in place of the character's own (a shape variant: zombie-face-shape.ts).
+const src = readFileSync(process.env.SKIN_BLOB ?? resolve(ROOT, `src/lab/sdf-zombie/characters/${name}.blob`), 'utf8');
 const body = buildFromBlob(src);
 const gpu = await dawnDevice();
 if (!gpu) { console.error('no WebGPU adapter'); process.exit(1); }

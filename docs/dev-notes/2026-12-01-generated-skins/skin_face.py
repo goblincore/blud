@@ -23,7 +23,7 @@
 #     so its eyes and only its eyes glow, where the per-eye glow switch (FACE_EYE_UV) expects them.
 #
 #   <dream venv python> docs/dev-notes/2026-12-01-generated-skins/skin_face.py <model root> <character> <views dir> \
-#     <out dir> [--looks rot,flayed] [--seeds 2] [--far 0.92] [--hold 0.8]
+#     <out dir> [--looks rot,flayed] [--seeds 2] [--far 0.92] [--hold 0.8] [--size 512 (the zombie)]
 #
 # Writes <out>/<character>-<look>-<seed>.png (each a drop-in sheet, the stock sheet's size) and
 # <out>/<character>-faces.jpg (the render, the depth, then each painting over the sheet it became, as the game's
@@ -42,6 +42,7 @@ from skin_common import LOOKS, blob_colour, blur, load_pipe, paint, rgb  # noqa:
 ROOT, NAME, VIEWS, OUT = sys.argv[1:5]
 arg = lambda name, default: type(default)(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
 LOOK_LIST, SEEDS, FAR, HOLD = arg('--looks', 'rot,flayed,filth,burnt'), arg('--seeds', 2), arg('--far', 0.92), arg('--hold', 0.8)
+ZSIZE = arg('--size', 0)    # the zombie's sheet: 0 = its own 64 x 64; 512 paints it finer (its crop is the whole picture)
 MEAN = 0.5                      # a multiply sheet is stored at half, worn with { mean: 0.5 }
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 FRONT = 'extreme close-up front view of the whole face filling the frame, centred, flat even light, plain white background, horror film practical effects, photograph'
@@ -62,14 +63,25 @@ depth_img = rgb(np.repeat(blur(depth, 1.0)[..., None], 3, -1))
 shade = np.asarray(Image.open(f'{VIEWS}/{NAME}-head-lit.png').convert('L'), np.float32) / 255
 flesh = blob_colour(open(f'{REPO}/src/lab/sdf-zombie/characters/{NAME}.blob').read())
 ref = flesh * shade[..., None]                                     # the plain head, as the game would light it
-init = rgb(np.where(head[..., None], ref, 1.0))
 mode = meta['mode']
 
 # The stock sheet: its size (a swap must match it), and for the zombie its bright eye texels.
 stock_path = f'{REPO}/public/assets/lab/' + ('zombie-face.png' if NAME == 'zombie' else f'faces/{NAME}-face.png')
 stock = Image.open(stock_path)
 SW, SH = stock.size
+if NAME == 'zombie' and ZSIZE: SW = SH = ZSIZE
 print(f'{NAME}: {mode} sheet {SW} x {SH}, flesh {flesh.round(2)}, head {int(head.sum())} texels', flush=True)
+# The start: the plain head, or with --from-sheet 1 (the zombie's default) the character's OWN sheet on it, so the
+# model finds sockets, nose and mouth where the sheet has them (the zombie's eyes are pasted back at its own eye
+# texels: a painting that put its sockets elsewhere left them floating on the brow).
+FROM_SHEET = arg('--from-sheet', 1 if NAME == 'zombie' else 0)
+start = ref
+if FROM_SHEET:
+    own_l = np.asarray(stock.convert('L').resize((S, S), Image.BILINEAR), np.float32) / 255
+    own_a = np.asarray(stock.convert('RGBA').resize((S, S), Image.BILINEAR), np.float32)[..., 3] / 255
+    own_mean = 0.406 if NAME == 'zombie' else 1.0
+    start = ref * (1 - own_a[..., None] + own_a[..., None] * np.clip(own_l / own_mean, 0, 2)[..., None])
+init = rgb(np.where(head[..., None], start, 1.0))
 
 # The sheet's alpha: the head, eased off over its last few texels (the face layer fades by facing as well).
 alpha = np.clip(blur(head.astype(np.float32), 2.0) * 2 - 0.6, 0, 1) * head
@@ -83,7 +95,7 @@ def to_sheet(painting):
         lum = np.clip((m @ W) * 0.406, 0, 0.84)                     # under the 0.88 glow cut
         lum = np.where(head, lum, 0.406)
         small = np.asarray(rgb(np.repeat(lum[..., None], 3, -1)).resize((SW, SH), Image.BOX), np.float32) / 255
-        own = np.asarray(stock.convert('RGB'), np.float32) / 255
+        own = np.asarray(stock.convert('RGB').resize((SW, SH), Image.NEAREST), np.float32) / 255
         eyes = (own @ W) >= 0.88                                    # its own glowing eyes, put back
         small[eyes] = own[eyes]
         return rgb(small), small[..., 0] / 0.406

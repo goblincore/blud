@@ -7,7 +7,7 @@
 //
 //   LAB_TMP=.lab-tmp LAB_VITE_PORT=5398 LAB_CDP_PORT=9398 scripts/native-spike/servers.sh \
 //     node docs/dev-notes/2026-12-01-generated-skins/check-skin.mjs 5398 9398 <out dir> <character> <headY> \
-//     [--faces a.png,b.png] [--mean 0.5] [--match] [--bodies x.png,y.png] [--wear face.png] [--query bodycolour] [--source variant.blob]
+//     [--faces a.png,b.png] [--mean 0.5] [--match] [--side] [--bodies x.png,y.png] [--wear face.png] [--query bodycolour] [--source variant.blob]
 //
 // Faces: stands near (0.8 m), side (55 degrees round, with --match only) and far (2.6 m), aimed at the head; with
 // --match each face is taken as it is and with { matchSkin: true }. Bodies: front (1.8 m), side (90 degrees),
@@ -59,7 +59,7 @@ const shot = async (name) => {
 };
 const deg = Math.PI / 180;
 if (FACES.length) {
-  const STANDS = MATCH ? [[0.8, 0, 'near'], [0.8, 55 * deg, 'side'], [2.6, 0, 'far']] : [[0.8, 0, 'near'], [2.6, 0, 'far']];
+  const STANDS = MATCH || rest.includes('--side') ? [[0.8, 0, 'near'], [0.8, 55 * deg, 'side'], [2.6, 0, 'far']] : [[0.8, 0, 'near'], [2.6, 0, 'far']];
   for (const [d, turn, tag] of STANDS) {
     console.log(tag, JSON.stringify(await stand(d, turn, HEAD_Y)));
     await evaluate(`__sdfGame.setFaceImage('${WHO}', null).then(() => 1)`);

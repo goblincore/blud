@@ -307,7 +307,21 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   **For the authoring flow:** yes, the lines are `.blob` text in the skill's own conventions, so the author keeps
   what reads. Next on the same route (owner, 2026-12-01): the base zombie's face scarier, the nose gone and the
   mouth and nasal cavity open, as `carve` lines (the painting's deep places are the carve suggestions). **Owner look
-  pending.**
+  pending.** **Owner (2026-12-01): "the added bumps aren't worth it", fine as a toggle, off by default:** they stay a
+  preview-only suggestion (nothing loads one unless `setCharacterSource` is called), not part of a declared skin.
+- [x] **The base zombie's face, scarier, painted** (2026-12-01; owner: "missing nose and exposed mouth/nasal area",
+  "the generated zombie face textures ... rather than the base sdf"). No shape change: the zombie's sheet is worn by
+  luminance, so a dark hole in it is both paint and relief (it sinks). Three new looks (`noseless`, `skullface`,
+  `ghoul`), painted at **512** instead of the sheet's 64 (its crop is the whole picture, so the projection is in
+  uv and any size fits: `setFaceImage` now accepts another size for a whole-picture sheet and rebuilds the texture
+  on a size change), starting from the zombie's OWN sheet on the head (`--from-sheet`, the zombie's default) so
+  the painted sockets land where its glowing eyes are pasted back (from the plain head they floated on the brow),
+  depth hold 0.6. **Seen in the arena** (`.lab-tmp/skins/stills/zombie-face-scarier*.jpg`): the skullfaces and the
+  ghoul have the nose gone to a skull's nasal cavity and a lipless grin of teeth, sunk by the sheet's relief, and
+  only the red eyes glow. An SDF carve of the nose and mouth was tried first and dropped on the owner's word; one
+  thing learnt there: every carve applies after all the additive prims, so SDF teeth inside a carved mouth are
+  cut away with it (the twinhead's teeth are kit mesh for that reason). To ship one: `install_skin.py face zombie
+  <label> <png>` and the zombie entry's `face` (512 rect, mean 0.406). **Owner look pending.**
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the

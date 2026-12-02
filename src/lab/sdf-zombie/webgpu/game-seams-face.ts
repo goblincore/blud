@@ -57,6 +57,7 @@ export function createFaceSeams(ctx: GameContext) {
   const stockBody = new Map<string, Picture>();
   const stockSrc = new Map<string, string>();
   const textureOf = (name: string): THREE.Texture => (name === 'zombie' ? ctx.vfx.faceTex : faceFor(ctx, name).tex);
+  const atlasOf = (name: string): THREE.Vector4 => (name === 'zombie' ? ctx.vfx.faceAtlas : faceFor(ctx, name).atlas);
   const sheetOf = (name: string) => (name === 'zombie' ? null : compileCharacterSheet(characterEntry(name)).sheet);
   const modeOf = (name: string): SheetMode => {
     const s = sheetOf(name);
@@ -85,7 +86,8 @@ export function createFaceSeams(ctx: GameContext) {
   return {
     /**
      * Give every `name` body the picture at `url` for a face, or with null put its own back. The picture must be
-     * the size of the one it replaces (the sheet's crop and projection are the character's and do not change), and
+     * the size of the one it replaces unless the sheet's crop is the whole picture, as every baked sheet's and the
+     * zombie's is (then any size: the crop and projection are in uv and do not change), and
      * only the picture changes: the sheet's mode, relief and glow stay the character's. `mean` is the level the
      * new picture is divided by in place of the character's own (a generated multiply sheet: 0.5). With
      * `matchSkin` the character's skin colour (and its mottle) is also moved by the change in the face's rim
@@ -97,6 +99,9 @@ export function createFaceSeams(ctx: GameContext) {
     async setFaceImage(name: string, url: string | null, opts: { matchSkin?: boolean; mean?: number } = {}): Promise<{ w: number; h: number; skin: { from: Rgb; to: Rgb } | null }> {
       const tex = textureOf(name);
       const put = (img: Picture, skin: { from: Rgb; to: Rgb } | null, mean: number | null) => {
+        // three keeps a GPU texture at its first size: another size needs it made again (disposed, rebuilt on use).
+        const was = tex.image as Picture | null;
+        if (was && (was.width !== img.width || was.height !== img.height)) tex.dispose();
         tex.image = img;
         tex.needsUpdate = true;
         setMean(name, mean);
@@ -111,7 +116,12 @@ export function createFaceSeams(ctx: GameContext) {
       const img = await loadPicture(url);
       const now = tex.image as Picture | null;
       if (!now) throw new Error(`${name}'s own face has not loaded yet`);
-      if (img.width !== now.width || img.height !== now.height) throw new Error(`${url} is ${img.width} x ${img.height}; ${name}'s sheet is ${now.width} x ${now.height}`);
+      // A sheet whose crop is the WHOLE picture (atlas 1, 1, 0, 0: every baked sheet and the zombie's) is read in
+      // uv, so a picture of any size fits it (the zombie's 64 x 64 sheet painted again at 512, finer). A cropped
+      // sheet must match its size.
+      const a = atlasOf(name), whole = a.x === 1 && a.y === 1 && a.z === 0 && a.w === 0;
+      const own0 = stock.get(name) ?? now;
+      if (!whole && (img.width !== own0.width || img.height !== own0.height)) throw new Error(`${url} is ${img.width} x ${img.height}; ${name}'s sheet is ${own0.width} x ${own0.height}`);
       if (!stock.has(name)) stock.set(name, now);
       const mean = opts.mean ?? null, mode = modeOf(name);
       if (!opts.matchSkin || mode === 'luma') return put(img, null, mean);

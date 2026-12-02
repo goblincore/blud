@@ -30,6 +30,13 @@ LOOKS = {
                  'a body sewn together from patches of different dead skin, thick black stitches, staples, seeping'),
     'tumour': ('a face swollen with lumpy tumours and cysts, stretched shiny skin, burst veins',
                'a body covered in lumpy tumours and cysts, stretched shiny skin, burst purple veins'),
+    # The base zombie's face, scarier (owner, 2026-12-01: "missing nose and exposed mouth/nasal area").
+    'noseless': ('a rotting zombie face with no nose, a gaping black triangular nasal cavity, a lipless mouth of bared broken teeth, sunken eyes',
+                 'a rotting zombie body, grey dead skin, open sores, exposed ribs'),
+    'skullface': ('a decayed corpse face, the nose rotted away to a black hole, the lips rotted off showing every tooth and the gums, skin tight on the skull',
+                  'a decayed corpse body, skin tight over the bones, rotted holes, exposed ribs'),
+    'ghoul': ('a ghoul face, the nose cut off leaving two raw slits, torn cheeks, a lipless grin of long yellow teeth, grey dead skin',
+              'a ghoul body, grey dead skin, torn flesh, long scratches'),
     'wax': ('a face of melting tallow wax, features running downward in drips, violet veins, black tears',
             'a body of melting tallow wax, skin running downward in long drips, violet veins under the skin'),
 }

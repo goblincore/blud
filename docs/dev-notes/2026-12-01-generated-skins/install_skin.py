@@ -34,13 +34,14 @@ img = Image.open(SRC)
 
 if KIND == 'face':
     stock = Image.open(f'{LAB}/zombie-face.png' if NAME == 'zombie' else f'{LAB}/faces/{NAME}-face.png')
-    assert img.size == stock.size, f'{SRC} is {img.size}, the stock sheet {stock.size}'
+    # A whole-picture sheet may be painted at another size (the zombie's 64 x 64 at 512): the projection is in uv.
+    assert img.size == stock.size or img.size[0] == img.size[1], f'{SRC} is {img.size}, the stock sheet {stock.size}'
     if NAME == 'zombie':
         file = f'zombie-{LABEL}-face.png'
         shutil.copyfile(SRC, f'{LAB}/{file}')
         print(f'wrote public/assets/lab/{file}')
         print('declare (character-registry.ts, the zombie entry only: ZOMBIE_FLAT is shared by every body with no sheet):')
-        print(f"  face: {{ url: '/assets/lab/{file}', rect: [0, 0, 64, 64, 64, 64], mean: 0.406 }},")
+        print(f"  face: {{ url: '/assets/lab/{file}', rect: [0, 0, {img.size[0]}, {img.size[1]}, {img.size[0]}, {img.size[1]}], mean: 0.406 }},")
     else:
         file = f'{NAME}-{LABEL}-face.png'
         shutil.copyfile(SRC, f'{LAB}/faces/{file}')
