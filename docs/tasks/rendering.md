@@ -209,6 +209,60 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   coloured face and a two-colour face (the half-purple wax) gets one in-between colour; the edge where the
   painted detail stops is still visible from the side; painted parts (his green hair cap) keep their paint; his
   bare arms change too (wanted: they are the same skin). **The owner has seen stills only.**
+- [~] **A distilled SD 1.5 for a playable dream: plan, and what is measured so far** (2026-12-01). The owner wants the
+  dream PLAYABLE (a watched dream over a demo replay is parked) and is interested in distilling SD 1.5 into a model
+  built for this look and purpose, on rented GPU. The three small networks smeared because they were trained from
+  nothing and had no noise input; a distilled student starts from SD 1.5's weights and keeps the noise. Shape
+  wanted: the frame and the game's own depth joined to the noise at the input (no ControlNet), fixed looks (no text
+  encoder), one step, the tiny autoencoder. Nothing is rented or trained yet.
+  - **How fast could a student be here** (`bench_students.py`: untrained cut-down U-Nets built from SD 1.5's
+    configuration, one step, dev M3, quickest of 30, nothing else on the GPU; U-Net ms at 384x288 / 320x240 /
+    256x192, whole picture with the tiny autoencoder in brackets): SD 1.5 as it is 197 / 148 / 102 (234 / 175 /
+    120); one block a level 126 / 103 / 69; and no middle block 131 / 106 / 69; and no attention at the top level
+    79 / 78 / 56 (117 / 105 / 75); attention only at the deepest two levels 77 / 73 / 54 (114 / 100 / 72); three
+    levels 87 / 69 / 49 (125 / 96 / 67). All of those can start from SD 1.5's own weights. A network half as wide
+    cannot: 34 / 28 / 21 (71 / 55 / 39). So weight-keeping shapes are about 2x at the same size and about 3.4x with
+    the smaller picture (14 to 15 pictures a second at 256x192); top-level attention is the expensive part; the
+    autoencoder (19 to 38 ms) is then a third of the picture. Two earlier runs beside another session's GPU work
+    were wrong by up to 3x and are not to be quoted; even clean runs move by about 20%.
+  - **Training frames from a recorded run** (`scripts/sdf-demo-views.mjs`, `capture-views.ts` pure and tested,
+    `game-seams-capture-views.ts`: `__sdfGame.captureViewStep`, `setViewTurn`, `viewShot`). A recording replayed
+    frame by frame is mostly one picture repeated and only looks where the player looked, so the tool replays it
+    several times: pass 0 is the player's view, each later pass a second cameraman's (a head turn of the VIEW
+    only: behind, right, left, wandering), and a frame is kept only when the camera has moved 0.75 m, turned 20
+    degrees or 45 frames have passed. Found on the way: (1) the sim reads the camera (a shot leaves from the weapon
+    model, which hangs off it), so the turn is applied for the draw alone and taken off at the start of the next
+    tick; without that a turned replay left its recording at the first shot. (2) The march cull's verdict follows
+    the camera and feeds the sim's LOD, and the draw set is the PLAYER's view cone, so with the game as shipped a
+    turned replay still drifts (frames 614 and 3131 of the 3,826-frame E1M1 run) and leaves out bodies behind the
+    player. (3) With the culls off (`cull=0&visualcull=0`) every pass is the same run, but not the recorded one:
+    the player dies a third of the way in. So the tool's default is culls off AND `god=1`: the recorded walk
+    through the level with its shots, in a world whose fights go differently, identical on every pass (the script
+    checks that every pass ends in the same sim state). **On the E1M1 run: 1,885 views from 4 passes in about 9
+    minutes, 160 MB as JPEG at 800 x 600**; by thumbnail difference (`count_views.py`) 1,738 / 1,179 / 450 of them
+    are distinct at a loose / middle / strict threshold, and each turned pass adds 250 to 440 at the middle one.
+    Many turned views are a wall under the torch with the weapon in front. Not built: depth for each view (the
+    student's second input; the same seed and pass give the same views again, so it can be added in a later run),
+    replay on a pod. Pass 0 alone with `VIEW_QUERY=vhs=off` replays the recording
+    exactly (0 mismatched frames of 3,826).
+  - **A free camera with the culls on (2026-12-01).** The second cameraman no longer changes the run: what the
+    simulation reads (the march cull's verdict and dwell, the portal flood under it, the visual set the LOD reads,
+    the camera itself) is taken from the player's own camera, and only what is drawn follows the capture camera (its
+    own march pass, and the per-body visual upkeep from its own cone: hull, view upload, view time). So the tool's
+    default is back to the shipped flags, and it gained SHIFTED passes (`s1`, `s2`, ...: the camera 1.2 to 2.6 m from
+    the player, behind, behind right, behind left, in front, a little above the eye, watching the point 5 m ahead of
+    the player's eye; `capture-views.ts` `shiftedViewAt`), kept out of walls by one rule (`keepInOpen`: along the
+    line from the eye, 0.3 m short of the first wall, floor or ceiling the game's sight test meets). Away from the
+    eye the first-person weapon model's geometry is taken off the draw; in every capture view the torch and the
+    muzzle light stay where the PLAYER aims (before, they turned with the camera: turned views were lit by a torch
+    that was not there). On the 3,826-frame E1M1 run with the shipped flags, passes 0, 1, 2, 3 (turned) and s1, s2
+    (shifted) each matched the recording on every frame and ended in the same state: 2,874 views, 217 MB, 2 to 3
+    minutes a pass ([shifted views](../dev-notes/2026-12-01-free-camera/shifted-views.jpg)). Bodies behind the player are now drawn in a view that looks behind
+    ([sheet](../dev-notes/2026-12-01-free-camera/behind-before-after.png): before, bare bones and a smear where the
+    flesh should be, because the per-body upkeep followed the player's cone). Couplings table and limits:
+    [engineering](engineering.md) "A camera that is not the player's". Still not possible: a visible player body
+    (not built; what it would take, with the goblin as the stand-in:
+    [third-person-player.md](../dev-notes/2026-12-01-free-camera/third-person-player.md)).
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the
