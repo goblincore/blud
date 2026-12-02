@@ -31,17 +31,49 @@ scripts/native-spike/servers.sh node <script> 5399 9399 ...`):
 - `scripts/sdf-demo-capture.mjs <vite> <cdp> <file.dem.json> [every] [outDir]` — steps the replay and saves every
   Nth frame as PNG plus `manifest.jsonl` (`frame, stateHash, matches, png, sha`). `CAPTURE_FROM`/`CAPTURE_TO` limit it.
 - `scripts/sdf-demo-views.mjs <vite> <cdp> <file.dem.json> [outDir]` — the DISTINCT views of a run, for training
-  frames (2026-12-01): replays it several times (`VIEW_PASSES`, default `0,1,2,3`), pass 0 from the player's eyes
-  and each later pass with the camera turned elsewhere (`__sdfGame.captureViewStep`; the turn is for the draw only),
-  keeping a frame when the view has moved, turned or waited enough, as JPEG plus `views.jsonl` (`pass, frame, file,
-  pose, turn`). **A turned camera changes the run with the game as shipped** (the sim's LOD step rate and the draw
-  set follow what the camera sees), so by default it replays with `cull=0&visualcull=0&god=1`: the recorded walk
-  and shots, different fights, the same run on every pass (checked by end state). `VIEW_QUERY=vhs=off
-  VIEW_PASSES=0` replays the recording exactly. Detail: [Rendering](rendering.md), the distilled-model entry.
+  frames: replays it several times (`VIEW_PASSES`, default `0,1,2,3,s1`), pass 0 from the player's eyes, a turned
+  pass (`1`, `2`, ...) with the camera turned at the player's eye, a shifted pass (`s1`, `s2`, ...) with the camera
+  stepped 1.2 to 2.6 m away from the player and watching what it watches, keeping a frame when the view has moved,
+  turned or waited enough, as JPEG plus `views.jsonl` (`pass, frame, file, pose, view`). **Every pass replays the
+  recording exactly with the game as shipped** (2026-12-01, below); the script checks each frame's state against the
+  recording and exits non-zero on any mismatch. `VIEW_SHOTS=0` checks without saving pictures. Detail:
+  [Rendering](rendering.md), the distilled-model entry.
+- `scripts/sdf-demo-behind-sheet.mjs <vite> <cdp> <file.dem.json> <outDir>` — at chosen frames, draws one frame
+  looking behind the player and counts the bodies there; run against two builds and paired by
+  `docs/dev-notes/2026-12-01-free-camera/sheet.py`.
 - `scripts/sdf-demo-replay-check.mjs <vite> <cdp> record <level|ring> [seconds]` records a headless run (a crude bot
   turns, walks and fires through the input seams; `DEMO_WEAPON=flail|dynamite` for the other paths), and
   `... replay <file> [runs]` replays it from fresh loads and compares. `DEMO_DUMP=1` keeps every frame's snapshot for
   a part-by-part diff.
+
+**A camera that is not the player's (2026-12-01).** `__sdfGame.setCaptureView({ yaw, pitch, shift: [right, up, back]
+})` (or `setViewTurn({ yaw, pitch })` for a head turn) draws the run from another camera while the simulation keeps
+the player's own view: `game-seams-capture-views.ts` applies it after the tick and takes it off at the next tick's
+start. The couplings found between the camera and the simulation, and what each now reads under a capture camera:
+
+| Coupling | Before | Now |
+| --- | --- | --- |
+| The camera itself: shots leave from the weapon model, a child of the camera, read at the next tick's start | turned with the view | restored at tick start (`restoreCaptureView`) |
+| March cull verdict `visibleActors` (next tick's `alsoKeep`, `lodStepDts` inView, `kitPoseSkippable`) | from the drawn camera | from `ctx.render.simCamera`, the player's camera saved before the capture is applied; the draw has its own pass, `drawnActors` |
+| The cull's dwell `world.lastSeenMs` | stepped by the drawn camera | stepped by the player's pass only; the capture pass has its own map |
+| The portal flood the cull pre-tests against (`bodyMaySee`) | the drawn camera's | `zoneCull.playerSectors`, flooded from the player's camera; `sectors` (mesh hiding) follows the capture camera |
+| The tick's visual set `visualActors` (LOD, kit-pose skip) | the player's cone | unchanged; the per-body visual upkeep uses `drawnVisual` = it ∪ the capture camera's padded cone |
+
+With no capture camera `drawnActors`/`drawnVisual` are the same objects as `visibleActors`/`visualActors` (one
+assignment a frame), the cull runs once as before, and nothing else changes: pass 0 replays exactly.
+
+**Measured on the 3,826-frame E1M1 recording** (`docs/dev-notes/demos/2026-11-30T19-50-28-942Z-room5.dem.json`) with the
+shipped flags (`VIEW_QUERY=vhs=off`): RESULTS_TABLE
+
+**Still not possible.** The player has no body: from a shifted camera the player is absent (the first-person weapon
+model's geometry is taken off the draw; the torch and muzzle light stay where the player aims). What a visible body
+would take: [third-person-player.md](../dev-notes/2026-12-01-free-camera/third-person-player.md). The camera is kept out of
+walls along the line from the eye only (it stops 0.3 m short of the first wall, floor or ceiling on that line), so it
+can still graze a wall sideways; room levels have no floor or ceiling boxes (the shifts only go up from the eye). A
+turn of half a turn in ONE frame leaves the temporal accumulation's history pointing the other way (ghosting for a few
+frames); the capture passes move smoothly. Effects the tick poses from the camera before the capture is applied face
+the player's camera unless re-posed: the blood droplets and the sprite bench are; anything else billboarded in the tick
+is not checked.
 
 **The measure.** `sim-state-hash.ts`: a CPU digest of the sim (player, every actor's pose/mind/wounds, gore counts,
 sim clock) by float bit pattern, with one hash per part so a divergence names what moved. A `demo=record` file carries

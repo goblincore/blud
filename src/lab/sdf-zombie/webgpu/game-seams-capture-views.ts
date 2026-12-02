@@ -27,7 +27,8 @@
 //
 // THE PLAYER'S OWN THINGS. At the player's eye (a head turn) the first-person weapon model stays with the view, as
 // it was. Away from the eye it would float in front of the capture camera, so its geometry is taken off the draw
-// (layers, not `.visible`: a hidden parent would drop the muzzle light from the light set and re-key the shaders).
+// (hideViewModelForCaptureDraw; layers, not `.visible`: a hidden parent would drop the muzzle light from the light
+// set and re-key the shaders).
 // Either way the torch (game-main.ts flashlight.update) and the muzzle light are where the PLAYER is aiming: the
 // light is moved, for the draw only, to where it hangs under the player's own camera. The player has no body.
 import * as THREE from 'three/webgpu';
@@ -50,6 +51,8 @@ interface Held {
   pos: THREE.Vector3;
   quat: THREE.Quaternion;
   lightPos: THREE.Vector3 | null;
+  /** The capture camera is away from the player's eye: the weapon model's geometry leaves the draw. */
+  away: boolean;
   hidden: Map<THREE.Object3D, number>;
 }
 const HELD = new WeakMap<GameContext, Held>();
@@ -83,21 +86,15 @@ export function applyCaptureView(ctx: GameContext): void {
   sim.copy(camera, false);
   sim.updateMatrixWorld(true);
   ctx.render.simCamera = sim;
-  const held: Held = { pos: camera.position.clone(), quat: camera.quaternion.clone(), lightPos: null, hidden: new Map() };
+  const away = !atEye(v);
+  const held: Held = { pos: camera.position.clone(), quat: camera.quaternion.clone(), lightPos: null, away, hidden: new Map() };
   HELD.set(ctx, held);
 
   camera.rotateOnWorldAxis(UP, -v.yaw);     // yaw positive to the right; a positive turn about +y is to the left
   camera.rotateX(v.pitch);
-  const away = !atEye(v);
   if (away) {
     const pose = captureViewPose(ctx, v, [camera.position.x, camera.position.y, camera.position.z], ctx.player.player.yaw, ctx.player.player.pitch);
     camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
-    // The first-person weapon model's geometry leaves this draw (its lights stay: they are in the light set).
-    ctx.weapon.viewModelAnchor.traverse((o) => {
-      if ((o as THREE.Light).isLight) return;
-      held.hidden.set(o, o.layers.mask);
-      o.layers.mask = 0;
-    });
   }
   camera.updateMatrixWorld(true);
   // Camera-facing quads the tick already turned to the PLAYER's camera (it poses them before this runs): the blood
@@ -113,6 +110,23 @@ export function applyCaptureView(ctx: GameContext): void {
     light.position.copy(light.parent.worldToLocal(_p));
     light.updateMatrixWorld();
   }
+}
+
+/** At the start of a capture DRAW (game-main.ts, first thing in the frame's render): away from the player's eye, the
+ *  first-person weapon model's geometry leaves the draw. Here and not in applyCaptureView because the tick's tail
+ *  still moves view-model meshes between layers after it (the gib and flail shutter's select puts its subjects back
+ *  on their base layer every tick), which brought the holstered flail back into a shifted view. Layers, not
+ *  `.visible`: its lights stay in the light set. Each mesh's mask is kept once per draw, so a second draw of the
+ *  same tick cannot lose it; restoreCaptureView puts them back. A field read when no capture camera is set. */
+export function hideViewModelForCaptureDraw(ctx: GameContext): void {
+  if (!ctx.render.simCamera) return;
+  const held = HELD.get(ctx);
+  if (!held || !held.away) return;
+  ctx.weapon.viewModelAnchor.traverse((o) => {
+    if ((o as THREE.Light).isLight || held.hidden.has(o)) return;
+    held.hidden.set(o, o.layers.mask);
+    o.layers.mask = 0;
+  });
 }
 
 /** At the start of a tick: put the camera back on the player's own view, and the view model and its light with it.
@@ -140,10 +154,15 @@ export interface CaptureViewOpts extends ViewPickerOpts {
   shift?: boolean;
   /** Give up and return (kept: false) after this many frames without a view worth keeping. */
   max?: number;
+  /** Keep no view until this many frames have been drawn from this pass's camera (default 15): the temporal
+   *  accumulation still holds frames drawn from somewhere else (the boot's warm frames, from the player's eye, which
+   *  draw the holstered weapons too), and the first kept views of a shifted pass showed a ghost of the weapon model
+   *  (solid at frame 0, faint at 8, gone by 11 on the E1M1 run). */
+  settle?: number;
 }
 
 export function createCaptureViewSeams(ctx: GameContext) {
-  let held: { session: object; key: string; picker: ReturnType<typeof createViewPicker> } | null = null;
+  let held: { session: object; key: string; picker: ReturnType<typeof createViewPicker>; drawn: number } | null = null;
   const camera = () => ctx.boot.handle.camera;
   const setView = (v: FreeView | null) => {
     ctx.render.captureView = v ? { yaw: v.yaw, pitch: v.pitch, shift: [v.shift[0], v.shift[1], v.shift[2]] } : null;
@@ -183,7 +202,8 @@ export function createCaptureViewSeams(ctx: GameContext) {
       if (!session) throw new Error('captureViewStep: no replay open (demoReplayOpen first)');
       const seed = o.seed ?? 1, pass = o.pass ?? 0, shift = !!o.shift, max = Math.max(1, Math.floor(o.max ?? 600));
       const key = `${seed}:${pass}:${shift}:${o.metres}:${o.degrees}:${o.frames}`;
-      if (!held || held.session !== session || held.key !== key) held = { session, key, picker: createViewPicker(o) };
+      if (!held || held.session !== session || held.key !== key) held = { session, key, picker: createViewPicker(o), drawn: 0 };
+      const settle = Math.max(0, Math.floor(o.settle ?? 15));
       let last: { frame: number; stateHash: string; matches: boolean | null } | null = null;
       let mismatches = 0, kept = false;
       let view: FreeView = { yaw: 0, pitch: 0, shift: [0, 0, 0] };
@@ -197,6 +217,7 @@ export function createCaptureViewSeams(ctx: GameContext) {
         if (!r) break;
         last = r;
         if (r.matches === false) mismatches++;
+        if (++held.drawn <= settle) continue;
         camera().getWorldDirection(DIR);
         const p = camera().position;
         if (held.picker.keep({ pos: [p.x, p.y, p.z], dir: [DIR.x, DIR.y, DIR.z] }, r.frame)) { kept = true; break; }

@@ -363,7 +363,7 @@ import { barrelBox } from './barrel-runtime';
 import { createMarchDebugSeams } from './game-seams-march-debug';
 import { createEarlyzSeams } from './game-seams-earlyz';
 import { createBodyDiscSeams } from './game-seams-body-discs';
-import { createCaptureViewSeams } from './game-seams-capture-views';
+import { createCaptureViewSeams, hideViewModelForCaptureDraw } from './game-seams-capture-views';
 import { createFaceSeams } from './game-seams-face';
 import { EARLYZ_FLAG } from './earlyz/flag';
 import { bootEarlyz, applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earlyz-boot';
@@ -1708,6 +1708,8 @@ async function main() {
     // Anything rendered before a site claims a label lands in 'frame:other'
     // — a non-zero row there means an unlabelled pass exists.
     setPassLabel('frame:other');
+    // A capture camera away from the player's eye draws without the first-person weapon model (game-seams-capture-views.ts).
+    hideViewModelForCaptureDraw(ctx);
     // The torch is where the PLAYER aims, also while a capture camera draws from elsewhere (game-seams-capture-views.ts).
     ctx.lighting.flashlight.update(ctx.render.simCamera ?? camera);
     // The flail's and the axe's torch FILLs follow this frame's torch (viewmodel-lights.ts OWN LIGHT LIST).

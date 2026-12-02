@@ -415,8 +415,10 @@ export function syncKitVisibility(ctx: GameContext): void {
     if (!ch) continue;
     const on = visual || kitDrawn.has(a);
     // The kit pre-warm's root of this step draws whatever the cull says (game-kit-prewarm.ts forcedRoot): out of
-    // sight, behind a wall, it builds now rather than the frame it comes into view.
-    const warm = ctx.boot.kitPrewarm?.forcedRoot ?? null;
+    // sight, behind a wall, it builds now rather than the frame it comes into view. Not in a CAPTURE draw
+    // (game-seams-capture-views.ts): "out of the player's sight" can be in the capture camera's, where a forced kit
+    // stood in the open without its body (E1M1 frame 15, a shifted view). Its build waits for a player-view frame.
+    const warm = ctx.render.simCamera ? null : ctx.boot.kitPrewarm?.forcedRoot ?? null;
     if (ch.kit) { ch.kit.object.visible = on || ch.kit.object === warm; guardHiddenMatrices(ctx, ch.kit.object); }
     if (ch.prop) guardHiddenMatrices(ctx, ch.prop.object);
     if (ch.prop && !ch.prop.released) ch.prop.object.visible = on || ch.prop.object === warm;
