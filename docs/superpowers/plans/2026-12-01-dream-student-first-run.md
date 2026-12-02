@@ -165,7 +165,7 @@ taught to answer in one step.
 The game's own depth as an input; the previous dream picture fed back in for steadiness; the half-wide second
 student; the "moves with the world" re-projection pass in the game; running any of it outside the dev machine.
 
-## After the first play: the steady clip (planned 2026-12-02, not yet run)
+## After the first play: the steady clip (planned and run 2026-12-02; results at the end)
 
 **What the owner saw (arm A, one step, 256 x 192, about 9 pictures a second in the live preview):** it feels
 dreamlike and the invented flesh looks really good, but the picture shifts between every two frames, so detail
@@ -215,3 +215,64 @@ worth teaching from, and how much drift to leave in.
   tried on a few frames on the dev machine first. Estimate one to one and a half hours of pod, $1 to $1.50.
   Downloads on the pod: AnimateDiff's motion adapter (about 1.8 GB), RAFT's weights (about 20 MB). Home: the
   films, a few MB.
+
+## Results (2026-12-02)
+
+### The two students
+
+Both arms trained 30,000 steps at batch 32 on 21,233 lessons (1,717 held out), one after the other on one RTX
+4090. Batch 64 does not fit a 24 GB card, and the two arms do not fit side by side.
+
+| | Arm A (as published) | Arm B (no top-level attention) | Gate |
+| --- | --- | --- | --- |
+| Held-out latent difference | 0.292 | 0.299 | lower is better |
+| G1: two seeds differ, share of the teacher's | 0.84 | 0.84 | at least 0.5 |
+| G2: fine detail, share of the teacher's | 0.81 | 0.79 | at least 0.8 |
+| Training time | 12,054 s | 11,314 s | |
+
+- **G3 is not met yet as played:** arm A in the live preview, with the game on the same GPU, gave 9 pictures a
+  second at 256 x 192 (106 ms a round trip, 77 ms of it in the student). A timing of both arms on a quiet GPU is
+  still owed.
+- **G4, the owner's eye on arm A live:** dreamlike, and the invented flesh looks really good; but the picture
+  shifts every frame, nothing holds, and faces are wrecked. The teacher's small faces are good; the loss is the
+  student's.
+- Arm B's held-out sheet looks the same as arm A's to me (not yet played live).
+
+### The steady clip
+
+150 frames (1300 to 1900 of the room-5 recording, every fourth, 15 a second). The view moves 22.7 pixels a frame
+on average and 279 at most, so this is a hard stretch. The number is the mean change between a picture and the
+last picture moved by the estimated motion (0 to 1): what the motion does not explain. The game's own number is
+the floor, and it is high here, so the number is blunt; the films are the evidence.
+
+| Arm | Changed beyond the motion |
+| --- | --- |
+| The game | 0.0531 |
+| Teacher, the same noise every frame | 0.0735 |
+| Teacher, carried noise, locked | 0.0687 |
+| Teacher, carried noise, loose (a quarter new a frame) | 0.0712 |
+| Teacher with AnimateDiff's motion module | 0.0692 |
+| Student A, the same noise every frame | 0.0690 |
+| Student A, carried noise, locked | 0.0655 |
+| Student A, carried noise, loose | 0.0685 |
+
+- **Carried noise helps a little by the number, for both:** locked takes off about a quarter of the teacher's
+  change above the floor and about a fifth of the student's. Loose gives most of that back.
+- **In the frames I looked at (the view nearly still), carried noise is not steadier than fixed noise:** with a
+  still view fixed noise already repeats itself, and the estimated motion is noisy in the dark, so the carried
+  noise drifts where nothing moved. The exact motion the game can supply would not have that fault; this test
+  cannot show how much that is worth.
+- **AnimateDiff holds things together best in those frames:** the figure, the heap on the floor and the gun stay
+  the same things from frame to frame, and the bricks stay bricks. It is also tamer: closer to the game, less
+  invented.
+- **Not judged yet by the owner.** Films (gitignored): `.lab-tmp/clip/home/teacher-film.mp4`,
+  `.lab-tmp/clip/home/student-film.mp4`.
+- **AnimateDiff on the pod, for next time:** diffusers 0.43's `enable_free_noise_split_inference()` fails on the
+  mid block ("list index out of range"), and 150 frames at once do not fit 24 GB without splitting, so
+  `steady_clip.py` applies the same splitting by hand to the down and up blocks only. 0.85 s a frame; the
+  pipeline paints 512 x 512 unless given the size.
+
+### Cost
+
+The pod ran from about 01:11 to 10:31 UTC and is deleted: 9.3 hours at $0.89, about $8.30 plus storage, of the
+$12 approved. The account showed $14.79 left afterwards, spending nothing.

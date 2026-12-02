@@ -210,14 +210,22 @@ if __name__ == '__main__':
         pipe.scheduler = DDIMScheduler.from_pretrained(SD, subfolder='scheduler', beta_schedule='linear', clip_sample=False,
                                                        timestep_spacing='linspace', steps_offset=1)
         pipe = pipe.to(dev)
-        pipe.enable_vae_slicing()
+        pipe.vae.enable_slicing()
         pipe.enable_free_noise(context_length=16, context_stride=4)                 # 16 frames at a time, sliding by 4
-        pipe.enable_free_noise_split_inference()
-        pipe.unet.enable_forward_chunking(16)
+        # 150 frames at once ask for more than a 24 GB card, so the blocks work 16 frames at a time. This is
+        # enable_free_noise_split_inference() by hand, leaving out the mid block: diffusers 0.43 wraps its layers too,
+        # they are called without keywords, and the wrapper fails with "list index out of range".
+        for block in [*pipe.unet.down_blocks, *pipe.unet.up_blocks]:
+            if getattr(block, 'motion_modules', None) is not None: pipe._enable_split_inference_motion_modules_(block.motion_modules, 256)
+            if getattr(block, 'attentions', None) is not None: pipe._enable_split_inference_attentions_(block.attentions, 16)
+            if getattr(block, 'resnets', None) is not None: pipe._enable_split_inference_resnets_(block.resnets, 16)
+            if getattr(block, 'downsamplers', None) is not None: pipe._enable_split_inference_samplers_(block.downsamplers, 16)
+            if getattr(block, 'upsamplers', None) is not None: pipe._enable_split_inference_samplers_(block.upsamplers, 16)
         t0, pics = time.time(), []
         seg = SEGMENT or N
         for i in range(0, N, seg):                                                  # (--segment: pieces, if all at once will not fit)
-            pics += pipe(video=srcs[i:i + seg], conditioning_frames=depths[i:i + seg], prompt=PROMPT, negative_prompt=NEG, strength=STRENGTH,
+            pics += pipe(video=srcs[i:i + seg], conditioning_frames=depths[i:i + seg], height=H, width=W,   # (it paints 512 x 512 unless told)
+                         prompt=PROMPT, negative_prompt=NEG, strength=STRENGTH,
                          guidance_scale=7.0, num_inference_steps=25, controlnet_conditioning_scale=HOLD,
                          generator=torch.Generator('cpu').manual_seed(SEED), decode_chunk_size=8).frames[0]
         print(f'motion: {(time.time() - t0) / N:.2f} s a frame', flush=True)
