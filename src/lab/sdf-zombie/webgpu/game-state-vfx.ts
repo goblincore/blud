@@ -94,6 +94,9 @@ export interface VfxState {
    *  colour of its own sheet and of the new one (face-skin.ts; game-seams-face.ts setFaceImage's matchSkin).
    *  Empty unless that seam is asked, so the game is unchanged. */
   skinShift: Map<string, { from: Rgb; to: Rgb }>;
+  /** By character name, the level its face sheet is divided by, in place of the sheet's own (a generated multiply
+   *  sheet is stored at half so it can lighten: game-seams-face.ts setFaceImage's mean). Empty unless asked. */
+  faceMean: Map<string, number>;
   /** The zombie's flat face texture. */
   faceTex: THREE.Texture;
   /** Face-atlas sub-rect (u0, v0, u1, v1) for the zombie sheet. */
@@ -198,6 +201,7 @@ export function makeVfxState(): VfxState {
     fleshLook: null,
     fleshBase: new WeakMap(),
     skinShift: new Map(),
+    faceMean: new Map(),
     faceTex: null as unknown as THREE.Texture,
     faceAtlas: null as unknown as THREE.Vector4,
     faceCache: new Map<string, { tex: THREE.Texture; atlas: THREE.Vector4; mean: number }>(),

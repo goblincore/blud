@@ -39,13 +39,37 @@
 // skips the block entirely, so those bodies shade exactly as before. Locals carry an `nmap` prefix (the
 // REFINE_LOOP name-collision rule the grain test pins).
 import { ROW_PRIM_A, ROW_PRIM_B, ROW_PRIM_QUAT, ROW_REST_A, ROW_REST_B } from '../../../layout';
+import { BODY_COLOUR } from '../../../body-colour-flag';
 
 /** A 16-bit value from a header texel's byte pair (textureLoad gives bytes / 255). */
 const u16 = (pair: string) => `(round(${pair}.x * 255.0) * 256.0 + round(${pair}.y * 255.0))`;
 /** A header position: the 16-bit value mapped back from -2.5..2.5 m. */
 const pos16 = (pair: string) => `(${u16(pair)} / 65535.0 * 5.0 - 2.5)`;
 
-export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.wgsl.ts): the character's baked relief, an
+/**
+ * BODY COLOUR (generated skins step 3, 2026-12-01; body-colour-flag.ts, `?bodycolour`): a version-3 atlas carries a
+ * second band, rows [h/2, h), laid out exactly as the normals above it; each texel's rgb is a multiplier of the
+ * flesh stored at HALF (so it can lighten as well as darken: docs/dev-notes/2026-12-01-generated-skins/skin_body.py)
+ * and its alpha how much of it to take. Read with the normal's own four taps' coordinates, under the normal's mask
+ * (off the face sheet, gloss, metal, painted prims, wounds and cut faces). Cost when on and the atlas has a band:
+ * four more textureLoads per lit body pixel; on an atlas without one, one compare.
+ */
+export const BODY_COLOUR_WGSL = /* wgsl */ `
+        if (round(nmapHdr.z) >= 3.0) {
+          let nmapCo2 = i32(nmapDim.y) / 2;
+          let nmapCol = mix(
+            mix(textureLoad(bodyNormTex, vec2<i32>(nmapX0, nmapY0 + nmapCo2), 0), textureLoad(bodyNormTex, vec2<i32>(nmapX1, nmapY0 + nmapCo2), 0), nmapFr.x),
+            mix(textureLoad(bodyNormTex, vec2<i32>(nmapX0, nmapY1 + nmapCo2), 0), textureLoad(bodyNormTex, vec2<i32>(nmapX1, nmapY1 + nmapCo2), 0), nmapFr.x),
+            nmapFr.y);
+          albedo = mix(albedo, albedo * nmapCol.rgb * 2.0, nmapCol.a * nmapMask);
+        }`;
+
+/** The block, with the body colour band read or not (the shipped text: without). */
+export function bodyNormalBlock(colour: boolean): string {
+  return BODY_NORMAL_TEXT.replace('__BODY_COLOUR__', colour ? BODY_COLOUR_WGSL : '');
+}
+
+const BODY_NORMAL_TEXT = /* wgsl */ `  // BODY NORMAL MAP (body-normal.wgsl.ts): the character's baked relief, an
   // atlas of cylindrical projections round rest-space segments, the region
   // table in the texture's header row. bodyNormCfg x strength, yzw the body's
   // placement origin; bodyNormAxis
@@ -124,7 +148,7 @@ export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.w
         let nmapTex = mix(
           mix(textureLoad(bodyNormTex, vec2<i32>(nmapX0, nmapY0), 0), textureLoad(bodyNormTex, vec2<i32>(nmapX1, nmapY0), 0), nmapFr.x),
           mix(textureLoad(bodyNormTex, vec2<i32>(nmapX0, nmapY1), 0), textureLoad(bodyNormTex, vec2<i32>(nmapX1, nmapY1), 0), nmapFr.x),
-          nmapFr.y).xyz * 2.0 - 1.0;
+          nmapFr.y).xyz * 2.0 - 1.0;__BODY_COLOUR__
         // restPoint's world -> rest rotation, rebuilt from the same rows; its
         // conjugate carries the rest-space tangent frame to world.
         let nmapRb = textureLoad(data, vec2<i32>(hitBest, ${ROW_REST_B} + gBand), 0).xyz;
@@ -149,3 +173,5 @@ export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.w
       }
     }
   }`;
+
+export const BODY_NORMAL_BLOCK = bodyNormalBlock(BODY_COLOUR);
