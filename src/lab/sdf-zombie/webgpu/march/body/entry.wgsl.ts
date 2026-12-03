@@ -8,6 +8,7 @@ import { MARCH_BODY_LIGHT } from './light.wgsl';
 import { MARCH_BODY_PARAMS } from './params.wgsl';
 import { MARCH_BODY_SURFACE_PREP } from './surface.wgsl';
 import { MARCH_BODY_TRACE, MARCH_TRACE_POST, MARCH_TRACE_SETUP } from './trace.wgsl';
+import { CROWN_MODE } from '../crown-flag';
 
 /**
  * The legacy lit entry — the default expansion. Assembled from the sections
@@ -91,7 +92,7 @@ export const REFINE_LOOP = /* wgsl */ `  if (refineCfg.x < 0.5) { discard; retur
   var hitSplitF = 0.0;
   var hitField = vec4<f32>(0.0);
   var pRef = camPos + rd * t;
-  var dres = mapBody(pRef, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
+${CROWN_MODE !== 'off' ? '  gCrownTouch = 0.0;\n' : ''}  var dres = mapBody(pRef, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
   // aaCfg.x is the footprint RADIUS per unit distance for one MARCH-RES pixel - see the
   // PARAMS doc above - so at distance t a MARCH texel spans 2*t*aaCfg.x across and an
   // OUTPUT pixel, being half the march texel, spans t*aaCfg.x. This is the march texel.
@@ -100,7 +101,7 @@ export const REFINE_LOOP = /* wgsl */ `  if (refineCfg.x < 0.5) { discard; retur
   for (var k = 0; k < i32(refineCfg.w); k = k + 1) {
     t = t + dres.x;
     pRef = camPos + rd * t;
-    dres = mapBody(pRef, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
+${CROWN_MODE !== 'off' ? '    gCrownTouch = 0.0;\n' : ''}    dres = mapBody(pRef, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
   }
   hit = true;
   hitBest = i32(dres.y);

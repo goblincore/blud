@@ -20,9 +20,13 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   shape and outline; a 16-step trace adds procedural torn-meat relief to its walls (no texture, no binding), only below
   the pre-wound skin. Four presets read as different wounds; organs stay clean. About +0.3 ms at 1.2 m, +2 to +4 ms
   with a crater filling a large part of the screen. Next if wanted: distance fade, a preset per wound kind, owner's eye.
-- [ ] **Wounds that stand OUT (owner idea, 2026-12-03):** a crown rim, like a drop's splash crown, in flesh. Mesh cannot
-  cheaply grow outward; the SDF can. Notes in the spike README section 5: a thin flared cone-shell wall, not a taller
-  torus (the 3 cm torus read as a red ball); the reach bound and the outer hull pad must grow with it.
+- [x] **Crown wounds spike (`?crown`, `?crown=all`; owner idea 2026-12-03):** flesh thrown up and out round a crater,
+  like a drop's crown. A revolved, flared wall with finger spikes, unioned into `applyWounds`, clipped to the entry
+  side, in the wound's colour; the hit on it takes finite-difference normals (the analytic normal knows nothing of it).
+  On a head shot it projects: red flaps past the skull, the head's outline changed. About +2 ms at 0.9 m, +7.5 ms with
+  the head filling the screen. Spike README section 6.
+- [ ] **Crown wounds, owner's call:** a real design pass (flaps or spikes, size per weapon, wet colour, rise-and-settle
+  animation, cost).
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
   use the baked height for a cavity/AO darkening term (no trace); untried.

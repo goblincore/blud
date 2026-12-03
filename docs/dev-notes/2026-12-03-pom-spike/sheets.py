@@ -16,8 +16,8 @@ OUT.mkdir(exist_ok=True)
 BOX = {'front': (330, 100, 630, 640), 'side': (360, 80, 620, 640), 'grazing': (330, 90, 630, 640),
        'edge': (150, 80, 810, 720), 'far': (400, 170, 560, 560),
        # wound-stills.mjs stands (front is shared): the chest's craters.
-       'close': (280, 100, 680, 560), 'angled': (250, 100, 700, 560)}
-SCALE = {'front': 1, 'side': 1, 'grazing': 1, 'edge': 1, 'far': 2, 'close': 1, 'angled': 1}
+       'close': (280, 100, 680, 560), 'angled': (250, 100, 700, 560), 'profile': (300, 60, 660, 640)}
+SCALE = {'front': 1, 'side': 1, 'grazing': 1, 'edge': 1, 'far': 2, 'close': 1, 'angled': 1, 'profile': 1}
 for stand, box in BOX.items():
     ims = []
     for v in variants:

@@ -6,7 +6,8 @@ march golden is unchanged (`march-golden.test.ts` passes untouched).
 ## The answer, short
 
 (Sections 1 to 3 are the body relief question. [Section 4](#4-crater-walls-pomwound-where-pom-does-pay) is POM inside crater wounds,
-which does pay, and [section 5](#5-the-other-way-round-wounds-that-stand-out) is about wounds standing out of the body.)
+which does pay, [section 5](#5-the-other-way-round-wounds-that-stand-out) is about wounds standing out of the body, and
+[section 6](#6-crown-wounds-spike-crown-crownall) is the crown wound spike: on a head shot it projects.)
 
 
 **Not for the outline.** Post-hit POM works in the atlas's cylinder parametrisation and costs about the march pass
@@ -246,6 +247,60 @@ strength. Notes for whoever builds it, from `applyWounds`:
   walk steps only near those wounds.
 - It could animate: rise in the first fraction of a second after the hit and settle into an everted rim (META.z over
   the wound's age).
+
+## 6. Crown wounds spike (`?crown`, `?crown=all`)
+
+The owner's follow-up: a crater whose flesh is thrown up and out round its mouth, like a drop's crown in slow motion,
+much exaggerated. The use case is a headshot whose splash distorts the face and the head's shape. Built in
+[`crown-flag.ts`](../../../src/lab/sdf-zombie/webgpu/march/crown-flag.ts), spliced into `applyWounds` after the carve
+and the lip. Off, the shader text is byte-identical (golden unchanged). `?crown` crowns blast wounds (the slug's);
+`?crown=all` crowns every crater except burns, cuts and cloth decals.
+
+**The shape:** a revolved wall round the crater's axis (the cap's inward axis, reversed). It rises from the existing lip
+ring to a height above the skin the body had before the hit (`dIn`), leans out (`flare`) and curls further out at the
+top. It is thick at its root and breaks into nine finger spikes at the top, with the thickness going to nothing
+between them. It is a 2-D distance in (out from the axis, up from the skin), revolved, scaled by 0.6 to stay a bound,
+and smin'd into the body. The constants are the `CROWN` table.
+
+**What it took to read as projecting, three shots:**
+
+1. First shot: walls grew on the zombie's BACK and flanks too, and on the chest the slug's crown wrapped the whole torso
+   (`stills/crown-chest-noclip-*`). The height follows the nearest skin, so any skin lying at the lip ring's
+   distance from the axis grew a wall, and a 16 cm slug crater's ring is about 30 cm across. Fix: clip to the entry
+   side along the crater's axis (no deeper than 0.35 depths behind the anchor).
+2. It still read as a pale swelling, not thrown flesh, because the crown wore the skin's colour. Fix: the crown hit
+   wears the wound's deep colour (`crownColour`, placed after the face layer so a face sheet cannot paint skin back
+   over it). It was also given the finger spikes, more height (0.7 depths) and more curl.
+3. **Head shot** (`TARGET=head wound-stills.mjs`, three pellets on face, brow and cheek, `?crown=all`): it projects.
+   Red flesh sheets stand out past the skull, and the head's outline changes from the front and in profile
+   (`stills/crown-head-*`). They read more as torn flaps than thin spikes. That is the shape table's to tune, and a
+   real feature would want the owner's eye on it, likely with animation (rise over the first fraction of a second
+   after the hit, then settle).
+   The chest slugs re-shot with the clip (`stills/crown-chest-*`): the back is clean, and the flaps project forward
+   past the chest's outline. But at 0.7 depths a 16 cm slug crater's crown is far too big: from the angled stand it
+   hides the cavity. Size per weapon is part of the design pass.
+
+**What it needed besides the field:**
+
+- **The shading normal.** The game's normal is analytic (`ngBody`), and it has its own copy of the wound carve, which
+  knows nothing of crowns. Without a fix the crown would be lit as if it were not there. The walk clears a cue
+  (`gCrownTouch`) before each sample and the crown term sets it, so after the walk it says whether the hit is on a
+  crown. There the analytic normal gives way to the finite-difference taps, which read the real field (the same
+  escape the baked wound volume uses).
+- **Bounds.** The crown reaches 2.92 depths from the anchor; the game's per-wound reach (in `applyWounds` and the
+  CPU `woundReachBound`) is 3.05, so neither had to grow. A test pins that margin, so a taller crown fails it first.
+  The crown term marks its own reach as near-wound (plain steps). The outer shell hull's pad has no wound term, but
+  no clipping showed on the head or chest shots; a crown standing further proud would want a hull sphere per crown
+  wound.
+- **The re-fold pre-scan** (`gWoundAmp`, how far a wound can lower the field) gains the crown's height.
+
+**Cost** (march pass, noisy machine): about +2 ms at 0.9 m, about +7.5 ms with the head filling the screen
+(0.45 m), nothing at 3 m. It comes from more near-wound plain steps, the crown term per wound per step in reach, and
+four finite-difference taps on crown pixels.
+
+**Verdict:** this is the thing a mesh cannot do cheaply, and on the head it reads. Worth a real design pass: the shape
+(flaps or spikes, size per weapon), the colour (wet, gloss), the animation, and the cost (fewer finger terms, or the
+crown only within its own smaller reach).
 
 ## Not done
 

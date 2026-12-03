@@ -13,6 +13,7 @@ import { WOUND_GRID } from '../wound-grid-flag';
 import { WG_CELL_MAX } from '../../../wound-grid';
 import { WG_FUNCTIONS, WG_LOOKUP, wgLoopHead, wgNext } from './wound-grid.wgsl';
 import { SPLIT_ABL, ablWgsl } from '../../split-ablate';
+import { CROWN_MODE, crownGlobals, crownTerm } from '../crown-flag';
 
 // TORN LIPS (flail, spec §14.2, 2026-09-29). A wound whose flags.x integer part has
 // bit 3 (value 8, zombie-gpu.ts WOUND_FLAG.tear) is TORN: its ragged outline gains
@@ -300,10 +301,10 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     // row's bump can LOWER a field, filed under its owner (0 = unowned).
     if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + amp; }
     let rimLocal = 1.0 - smoothstep(-amp * 0.3, amp * 0.7, dIn);
-    d = d - exp(-x * x) * amp * rimLocal;
+    d = d - exp(-x * x) * amp * rimLocal;${crownTerm(CROWN_MODE)}
   }
   return vec2<f32>(d, near);
-}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
+}${crownGlobals(CROWN_MODE)}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
 // Per-map ownership selection. 0 keeps the original whole-body carve;
 // a positive cluster id restricts the independent limb field below.
 var<private> gWoundCluster: f32 = 0.0;
