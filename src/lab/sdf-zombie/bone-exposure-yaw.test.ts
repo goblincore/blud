@@ -50,7 +50,8 @@ function uploaded(posed: BuildResult, yaw: number, rows: Wound[], visual = false
   let out: Row[] = [];
   const gpu = { setWounds(...args: unknown[]) {
     const pos = args[0] as Vec3[], caps = args[6] as ({ n: Vec3; depth: number } | null)[];
-    const cuts = args[args.length - 1] as ({ dir: Vec3; kerf: number } | null)[];
+    // setWounds' cuts are its 13th argument (index 12): the crown flags (march/crown-flag.ts) ride after them.
+    const cuts = args[12] as ({ dir: Vec3; kerf: number } | null)[];
     out = pos.map((p, i) => ({ pos: p, n: caps[i]?.n ?? null, dir: cuts[i]?.dir ?? null, kerf: cuts[i]?.kerf ?? null }));
   } };
   if (visual) ring.refresh(gpu as never, posed, yaw, rows as VisualWound[]);
