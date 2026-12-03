@@ -8,6 +8,7 @@
 // the migration being lab-scoped — only the rendering tail differs, so a bug in
 // the field maths cannot diverge between the two paths.
 
+import { CROWN_MODE, crownReachK } from './march/crown-flag';
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { stepClothSway } from '../cloth-sway';
@@ -2431,10 +2432,12 @@ export function writeWounds(
 export function woundReachBound(
   worldPositions: Vec3[], radii: number[], count: number,
   blendK: number, rimOffset: number, rimWidth: number,
+  /** A floor on the reach factor (the crown spike's crownReachK; 0 = none). */
+  minFactor = 0,
 ): [number, number, number, number] {
   const n = Math.min(count, worldPositions.length, radii.length);
   if (n <= 0) return [0, 0, 0, 0];
-  const f = Math.max(2, 2 * rimOffset + 3 * rimWidth);
+  const f = Math.max(2, 2 * rimOffset + 3 * rimWidth, minFactor);
   const margin = 4 * blendK + 0.25;
   let cx = 0, cy = 0, cz = 0;
   for (let i = 0; i < n; i++) {
@@ -3272,7 +3275,7 @@ export function createZombieGpuView(
       // woundReachBound. Stale only under a live panel edit without a
       // re-upload; the game's values are boot constants.
       const b = woundReachBound(worldPositions, radii, worldPositions.length,
-        u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x);
+        u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, CROWN_MODE !== 'off' ? crownReachK() : 0);
       listBound = [b[0], b[1], b[2], b[3]];
       // THE CRATER GRID (?woundgrid, wound-grid.ts): the index applyWounds walks instead of every row.
       // Rebuilt only when a wound came, went or moved more than a third of the slack since the last build

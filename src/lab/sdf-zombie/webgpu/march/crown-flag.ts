@@ -21,6 +21,9 @@
 // bound (the petals and the curl steepen it), clipped to the ENTRY side along the crater's axis (the first shot grew
 // walls on the zombie's back and flanks, wherever skin lay at the ring's distance from the axis), and blended into the
 // body with smin.
+import { MAX_WOUNDS } from '../../damage';
+import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
+
 export type CrownMode = 'off' | 'splash' | 'blast' | 'all';
 
 export function crownMode(search: string): CrownMode {
@@ -29,6 +32,49 @@ export function crownMode(search: string): CrownMode {
   const v = q.get('crown');
   return v === 'all' ? 'all' : v === 'blast' ? 'blast' : 'splash';
 }
+
+/** `?crownage=<s>` (stills only): pin every crown's age to s seconds, so one boot shows one moment of the rise and
+ *  settle (CROWN_MOTION happens in a tenth of a second). Absent: the wound's live age. */
+export function crownAgeOverride(search: string): number | null {
+  const v = new URLSearchParams(search).get('crownage');
+  const n = v === null ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export const CROWN_AGE: number | null = (() => {
+  try {
+    return crownAgeOverride((globalThis as { location?: { search?: string } }).location?.search ?? '');
+  } catch {
+    return null;
+  }
+})();
+
+/** `?crowndebug=n` (dev only): the shading normal instead of the verdict. */
+export const CROWN_DEBUG_NORMAL: boolean = (() => {
+  try {
+    return new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('crowndebug') === 'n';
+  } catch {
+    return false;
+  }
+})();
+
+/** `?crownwet=0` (dev only): leave the wound masks alone on a crown hit (no wet boost, no torn-lip glints). */
+export const CROWN_WET: boolean = (() => {
+  try {
+    return new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').get('crownwet') !== '0';
+  } catch {
+    return true;
+  }
+})();
+
+/** `?crowndebug` (dev only): paint the post-hit test's verdict over the albedo (crownColour). */
+export const CROWN_DEBUG: boolean = (() => {
+  try {
+    return new URLSearchParams((globalThis as { location?: { search?: string } }).location?.search ?? '').has('crowndebug');
+  } catch {
+    return false;
+  }
+})();
 
 export const CROWN_MODE: CrownMode = (() => {
   try {
@@ -40,7 +86,7 @@ export const CROWN_MODE: CrownMode = (() => {
 
 /** The crown's shape, in units of the wound's depth (its radius) unless said. */
 export const CROWN = {
-  /** Tallest petal above the old skin. */
+  /** Tallest petal above the old skin, AT REST (after the settle). */
   height: 0.7,
   /** The shortest petal, as a share of the tallest. */
   petalLo: 0.3,
@@ -48,97 +94,208 @@ export const CROWN = {
   petalFreq: 2.6,
   /** FINGERS: the wall's top breaks into this many spikes round the rim (thickness to nothing between them). */
   fingers: 9,
-  /** Outward lean: tan of the wall's angle from the axis. */
+  /** Outward lean: tan of the wall's angle from the axis, at rest. */
   flare: 0.6,
   /** Extra outward curl at the tips (radius gained at the top, in heights). */
   curl: 0.5,
   /** Wall half-thickness at the root and at the tip. */
   thickBase: 0.12,
-  thickTip: 0.045,
+  thickTip: 0.07,
   /** smin blend of the wall into the body. */
   blend: 0.06,
   /** How far behind the anchor, along the crater's axis, the wall may root (the entry-side clip). */
   entrySide: 0.35,
   /** Scale on the term so the field stays a distance bound (dimensionless). */
-  lipschitz: 0.6,
+  lipschitz: 0.8,
 } as const;
+
+/** THE RISE AND SETTLE (the wound's age, ROW_WOUND_META.y, seconds): the wall shoots up in `rise`, overshoots to
+ *  `peak` x its rest height, and sinks back to rest with time constant `settle`; while rising the petals stand nearly
+ *  upright (flare x `flareStart`) and fold out to the rest flare by 2 x `rise`. */
+export const CROWN_MOTION = { rise: 0.09, peak: 1.3, settle: 0.25, flareStart: 0.35 } as const;
+
+/** The height multiplier at `age` seconds (mirrors the WGSL in crownWall). */
+export function crownGrowth(age: number): number {
+  const m = CROWN_MOTION;
+  const x = Math.min(Math.max(age / m.rise, 0), 1);
+  const grow = x * x * (3 - 2 * x);
+  return grow * (1 + (m.peak - 1) * Math.exp(-Math.max(age - m.rise, 0) / m.settle));
+}
 
 /**
  * How far from a wound's anchor, in depths, the crown can reach: the wall's outermost point (lip ring at most
- * rimOffset x 1 depths, plus the lean and curl at the tallest petal, plus the root thickness and blend), with the anchor
- * up to one depth under the skin: 2.67 depths at the game's rimOffset 1.15. The game's per-wound reach (2 x 1.15 +
- * 3 x 0.25 = 3.05 depths, applyWounds and zombie-gpu.ts woundReachBound) already covers it, so neither changes; a
- * test pins the margin, so a taller crown has to grow them.
+ * rimOffset x 1 depths, plus the lean and curl at the tallest petal AT ITS PEAK, plus the root thickness and blend),
+ * with the anchor up to one depth under the skin. The game's per-wound reach (2 x 1.15 + 3 x 0.25 = 3.05 depths,
+ * applyWounds and zombie-gpu.ts woundReachBound) must cover it; a test pins the margin.
  */
 export function crownReachDepths(rimOffset: number): number {
-  const c = CROWN;
-  const out = rimOffset + c.height * (c.flare + c.curl) + c.thickBase + c.blend * 4;
-  const up = 1 + c.height + c.thickBase;
+  const c = CROWN, h = c.height * CROWN_MOTION.peak;
+  const out = rimOffset + h * (c.flare + c.curl) + c.thickBase + c.blend * 4;
+  const up = 1 + h + c.thickBase;
   return Math.hypot(out, up);
-}
-
-/** Right after the hit (MARCH_TRACE_POST): whether the hit is ON a crown, read once before the normal taps can set
- *  the cue again. Empty when off. */
-export function crownHitCapture(mode: CrownMode): string {
-  return mode === 'off' ? '' : '\n  let crwHit = gCrownTouch > 0.5;';
-}
-
-/** After the face layer and the body normal map (so a face sheet cannot paint skin back over it): a crown is flesh thrown OUT of the wound, so it wears the wound's deep colour (the first
- *  shot left it the skin's, and it read as a swelling), mottled. Empty when off. */
-export function crownColour(mode: CrownMode): string {
-  return mode === 'off' ? '' : `
-  // CROWN (crown-flag.ts): the thrown-out flesh wears the wound's colour.
-  if (crwHit) { albedo = deepColor * (0.75 + 0.5 * (noise3(anchor * 70.0) * 0.5 + 0.5)); }`;
 }
 
 const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
+/** How far from a crown wall (m) its blood stains what it surrounds (the post-hit test reads walls this far). */
+export const CROWN_STAIN = 0.04;
+
+/** The rim offset the reach is sized for: the game's 1.15 with headroom for a torn wound's wider lip (torn-lips.ts
+ *  offsetMul) and the head's. */
+export const CROWN_REACH_RIM = 1.5;
+
+/** The per-wound reach, in depths, under the flag: applyWounds' early-out and zombie-gpu.ts woundReachBound both take
+ *  max(this, their own), so the crown at its peak can never be clipped. */
+export function crownReachK(): number {
+  return Math.ceil(crownReachDepths(CROWN_REACH_RIM) * 100) / 100;
+}
+
+/** crownReachK as a WGSL literal. */
+export function crownReachWgsl(): string {
+  return f(crownReachK());
+}
+
+/** Which wounds wear a crown, as a WGSL condition over wFlags, wMeta and isBurn. */
+const crowned = (mode: CrownMode) => {
+  const flagged = '(i32(wFlags.x) & 64) != 0';
+  return mode === 'all' ? '!isBurn' : mode === 'blast' ? `!isBurn && (${flagged} || floor(wMeta.x + 0.001) == 1.0)` : `!isBurn && ${flagged}`;
+};
+
+/**
+ * THE WALL, one wound's crown at p: vec3(distance, share of its height at p (0 root .. 1 tip), 1 if p is near it).
+ * `dNow` is the field it would be blended into, `kB` the blend: when a cheap lower bound on the distance (the wall's
+ * bounding annulus round the axis, and its top) is already past dNow + 4 kB, the smin would return dNow exactly, so
+ * it returns (1e9, 0, 0) without the atan2, the noise and the cosine: exact, and the near-wound zone shrinks from the
+ * wound's whole reach sphere to the wall's neighbourhood.
+ */
+const CROWN_WALL = (c: typeof CROWN, m: typeof CROWN_MOTION, age: number | null) => /* wgsl */ `fn crownWall(p: vec3<f32>, dIn: f32, w: vec4<f32>, wCap: vec4<f32>, wMeta: vec4<f32>, rimOffset: f32, depth: f32, dNow: f32, kB: f32) -> vec3<f32> {
+  let crwO = -normalize(wCap.xyz);
+  let crwQ = p - w.xyz;
+  let crwAx = dot(crwQ, crwO);
+  let crwRv = crwQ - crwO * crwAx;
+  let crwRho = length(crwRv);
+  // The rise and settle (CROWN_MOTION), on the wound's age.
+  let crwAge = ${age === null ? 'max(wMeta.y, 0.0)' : f(age)};
+  let crwGrowX = clamp(crwAge / ${f(m.rise)}, 0.0, 1.0);
+  let crwGrow = crwGrowX * crwGrowX * (3.0 - 2.0 * crwGrowX) * (1.0 + ${f(m.peak - 1)} * exp(-max(crwAge - ${f(m.rise)}, 0.0) / ${f(m.settle)}));
+  let crwFlare = ${f(c.flare)} * mix(${f(m.flareStart)}, 1.0, smoothstep(0.0, ${f(2 * m.rise)}, crwAge));
+  let crwHMax = depth * ${f(c.height)} * crwGrow;
+  let crwR0 = depth * rimOffset * wMeta.w;
+  let crwTb = depth * ${f(c.thickBase)};
+  // The cheap bound: out of the annulus [R0, R0 + HMax (flare + curl)] (across the steepest slope), or above HMax.
+  let crwRadOut = max(max(crwRho - (crwR0 + crwHMax * (crwFlare + ${f(c.curl)})), crwR0 - crwRho), 0.0) / sqrt(1.0 + (crwFlare + ${f(2 * c.curl)}) * (crwFlare + ${f(2 * c.curl)}));
+  let crwLb = max(max((max(crwRadOut, dIn - crwHMax) - crwTb) * ${f(c.lipschitz)}, -(crwAx + depth * ${f(c.entrySide)})), -1e9);
+  if (crwHMax < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }
+  let crwE1 = normalize(cross(crwO, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(crwO.y) > 0.9)));
+  let crwE2 = cross(crwO, crwE1);
+  let crwTh = atan2(dot(crwRv, crwE2), dot(crwRv, crwE1));
+  let crwLobe = noise3(vec3<f32>(cos(crwTh), sin(crwTh), 0.0) * ${f(c.petalFreq)} + vec3<f32>(w.w * 917.0, w.w * 413.0, w.w * 211.0)) * 0.5 + 0.5;
+  // Fingers: a spike every 2 pi / fingers round the rim, jittered by the lobe; tall where a finger is.
+  let crwF = 0.5 + 0.5 * cos(crwTh * ${f(c.fingers)} + crwLobe * 3.0);
+  let crwH = crwHMax * mix(${f(c.petalLo)}, 1.0, crwLobe) * mix(0.55, 1.0, crwF);
+  let crwS = clamp(dIn, 0.0, crwH);
+  let crwT = crwS / max(crwH, 1e-5);
+  let crwRhoT = crwR0 + crwS * crwFlare + ${f(c.curl)} * crwS * crwT;
+  let crwSlope = crwFlare + 2.0 * ${f(c.curl)} * crwT;
+  let crwDh = (crwRho - crwRhoT) / sqrt(1.0 + crwSlope * crwSlope);
+  // Only on the ENTRY side: the height follows the old skin (dIn), so without this a wall grows wherever any skin
+  // (the back, the flanks, an arm) lies at the lip ring's distance from the axis.
+  let crwSide = -(crwAx + depth * ${f(c.entrySide)});
+  // Thick at the root; toward the top the wall thins to nothing between the fingers, so it ends in spikes.
+  let crwThick = depth * mix(${f(c.thickBase)}, ${f(c.thickTip)}, crwT) * mix(1.0, crwF, smoothstep(0.35, 0.9, crwT));
+  let crwD = max((length(vec2<f32>(crwDh, dIn - crwS)) - crwThick) * ${f(c.lipschitz)}, crwSide);
+  return vec3<f32>(crwD, crwT, 1.0);
+}`;
+
 /** The WGSL term, spliced into applyWounds' per-wound loop after the lip bump (empty when off). Reads w, wCap, wMeta,
- *  depth, dIn, r, owner and isBurn; writes d, near and gCrownTouch (the shading normal's cue, CROWN_GLOBALS). Locals
- *  carry a `crw` prefix. */
+ *  wFlags, depth, dIn, owner, isBurn and woundCfg; writes d and near. */
 export function crownTerm(mode: CrownMode): string {
   if (mode === 'off') return '';
   const c = CROWN;
-  const flagged = '(i32(wFlags.x) & 64) != 0';
-  const which = mode === 'all' ? '!isBurn' : mode === 'blast' ? `!isBurn && (${flagged} || floor(wMeta.x + 0.001) == 1.0)` : `!isBurn && ${flagged}`;
   return /* wgsl */ `
     // CROWN (crown-flag.ts, ?crown${mode === 'splash' ? '' : '=' + mode}): flesh thrown up and out round the crater's mouth.
-    if (${which} && length(wCap.xyz) > 0.5) {
-      let crwO = -normalize(wCap.xyz);
-      let crwQ = p - w.xyz;
-      let crwRv = crwQ - crwO * dot(crwQ, crwO);
-      let crwRho = length(crwRv);
-      let crwE1 = normalize(cross(crwO, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(crwO.y) > 0.9)));
-      let crwE2 = cross(crwO, crwE1);
-      let crwTh = atan2(dot(crwRv, crwE2), dot(crwRv, crwE1));
-      let crwLobe = noise3(vec3<f32>(cos(crwTh), sin(crwTh), 0.0) * ${f(c.petalFreq)} + vec3<f32>(w.w * 917.0, w.w * 413.0, w.w * 211.0)) * 0.5 + 0.5;
-      // Fingers: a spike every 2 pi / fingers round the rim, jittered by the lobe; tall where a finger is.
-      let crwF = 0.5 + 0.5 * cos(crwTh * ${f(c.fingers)} + crwLobe * 3.0);
-      let crwH = depth * ${f(c.height)} * mix(${f(c.petalLo)}, 1.0, crwLobe) * mix(0.55, 1.0, crwF);
-      let crwR0 = depth * woundCfg.w * wMeta.w;
-      let crwS = clamp(dIn, 0.0, crwH);
-      let crwT = crwS / max(crwH, 1e-5);
-      let crwRhoT = crwR0 + crwS * ${f(c.flare)} + ${f(c.curl)} * crwS * crwT;
-      let crwSlope = ${f(c.flare)} + 2.0 * ${f(c.curl)} * crwT;
-      let crwDh = (crwRho - crwRhoT) / sqrt(1.0 + crwSlope * crwSlope);
-      // Only on the ENTRY side: the height follows the old skin (dIn), so without this a wall grows wherever any skin
-      // (the back, the flanks, an arm) lies at the lip ring's distance from the axis.
-      let crwSide = -(dot(crwQ, crwO) + depth * ${f(c.entrySide)});
-      // Thick at the root; toward the top the wall thins to nothing between the fingers, so it ends in spikes.
-      let crwThick = depth * mix(${f(c.thickBase)}, ${f(c.thickTip)}, crwT) * mix(1.0, crwF, smoothstep(0.35, 0.9, crwT));
-      let crwD = max((length(vec2<f32>(crwDh, dIn - crwS)) - crwThick) * ${f(c.lipschitz)}, crwSide);
-      let crwBefore = d;
-      d = smin(d, crwD, depth * ${f(c.blend)});
-      if (d < crwBefore) { gCrownTouch = 1.0; }
-      // The re-fold pre-scan's own-amp bound: the crown can lower the field by up to its height.
-      if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + crwH; }
-      if (r < depth * ${f(crownReachDepths(1.15))}) { near = 1.0; }
+    if (${crowned(mode)} && length(wCap.xyz) > 0.5) {
+      let crwK = depth * ${f(c.blend)};
+      let crwW = crownWall(p, dIn, w, wCap, wMeta, woundCfg.w, depth, d, crwK);
+      d = smin(d, crwW.x, crwK);
+      // The re-fold pre-scan's own-amp bound: the crown can lower the field by up to its (peak) height.
+      if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + depth * ${f(c.height * CROWN_MOTION.peak)}; }
+      if (crwW.z > 0.5) { near = 1.0; }
     }`;
 }
 
-/** The module-scope cue: set when a crown lowered the field at the sample. The walk clears it before each of its
- *  samples, so after the walk it says whether the HIT is on a crown, where the analytic normal (ngBody, which knows
- *  nothing of crowns) must give way to the finite-difference taps, which read the real field. */
+/** Module scope, after applyWounds: the wall, and the post-hit test `crownAtHit` (every crowned wound's wall at the hit
+ *  point, the pre-wound field the hit carries as dIn): vec2(nearest wall distance, its height share there). */
 export function crownGlobals(mode: CrownMode): string {
-  return mode === 'off' ? '' : '\nvar<private> gCrownTouch: f32 = 0.0;';
+  if (mode === 'off') return '';
+  return `\n${CROWN_WALL(CROWN, CROWN_MOTION, CROWN_AGE)}
+fn crownAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, woundCfg: vec4<f32>) -> vec2<f32> {
+  var best = vec2<f32>(1e9, 0.0);
+  let n = i32(gInstWoundCount);
+  for (var i = 0; i < ${MAX_WOUNDS}; i = i + 1) {
+    if (i >= n) { break; }
+    let wFlags = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_FLAGS} + gBand), 0);
+    let wMeta = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_META} + gBand), 0);
+    let isBurn = wMeta.x > 1.5;
+    if (!(${crowned(mode)})) { continue; }
+    let wCap = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_CAP} + gBand), 0);
+    if (length(wCap.xyz) < 0.5) { continue; }
+    let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + gBand), 0);
+    let cw = crownWall(p, dIn, w, wCap, wMeta, woundCfg.w, w.w, ${f(CROWN_STAIN)}, 0.0);
+    if (cw.x < best.x) { best = cw.xy; }
+  }
+  return best;
+}`;
+}
+
+/** Right after the hit (MARCH_TRACE_POST): whether the hit is ON a crown (within the march's own accept footprint of
+ *  a wall, at least 4 mm, at the hit's own pre-wound field), and the height share there. Read from the walls themselves, not from which sample of the walk
+ *  came last: the first version's cue missed crown pixels, which then took the face sheet and fat colours (the pale
+ *  square in the head splashes, the pale flaps in profile). Empty when off. */
+export function crownHitCapture(mode: CrownMode): string {
+  // The march accepts a hit within a footprint that grows with distance (aaCfg.x per metre), so the test does too.
+  return mode === 'off' ? '' : '\n  let crwAt = crownAtHit(p, hitField.w, data, woundCfg);\n  let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);';
+}
+
+/** In the wound masks, before they are taken apart: a crown hit's normal is turned to face the camera (two-sided: a
+ *  thin sheet), and the hit IS wound (the tissue ramp, the wet boost, the fresnel fade) with the torn-lip wet glints
+ *  (gWoundTear; its repaint is undone by crownColour, which runs after it). Empty when off. */
+export function crownMask(mode: CrownMode, wet = CROWN_WET): string {
+  if (mode === 'off') return '';
+  return `
+  // CROWN (crown-flag.ts): a crown is a thin sheet, a few mm at its tips, and the normal's taps can straddle it and
+  // come out on the far side (?crowndebug=n: those were exactly the cream flaps). Light it two-sided.
+  if (crwHit && dot(n, rd) > 0.0) { n = -n; }${wet ? `
+  // Thrown-out flesh is wound, wet.
+  if (crwHit) { wmBoth = vec3<f32>(1.0, 1.0, wmBoth.z); gWoundTear = 1.0; }` : ''}`;
+}
+
+/** After the face layer, the body normal map, the gore and the torn-lip meat (soldier-meat.wgsl.ts, which crownMask's
+ *  gWoundTear turns on for the wet glints; it repainted the crown in its own goo-red family, tan on the zombie): the
+ *  crown wears the wound's deep colour, darker at its root and brighter, fresher at its tips, mottled, and darker
+ *  than the deep colour throughout so a lit flap stays red. Empty when off. */
+export function crownColour(mode: CrownMode, debug = CROWN_DEBUG): string {
+  if (mode !== 'off' && debug && CROWN_DEBUG_NORMAL) {
+    // ?crowndebug=n: the shading normal (world, 0.5 + 0.5 n), with a crown hit whose normal faces AWAY from the camera
+    // painted red.
+    return `
+  // CROWN DEBUG (crown-flag.ts ?crowndebug=n): the shading normal; red where a crown hit's normal faces away.
+  return vec4<f32>(select(n * 0.5 + 0.5, vec3<f32>(1.0, 0.0, 0.0), crwHit && dot(n, rd) > 0.0), t);`;
+  }
+  if (mode !== 'off' && debug) {
+    // ?crowndebug: what the post-hit test calls each pixel, unlit. Green a crown hit, blue a stained neighbour (the
+    // colour's strength is how near the wall), magenta anything else of the body.
+    return `
+  // CROWN DEBUG (crown-flag.ts ?crowndebug): the post-hit test's verdict.
+  // Returned straight out of the fragment (as the after-hit stops do), unlit: nothing after this can repaint it.
+  return vec4<f32>(select(select(vec3<f32>(0.8, 0.0, 0.8), vec3<f32>(0.0, 0.2, 1.0) * (1.0 - crwAt.x / ${f(CROWN_STAIN)}), crwAt.x < ${f(CROWN_STAIN)}), vec3<f32>(0.0, 1.0, 0.0), crwHit), t);`;
+  }
+  return mode === 'off' ? '' : `
+  // CROWN (crown-flag.ts): the thrown-out flesh wears the wound's colour, dark at the root, fresh at the tips.
+  // Kept dark: the flaps face the light and stand proud of the body, and a red albedo near 1 clips to orange then cream
+  // under the arena's warm key (the tan flaps of the first refinement; ?crowndebug showed them correctly classified).
+  if (crwHit) { albedo = deepColor * mix(0.3, 0.6, crwAt.y) * (0.8 + 0.4 * (noise3(anchor * 70.0) * 0.5 + 0.5)); }
+  // Whatever lies inside and just below a crown (the exposed skull of a head splash: the "pale square") is stained
+  // with its blood, fading out ${CROWN_STAIN * 100} cm from the wall.
+  else if (crwAt.x < ${f(CROWN_STAIN)}) { albedo = mix(albedo, albedo * deepColor * 1.6, 0.75 * (1.0 - smoothstep(0.0, ${f(CROWN_STAIN)}, crwAt.x))); }`;
 }

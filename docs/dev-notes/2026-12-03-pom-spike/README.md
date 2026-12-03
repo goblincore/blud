@@ -327,6 +327,70 @@ splash headshot craters the head and throws its flesh out instead of cleaving it
 (`stills/splash-head3-*`) give the look the owner liked from the pellet crowns: red flaps thrown out, the face distorted
 past its outline. The flaps still shade pale in profile.
 
+### Refinement pass (owner, 2026-12-03: "the pale square, wet look, the animation, optimisation")
+
+The crown is now one WGSL function, `crownWall` in [`crown-flag.ts`](../../../src/lab/sdf-zombie/webgpu/march/crown-flag.ts),
+used by the field (in `applyWounds`) and by a post-hit test (`crownAtHit`). Sheets: `stills/crown-refined-*`
+(off | crown | crown + `?fleshshader` | the shading normal), `stills/crown-rise-*`, `stills/crown-debug-*`.
+
+**The pale square: the zombie's skull.** With the crown off, the same tan shape shows through the three head craters:
+it is the skull (a polygon mesh, drawn under the head's flesh on every gore body), not a crown fault. Framed in red
+crown, its flat front read as a pale square. Anything within 4 cm inside or below a crown wall is now stained with
+its blood, so the bone reads as part of the wound.
+
+**The pale and tan flaps: back-facing normals on a thin sheet.** Three causes, found in order:
+
+1. The hit-on-crown cue was set by the walk's last sample, and it missed crown pixels. Those then took the face sheet's
+   and the fat's colours. It is now read off the walls themselves at the hit point (`crownAtHit`, with the pre-wound
+   field the hit carries), within the march's own accept footprint (`max(4 mm, 3 t aaCfg.x)`). `?crowndebug` returns
+   the verdict unlit (green crown, blue stained, magenta the rest), and it showed every crown correctly classified
+   (`stills/crown-debug-verdict.jpg`).
+2. The wet look (`gWoundTear`) turns on the torn-lip meat shading, which repaints in its own goo-red family, tan on
+   the zombie. The crown colour now runs after it (the glints are kept).
+3. **The real cause.** The tips are a few millimetres thick and thin to nothing between the fingers, so the
+   finite-difference normal's taps straddle the sheet and the normal comes out on the FAR side. `?crowndebug=n`
+   paints a crown hit with a back-facing normal red, and those were exactly the cream flaps
+   (`stills/crown-debug-normals-before.jpg`). The crown is now lit two-sided (a back-facing normal is flipped to the
+   camera), and the tips are a little thicker (0.07 depths). After the fix the normal view shows no red, and the flaps
+   are dark wet red in every view. The albedo is also kept darker (0.3 to 0.6 of the deep colour, root to tip), so a
+   flap facing the arena's warm key stays red.
+
+**Wet look.** A crown hit IS wound: the masks go to 1 (the wet boost and the fresnel fade) and it takes the torn-lip
+glints. With `?fleshshader` (on main, off by default: the hand-written flesh shader with a blood layer, a bruise
+ring, a dark cavity and a wet highlight) the crowns go darker and gorier at no march cost (the census counts are
+identical). It adds a few black specks.
+
+**The animation** (`CROWN_MOTION`, on the wound's age, ROW_WOUND_META.y). The wall shoots up in 0.09 s to 1.3x its rest
+height, sinks back with a 0.25 s time constant, and its petals start nearly upright (0.35 of the rest flare) and fold
+out by 0.18 s (`stills/crown-rise-*`: 0.03, 0.09, 0.2, 0.6 and 2 s). The settle is subtle at 1.3x; a harder overshoot is
+one number. The wound reach is now grown to the crown at its peak under the flag: `crownReachK` in `applyWounds`'
+early-out and in the CPU `woundReachBound` (the peak crown reached 3.23 depths, past the game's 3.05). `?crownage=<s>`
+pins every crown's age for stills. **The capture rig's frozen enemy does not age its wounds** (ages stay 0), so a
+frozen still of a live-age crown shows nothing; the stills pin the age.
+
+**Optimisation, measured with the cost census** (debug modes 13 and 14, machine-independent counts; `CENSUS=1
+wound-stills.mjs`, three splash rounds on the head):
+
+| Stand | Walk steps, off | Crown, first version | Crown, exact early-out (0.6 scale) | Crown, 0.8 scale |
+| --- | --- | --- | --- | --- |
+| front 0.9 m | 177,270 | 223,148 | 223,005 | 205,581 |
+| close 0.45 m | 287,693 | 391,775 | 391,614 | 352,291 |
+| angled 0.7 m | 186,912 | 240,048 | 239,504 | 221,665 |
+| profile 0.8 m | 197,509 | 234,754 | 234,299 | 222,613 |
+| far 3 m | 34,581 | 37,481 | 37,465 | 36,282 |
+
+- The exact early-out (a cheap bound on distance from the crater's axis and height above the skin skips the wall's
+  atan2, noise and cosine when it cannot change the field) and the narrower near zone **did not change the step
+  counts** (within 0.2%). The ALU they save per step is not something the census counts, and the timings are too
+  noisy to show it.
+- **What the crown costs is walk steps**: +26% at 0.9 m and +36% at 0.45 m with the first version. Part of that is
+  real new surface. Part is the 0.6 scale on the crown's distance (every step near it 40% shorter). **At 0.8 the
+  crown's extra steps fall by 35 to 40%** (+16% front, +22% close), with no holes or banding in the stills (the
+  normal view is clean). 0.8 is now the setting. A tighter bound proven from the shape (the petal and finger terms'
+  real slope) could go further.
+- The census readback (`installDebugProbe` + `readMarchTarget`) stops the flesh layer drawing for the rest of the
+  boot, so stills and census are separate runs.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).

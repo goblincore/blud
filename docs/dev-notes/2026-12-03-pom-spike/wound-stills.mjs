@@ -7,6 +7,7 @@
 //   export LAB_VITE_PORT=5431 LAB_CDP_PORT=9431 LAB_TMP=.lab-tmp; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
 //   node docs/dev-notes/2026-12-03-pom-spike/wound-stills.mjs 5431 9431 <out dir> [character] [variants]
 //
+// CENSUS=1 adds the march's cost census per stand (machine-independent counts).
 // variants default `;pom=wound` (and `;crown;crown&pom=wound` for the crown spike). 'profile' is the outline stand. ROUNDS (env) repeats them interleaved; stills are written in round 0.
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { connectGame, sleep } from '../../../scripts/lib/sdf-closeup-stage.mjs';
@@ -54,6 +55,7 @@ for (let round = 0; round < ROUNDS; round++) for (const q of VARIANTS) {
   for (let i = 0; i < 240 && !(await evaluate('__sdfGame.zombies().length')); i++) await sleep(500);
   await sleep(2500);
   await evaluate('__sdfGame.setViewModelVisible?.(false); 1');
+  if (process.env.CENSUS === '1') await evaluate('__sdfGame.installDebugProbe()');
   await stand(evaluate, 1.2, 0, 1.2);
   const hits = [];
   for (const [lat, y, kind] of SHOTS) {
@@ -78,7 +80,31 @@ for (let round = 0; round < ROUNDS; round++) for (const q of VARIANTS) {
       await evaluate('__sdfGame.timeDraws(60)');
       march.push(await evaluate(`__sdfGame.passTimings().then((p) => { const m = p.samples.filter((s) => s.label === 'sdf:march').map((s) => s.ms).sort((a, b) => a - b); return m.length ? +m[m.length >> 1].toFixed(3) : null; })`));
     }
-    log({ round, variant: label(q), stand: tag, hits, ...where, marchMs: march });
+    // CENSUS=1: the march's cost census at this stand, machine-independent (debug modes 13 = the walk, 14 = the
+    // whole pixel; scripts/cut-cost.mjs): prims folded, wound rows folded and steps, summed over the march target.
+    let census = null;
+    if (process.env.CENSUS === '1') {
+      census = {};
+      for (const [mode, key] of [[13, 'walk'], [14, 'all']]) {
+        await evaluate(`__sdfGame.setMarchDebugMode(${mode})`);
+        await evaluate('__sdfGameDebug.readMarchTarget()');
+        const r = await evaluate('__sdfGameDebug.readMarchTarget()');
+        const t = new Float32Array(Uint8Array.from(Buffer.from(r.rgba32f, 'base64')).buffer);
+        let prims = 0, rows = 0, steps = 0, px = 0, hits = 0;
+        for (let i = 0; i < r.w * r.h; i++) {
+          let b = t[i * 4 + 2];
+          if (!(b >= 0.5)) continue;
+          px++;
+          if (b >= 3000) { hits++; b -= 3000; } else if (b >= 1000) { hits++; b -= 1000; }
+          prims += t[i * 4]; rows += t[i * 4 + 1]; steps += b;
+        }
+        census[key] = { px, hits, prims: Math.round(prims), rows: Math.round(rows), steps: Math.round(steps) };
+      }
+      await evaluate('__sdfGame.setMarchDebugMode(0)');
+    }
+    // The wounds' live ages (the crown's rise and settle runs on them; a frozen enemy must still age its wounds).
+    const ages = await evaluate(`(() => { const z = __sdfGame.zombies()[0]; const a = z && __sdfGame.zombie?.(z.id); return a ? a.woundList().map(w => +w.ageSec.toFixed(2)) : null; })()`).catch(() => null);
+    log({ round, variant: label(q), stand: tag, hits, ...where, ages, marchMs: march, census });
   }
 }
 process.exit(0);

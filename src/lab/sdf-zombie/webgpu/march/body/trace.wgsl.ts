@@ -138,7 +138,7 @@ ${RAYMASK ? `  // RAY-MASK PROBE (?raymask): the walk's samples all lie on this 
     gCullUB = select(1e9, cullFold + 3.0 * abs(t - cullT) + 0.002, i > 0 && cullFold < 1e8);
     gCullSlot = cullSlot;
     gCullPiece = cullPiece;
-${CROWN_MODE !== 'off' ? '    gCrownTouch = 0.0;\n' : ''}${LEAN ? `    var dres = vec4<f32>(0.0);
+${LEAN ? `    var dres = vec4<f32>(0.0);
     if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); } else { dres = ` : '    let dres = '}mapBody(camPos + rd * t, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}
     gWalkStep = 0.0;
     gCullUB = 1e9;
@@ -423,11 +423,11 @@ ${FACE_LAYER_WGSL}${FLESH_NET_FACE_POST}
 
 ${BODY_GRAIN_BLOCK}
 
-${BODY_NORMAL_BLOCK}${crownColour(CROWN_MODE)}
+${BODY_NORMAL_BLOCK}
 
 ${GORE_BLOCK}
 
-${SOLDIER_MEAT_BLOCK}
+${SOLDIER_MEAT_BLOCK}${crownColour(CROWN_MODE)}
 
 ${PAINT_CHAR_BLOCK}
 

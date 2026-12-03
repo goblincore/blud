@@ -13,7 +13,7 @@ import { WOUND_GRID } from '../wound-grid-flag';
 import { WG_CELL_MAX } from '../../../wound-grid';
 import { WG_FUNCTIONS, WG_LOOKUP, wgLoopHead, wgNext } from './wound-grid.wgsl';
 import { SPLIT_ABL, ablWgsl } from '../../split-ablate';
-import { CROWN_MODE, crownGlobals, crownTerm } from '../crown-flag';
+import { CROWN_MODE, crownGlobals, crownReachWgsl, crownTerm } from '../crown-flag';
 
 // TORN LIPS (flail, spec §14.2, 2026-09-29). A wound whose flags.x integer part has
 // bit 3 (value 8, zombie-gpu.ts WOUND_FLAG.tear) is TORN: its ragged outline gains
@@ -117,7 +117,7 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     // can be the running -d itself. Surface and outside samples (d >= 0) then
     // drop every row whose crater and rim are out of range. Off = ship.
     let slack = select(0.25, max(0.0, -d), gWoundExact > 0.5);
-    let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + slack;
+    let reach = w.w * ${CROWN_MODE !== 'off' ? `max(${crownReachWgsl()}, max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x))` : 'max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x)'} + 4.0 * woundCfg.y + slack;
     if (perfCfg.y > 0.5 && r > reach) { continue; }
     if (gDebugMode > 0.5) { gDebugWoundRows = gDebugWoundRows + 1.0; }
     let wFlags = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_FLAGS} + band), 0);
