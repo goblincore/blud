@@ -1,0 +1,115 @@
+// src/lab/sdf-zombie/webgpu/march/crown-flag.test.ts
+//
+// CROWN WOUNDS SPIKE (crown-flag.ts). Text and arithmetic only; the GPU proof is
+// docs/dev-notes/2026-12-03-pom-spike/wound-stills.mjs with ?crown.
+import { describe, expect, it } from 'vitest';
+import {
+  CROWN, CROWN_MOTION, CROWN_REACH_RIM, crownColour, crownGlobals, crownGrowth, crownHitCapture, crownMask, crownMode,
+  crownAgeOverride, crownReachDepths, crownReachK, crownTerm,
+} from './crown-flag';
+import { APPLY_WOUNDS } from './fields/wounds.wgsl';
+import { MARCH_TRACE_POST } from './body/trace.wgsl';
+import { SHADING_NORMAL_BLOCK } from './body/blocks/post/shading-normal.wgsl';
+import { WOUND_MASKS_BLOCK } from './body/blocks/post/wound-masks.wgsl';
+import { WOUND_FLAG, woundFlagBits, woundReachBound } from '../zombie-gpu';
+
+describe('crown flag', () => {
+  it('is off unless ?crown; the splash round by default, blast or every crater by value', () => {
+    expect(crownMode('')).toBe('off');
+    expect(crownMode('?crown')).toBe('splash');
+    expect(crownMode('?crown=1')).toBe('splash');
+    expect(crownMode('?crown=blast')).toBe('blast');
+    expect(crownMode('?crown=all')).toBe('all');
+  });
+
+  it('leaves the shipped shader text alone', () => {
+    expect(APPLY_WOUNDS).not.toContain('crownWall');
+    expect(APPLY_WOUNDS).not.toContain('crw');
+    expect(APPLY_WOUNDS).toContain('let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + slack;');
+    expect(MARCH_TRACE_POST).not.toContain('crwHit');
+    expect(SHADING_NORMAL_BLOCK).not.toContain('crwHit');
+    expect(WOUND_MASKS_BLOCK).not.toContain('crwHit');
+    for (const s of [crownTerm('off'), crownGlobals('off'), crownHitCapture('off'), crownMask('off'), crownColour('off')]) {
+      expect(s).toBe('');
+    }
+  });
+
+  it('crowns flagged (splash) wounds, blast too, or every non-burn crater, and only capped ones', () => {
+    expect(crownTerm('splash')).toContain('if (!isBurn && (i32(wFlags.x) & 64) != 0 && length(wCap.xyz) > 0.5)');
+    expect(crownTerm('blast')).toContain('!isBurn && ((i32(wFlags.x) & 64) != 0 || floor(wMeta.x + 0.001) == 1.0) && length(wCap.xyz) > 0.5');
+    expect(crownTerm('all')).toContain('if (!isBurn && length(wCap.xyz) > 0.5)');
+    // The post-hit test picks the same wounds.
+    expect(crownGlobals('splash')).toContain('if (!(!isBurn && (i32(wFlags.x) & 64) != 0)) { continue; }');
+  });
+
+  it('is blended in from one wall function, near only where the wall can reach', () => {
+    const t = crownTerm('splash');
+    expect(t).toContain('let crwW = crownWall(p, dIn, w, wCap, wMeta, woundCfg.w, depth, d, crwK);');
+    expect(t).toContain('d = smin(d, crwW.x, crwK);');
+    expect(t).toContain('if (crwW.z > 0.5) { near = 1.0; }');
+  });
+
+  it('skips the wall exactly: only when its lower bound is past the blend of the field it would join', () => {
+    const g = crownGlobals('splash');
+    expect(g).toContain('if (crwHMax < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }');
+    expect(g.indexOf('crwLb > dNow')).toBeLessThan(g.indexOf('atan2('));
+    expect(g).toContain(`* ${CROWN.lipschitz}`);
+    expect(CROWN.lipschitz).toBeLessThan(1);
+  });
+
+  it('measures height above the crater\'s own skin: never below its tangent plane, whatever part is nearer', () => {
+    const g = crownGlobals('splash');
+    expect(g).toContain(`let crwUp = max(dIn, crwAx - depth * ${CROWN.otherPart});`);
+    expect(g).toContain('let crwS = clamp(crwUp, 0.0, crwH);');
+    expect(g).not.toContain('clamp(dIn,');
+  });
+
+  it('ends in finger spikes: the top thins to nothing between them', () => {
+    const g = crownGlobals('all');
+    expect(g).toContain(`cos(crwTh * ${CROWN.fingers}.0`);
+    expect(g).toContain('mix(1.0, crwF, smoothstep(0.35, 0.9, crwT))');
+  });
+
+  it('reads the hit off the walls themselves, then marks it wound, wet, and in the wound colour', () => {
+    expect(crownHitCapture('splash')).toContain('let crwAt = crownAtHit(p, hitField.w, data, woundCfg);');
+    expect(crownHitCapture('splash')).toContain('let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);');
+    expect(crownColour('splash')).toContain('else if (crwAt.x < 0.04)');
+    expect(crownMask('splash')).toContain('gWoundTear = 1.0;');
+    expect(crownMask('splash')).toContain('if (crwHit && dot(n, rd) > 0.0) { n = -n; }');
+    expect(crownColour('splash')).toContain('if (crwHit) { albedo = deepColor');
+  });
+
+  it('rises, overshoots, rings and settles with the wound\'s age', () => {
+    expect(crownGrowth(0)).toBe(0);
+    const atRise = crownGrowth(CROWN_MOTION.rise);
+    expect(atRise).toBeCloseTo(CROWN_MOTION.peak, 6);
+    expect(crownGrowth(CROWN_MOTION.rise / 2)).toBeLessThan(atRise);
+    expect(crownGrowth(5)).toBeCloseTo(1, 3);
+    // The spring: below rest half a wobble after the peak, back above it a wobble after.
+    expect(crownGrowth(CROWN_MOTION.rise + CROWN_MOTION.wobble / 2)).toBeLessThan(1);
+    expect(crownGrowth(CROWN_MOTION.rise + CROWN_MOTION.wobble)).toBeGreaterThan(1);
+    for (let a = 0; a < 3; a += 0.01) expect(crownGrowth(a)).toBeLessThanOrEqual(CROWN_MOTION.peak + 1e-9);
+  });
+
+  it('takes the live age unless ?crownage pins it', () => {
+    expect(crownAgeOverride('')).toBeNull();
+    expect(crownAgeOverride('?crown&crownage=0.05')).toBe(0.05);
+    expect(crownAgeOverride('?crownage=-1')).toBeNull();
+    expect(crownGlobals('splash')).toContain('let crwAge = max(wMeta.y, 0.0);');
+  });
+
+  it('reads the same bit the CPU writes for Wound.crown', () => {
+    expect(WOUND_FLAG.crown).toBe(64);
+    expect(woundFlagBits({ crown: true, tear: true })).toBe(64 + 8);
+  });
+
+  it('grows the wound reach to the crown at its peak, in the shader and on the CPU', () => {
+    expect(crownReachK()).toBeGreaterThanOrEqual(crownReachDepths(CROWN_REACH_RIM));
+    expect(crownReachDepths(CROWN_REACH_RIM)).toBeGreaterThan(crownReachDepths(1.15));
+    expect(crownTerm('splash')).toBeTruthy();
+    // CPU: the union bound takes the floor.
+    const [, , , r0] = woundReachBound([[0, 0, 0]], [0.1], 1, 0.015, 1.15, 0.25);
+    const [, , , r1] = woundReachBound([[0, 0, 0]], [0.1], 1, 0.015, 1.15, 0.25, crownReachK());
+    expect(r1 - r0).toBeCloseTo(0.1 * (crownReachK() - 3.05), 6);
+  });
+});

@@ -556,6 +556,8 @@ export function createWoundRing(): WoundRing {
         rows.map((w, i) => (isCut[i]
           ? { dir: map(woundDirToWorld(posed.prims, w, w.cutDir!, bodyYaw), w, true), kerf: w.kerf ?? CUT.defaultKerf }
           : null)),
+        // CROWN wounds (the crown spike, march/crown-flag.ts: the ?crown page's splash round): flags bit 6.
+        rows.map(w => !!w.crown && !w.decal),
       );
     },
   };

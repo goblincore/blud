@@ -2,6 +2,52 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## POM spike: parallax for body detail at the outline — 2026-12-03
+
+Findings, scripts and stills: [`docs/dev-notes/2026-12-03-pom-spike/`](../dev-notes/2026-12-03-pom-spike/README.md).
+Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, shader byte-identical off.
+
+- [x] **Can the body normal atlas be parallax-traced after the hit? Yes**, in its own cylinder coordinates, in rest
+  space, with the TRUE detail height (`bake-height.ts`: the bake's plain and detailed skins along one ray, 4 s on the
+  GPU) in the atlas's unused alpha. Zombie relief p99 5.5 mm, p99.9 9.6 mm.
+- [x] **Does it give the outline detail? No.** Flat POM cannot touch the outline; it gives the interior real depth up
+  close, and that only reads on bold relief (the painted rot skin, ±10 mm, at 0.7 m). The outline-aware carve can only
+  REMOVE pixels: the body shrinks by the relief's height, a drop cannot show the flesh behind (it needs a 16-step field
+  probe past the exit), and the drop is binary, so the outline goes ragged and speckled rather than detailed. At 4 m it
+  is under one march texel.
+  Cost: +1 to +3.5 ms of march for one close zombie (1.4 to 2.7 times the pass), +0.75 ms at 4 m.
+- [x] **POM inside crater wounds (`?pom=wound&wpom=layered|fibre|pulp|shred`): yes, it pays.** The real crater keeps its
+  shape and outline; a 16-step trace adds procedural torn-meat relief to its walls (no texture, no binding), only below
+  the pre-wound skin. Four presets read as different wounds; organs stay clean. About +0.3 ms at 1.2 m, +2 to +4 ms
+  with a crater filling a large part of the screen. Next if wanted: distance fade, a preset per wound kind, owner's eye.
+- [x] **Crown wounds spike (`?crown`, `?crown=all`; owner idea 2026-12-03):** flesh thrown up and out round a crater,
+  like a drop's crown. A revolved, flared wall with finger spikes, unioned into `applyWounds`, clipped to the entry
+  side, in the wound's colour; the hit on it takes finite-difference normals (the analytic normal knows nothing of it).
+  On a head shot it projects: red flaps past the skull, the head's outline changed. About +2 ms at 0.9 m, +7.5 ms with
+  the head filling the screen. Spike README section 6.
+- [x] **The splash round (owner: smaller than the slug, bigger than a pellet):** with `?crown` the slug (E) fires a 9 cm
+  crowned crater (`game-weapon.ts` SPLASH, `Wound.crown`, flags bit 6). It reads as a splash on the chest, but it is
+  too big for the face: its ring is wider than the face and leaves horn-like flaps. So on the head it now stamps
+  pellet-sized (`SPLASH.headRadius`), and with `?crown` the head-shot rules (split, opening, pop) leave the slug alone:
+  three head splashes distort the face past its outline.
+- [x] **Crown refinement pass (owner: the pale square, wet look, animation, optimisation):** the pale square is the
+  zombie's skull showing through the craters, now stained with the crown's blood. The cream flaps were back-facing
+  normals on a thin sheet (the normal's taps straddle it), now lit two-sided, with every crown pixel recognised by a
+  post-hit test on the walls themselves (`?crowndebug`, `?crowndebug=n` show it). Wet: crown hits are wound (wet boost,
+  torn-lip glints), and `?fleshshader` makes them gorier for free. Animation: a damped spring, up in 0.07 s to 1.8x, a
+  dip below rest at 0.23 s, a rebound, settled by about 1 s, petals folding out (`?crownage=<s>` pins it for stills). Cost census: the exact early-out did not change step
+  counts; a 0.8 bound scale (from 0.6) cut the crown's extra walk steps by 35 to 40%. Spike README section 6.
+- [x] **After the owner's playthrough:** E cycles pellet -> slug -> splash (the slug is the plain slug again); `?crownrule=
+  always|chance|logic` (`?crownchance=`) decides per round whether a splash crowns (logic: square, near, into fresh
+  flesh); the wall's height is floored above the crater's own tangent plane so another part (an arm, a jaw) cannot
+  bend it (the likeliest cause of the overlap glitches; not confirmed, nothing was captured); and `?pom=wound` relief
+  now runs on the flaps too (shred and pulp read best).
+- [ ] **Crown wounds, owner's call:** look at the refined splash in play. Next if wanted: a tighter proven bound, a
+  crowned-only reach, size per weapon.
+- [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
+  band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
+  use the baked height for a cavity/AO darkening term (no trace); untried.
+
 ## The dream look: a full-frame teacher, and the first small network — 2026-11-30
 
 Scripts: [`docs/dev-notes/2026-11-30-dream-look-test/`](../dev-notes/2026-11-30-dream-look-test/). No game code yet.

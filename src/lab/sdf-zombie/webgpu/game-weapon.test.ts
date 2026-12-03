@@ -12,7 +12,7 @@ import { sdBody, sdPrimitive } from '../validate';
 import {
   GRAPESHOT, PLAYER_GRAPESHOT, SLUG, applyRigidYaw, segmentBoxHit, segmentPointDistance, carryFreshShots, expired, fitRestToPose, mulberry32,
   spawnPellets, spawnRound, CHAINGUN_ROUND, spawnSlug, spreadDirections, stepProjectiles, traceProjectile,
-  woundFromPellet, woundFromSlug,
+  woundFromPellet, woundFromSlug, woundFromSplash, SPLASH,
 } from './game-weapon';
 import type { Vec3 } from '../types';
 import type { Primitive } from '../types';
@@ -297,6 +297,10 @@ describe('spawnSlug', () => {
     expect(shot).toMatchObject({ aim: { eye: [1, 1.62, 2], dir: [0, 0, -1] } });
     expect(spawnSlug([0, 0, 0], [0, 0, -1]).shot).not.toHaveProperty('aim');
   });
+  it('marks the crown spike\'s splash round on its shot, and only that one', () => {
+    expect(spawnSlug([0, 0, 0], [0, 0, -1], undefined, true).shot).toMatchObject({ weapon: 'slug', splash: true });
+    expect(spawnSlug([0, 0, 0], [0, 0, -1]).shot).not.toHaveProperty('splash');
+  });
   it('uses distinct shot identities across slugs and shotgun volleys', () => {
     const first = spawnSlug([0, 0, 0], [0, 0, -1]).shot;
     const volley = spawnPellets([0, 0, 0], [0, 0, -1], 2, 123);
@@ -407,6 +411,30 @@ describe('cavity flag by damage type (entrails)', () => {
     const w = woundFromSlug(body.prims, limbHit.hit, field);
     expect(w.primIdx).toBe(limbHit.primIdx);
     expect(w.cavity).toBeFalsy();
+  });
+
+  it('the crown spike\'s splash round: crowned, between a pellet and a slug, and never a cavity', () => {
+    const w = woundFromSplash(body.prims, torsoHit.hit, field);
+    expect(w.crown).toBe(true);
+    expect(w.cavity).toBeFalsy();
+    expect(w.radius).toBe(SPLASH.woundRadius);
+    expect(SPLASH.woundRadius).toBeGreaterThan(0.055);
+    expect(SPLASH.woundRadius).toBeLessThan(SLUG.woundRadius);
+    expect(woundFromSlug(body.prims, torsoHit.hit, field).crown).toBeFalsy();
+  });
+
+  it('a splash round the crown rule declines is the same crater, uncrowned', () => {
+    const w = woundFromSplash(body.prims, torsoHit.hit, field, 0, false);
+    expect(w.crown).toBeFalsy();
+    expect(w.radius).toBe(SPLASH.woundRadius);
+  });
+
+  it('the splash round stamps a pellet-sized crater on the head', () => {
+    const head = surfaceHitOn('head');
+    const w = woundFromSplash(body.prims, head.hit, field);
+    expect(body.prims[w.primIdx]!.limb).toBe('head');
+    expect(w.radius).toBe(SPLASH.headRadius);
+    expect(w.crown).toBe(true);
   });
 });
 

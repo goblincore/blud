@@ -7,6 +7,7 @@
 // loaded from different bakes.
 import * as THREE from 'three';
 import type { BodyNormalMap } from './zombie-gpu';
+import { pomAtlasUrl } from './march/pom-flag';
 
 /** The registry's declaration: the baked PNG, its sidecar, and how hard to apply it. */
 export interface BodyNormalSpec {
@@ -30,6 +31,14 @@ export interface LoadedBodyNormal {
 
 const cache = new Map<string, Promise<LoadedBodyNormal>>();
 
+/** The atlas image. Under the POM spike (?pom, march/pom-flag.ts) its height-carrying copy when the character has
+ *  one, else the shipped atlas: the copy keeps the shipped normals byte for byte and the same sidecar. */
+function loadAtlas(url: string): Promise<THREE.Texture> {
+  const loader = new THREE.TextureLoader();
+  const pom = pomAtlasUrl(url);
+  return pom === url ? loader.loadAsync(url) : loader.loadAsync(pom).catch(() => loader.loadAsync(url));
+}
+
 /** One texture per URL, shared by every body of the character (crowd types copy it by reference). */
 export function loadBodyNormal(spec: BodyNormalSpec): Promise<LoadedBodyNormal> {
   const hit = cache.get(spec.url);
@@ -39,7 +48,7 @@ export function loadBodyNormal(spec: BodyNormalSpec): Promise<LoadedBodyNormal> 
       if (!r.ok) throw new Error(`body normal map sidecar ${spec.meta}: HTTP ${r.status}`);
       return r.json() as Promise<BodyNormalMeta>;
     }),
-    new THREE.TextureLoader().loadAsync(spec.url),
+    loadAtlas(spec.url),
   ]).then(([meta, tex]) => {
     // DATA, not colour: no sRGB decode. Row 0 must be the image's TOP row (v = 1, the band's yMax): the
     // shader indexes rows itself with textureLoad (it filters by hand), so the upload must not flip.

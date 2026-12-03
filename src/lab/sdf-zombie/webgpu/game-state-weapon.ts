@@ -234,6 +234,8 @@ export interface WeaponState {
   impact: { pitch: number; shake: [number, number, number]; fovDeg: number; fovApplied: number; fovBase: number };
   /** `?slug` — true when the single-slug round is selected. */
   slugMode: boolean;
+  /** The crown spike's splash round (march/crown-flag.ts, ?crown only): with slugMode, the slug fired is the splash. */
+  splashMode: boolean;
   /** The shotgun/dynamite three-phase switch machine. */
   slotState: WeaponSlotState;
   /** The dynamite prop currently in hand, or null while one is in flight. */
@@ -319,6 +321,7 @@ export function makeWeaponState(): WeaponState {
     recoilPitch: 0,
     impact: { pitch: 0, shake: [0, 0, 0], fovDeg: 0, fovApplied: 0, fovBase: 0 },
     slugMode: false,
+    splashMode: false,
     slotState: unbuilt<WeaponSlotState>(),
     heldProp: null,
     burstSlots: [],
@@ -388,6 +391,7 @@ export const WEAPON_BINDINGS = {
   reloadSpeed: 'weapon.reloadSpeed',
   recoilPitch: 'weapon.recoilPitch',
   slugMode: 'weapon.slugMode',
+  splashMode: 'weapon.splashMode',
   slotState: 'weapon.slotState',
   heldProp: 'weapon.heldProp',
   burstSlots: 'weapon.burstSlots',

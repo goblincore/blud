@@ -8,6 +8,7 @@
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
 
+import { CROWN_MODE } from './march/crown-flag';
 import { ownsSlot } from './game-loop';
 import { type GameContext } from './game-context';
 import { moveAim } from './free-aim';
@@ -103,7 +104,15 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     if (ctx.probes.weight > 0) { ctx.player.parked = ctx.probes.weight; pushProbeWeight(ctx, 0); }
     else pushProbeWeight(ctx, ctx.player.parked);
   }
-  if (pressed('KeyE')) { ctx.weapon.slugMode = !ctx.weapon.slugMode; updateHud(ctx); }
+  if (pressed('KeyE')) {
+    // With ?crown (march/crown-flag.ts) E cycles pellet -> slug -> splash -> pellet; without it, pellet <-> slug.
+    if (CROWN_MODE !== 'off') {
+      if (!ctx.weapon.slugMode) { ctx.weapon.slugMode = true; ctx.weapon.splashMode = false; }
+      else if (!ctx.weapon.splashMode) ctx.weapon.splashMode = true;
+      else { ctx.weapon.slugMode = false; ctx.weapon.splashMode = false; }
+    } else ctx.weapon.slugMode = !ctx.weapon.slugMode;
+    updateHud(ctx);
+  }
   // Neural upscale A/B (dev-only, P3): native -> nearest -> model while an
   // upscale config is active. One toggle per rising edge, as before
   // (the old handler's `!e.repeat` guard is the same thing here).
