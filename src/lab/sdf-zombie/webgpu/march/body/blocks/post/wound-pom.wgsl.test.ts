@@ -32,6 +32,15 @@ describe('wound pom', () => {
     expect(b).not.toContain('mapBody(');
   });
 
+  it('with crowns on, the flaps take the relief too: half depth, no fat, the shade kept for the crown colour', () => {
+    const b = woundPomBlock('wound', 'layered', true);
+    expect(b).toContain('(-hitField.w > 0.003 || crwHit)');
+    expect(b).toContain('select(1.0, 0.5, crwHit)');
+    expect(b).toContain(', 0.0, crwHit)');
+    expect(b).toContain('wpomShade = mix(');
+    expect(woundPomBlock('wound', 'layered', false)).not.toContain('crwHit');
+  });
+
   it('every local of every preset carries the wpom prefix', () => {
     for (const name of Object.keys(WOUND_RELIEF) as (keyof typeof WOUND_RELIEF)[]) {
       const lets = [...woundPomBlock('wound', name).matchAll(/\b(?:let|var) (\w+)/g)].map(m => m[1]!);

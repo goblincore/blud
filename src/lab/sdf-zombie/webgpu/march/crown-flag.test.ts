@@ -57,6 +57,13 @@ describe('crown flag', () => {
     expect(CROWN.lipschitz).toBeLessThan(1);
   });
 
+  it('measures height above the crater\'s own skin: never below its tangent plane, whatever part is nearer', () => {
+    const g = crownGlobals('splash');
+    expect(g).toContain(`let crwUp = max(dIn, crwAx - depth * ${CROWN.otherPart});`);
+    expect(g).toContain('let crwS = clamp(crwUp, 0.0, crwH);');
+    expect(g).not.toContain('clamp(dIn,');
+  });
+
   it('ends in finger spikes: the top thins to nothing between them', () => {
     const g = crownGlobals('all');
     expect(g).toContain(`cos(crwTh * ${CROWN.fingers}.0`);

@@ -395,6 +395,35 @@ wound-stills.mjs`, three splash rounds on the head):
 - The census readback (`installDebugProbe` + `readMarchTarget`) stops the flesh layer drawing for the rest of the
   boot, so stills and census are separate runs.
 
+### After the owner's playthrough (2026-12-03)
+
+**Three rounds, not two.** With `?crown`, E cycles **pellet -> slug -> splash**. The slug is the plain slug again (its
+16 cm cavity, its head-splitting rules). The splash round is a slug whose shot carries `splash: true`
+(`ShotProvenance`; `ctx.weapon.splashMode`), and `hitSlug` and the head-shot rules read that mark instead of the flag.
+Without `?crown`, E toggles pellet/slug as before.
+
+**Sometimes a crown, sometimes not** ([`crown-rule.ts`](../../../src/lab/sdf-zombie/webgpu/crown-rule.ts), `?crownrule=`):
+- `always` (the default);
+- `chance` with `?crownchance=0..1`, decided by a hash of the round's shot id: replays the same, draws on no game
+  random stream;
+- `logic`: the round throws a crown only when it has the energy and the flesh to. It must strike square (path against
+  the skin normal, cosine of at least 0.6; a glancing round gouges), fly from within 8 m, and land in fresh flesh (no
+  earlier crater within 0.8 of that crater's radius; a second round into a hole has nothing left to throw).
+A declined round leaves the plain 9 cm crater. `?crown=all` still crowns every crater.
+
+**Flaps glitching where they overlap other parts.** I could not see the owner's glitch (nothing was captured with
+F9), so this fixes the likeliest cause, unconfirmed. The wall's height was the distance to the nearest skin of ANY part,
+so beside an arm or under a jaw it read low and the wall bent to hug that part. The height is now floored by the
+height along the crater's own axis (above the hit's tangent plane, which no other part can shrink), with a slack of
+0.35 depths. Taken plain, that floor shortened every crown on a curved part (the shoulder's nearly vanished: its wall
+stands higher above the tangent plane than above the skin curving away under it). With the slack the crowns keep
+their size (`stills/crown-pom-chest-*`, first column).
+
+**POM on the flaps** (`?crown&pom=wound&wpom=fibre|shred|pulp|layered`). The crater-wall relief now also runs on crown
+pixels, at half depth (a flap is a few mm thick) and with no fat layer. Its gap darkening is carried through the crown
+colour, which repaints after it. The flaps go from smooth plastic sheets to torn meat (`stills/crown-pom-chest-*`,
+`stills/crown-pom-head-*`: crown alone, fibre, shred, pulp); shred and pulp read strongest.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).

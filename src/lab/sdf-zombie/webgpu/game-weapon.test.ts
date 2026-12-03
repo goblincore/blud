@@ -297,6 +297,10 @@ describe('spawnSlug', () => {
     expect(shot).toMatchObject({ aim: { eye: [1, 1.62, 2], dir: [0, 0, -1] } });
     expect(spawnSlug([0, 0, 0], [0, 0, -1]).shot).not.toHaveProperty('aim');
   });
+  it('marks the crown spike\'s splash round on its shot, and only that one', () => {
+    expect(spawnSlug([0, 0, 0], [0, 0, -1], undefined, true).shot).toMatchObject({ weapon: 'slug', splash: true });
+    expect(spawnSlug([0, 0, 0], [0, 0, -1]).shot).not.toHaveProperty('splash');
+  });
   it('uses distinct shot identities across slugs and shotgun volleys', () => {
     const first = spawnSlug([0, 0, 0], [0, 0, -1]).shot;
     const volley = spawnPellets([0, 0, 0], [0, 0, -1], 2, 123);
@@ -417,6 +421,12 @@ describe('cavity flag by damage type (entrails)', () => {
     expect(SPLASH.woundRadius).toBeGreaterThan(0.055);
     expect(SPLASH.woundRadius).toBeLessThan(SLUG.woundRadius);
     expect(woundFromSlug(body.prims, torsoHit.hit, field).crown).toBeFalsy();
+  });
+
+  it('a splash round the crown rule declines is the same crater, uncrowned', () => {
+    const w = woundFromSplash(body.prims, torsoHit.hit, field, 0, false);
+    expect(w.crown).toBeFalsy();
+    expect(w.radius).toBe(SPLASH.woundRadius);
   });
 
   it('the splash round stamps a pellet-sized crater on the head', () => {

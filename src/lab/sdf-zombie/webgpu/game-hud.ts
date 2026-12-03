@@ -45,7 +45,9 @@ export function updateHud(ctx: GameContext) {
     (ctx.weapon.slotState.live === 'shotgun'
       ? ctx.weapon.infiniteAmmo ? ' · shells ∞' : ` · shells ${ctx.weapon.shells}/${MAGAZINE_CAPACITY}`
       : '') +
-    (ctx.weapon.slotState.live === 'shotgun' ? (ctx.weapon.slugMode ? (CROWN_MODE !== 'off' ? ' · ● SPLASH (E to switch back)' : ' · ● SLUG (E to switch back)') : (CROWN_MODE !== 'off' ? ' · PELLETS (E = splash)' : ' · PELLETS (E = slug)')) : '') +
+    (ctx.weapon.slotState.live === 'shotgun' ? (CROWN_MODE !== 'off'
+      ? (ctx.weapon.slugMode ? (ctx.weapon.splashMode ? ' · ● SPLASH (E = pellets)' : ' · ● SLUG (E = splash)') : ' · PELLETS (E = slug)')
+      : (ctx.weapon.slugMode ? ' · ● SLUG (E to switch back)' : ' · PELLETS (E = slug)')) : '') +
     (ctx.render.sdfLayer.halfRate
       ? ` · HALF30 ${ctx.render.sdfLayer.halfRateMode === 1 ? 'reproj' : 'hold'}`
       : '') +

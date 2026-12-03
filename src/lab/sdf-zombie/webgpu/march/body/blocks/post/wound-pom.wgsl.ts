@@ -25,6 +25,7 @@
 import { ROW_REST_A } from '../../../layout';
 import type { PomMode } from '../../../pom-flag';
 import { restRotation } from './body-pom.wgsl';
+import { CROWN_MODE } from '../../../crown-flag';
 import { WOUND_RELIEF, woundReliefName, type WoundRelief, type WoundReliefName } from '../../../wound-relief';
 
 /** Linear steps of the wall trace. */
@@ -53,19 +54,21 @@ export const WOUND_RELIEF_NAME: WoundReliefName = (() => {
 })();
 
 /** The block, or nothing unless `?pom=wound`; its relief is the preset's. */
-export function woundPomBlock(mode: PomMode, preset: WoundReliefName = WOUND_RELIEF_NAME): string {
+export function woundPomBlock(mode: PomMode, preset: WoundReliefName = WOUND_RELIEF_NAME, crown = CROWN_MODE !== 'off'): string {
   if (mode !== 'wound') return '';
   const r: WoundRelief = WOUND_RELIEF[preset];
   const D = f(r.depth);
   return /* wgsl */ `
   // POM SPIKE, WOUNDS (wound-pom.wgsl.ts, ?pom=wound): torn-muscle relief traced into the crater wall.
+  // wpomShade: the gaps' darkening, kept for the crown colour to multiply in (it repaints the albedo after this).
+  var wpomShade = 1.0;
   if (wm > 0.05 && cutFace < 0.5 && hitBest >= 0) {
     let wpomRa = textureLoad(data, vec2<i32>(hitBest, ${ROW_REST_A} + gBand), 0).xyz;
 ${restRotation('wpom', 'wpomRa', '    ')}
     let wpomRd = normalize(qRot(wpomQ, rd));
     let wpomN = normalize(qRot(wpomQ, n));
     let wpomCos = -dot(wpomRd, wpomN);
-    if (wpomCos > 0.05 && -hitField.w > ${WOUND_POM_SKIN[0]}) {
+    if (wpomCos > 0.05 && (-hitField.w > ${WOUND_POM_SKIN[0]}${crown ? ' || crwHit' : ''})) {
       // The fibre frame: along the hit prim's rest axis (muscle runs along a limb), any axis on a ball prim.
       var wpomA = vec3<f32>(0.0, 1.0, 0.0);
       if (length(wpomAxR) > 1e-6) { wpomA = normalize(wpomAxR); }
@@ -74,10 +77,13 @@ ${restRotation('wpom', 'wpomRa', '    ')}
       let wpomV = cross(wpomA, wpomU);
       // Only BELOW the skin the body had before it was hit (hitField.w, the pre-wound field the tissue ramp reads): the
       // wound mask runs on past the cut onto the lip and the stained skin round it, which must keep their own look.
-      let wpomIn = smoothstep(0.05, 0.4, wm) * smoothstep(${WOUND_POM_SKIN[0]}, ${WOUND_POM_SKIN[1]}, -hitField.w);
-      let wpomK = wpomIn * ${D};
+      ${crown ? `// A CROWN's flaps (crown-flag.ts) stand ABOVE the old skin: they take the relief too, at half depth (a flap is a
+      // few mm thick) and with no fat layer.
+      let wpomIn = select(smoothstep(0.05, 0.4, wm) * smoothstep(${WOUND_POM_SKIN[0]}, ${WOUND_POM_SKIN[1]}, -hitField.w), smoothstep(0.05, 0.4, wm), crwHit);
+      let wpomK = wpomIn * ${D} * select(1.0, 0.5, crwHit);` : `let wpomIn = smoothstep(0.05, 0.4, wm) * smoothstep(${WOUND_POM_SKIN[0]}, ${WOUND_POM_SKIN[1]}, -hitField.w);
+      let wpomK = wpomIn * ${D};`}
       // The fat layer's share at this depth below the old skin (none without one).
-      let wpomFat = ${r.fatDepth > 0 ? `1.0 - smoothstep(${f(r.fatDepth * 0.6)}, ${f(r.fatDepth)}, -hitField.w)` : '0.0'};
+      let wpomFat = ${r.fatDepth > 0 ? (crown ? `select(1.0 - smoothstep(${f(r.fatDepth * 0.6)}, ${f(r.fatDepth)}, -hitField.w), 0.0, crwHit)` : `1.0 - smoothstep(${f(r.fatDepth * 0.6)}, ${f(r.fatDepth)}, -hitField.w)`) : '0.0'};
       let wpomLen = wpomK / max(wpomCos, 0.2);
       let wpomDs = wpomLen / ${WOUND_POM_STEPS}.0;
       var wpomPrevS = 0.0;
@@ -110,7 +116,8 @@ ${restRotation('wpom', 'wpomRa', '    ')}
       let wpomNr = normalize(wpomN - wpomGrad * wpomK);
       n = normalize(qRot(vec4<f32>(-wpomQ.xyz, wpomQ.w), wpomNr));
       // The gaps between fibres are darker: how deep this one is, under the mask.
-      albedo = albedo * mix(1.0, ${f(1 - r.dark)} + ${f(r.dark)} * wpomH0, wpomIn);
+      wpomShade = mix(1.0, ${f(1 - r.dark)} + ${f(r.dark)} * wpomH0, wpomIn);
+      albedo = albedo * wpomShade;
       t = t + wpomHitS;
     }
   }`;

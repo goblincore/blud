@@ -37,6 +37,11 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   torn-lip glints), and `?fleshshader` makes them gorier for free. Animation: a damped spring, up in 0.07 s to 1.8x, a
   dip below rest at 0.23 s, a rebound, settled by about 1 s, petals folding out (`?crownage=<s>` pins it for stills). Cost census: the exact early-out did not change step
   counts; a 0.8 bound scale (from 0.6) cut the crown's extra walk steps by 35 to 40%. Spike README section 6.
+- [x] **After the owner's playthrough:** E cycles pellet -> slug -> splash (the slug is the plain slug again); `?crownrule=
+  always|chance|logic` (`?crownchance=`) decides per round whether a splash crowns (logic: square, near, into fresh
+  flesh); the wall's height is floored above the crater's own tangent plane so another part (an arm, a jaw) cannot
+  bend it (the likeliest cause of the overlap glitches; not confirmed, nothing was captured); and `?pom=wound` relief
+  now runs on the flaps too (shred and pulp read best).
 - [ ] **Crown wounds, owner's call:** look at the refined splash in play. Next if wanted: a tighter proven bound, a
   crowned-only reach, size per weapon.
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell

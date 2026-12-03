@@ -46,7 +46,10 @@ export type ShotProvenance =
   | { weapon: 'shotgun'; shotId: number; barrels: 1 | 2; barrel: 0 | 1;
       /** Where the volley left the muzzle: the PLAYER's volleys only (pellet-falloff.ts measures range from it). */
       origin?: Vec3 }
-  | { weapon: 'slug'; shotId?: number; aim?: ShotAim }
+  | { weapon: 'slug'; shotId?: number; aim?: ShotAim;
+      /** The crown spike's SPLASH round (webgpu/game-weapon.ts SPLASH; ?crown only): a slug that stamps a mid-size
+       *  crowned crater and leaves the head-shot rules alone. Absent: an ordinary slug. */
+      splash?: boolean }
   | { weapon: 'explosion' };
 
 export interface Wound {
