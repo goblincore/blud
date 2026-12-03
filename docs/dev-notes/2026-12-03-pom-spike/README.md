@@ -1,0 +1,193 @@
+# POM spike: can parallax make the enemy bodies look more detailed, at the outline especially?
+
+2026-12-03. A spike: findings and a flagged prototype, not a feature. Flag off, the shader text is byte-identical and the
+march golden is unchanged (`march-golden.test.ts` passes untouched).
+
+## The answer, short
+
+**Not for the outline.** Post-hit POM works in the atlas's cylinder parametrisation and costs about the march pass
+over again on a close body (+1 to +3.5 ms of march for one zombie at 0.7 to 1.6 m on the M3). Flat POM gives the
+*interior* real depth up close, and that is visible only when the relief is bold (the painted skins, about ±10 mm). It cannot touch the outline. The outline-aware variant does cut
+the outline with the relief, but a post-hit trace can only remove pixels, never add them, and every removal is a
+binary hole with no coverage. Up close the outline comes out ragged and speckled, not detailed; at 4 m the whole
+effect is under one march texel. Outline detail has to come from the walk (true displacement in a near-surface band,
+the silhouette-noise shell's mechanism) or from geometry.
+
+**Recommendation:**
+
+1. **Do not ship POM for the outline.** Leave `?pom` as a spike flag.
+2. **Keep the height bake.** `bake-height.ts` gets the TRUE detail displacement (the plain and detailed skins along
+   the bake's own rays) in about 4 s, and it fits the atlas's unused alpha byte. The baked detail height could drive a
+   cavity/AO darkening term with no trace at all, which may buy more "detail" per millisecond than parallax does.
+   Not tried here.
+3. **If interior depth is wanted**, flat POM on the painted skins at close range only (a distance fade to nothing by
+   about 2.5 m, where it stops reading), with the cost cut as in [Cost](#cost).
+4. **If outline detail is wanted**, it is a walk change: the atlas height in the silhouette-noise shell's band,
+   distance-limited. See [True displacement](#3-against-true-displacement-in-the-march) for its costs. That needs
+   the owner's call on a march golden re-record when it ships.
+
+## What was built
+
+| Piece | Where |
+| --- | --- |
+| The flag (compile-time, URL) | [`march/pom-flag.ts`](../../../src/lab/sdf-zombie/webgpu/march/pom-flag.ts): `?pom` (carve, the outline-aware variant), `?pom=flat` (classic POM), `?pomatlas=<url>` (a painted skin; honoured with the flag off too, as the no-parallax baseline) |
+| The trace (WGSL) | [`body-pom.wgsl.ts`](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/body-pom.wgsl.ts), spliced into the body normal block ([`body-normal.wgsl.ts`](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/body-normal.wgsl.ts) `bodyNormalBlock`) right after the region is chosen |
+| Loader | [`body-normal-load.ts`](../../../src/lab/sdf-zombie/webgpu/body-normal-load.ts): under the flag, `pom-spike/<character>-body-nh.png` when it exists, else the shipped atlas |
+| Text tests | [`body-pom.wgsl.test.ts`](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/body-pom.wgsl.test.ts): off is the shipped block exactly; on is the shipped block plus the trace and nothing else |
+| Height bake | [`bake-height.ts`](bake-height.ts) (GPU, Dawn) then [`pack-height.py`](pack-height.py) into [`public/assets/lab/pom-spike/zombie-body-nh.png`](../../../public/assets/lab/pom-spike/zombie-body-nh.png) (the shipped rgb byte for byte but the one header texel, the carve depth in alpha) |
+| Stills and cost | [`pom-stills.mjs`](pom-stills.mjs) (arena, `?frozen=1`, one boot per variant), [`sheets.py`](sheets.py) (the contact sheets in `stills/`) |
+
+**The stills are not in git** (`.gitignore`: dev-note captures are local evidence; attach them to the PR). The sheets
+named below are in this worktree's `stills/` and in the session notes folder. Regenerate them with `pom-stills.mjs`
+then `python3 sheets.py <run dir> baked off,pom-flat,pom` (`native upscale-0,pom-upscale-0`; `painted
+painted,pom-flat-painted,pom-painted` for a `pomatlas` run).
+
+Reproduce:
+
+```bash
+npx tsx docs/dev-notes/2026-12-03-pom-spike/bake-height.ts zombie && python3 docs/dev-notes/2026-12-03-pom-spike/pack-height.py zombie
+export LAB_VITE_PORT=5431 LAB_CDP_PORT=9431 LAB_TMP=.lab-tmp; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
+node docs/dev-notes/2026-12-03-pom-spike/pom-stills.mjs 5431 9431 .lab-tmp/pom-spike/run zombie ';pom;pom=flat'
+```
+
+Play it: `npm run dev:arena`, then add `&pom` (or `&pom=flat`) to the URL. The painted skin: pack one from the
+generated-skins worktree (`pack-height.py zombie --rgb <...>-k1-body-n.png --add-npy <...>-height.npy --out
+.lab-tmp/pom-spike/zombie-rot-body-nh.png`) and add `&pomatlas=/.lab-tmp/pom-spike/zombie-rot-body-nh.png`.
+
+## 1. Can a height field be traced in the atlas's cylinder parametrisation? Yes.
+
+**The height.** Not integrated back out of the normals: the normal bake already finds, per texel, the plain skin and the
+detailed skin along one ray from the region's axis (`cpu-bake.ts texelNormals`). `bake-height.ts` runs the same GPU
+kernel with the entry swapped to write both distances, so `h = |pd - P| - |pb - P|` is exactly the displacement the
+`.detail` lines would have made if they had been marched. The region layout is rebuilt from the bake command and
+checked against the shipped sidecar. Zombie ([`zombie-height-stats.json`](zombie-height-stats.json)): 19 % of covered
+texels proud, p99 5.5 mm, p99.9 9.6 mm, almost nothing sunk (the relief is welts and stitches standing out). The
+painted rot skin (the generated-skins `zombie-rot-0-height.npy` added on top,
+[`zombie-rot-height-stats.json`](zombie-rot-height-stats.json)): p0.1 -8.9 mm to p99.9 +12 mm.
+
+**The encoding.** The alpha of every shipped atlas is 255 everywhere: unused. The copy keeps the rgb byte for byte and
+puts `carve = hMax - h` in alpha (255 = flush with the march surface, 0 = cRange below it), with cRange in a header
+texel at `(W - 1, 0)` (`'P', 'H'`, 0.01 mm). The region table never reaches that texel. An atlas without the header
+skips the trace. A real feature would want this as a band or a version byte, as the body colour band did.
+
+**The trace** ([`body-pom.wgsl.ts`](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/body-pom.wgsl.ts)).
+In rest space, where the atlas lives. The view ray and the shading normal are rotated world to rest with the hit prim's
+own rotation (the same rows and quaternion the block already rebuilds for its tangent frame) and walked from the rest
+hit point. Each step's point goes to the region's cylinder coordinates (along, round, out), so the height is read at
+exactly the u and band row the normal map uses. There are 32 linear steps, then the crossing is interpolated between
+the last two. At the hit the block moves its region point (`nmapBRad`, `nmapBestD`, `nmapBT`), so the four normal taps
+(and, on the generated-skins branch, the colour band's) read the parallaxed texel. `t` is pushed by the same
+distance, so the depth the march writes (the colour's w) is the relief's. `p`, the lighting's position, is not.
+
+The base the depth is measured from is a **cone**, not a plane: the region's cylinder through the hit, its radius
+sloped along the axis by the rest normal's tilt. This is what lets a grazing ray climb back out (the chord is
+`2 sqrt(2 R c)`). The trace fades out where the rest normal is not mostly radial (shoulder tops, limb ends), where the
+bake's radial rays graze too.
+
+## 2. At grazing angles and the outline
+
+Three variants, each against the flag off. Stills are at 960 x 720 with the shipped default upscaler (the march runs
+at 800 x 600 and the upscaler fills in; `native-*` sheets turn it off).
+
+| Stand | What it shows | Sheets |
+| --- | --- | --- |
+| front, 1.6 m | interior parallax on the chest | [baked](stills/baked-front.jpg), [painted](stills/painted-front.jpg), [native](stills/native-front.jpg) |
+| side, 1.6 m (90 degrees) | the back and belly as outline | [baked](stills/baked-side.jpg), [painted](stills/painted-side.jpg), [native](stills/native-side.jpg) |
+| grazing, 1.2 m (70 degrees) | the chest seen at a graze, its flank the outline | [baked](stills/baked-grazing.jpg), [painted](stills/painted-grazing.jpg), [native](stills/native-grazing.jpg) |
+| edge, 0.7 m (90 degrees) | the outline large | [baked](stills/baked-edge.jpg), [painted](stills/painted-edge.jpg), [native](stills/native-edge.jpg) |
+| far, 4 m | game range | [baked](stills/baked-far.jpg), [painted](stills/painted-far.jpg), [native](stills/native-far.jpg) |
+
+**Plain POM (`?pom=flat`, depth from the tangent plane).** The interior moves; the outline cannot (the ray never leaves
+a plane). On the zombie's baked sutures it hardly reads anywhere: the welts are a few millimetres and the arena light
+drives the torso near white. On the painted rot skin at 0.7 m it is the clearest win of the spike: the torso's
+crumpled relief gains real depth ([painted-edge](stills/painted-edge.jpg), middle). At 1.6 m it is subtle, and at 4 m
+it is nothing.
+
+**Outline-aware POM (`?pom`, carve).** Depth from the cone; a ray that climbs out of the shell before it meets the
+relief is dropped. Four things came out of it:
+
+- **It can only remove.** A post-hit trace starts at the march's hit, so the relief has to be carved *in* from the
+  march surface: the detail's proudest point flush with it, the plain skin `hMax` below it. The outline shrinks by
+  `hMax` (9.6 mm baked, 12 mm painted) wherever there is no relief. On the painted skin from the front the torso's
+  flanks visibly thin and the arms lose their edges ([painted-front](stills/painted-front.jpg), right). Keeping the
+  body's size means inflating the WALK by `hMax` (accept the hit at `d < hMax`), which is a march change, not POM.
+- **A drop cannot show what is behind.** The first version discarded on every shell exit and punched black holes
+  wherever an arm's edge lay over the torso, showing the floor through the chest
+  ([noprobe-side](stills/noprobe-side.jpg)). The fix probes on from the exit with the walk's own field (16 sphere
+  steps, 0.6 m, only on exit pixels). A ray that meets flesh again keeps its un-displaced hit, so only the OUTER
+  outline is cut. That fixes the holes, but inner outlines (arm over torso) get no relief at all.
+- **The drop is binary.** The off outline has the upscaler's soft edge; the carved one is a hard stair, with single
+  dropped pixels and dark specks where the relief's normals at a grazing outline face away from the light
+  ([native-edge](stills/native-edge.jpg), [baked-grazing](stills/baked-grazing.jpg)). At 0.7 m the welts do stand
+  proud of the back's outline ([baked-edge](stills/baked-edge.jpg)), but as ragged pixels, not as shapes.
+- **It is small at game range.** At 58 degrees vertical over a 600-row march a texel is about 1.85 mm a metre: the
+  baked carve range is 7 texels at 0.7 m, 3 at 1.6 m and 1.3 at 4 m ([baked-far](stills/baked-far.jpg) shows no
+  difference).
+
+**Thin displacement shell traced only near the hit.** That is what the carve variant is: the shell is the band between
+the march surface and `hMax` below it, traced only from the hit. A real shell (march surface outside the relief, not
+on it) needs the walk inflated as above. **Pushing the hit point in along the normal** is also done, along the ray
+rather than the normal, so the depth agrees with the drawn relief (`t += s`). Nothing it was compared against moved
+visibly with it. It would matter where a body touches level geometry or another body (the depth test), and for the
+upscaler's depth input.
+
+## Cost
+
+The march pass's GPU ms (pass timestamps, `__sdfGame.passTimings()` `sdf:march`, median), one zombie in the arena,
+960 x 720 page, the march at 800 x 600, dev M3. First three columns: one boot per variant on a quiet machine
+(`results.jsonl` of run 1, 3 reps). *Carve there is the first version, which discarded without the probe. Last
+column: three rounds interleaved with the probe in (9 samples each) while another session loaded the GPU. Its ranges
+overlap heavily, and its carve-front figure (same as off) is not believable next to flat. On Apple's GPU the pass
+timestamps measure residency more than cost (`gpu-pass-timing.ts`), so read these as the size of the effect, not
+its exact value.
+
+| Stand | off | `?pom=flat` | `?pom` (carve) | 3 boots interleaved: off / flat / carve |
+| --- | --- | --- | --- | --- |
+| front (1.6 m) | 1.65 | 3.73 (+2.08) | 4.05* (+2.39) | 2.43 / 4.16 / 2.44 |
+| side (1.6 m, 90°) | 2.44 | 3.50 (+1.07) | 3.70* (+1.26) | 1.88 / 4.32 / 4.14 |
+| grazing (1.2 m, 70°) | 2.04 | 5.48 (+3.44) | 5.43* (+3.40) | 2.43 / 5.47 / 3.52 |
+| edge (0.7 m, 90°) | 4.81 | 7.56 (+2.75) | 7.30* (+2.49) | 4.82 / 7.88 / 7.13 |
+| far (4 m) | 0.83 | 1.58 (+0.75) | 1.68* (+0.84) | 1.09 / 1.82 / 1.75 |
+
+**About +1 to +3.5 ms of march for one close body, 1.4 to 2.7 times the pass**, and +0.75 ms even at 4 m, where it
+shows nothing. For a crowd it would scale with body pixels.
+
+Per lit body pixel with a region: one header tap, the four prim rows of the rest rotation, then up to 33 bilinear alpha
+reads (4 textureLoads each, an atan2, about 30 ALU) until the ray meets the relief. **Almost every pixel pays nearly
+every step.** The plain skin is the deepest part of a carve-from-the-top shell, and most of the body is plain skin, so
+the ray walks to the bottom. Carve adds the probe (up to 16 `mapBody` calls) on exit pixels only.
+
+Ways to cut it, untried: a max-height mip per region (cone or relaxed-cone stepping) to skip flat skin in one step; a
+nearest-texel search with a single bilinear refine; steps scaled by `cos` and by distance; turning the trace off past
+about 2.5 m, where it no longer reads. The first two together would likely take it to a fraction.
+
+## 3. Against true displacement in the march
+
+The walk already has one: the **silhouette-noise shell** (`trace.wgsl.ts`, `woundCfg2.z`). Inside a band of the smooth
+surface it adds `fbm(restPoint(p))` to the field and steps conservatively. The game ships it at 0 (only the lab sets
+16 mm). The atlas height would go in the same place:
+
+| | Post-hit POM (this spike) | Height in the walk's shell band |
+| --- | --- | --- |
+| Outline | carve inward only; hard binary drop; no relief on inner outlines | right both ways (relief grows the outline as well as notching it); the walk's own accept, AA and near-miss edge apply |
+| Self-occlusion | probe hack; an inner outline gets no relief | correct: a ray that misses a welt walks on to the torso behind |
+| Per-step cost | once per pixel: 33 bilinear steps | per IN-BAND walk step: the restPoint rows (as the noise shell pays already), the region choice (up to 16 x 5 header taps: needs caching per ray after the first band sample), 4 taps |
+| Lipschitz | n/a | `1 + |grad h|`: welts have slopes near 1, so steps of about 0.5 inside the band (the noise shell's `conservative`), only the band's last few millimetres |
+| Recompiles | one per flag value (as here) | the same |
+| Golden | unchanged while flagged | unchanged while flagged; a re-record when on by default (the owner's call) |
+| Release port | WGSL as is | WGSL as is |
+
+The earlier rejection was right about the per-step taps. But the band is thin (`hMax` about 1 to 2 cm), and only
+samples inside it pay, which is mostly the last few steps of a hit ray plus the grazing crawl at the outline: the pixels
+that matter. Its price is that cost in the walk, the region lookup cached per ray, and a golden re-record. If the owner
+wants detail at the outline, that is where it would come from. POM was the cheaper experiment and showed the limits.
+
+## Not done
+
+- No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).
+- Only the zombie has a `-body-nh.png`; the butcher's bake arguments are in `bake-height.ts` but it was not baked or shot.
+- Regions are bands round seams only (the zombie's mid upper arm and mid shin have none), so neither the normal map
+  nor POM can put relief there ([painted-edge](stills/painted-edge.jpg): the bare rectangle on the arm).
+- Crowds: the atlas is per draw, so a crowd of one type shares it, as now. Not shot in a crowd.
+- The body colour band (generated-skins branch) is not merged here; it would read the parallaxed texel for free (it
+  shares the four taps' coordinates).

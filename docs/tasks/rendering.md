@@ -2,6 +2,24 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## POM spike: parallax for body detail at the outline — 2026-12-03
+
+Findings, scripts and stills: [`docs/dev-notes/2026-12-03-pom-spike/`](../dev-notes/2026-12-03-pom-spike/README.md).
+Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, shader byte-identical off.
+
+- [x] **Can the body normal atlas be parallax-traced after the hit? Yes**, in its own cylinder coordinates, in rest
+  space, with the TRUE detail height (`bake-height.ts`: the bake's plain and detailed skins along one ray, 4 s on the
+  GPU) in the atlas's unused alpha. Zombie relief p99 5.5 mm, p99.9 9.6 mm.
+- [x] **Does it give the outline detail? No.** Flat POM cannot touch the outline; it gives the interior real depth up
+  close, and that only reads on bold relief (the painted rot skin, ±10 mm, at 0.7 m). The outline-aware carve can only
+  REMOVE pixels: the body shrinks by the relief's height, a drop cannot show the flesh behind (it needs a 16-step field
+  probe past the exit), and the drop is binary, so the outline goes ragged and speckled rather than detailed. At 4 m it
+  is under one march texel.
+  Cost: +1 to +3.5 ms of march for one close zombie (1.4 to 2.7 times the pass), +0.75 ms at 4 m.
+- [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
+  band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
+  use the baked height for a cavity/AO darkening term (no trace); untried.
+
 ## The dream look: a full-frame teacher, and the first small network — 2026-11-30
 
 Scripts: [`docs/dev-notes/2026-11-30-dream-look-test/`](../dev-notes/2026-11-30-dream-look-test/). No game code yet.
