@@ -34,11 +34,11 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   zombie's skull showing through the craters, now stained with the crown's blood. The cream flaps were back-facing
   normals on a thin sheet (the normal's taps straddle it), now lit two-sided, with every crown pixel recognised by a
   post-hit test on the walls themselves (`?crowndebug`, `?crowndebug=n` show it). Wet: crown hits are wound (wet boost,
-  torn-lip glints), and `?fleshshader` makes them gorier for free. Animation: rise in 0.09 s to 1.3x, settle in about
-  0.25 s, petals folding out (`?crownage=<s>` pins it for stills). Cost census: the exact early-out did not change step
+  torn-lip glints), and `?fleshshader` makes them gorier for free. Animation: a damped spring, up in 0.07 s to 1.8x, a
+  dip below rest at 0.23 s, a rebound, settled by about 1 s, petals folding out (`?crownage=<s>` pins it for stills). Cost census: the exact early-out did not change step
   counts; a 0.8 bound scale (from 0.6) cut the crown's extra walk steps by 35 to 40%. Spike README section 6.
-- [ ] **Crown wounds, owner's call:** look at the refined splash in play. Next if wanted: a harder overshoot, a tighter
-  proven bound, size per weapon.
+- [ ] **Crown wounds, owner's call:** look at the refined splash in play. Next if wanted: a tighter proven bound, a
+  crowned-only reach, size per weapon.
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
   use the baked height for a cavity/AO darkening term (no trace); untried.

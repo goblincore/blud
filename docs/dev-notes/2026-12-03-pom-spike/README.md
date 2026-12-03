@@ -360,10 +360,14 @@ glints. With `?fleshshader` (on main, off by default: the hand-written flesh sha
 ring, a dark cavity and a wet highlight) the crowns go darker and gorier at no march cost (the census counts are
 identical). It adds a few black specks.
 
-**The animation** (`CROWN_MOTION`, on the wound's age, ROW_WOUND_META.y). The wall shoots up in 0.09 s to 1.3x its rest
-height, sinks back with a 0.25 s time constant, and its petals start nearly upright (0.35 of the rest flare) and fold
-out by 0.18 s (`stills/crown-rise-*`: 0.03, 0.09, 0.2, 0.6 and 2 s). The settle is subtle at 1.3x; a harder overshoot is
-one number. The wound reach is now grown to the crown at its peak under the flag: `crownReachK` in `applyWounds`'
+**The animation** (`CROWN_MOTION`, on the wound's age, ROW_WOUND_META.y). First version: up in 0.09 s to 1.3x its rest
+height, then a 0.25 s decay (`stills/crown-rise-*`). Too subtle, so (owner: "make the overshoot harder") it is now a
+**damped spring**: up in 0.07 s to **1.8x**, then it rings, below rest at 0.23 s (0.53x), back above at 0.39 s (1.28x),
+and settled by about 1 s (time constant 0.3 s, period 0.32 s). The petals start nearly upright (0.35 of the rest
+flare) and fold out by 0.14 s. `stills/crown-spring-*` shows 0.03, 0.07, 0.15, 0.23, 0.39 and 2 s. The tall peak flaps
+catch the light and go gold at their edges. Under the flag the per-wound reach is sized for the peak, now 4.03 depths
+for every wound (it was 3.05): every wound's rows are read a little further out while `?crown` is on. A crowned-only,
+age-aware reach would take that back. The wound reach is now grown to the crown at its peak under the flag: `crownReachK` in `applyWounds`'
 early-out and in the CPU `woundReachBound` (the peak crown reached 3.23 depths, past the game's 3.05). `?crownage=<s>`
 pins every crown's age for stills. **The capture rig's frozen enemy does not age its wounds** (ages stay 0), so a
 frozen still of a live-age crown shows nothing; the stills pin the age.

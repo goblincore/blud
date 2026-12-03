@@ -72,12 +72,15 @@ describe('crown flag', () => {
     expect(crownColour('splash')).toContain('if (crwHit) { albedo = deepColor');
   });
 
-  it('rises, overshoots and settles with the wound\'s age', () => {
+  it('rises, overshoots, rings and settles with the wound\'s age', () => {
     expect(crownGrowth(0)).toBe(0);
     const atRise = crownGrowth(CROWN_MOTION.rise);
     expect(atRise).toBeCloseTo(CROWN_MOTION.peak, 6);
     expect(crownGrowth(CROWN_MOTION.rise / 2)).toBeLessThan(atRise);
     expect(crownGrowth(5)).toBeCloseTo(1, 3);
+    // The spring: below rest half a wobble after the peak, back above it a wobble after.
+    expect(crownGrowth(CROWN_MOTION.rise + CROWN_MOTION.wobble / 2)).toBeLessThan(1);
+    expect(crownGrowth(CROWN_MOTION.rise + CROWN_MOTION.wobble)).toBeGreaterThan(1);
     for (let a = 0; a < 3; a += 0.01) expect(crownGrowth(a)).toBeLessThanOrEqual(CROWN_MOTION.peak + 1e-9);
   });
 

@@ -109,17 +109,20 @@ export const CROWN = {
   lipschitz: 0.8,
 } as const;
 
-/** THE RISE AND SETTLE (the wound's age, ROW_WOUND_META.y, seconds): the wall shoots up in `rise`, overshoots to
- *  `peak` x its rest height, and sinks back to rest with time constant `settle`; while rising the petals stand nearly
- *  upright (flare x `flareStart`) and fold out to the rest flare by 2 x `rise`. */
-export const CROWN_MOTION = { rise: 0.09, peak: 1.3, settle: 0.25, flareStart: 0.35 } as const;
+/** THE RISE AND SETTLE (the wound's age, ROW_WOUND_META.y, seconds): the wall shoots up in `rise` to `peak` x its rest
+ *  height, then rings down like a damped spring (owner 2026-12-03: "make the overshoot harder"): it sinks BELOW rest
+ *  half a `wobble` later, rises again, and settles with time constant `settle`. While rising the petals stand nearly
+ *  upright (flare x `flareStart`) and fold out to the rest flare by 2 x `rise`. Never above `peak` (the reach is sized
+ *  for it). */
+export const CROWN_MOTION = { rise: 0.07, peak: 1.8, settle: 0.3, wobble: 0.32, flareStart: 0.35 } as const;
 
 /** The height multiplier at `age` seconds (mirrors the WGSL in crownWall). */
 export function crownGrowth(age: number): number {
   const m = CROWN_MOTION;
   const x = Math.min(Math.max(age / m.rise, 0), 1);
   const grow = x * x * (3 - 2 * x);
-  return grow * (1 + (m.peak - 1) * Math.exp(-Math.max(age - m.rise, 0) / m.settle));
+  const tau = Math.max(age - m.rise, 0);
+  return grow * (1 + (m.peak - 1) * Math.exp(-tau / m.settle) * Math.cos(2 * Math.PI * tau / m.wobble));
 }
 
 /**
@@ -177,7 +180,8 @@ const CROWN_WALL = (c: typeof CROWN, m: typeof CROWN_MOTION, age: number | null)
   // The rise and settle (CROWN_MOTION), on the wound's age.
   let crwAge = ${age === null ? 'max(wMeta.y, 0.0)' : f(age)};
   let crwGrowX = clamp(crwAge / ${f(m.rise)}, 0.0, 1.0);
-  let crwGrow = crwGrowX * crwGrowX * (3.0 - 2.0 * crwGrowX) * (1.0 + ${f(m.peak - 1)} * exp(-max(crwAge - ${f(m.rise)}, 0.0) / ${f(m.settle)}));
+  let crwTau = max(crwAge - ${f(m.rise)}, 0.0);
+  let crwGrow = crwGrowX * crwGrowX * (3.0 - 2.0 * crwGrowX) * (1.0 + ${f(m.peak - 1)} * exp(-crwTau / ${f(m.settle)}) * cos(${f(2 * Math.PI / m.wobble)} * crwTau));
   let crwFlare = ${f(c.flare)} * mix(${f(m.flareStart)}, 1.0, smoothstep(0.0, ${f(2 * m.rise)}, crwAge));
   let crwHMax = depth * ${f(c.height)} * crwGrow;
   let crwR0 = depth * rimOffset * wMeta.w;
