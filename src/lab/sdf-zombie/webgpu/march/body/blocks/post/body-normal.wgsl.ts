@@ -39,13 +39,20 @@
 // skips the block entirely, so those bodies shade exactly as before. Locals carry an `nmap` prefix (the
 // REFINE_LOOP name-collision rule the grain test pins).
 import { ROW_PRIM_A, ROW_PRIM_B, ROW_PRIM_QUAT, ROW_REST_A, ROW_REST_B } from '../../../layout';
+import { POM_MODE, type PomMode } from '../../../pom-flag';
+import { pomBlock } from './body-pom.wgsl';
 
 /** A 16-bit value from a header texel's byte pair (textureLoad gives bytes / 255). */
 const u16 = (pair: string) => `(round(${pair}.x * 255.0) * 256.0 + round(${pair}.y * 255.0))`;
 /** A header position: the 16-bit value mapped back from -2.5..2.5 m. */
 const pos16 = (pair: string) => `(${u16(pair)} / 65535.0 * 5.0 - 2.5)`;
 
-export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.wgsl.ts): the character's baked relief, an
+/** The block, with the POM spike's trace spliced in or not (the shipped text: without; body-pom.wgsl.ts). */
+export function bodyNormalBlock(pom: PomMode): string {
+  return BODY_NORMAL_TEXT.replace('__POM__', pomBlock(pom));
+}
+
+const BODY_NORMAL_TEXT = /* wgsl */ `  // BODY NORMAL MAP (body-normal.wgsl.ts): the character's baked relief, an
   // atlas of cylindrical projections round rest-space segments, the region
   // table in the texture's header row. bodyNormCfg x strength, yzw the body's
   // placement origin; bodyNormAxis
@@ -100,7 +107,7 @@ export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.w
           nmapBRows = ${u16('nmapE4.xy')};
         }
       }
-      if (nmapBestD < 1e8 && nmapBestD > 1e-4 && nmapBRows > 0.0) {
+      if (nmapBestD < 1e8 && nmapBestD > 1e-4 && nmapBRows > 0.0) {__POM__
         let nmapA = normalize(nmapBA);
         let nmapF = normalize(vec3<f32>(0.0, 0.0, 1.0) - nmapA * nmapA.z);
         let nmapS = cross(nmapF, nmapA);
@@ -149,3 +156,5 @@ export const BODY_NORMAL_BLOCK = /* wgsl */ `  // BODY NORMAL MAP (body-normal.w
       }
     }
   }`;
+
+export const BODY_NORMAL_BLOCK = bodyNormalBlock(POM_MODE);

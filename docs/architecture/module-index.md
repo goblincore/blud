@@ -35,7 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [webgpu/march/](#webgpumarch) | 78 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 80 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 29 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -91,6 +91,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/blocks/loop/debug-counters.wgsl.ts` — Task-3 split of the march body (2026-09-19): raw-counter debug modes returned before the miss discard.
 - `webgpu/march/body/blocks/post/body-grain.wgsl.ts` — BODY GRAIN (spec docs/superpowers/specs/2026-10-02-body-grain-design.md; plan docs/superpowers/plans/2026-10-02-body-grain.md): the face sheet's…
 - `webgpu/march/body/blocks/post/body-normal.wgsl.ts` — BODY NORMAL MAP (spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md): a per-character tangent-space normal texture projected…
+- `webgpu/march/body/blocks/post/body-pom.wgsl.ts` — POM SPIKE (2026-12-03; march/pom-flag.ts, docs/dev-notes/2026-12-03-pom-spike/): parallax occlusion mapping of a body's baked DETAIL HEIGHT inside…
 - `webgpu/march/body/blocks/post/burn.wgsl.ts` — Task-3 split of the march body (2026-09-19): burning body, soot and skeleton show-through (post-hit material).
 - `webgpu/march/body/blocks/post/cut-face.wgsl.ts` — THE CUT FACE'S LOOK (the head split; head-split.ts SPLIT_SHADE holds its numbers).
 - `webgpu/march/body/blocks/post/gore.wgsl.ts` — Task-3 split of the march body (2026-09-19): gore mask (post-hit material).
@@ -140,6 +141,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/melt.ts` — Face-melt and melt-skin tuning constants — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/normal-loose-flag.ts` — COMPILE-TIME switch for the CHEAPER FALLBACK NORMAL (2026-11-10; docs/dev-notes/2026-11-10-silhouette-spike/LOOSEN.md).
 - `webgpu/march/normal-wound-flag.ts` — COMPILE-TIME switch for THE ANALYTIC NORMAL ON WOUNDED PIXELS (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md: on a wounded…
+- `webgpu/march/pom-flag.ts` — COMPILE-TIME switch for the POM SPIKE (2026-12-03; docs/dev-notes/2026-12-03-pom-spike/): parallax occlusion mapping of a body's baked DETAIL HEIGHT…
 - `webgpu/march/primitives.wgsl.ts` — SDF primitives, fold operators and the detail field — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/probe-lean-flag.ts` — COMPILE-TIME switch for THE AO AND SCATTER PROBES ON THE LEAN FIELD (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md).
 - `webgpu/march/raymask-flag.ts` — COMPILE-TIME switch for the per-ray primitive mask PROBE (2026-10-08).
