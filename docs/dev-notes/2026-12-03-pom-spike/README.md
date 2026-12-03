@@ -320,6 +320,13 @@ body cavity. The HUD says SPLASH. `__sdfGame.stampWoundAt(..., 'splash')` stamps
   rules already special-case gun craters there: `headLip`).
 - **Cost** (march pass, noisy): chest about +1 to +2.7 ms near, head about +0.8 to +3.3 ms, +0.25 to +0.55 ms at 3 m.
 
+**Head-sized (owner: yes).** On a head prim the splash round now stamps a pellet-sized crater (`SPLASH.headRadius`,
+5.5 cm). With `?crown` on, the head-shot rules (`game-head-shot.ts`: split, opening, pop) leave the slug alone, so a
+splash headshot craters the head and throws its flesh out instead of cleaving it. One round
+(`stills/splash-head1-*`) gives a small crater with red flaps at the mouth and brow: a modest projection. Three rounds
+(`stills/splash-head3-*`) give the look the owner liked from the pellet crowns: red flaps thrown out, the face distorted
+past its outline. The flaps still shade pale in profile.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).

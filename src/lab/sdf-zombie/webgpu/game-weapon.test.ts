@@ -418,6 +418,14 @@ describe('cavity flag by damage type (entrails)', () => {
     expect(SPLASH.woundRadius).toBeLessThan(SLUG.woundRadius);
     expect(woundFromSlug(body.prims, torsoHit.hit, field).crown).toBeFalsy();
   });
+
+  it('the splash round stamps a pellet-sized crater on the head', () => {
+    const head = surfaceHitOn('head');
+    const w = woundFromSplash(body.prims, head.hit, field);
+    expect(body.prims[w.primIdx]!.limb).toBe('head');
+    expect(w.radius).toBe(SPLASH.headRadius);
+    expect(w.crown).toBe(true);
+  });
 });
 
 describe('fitRestToPose / applyRigidYaw', () => {

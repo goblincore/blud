@@ -27,9 +27,11 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   the head filling the screen. Spike README section 6.
 - [x] **The splash round (owner: smaller than the slug, bigger than a pellet):** with `?crown` the slug (E) fires a 9 cm
   crowned crater (`game-weapon.ts` SPLASH, `Wound.crown`, flags bit 6). It reads as a splash on the chest, but it is
-  too big for the face: its ring is wider than the face and leaves horn-like flaps. Pellet-sized crowns read best on the head.
+  too big for the face: its ring is wider than the face and leaves horn-like flaps. So on the head it now stamps
+  pellet-sized (`SPLASH.headRadius`), and with `?crown` the head-shot rules (split, opening, pop) leave the slug alone:
+  three head splashes distort the face past its outline.
 - [ ] **Crown wounds, owner's call:** a real design pass. Owner: likes the head splashes, which need tweaking. Open
-  items: a smaller crowned crater on the head, flaps or spikes, the pale profile flaps, wet colour, a rise-and-settle
+  items: flaps or spikes, the pale profile flaps, wet colour, a rise-and-settle
   animation, cost.
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:

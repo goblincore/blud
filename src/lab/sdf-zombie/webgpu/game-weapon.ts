@@ -307,17 +307,21 @@ export function woundFromSlug(
  *  sever than the slug, and no body cavity: it is a splash, not a hole through the torso. */
 export const SPLASH = {
   woundRadius: 0.09,
+  /** On the HEAD the crater is pellet-sized: at 9 cm it took the whole face and its crown ring was wider than the face
+   *  (horn-like flaps at the sides); pellet-sized crowned craters read as a splash (owner, 2026-12-03). */
+  headRadius: 0.055,
   severRadius: 0.07,
 } as const;
 
-/** Splash hit -> wound: the slug's path at SPLASH size, crowned. */
+/** Splash hit -> wound: the slug's path at SPLASH size (pellet size on the head), crowned. */
 export function woundFromSplash(
   prims: import('../types').Primitive[],
   hit: Vec3,
   field: (p: Vec3) => number,
   bodyYaw = 0,
 ): Wound {
-  const w = worldHitToWound(prims, hit, SPLASH.woundRadius, 'blast', bodyYaw, field);
+  let w = worldHitToWound(prims, hit, SPLASH.woundRadius, 'blast', bodyYaw, field);
+  if (prims[w.primIdx]?.limb === 'head') w = worldHitToWound(prims, hit, SPLASH.headRadius, 'blast', bodyYaw, field);
   w.severRadius = SPLASH.severRadius;
   w.spillCalibre = 'slug';
   w.crown = true;
