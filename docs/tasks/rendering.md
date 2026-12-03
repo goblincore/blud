@@ -16,6 +16,13 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   probe past the exit), and the drop is binary, so the outline goes ragged and speckled rather than detailed. At 4 m it
   is under one march texel.
   Cost: +1 to +3.5 ms of march for one close zombie (1.4 to 2.7 times the pass), +0.75 ms at 4 m.
+- [x] **POM inside crater wounds (`?pom=wound&wpom=layered|fibre|pulp|shred`): yes, it pays.** The real crater keeps its
+  shape and outline; a 16-step trace adds procedural torn-meat relief to its walls (no texture, no binding), only below
+  the pre-wound skin. Four presets read as different wounds; organs stay clean. About +0.3 ms at 1.2 m, +2 to +4 ms
+  with a crater filling a large part of the screen. Next if wanted: distance fade, a preset per wound kind, owner's eye.
+- [ ] **Wounds that stand OUT (owner idea, 2026-12-03):** a crown rim, like a drop's splash crown, in flesh. Mesh cannot
+  cheaply grow outward; the SDF can. Notes in the spike README section 5: a thin flared cone-shell wall, not a taller
+  torus (the 3 cm torus read as a red ball); the reach bound and the outer hull pad must grow with it.
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
   use the baked height for a cavity/AO darkening term (no trace); untried.

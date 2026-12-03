@@ -35,7 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [webgpu/march/](#webgpumarch) | 80 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 82 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 29 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -105,6 +105,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/blocks/post/split-hit.wgsl.ts` — THE HEAD SPLIT after the hit (head-split.ts unwarpPoint / unwarpDir are the CPU mirror): the hit piece's un-warped point, its turn, the head frame…
 - `webgpu/march/body/blocks/post/tissue.wgsl.ts` — Task-3 split of the march body (2026-09-19): tissue-depth ramp and viscera (post-hit material).
 - `webgpu/march/body/blocks/post/wound-masks.wgsl.ts` — Task-3 split of the march body (2026-09-19): wound and char masks, micro-detail normal (post-hit material).
+- `webgpu/march/body/blocks/post/wound-pom.wgsl.ts` — POM SPIKE, WOUNDS (2026-12-03; `?pom=wound`, march/pom-flag.ts, docs/dev-notes/2026-12-03-pom-spike/): parallax detail INSIDE a crater the walk…
 - `webgpu/march/body/blocks/setup/hull-bounds.wgsl.ts` — Task-3 split of the march body (2026-09-19): occluder pre-pass and outer-hull entry/exit bounds.
 - `webgpu/march/body/blocks/setup/ray-window.wgsl.ts` — Task-3 split of the march body (2026-09-19): ray window: tMax, proxy-box entry, early discards.
 - `webgpu/march/body/blocks/setup/start-bounds.wgsl.ts` — Task-3 split of the march body (2026-09-19): cone, depth-prepass and temporal ray start bounds.
@@ -150,6 +151,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/tile-ref-flag.ts` — COMPILE-TIME switch for the TILE REFERENCE LIST (2026-11-09; docs/dev-notes/2026-11-09-sdf-perf-research/ONE-CALL.md).
 - `webgpu/march/wound-fold-flag.ts` — COMPILE-TIME switch for the OWNER RE-FOLD (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, stage 1; measured in…
 - `webgpu/march/wound-grid-flag.ts` — COMPILE-TIME switch for THE CRATER GRID (2026-11-11, a spike; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stage 1).
+- `webgpu/march/wound-relief.ts` — THE WOUND RELIEF PRESETS of the POM spike (2026-12-03; `?pom=wound&wpom=<name>`, march/body/blocks/post/ wound-pom.wgsl.ts,…
 - `webgpu/march/wound-volume-flag.ts` — COMPILE-TIME switch for THE BAKED WOUND VOLUME (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").
 
 ## webgpu/earlyz/

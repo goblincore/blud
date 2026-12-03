@@ -31,6 +31,26 @@
 import { ROW_PRIM_A, ROW_PRIM_B, ROW_PRIM_QUAT, ROW_REST_B } from '../../../layout';
 import type { PomMode } from '../../../pom-flag';
 
+/**
+ * The hit prim's world -> rest rotation `<v>Q` (the body normal block's nmapQ, rebuilt from the same rows), and its
+ * rest axis `<v>AxR`. `restA` is the expression for the prim's REST_A row (xyz).
+ */
+export function restRotation(v: string, restA: string, ind: string): string {
+  return [
+    `let ${v}Rb = textureLoad(data, vec2<i32>(hitBest, ${ROW_REST_B} + gBand), 0).xyz;`,
+    `let ${v}Pa = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_A} + gBand), 0).xyz;`,
+    `let ${v}Pb = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_B} + gBand), 0).xyz;`,
+    `var ${v}Q = vec4<f32>(0.0, 0.0, 0.0, 1.0);`,
+    `let ${v}O = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_QUAT} + gBand), 0);`,
+    `if (abs(1.0 - ${v}O.w) > 1e-6) { ${v}Q = vec4<f32>(-${v}O.xyz, ${v}O.w); }`,
+    `let ${v}AxP = ${v}Pb - ${v}Pa;`,
+    `let ${v}AxR = ${v}Rb - ${restA};`,
+    `if (length(${v}AxP) > 1e-6 && length(${v}AxR) > 1e-6) {`,
+    `  ${v}Q = qMulQ(qFromToV(qRot(${v}Q, normalize(${v}AxP)), normalize(${v}AxR)), ${v}Q);`,
+    `}`,
+  ].map(l => ind + l).join('\n');
+}
+
 /** Linear steps of the trace (the crossing is then interpolated between the last two). */
 export const POM_STEPS = 32;
 /** The behind-the-outline probe: sphere steps and reach (m) past a shell exit. */
@@ -39,7 +59,7 @@ export const POM_PROBE_REACH = '0.6';
 
 /** The block, spliced right inside the body normal block's `if (region found)`. Empty when off. */
 export function pomBlock(mode: PomMode): string {
-  if (mode === 'off') return '';
+  if (mode === 'off' || mode === 'wound') return '';
   const flat = mode === 'flat';
   return /* wgsl */ `
         // POM SPIKE (body-pom.wgsl.ts, ?pom${flat ? '=flat' : ''}): trace the baked detail height along the ray in the
@@ -48,17 +68,7 @@ export function pomBlock(mode: PomMode): string {
         let pomHdr = textureLoad(bodyNormTex, vec2<i32>(i32(pomDim.x) - 1, 0), 0) * 255.0;
         if (round(pomHdr.x) == 80.0 && round(pomHdr.y) == 72.0 && nmapMask > 0.5) {
           let pomRange = (round(pomHdr.z) * 256.0 + round(pomHdr.w)) * 1e-5;
-          let pomRb = textureLoad(data, vec2<i32>(hitBest, ${ROW_REST_B} + gBand), 0).xyz;
-          let pomPa = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_A} + gBand), 0).xyz;
-          let pomPb = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_B} + gBand), 0).xyz;
-          var pomQ = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-          let pomO = textureLoad(data, vec2<i32>(hitBest, ${ROW_PRIM_QUAT} + gBand), 0);
-          if (abs(1.0 - pomO.w) > 1e-6) { pomQ = vec4<f32>(-pomO.xyz, pomO.w); }
-          let pomAxP = pomPb - pomPa;
-          let pomAxR = pomRb - nmapRa.xyz;
-          if (length(pomAxP) > 1e-6 && length(pomAxR) > 1e-6) {
-            pomQ = qMulQ(qFromToV(qRot(pomQ, normalize(pomAxP)), normalize(pomAxR)), pomQ);
-          }
+${restRotation('pom', 'nmapRa.xyz', '          ')}
           let pomRd = normalize(qRot(pomQ, rd));
           let pomNr = normalize(qRot(pomQ, n));
           let pomL = length(nmapBA);

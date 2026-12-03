@@ -14,8 +14,10 @@ OUT = Path(__file__).parent / 'stills'
 OUT.mkdir(exist_ok=True)
 # Crop boxes on the 960 x 720 stills: the body, clear of most HUD panels.
 BOX = {'front': (330, 100, 630, 640), 'side': (360, 80, 620, 640), 'grazing': (330, 90, 630, 640),
-       'edge': (150, 80, 810, 720), 'far': (400, 170, 560, 560)}
-SCALE = {'front': 1, 'side': 1, 'grazing': 1, 'edge': 1, 'far': 2}
+       'edge': (150, 80, 810, 720), 'far': (400, 170, 560, 560),
+       # wound-stills.mjs stands (front is shared): the chest's craters.
+       'close': (280, 100, 680, 560), 'angled': (250, 100, 700, 560)}
+SCALE = {'front': 1, 'side': 1, 'grazing': 1, 'edge': 1, 'far': 2, 'close': 1, 'angled': 1}
 for stand, box in BOX.items():
     ims = []
     for v in variants:

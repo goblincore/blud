@@ -5,6 +5,10 @@ march golden is unchanged (`march-golden.test.ts` passes untouched).
 
 ## The answer, short
 
+(Sections 1 to 3 are the body relief question. [Section 4](#4-crater-walls-pomwound-where-pom-does-pay) is POM inside crater wounds,
+which does pay, and [section 5](#5-the-other-way-round-wounds-that-stand-out) is about wounds standing out of the body.)
+
+
 **Not for the outline.** Post-hit POM works in the atlas's cylinder parametrisation and costs about the march pass
 over again on a close body (+1 to +3.5 ms of march for one zombie at 0.7 to 1.6 m on the M3). Flat POM gives the
 *interior* real depth up close, and that is visible only when the relief is bold (the painted skins, about ±10 mm). It cannot touch the outline. The outline-aware variant does cut
@@ -181,6 +185,67 @@ The earlier rejection was right about the per-step taps. But the band is thin (`
 samples inside it pay, which is mostly the last few steps of a hit ray plus the grazing crawl at the outline: the pixels
 that matter. Its price is that cost in the walk, the region lookup cached per ray, and a golden re-record. If the owner
 wants detail at the outline, that is where it would come from. POM was the cheaper experiment and showed the limits.
+
+## 4. Crater walls (`?pom=wound`): where POM does pay
+
+The follow-up question: could POM fake gaping crater wounds? On a mesh body that is the usual way to do it. On the
+SDF body the craters are already real geometry (`applyWounds`: the carve, the lips, the outline), so POM is not
+needed for the crater itself. What it can add is the fine relief INSIDE the crater, which is POM's best case from the
+body spike: relief cut into a surface (all a post-hit trace can do), no outline involved (the real crater owns it), seen
+up close, and only on wound pixels.
+
+**Built:** [`wound-pom.wgsl.ts`](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/wound-pom.wgsl.ts), spliced
+right after the cut-face block, gated by the wound mask the shading already has, by "not a cut face", and by depth
+below the skin the body had before it was hit (`hitField.w`, 3 to 12 mm, so the lip and the stained skin round the
+crater keep their look). It runs a flat POM trace in rest space (16 steps; the crater wall is concave, so no outline
+test) into a **procedural** height: solid noise over the rest point, with no texture, no new binding and no UVs. Then
+it bends the normal by the height's gradient, darkens the gaps and pushes `t`. The look is a preset table,
+[`wound-relief.ts`](../../../src/lab/sdf-zombie/webgpu/march/wound-relief.ts), picked with `?wpom=`:
+
+| Preset | What it is |
+| --- | --- |
+| `layered` (default) | fat globules in the top 1.5 cm below the old skin, torn muscle fibres below that |
+| `fibre` | fibres along the hit prim's axis with chunks torn out |
+| `pulp` | no direction, fine and shallow: mush |
+| `shred` | long strands with deep dark gaps between |
+
+Stills: [`wound-*.jpg`](stills/) (off, then the four presets; `wound-stills.mjs` stamps the same three craters every
+boot with `__sdfGame.stampWoundAt`), and `wound-spill-angled.jpg`, the first version without the skin-depth gate,
+where the relief smeared the stained skin round the crater.
+
+**What came out:** the smooth plastic crater walls become torn meat at close range, and the presets read as clearly
+different wounds (pulp and shred most of all; `layered`'s fat band is thin on this deep cavity). The ribs, sternum
+and intestines (organ prims) stay clean. At 3 m it is barely visible. Fibres shimmer a little at 1.2 m at the
+800 x 600 march; a distance fade would fix that.
+
+**Cost** (march pass, the same noisy machine as above): about +0.3 ms at 1.2 m and 3 m, and +2 to +4 ms when the crater
+fills a large part of the screen (0.55 to 0.8 m). Only wound pixels pay: up to 19 height reads of two `noise3` each.
+
+**Recommendation:** worth keeping as a direction. Next steps would be a distance fade, a preset per wound kind (the
+wound's flags already say pellet, slug, torn or burn), and the owner's eye on the presets. This one is cheap enough
+to consider shipping, because it is bounded by the wound's own pixels.
+
+## 5. The other way round: wounds that stand OUT
+
+Mesh can fake an inward crater convincingly (POM, cutouts, decals). It cannot cheaply grow flesh outward at runtime:
+that needs displacement with tessellation, or spawned geometry. The SDF body can: the outline, the shadows and the
+depth all follow a raised shape for free. A crown wound (the slow-motion liquid-drop crown, in flesh) plays to that
+strength. Notes for whoever builds it, from `applyWounds`:
+
+- The lip today is a gaussian ring subtracted from the field (`amp = depth x rimSplay x META.z`); META.z is already a
+  per-wound lip scale, and torn wounds already have petal lobes. A taller version of that ring is the cheap try.
+  But the owner already rejected a 3 cm, 11 cm wide torus ("a red BALL from the side", 2026-08-23,
+  `zombie-gpu.ts` rimWidth note), so a crown wants to be thin and flared: a cone-shell wall round the crater's
+  axis (`ROW_WOUND_CAP` holds the inward axis), leaning out, its top edge jagged by the petal lobes. It would be
+  unioned in, not subtracted as a bump.
+- Everything that bounds the march must grow with it. The per-wound reach (`radius x max(2, 2 rimOffset + 3
+  rimWidth) + ...`, `zombie-gpu.ts` woundReachBound) and the outer shell hull's pad (`shell-hull-outer.ts`: blend +
+  shell noise + margin, no wound term today) would both clip a crown standing a few centimetres proud. A hull sphere
+  per crown wound is cheaper than a fatter pad for everyone.
+- A taller, steeper lip understates distance more, so near-wound stepping may need to be shorter there. That costs
+  walk steps only near those wounds.
+- It could animate: rise in the first fraction of a second after the hit and settle into an everted rim (META.z over
+  the wound's age).
 
 ## Not done
 
