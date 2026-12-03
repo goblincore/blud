@@ -11,6 +11,7 @@ import type { GameContext } from './game-context';
 import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { bodiesOnScreen } from './game-hit-trace';
 import { WOUND_STEP_MUL } from './march.wgsl';
+import { CROWN_MODE } from './march/crown-flag';
 
 
 export function updateHud(ctx: GameContext) {
@@ -44,7 +45,7 @@ export function updateHud(ctx: GameContext) {
     (ctx.weapon.slotState.live === 'shotgun'
       ? ctx.weapon.infiniteAmmo ? ' · shells ∞' : ` · shells ${ctx.weapon.shells}/${MAGAZINE_CAPACITY}`
       : '') +
-    (ctx.weapon.slotState.live === 'shotgun' ? (ctx.weapon.slugMode ? ' · ● SLUG (E to switch back)' : ' · PELLETS (E = slug)') : '') +
+    (ctx.weapon.slotState.live === 'shotgun' ? (ctx.weapon.slugMode ? (CROWN_MODE !== 'off' ? ' · ● SPLASH (E to switch back)' : ' · ● SLUG (E to switch back)') : (CROWN_MODE !== 'off' ? ' · PELLETS (E = splash)' : ' · PELLETS (E = slug)')) : '') +
     (ctx.render.sdfLayer.halfRate
       ? ` · HALF30 ${ctx.render.sdfLayer.halfRateMode === 1 ? 'reproj' : 'hold'}`
       : '') +

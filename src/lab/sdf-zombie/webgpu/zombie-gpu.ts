@@ -140,7 +140,9 @@ export interface ZombieGpuView {
     /** Per-wound WET-LIP flags (damage.ts Wound.wetLip, the gun): bit 4, shading only. Omitted = none. */
     wetLips?: readonly boolean[],
     /** Per-wound cut data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf), flags bit 5. Omitted = craters. */
-    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[]): void;
+    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+    /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6. Omitted = none. */
+    crowns?: readonly boolean[]): void;
   /** Wound union-reach cull gate (close-up wound-cull task, 2026-09-05).
    *  Ships ON — the cull is a value no-op (outside the bound every per-wound
    *  reach test would `continue`). false parks the bound's radius at 1e9 (the
@@ -2294,14 +2296,15 @@ export interface WriteWoundsLayout {
 }
 
 /** ROW_WOUND_FLAGS.x integer-part bits (the WGSL readers test `i32(flags.x) & bit`). */
-export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32 } as const;
+export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64 } as const;
 
 /** The integer part of ROW_WOUND_FLAGS.x for one wound. The threat mask rides the
- *  fraction (see writeWounds), so this stays an integer <= 63. */
-export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean }): number {
+ *  fraction (see writeWounds), so this stays an integer <= 127. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
+ *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. */
+export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean }): number {
   return (f.cavity ? WOUND_FLAG.cavity : 0) + (f.hole ? WOUND_FLAG.hole : 0)
     + (f.decal ? WOUND_FLAG.decal : 0) + (f.tear ? WOUND_FLAG.tear : 0)
-    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0);
+    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0);
 }
 
 export function writeWounds(
@@ -2346,6 +2349,8 @@ export function writeWounds(
    *  Omitted or null per wound = a crater. Rows for non-cut slots are left at whatever they held,
    *  so readers MUST gate on flags bit 32 before reading ROW_WOUND_CUT or META.w as a sag. */
   cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+  /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6 (value 64). Omitted = none. */
+  crowns?: readonly boolean[],
 ): number {
   const stride = layout.stride ?? BASE_PRIM_STRIDE;
   const woundRow = layout.woundRow ?? ROW_WOUND;
@@ -2392,7 +2397,7 @@ export function writeWounds(
     // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut;
     // the fraction is the threat mask / 1024 (< 0.5).
     texels[flagBase + i * 4] = woundFlagBits({
-      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut,
+      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i],
     }) + ((threats?.[i] ?? 0) & 511) / 1024;
     const owner = owners?.[i];
     texels[flagBase + i * 4 + 1] = owner ? owner.cluster + 1 : 0;
@@ -3259,9 +3264,9 @@ export function createZombieGpuView(
       u.meltCfg.value.y = edgeOutAll ? 2 : motionOutAll ? 1 : 0;
       syncRecord();
     },
-    setWounds(worldPositions, radii, types, ages, splayScales, offsetScales, caps, owners, holes, decals, tears, wetLips, cuts) {
+    setWounds(worldPositions, radii, types, ages, splayScales, offsetScales, caps, owners, holes, decals, tears, wetLips, cuts, crowns) {
       lastWoundThreatIn = { worldPositions, radii, splayScales, tears, caps, owners, offsetScales, cuts };
-      u.woundCfg.value.x = writeWounds(texels, worldPositions, radii, types, ages, splayScales, offsetScales, sink.woundLayout, caps, undefined, owners, threatMasks(), holes, decals, tears, wetLips, cuts);
+      u.woundCfg.value.x = writeWounds(texels, worldPositions, radii, types, ages, splayScales, offsetScales, sink.woundLayout, caps, undefined, owners, threatMasks(), holes, decals, tears, wetLips, cuts, crowns);
       // Union-reach bound, from the LIVE woundCfg/woundCfg2 channels the
       // reach formula reads (blendK, rimOffset, rimWidth) — see
       // woundReachBound. Stale only under a live panel edit without a

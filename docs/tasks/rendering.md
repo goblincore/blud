@@ -25,8 +25,12 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   side, in the wound's colour; the hit on it takes finite-difference normals (the analytic normal knows nothing of it).
   On a head shot it projects: red flaps past the skull, the head's outline changed. About +2 ms at 0.9 m, +7.5 ms with
   the head filling the screen. Spike README section 6.
-- [ ] **Crown wounds, owner's call:** a real design pass (flaps or spikes, size per weapon, wet colour, rise-and-settle
-  animation, cost).
+- [x] **The splash round (owner: smaller than the slug, bigger than a pellet):** with `?crown` the slug (E) fires a 9 cm
+  crowned crater (`game-weapon.ts` SPLASH, `Wound.crown`, flags bit 6). It reads as a splash on the chest, but it is
+  too big for the face: its ring is wider than the face and leaves horn-like flaps. Pellet-sized crowns read best on the head.
+- [ ] **Crown wounds, owner's call:** a real design pass. Owner: likes the head splashes, which need tweaking. Open
+  items: a smaller crowned crater on the head, flaps or spikes, the pale profile flaps, wet colour, a rise-and-settle
+  animation, cost.
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
   use the baked height for a cavity/AO darkening term (no trace); untried.

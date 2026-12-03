@@ -50,6 +50,9 @@ export type ShotProvenance =
   | { weapon: 'explosion' };
 
 export interface Wound {
+  /** CROWN SPIKE (webgpu/march/crown-flag.ts): flesh thrown up and out round this crater's mouth, under ?crown only
+   *  (flags bit 6). Set by the ?crown page's splash round (game-weapon.ts woundFromSplash). Absent = none. */
+  crown?: boolean;
   /** Stable render-event identity. Wound aging replaces objects each frame. */
   eventId?: number;
   /** Head damage model (head-damage.ts): the head keeps at most MAX_HEAD_WOUNDS craters of its own; 'keep' craters (the eye socket, the scalp, the brain) outlive 'face' ones and survive the total cap. */

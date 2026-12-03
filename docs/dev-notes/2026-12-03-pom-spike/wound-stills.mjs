@@ -22,8 +22,10 @@ const STANDS = HEAD
   ? [[0.9, 0, 1.6, 'front'], [0.45, 0, 1.62, 'close'], [0.7, 45 * deg, 1.62, 'angled'], [0.8, 90 * deg, 1.62, 'profile'], [3.0, 0, 1.4, 'far']]
   : [[1.2, 0, 1.2, 'front'], [0.55, 0, 1.22, 'close'], [0.8, 50 * deg, 1.2, 'angled'], [1.0, 90 * deg, 1.2, 'profile'], [3.0, 0, 1.1, 'far']];
 /** The craters: [lateral offset m (along the enemy's right), height m, kind], shot from 1.2 m in front. TARGET=head
- *  (env) shoots the head instead (three pellets: face, brow, cheek) and stands round the head. */
-const SHOTS = HEAD ? [[0.0, 1.6, 'pellet'], [0.05, 1.68, 'pellet'], [-0.045, 1.56, 'pellet']]
+ *  (env) shoots the head instead (three pellets: face, brow, cheek) and stands round the head. SHOTS (env, JSON) replaces
+ *  the list, e.g. '[[0,1.22,"splash"]]' for the crown spike's splash round. */
+const SHOTS = process.env.SHOTS ? JSON.parse(process.env.SHOTS)
+  : HEAD ? [[0.0, 1.6, 'pellet'], [0.05, 1.68, 'pellet'], [-0.045, 1.56, 'pellet']]
   : [[0.0, 1.22, 'slug'], [0.09, 1.34, 'pellet'], [-0.08, 1.05, 'slug']];
 mkdirSync(OUT, { recursive: true });
 const label = (q) => q ? q.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') : 'off';

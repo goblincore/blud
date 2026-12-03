@@ -12,7 +12,7 @@ import { sdBody, sdPrimitive } from '../validate';
 import {
   GRAPESHOT, PLAYER_GRAPESHOT, SLUG, applyRigidYaw, segmentBoxHit, segmentPointDistance, carryFreshShots, expired, fitRestToPose, mulberry32,
   spawnPellets, spawnRound, CHAINGUN_ROUND, spawnSlug, spreadDirections, stepProjectiles, traceProjectile,
-  woundFromPellet, woundFromSlug,
+  woundFromPellet, woundFromSlug, woundFromSplash, SPLASH,
 } from './game-weapon';
 import type { Vec3 } from '../types';
 import type { Primitive } from '../types';
@@ -407,6 +407,16 @@ describe('cavity flag by damage type (entrails)', () => {
     const w = woundFromSlug(body.prims, limbHit.hit, field);
     expect(w.primIdx).toBe(limbHit.primIdx);
     expect(w.cavity).toBeFalsy();
+  });
+
+  it('the crown spike\'s splash round: crowned, between a pellet and a slug, and never a cavity', () => {
+    const w = woundFromSplash(body.prims, torsoHit.hit, field);
+    expect(w.crown).toBe(true);
+    expect(w.cavity).toBeFalsy();
+    expect(w.radius).toBe(SPLASH.woundRadius);
+    expect(SPLASH.woundRadius).toBeGreaterThan(0.055);
+    expect(SPLASH.woundRadius).toBeLessThan(SLUG.woundRadius);
+    expect(woundFromSlug(body.prims, torsoHit.hit, field).crown).toBeFalsy();
   });
 });
 

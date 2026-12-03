@@ -6,8 +6,11 @@
 // outline, shadows and depth follow for free.
 //
 //   (absent)       off: the shader text is byte-identical (the march golden), the same contract as pom-flag.ts;
-//   ?crown         blast wounds (the slug's) wear a crown;
-//   ?crown=all     every crater does (pellets too; never cuts, burns or cloth decals).
+//   ?crown         the SPLASH round's wounds wear a crown (flags bit 6, damage.ts Wound.crown): with the flag on, the
+//                  shotgun's slug fires the splash round (game-weapon.ts SPLASH, a 9 cm crater between the pellet's and
+//                  the slug's; owner 2026-12-03: the 16 cm slug's crown was far too big on the chest);
+//   ?crown=blast   blast wounds too (a slug fired by anything else, explosions);
+//   ?crown=all     every crater (pellets too; never cuts, burns or cloth decals).
 //
 // THE SHAPE (fields/wounds.wgsl.ts, after the carve and the lip): a revolved wall round the crater's axis (the cap's
 // inward axis, reversed), rising from the lip ring (the existing rim radius, depth x rimOffset x the wound's offset
@@ -18,12 +21,13 @@
 // bound (the petals and the curl steepen it), clipped to the ENTRY side along the crater's axis (the first shot grew
 // walls on the zombie's back and flanks, wherever skin lay at the ring's distance from the axis), and blended into the
 // body with smin.
-export type CrownMode = 'off' | 'blast' | 'all';
+export type CrownMode = 'off' | 'splash' | 'blast' | 'all';
 
 export function crownMode(search: string): CrownMode {
   const q = new URLSearchParams(search);
   if (!q.has('crown')) return 'off';
-  return q.get('crown') === 'all' ? 'all' : 'blast';
+  const v = q.get('crown');
+  return v === 'all' ? 'all' : v === 'blast' ? 'blast' : 'splash';
 }
 
 export const CROWN_MODE: CrownMode = (() => {
@@ -95,9 +99,10 @@ const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 export function crownTerm(mode: CrownMode): string {
   if (mode === 'off') return '';
   const c = CROWN;
-  const which = mode === 'all' ? '!isBurn' : '!isBurn && floor(wMeta.x + 0.001) == 1.0';
+  const flagged = '(i32(wFlags.x) & 64) != 0';
+  const which = mode === 'all' ? '!isBurn' : mode === 'blast' ? `!isBurn && (${flagged} || floor(wMeta.x + 0.001) == 1.0)` : `!isBurn && ${flagged}`;
   return /* wgsl */ `
-    // CROWN (crown-flag.ts, ?crown${mode === 'all' ? '=all' : ''}): flesh thrown up and out round the crater's mouth.
+    // CROWN (crown-flag.ts, ?crown${mode === 'splash' ? '' : '=' + mode}): flesh thrown up and out round the crater's mouth.
     if (${which} && length(wCap.xyz) > 0.5) {
       let crwO = -normalize(wCap.xyz);
       let crwQ = p - w.xyz;

@@ -302,6 +302,28 @@ export function woundFromSlug(
   return clothifyWound(prims, w, 'heavy');
 }
 
+/** THE SPLASH ROUND (crown spike, march/crown-flag.ts; owner 2026-12-03): with ?crown the slug fires this instead, a
+ *  crater between the pellet's (0.055) and the slug's (0.16) that throws its flesh up and out (Wound.crown). Smaller
+ *  sever than the slug, and no body cavity: it is a splash, not a hole through the torso. */
+export const SPLASH = {
+  woundRadius: 0.09,
+  severRadius: 0.07,
+} as const;
+
+/** Splash hit -> wound: the slug's path at SPLASH size, crowned. */
+export function woundFromSplash(
+  prims: import('../types').Primitive[],
+  hit: Vec3,
+  field: (p: Vec3) => number,
+  bodyYaw = 0,
+): Wound {
+  const w = worldHitToWound(prims, hit, SPLASH.woundRadius, 'blast', bodyYaw, field);
+  w.severRadius = SPLASH.severRadius;
+  w.spillCalibre = 'slug';
+  w.crown = true;
+  return clothifyWound(prims, w, 'heavy');
+}
+
 /** Integrate one frame: ballistic arc + ageing. Mutates in place.
  *  Semi-implicit Euler — gravity first, THEN move — which is the stable
  *  order for the arc we want. Each round's own `gravity`, else GRAPESHOT's. */

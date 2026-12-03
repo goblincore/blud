@@ -8,12 +8,14 @@ import { APPLY_WOUNDS } from './fields/wounds.wgsl';
 import { MARCH_TRACE_LOOP, MARCH_TRACE_POST } from './body/trace.wgsl';
 import { REFINE_LOOP } from './body/entry.wgsl';
 import { SHADING_NORMAL_BLOCK } from './body/blocks/post/shading-normal.wgsl';
+import { WOUND_FLAG, woundFlagBits } from '../zombie-gpu';
 
 describe('crown flag', () => {
-  it('is off unless ?crown; blast by default, every crater with ?crown=all', () => {
+  it('is off unless ?crown; the splash round by default, blast or every crater by value', () => {
     expect(crownMode('')).toBe('off');
-    expect(crownMode('?crown')).toBe('blast');
-    expect(crownMode('?crown=1')).toBe('blast');
+    expect(crownMode('?crown')).toBe('splash');
+    expect(crownMode('?crown=1')).toBe('splash');
+    expect(crownMode('?crown=blast')).toBe('blast');
     expect(crownMode('?crown=all')).toBe('all');
   });
 
@@ -28,8 +30,9 @@ describe('crown flag', () => {
     expect(crownGlobals('off')).toBe('');
   });
 
-  it('crowns blast wounds only (or every non-burn crater), and only capped ones', () => {
-    expect(crownTerm('blast')).toContain('!isBurn && floor(wMeta.x + 0.001) == 1.0 && length(wCap.xyz) > 0.5');
+  it('crowns flagged (splash) wounds, blast too, or every non-burn crater, and only capped ones', () => {
+    expect(crownTerm('splash')).toContain('if (!isBurn && (i32(wFlags.x) & 64) != 0 && length(wCap.xyz) > 0.5)');
+    expect(crownTerm('blast')).toContain('!isBurn && ((i32(wFlags.x) & 64) != 0 || floor(wMeta.x + 0.001) == 1.0) && length(wCap.xyz) > 0.5');
     expect(crownTerm('all')).toContain('if (!isBurn && length(wCap.xyz) > 0.5)');
   });
 
@@ -53,6 +56,11 @@ describe('crown flag', () => {
   it('ends in finger spikes: the top thins to nothing between them', () => {
     expect(crownTerm('all')).toContain(`cos(crwTh * ${CROWN.fingers}.0`);
     expect(crownTerm('all')).toContain('mix(1.0, crwF, smoothstep(0.35, 0.9, crwT))');
+  });
+
+  it('reads the same bit the CPU writes for Wound.crown', () => {
+    expect(WOUND_FLAG.crown).toBe(64);
+    expect(woundFlagBits({ crown: true, tear: true })).toBe(64 + 8);
   });
 
   it('stays inside the per-wound reach the game already uses (2 x rimOffset + 3 x rimWidth depths)', () => {

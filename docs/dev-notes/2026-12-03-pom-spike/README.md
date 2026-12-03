@@ -302,6 +302,24 @@ four finite-difference taps on crown pixels.
 (flaps or spikes, size per weapon), the colour (wet, gloss), the animation, and the cost (fewer finger terms, or the
 crown only within its own smaller reach).
 
+### The splash round (owner, 2026-12-03: "smaller than the slug, bigger than a pellet")
+
+The owner liked the head splashes and judged the slug's chest crown too big. So `?crown` now crowns only wounds that
+carry the new **crown flag** (`Wound.crown`, flags bit 6), and with the flag on, the shotgun's slug (E) fires the
+**splash round**: `game-weapon.ts` `SPLASH`/`woundFromSplash`, a 9 cm crater (pellet 5.5, slug 16), sever 0.07, no
+body cavity. The HUD says SPLASH. `__sdfGame.stampWoundAt(..., 'splash')` stamps one for captures. `?crown=blast` and
+`?crown=all` keep the earlier comparisons.
+
+- **Chest** (`stills/splash-chest-*`, two splash rounds): it reads as a splash. Red petal rings stand round each crater,
+  walls rise from the angled stand, and flaps stick out of the chest's outline in profile. In profile the flaps shade
+  pale rather than red: either the edge lighting blows them out or the crown colour misses at a graze. Not traced yet.
+- **Head** (`stills/splash-head-*`, one splash round in the face): too big for a head. The 9 cm crater takes the whole
+  face to the skull, and its crown ring is wider than the face, so petals survive only at the head's sides and chin
+  (horn-like flaps). The three pellet-sized crowned craters of the `?crown=all` head shots read far better. The head
+  wants a smaller crowned crater, for example the splash round stamping at pellet size on the head (the head damage
+  rules already special-case gun craters there: `headLip`).
+- **Cost** (march pass, noisy): chest about +1 to +2.7 ms near, head about +0.8 to +3.3 ms, +0.25 to +0.55 ms at 3 m.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).

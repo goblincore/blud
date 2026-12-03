@@ -63,8 +63,9 @@ import type { LimbId, Primitive, Vec3 } from '../types';
 import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from './sector-def';
 import { createFloater, type FloaterSpace } from './floater-move';
 import {
-  woundFromPellet, woundFromSlug,
+  woundFromPellet, woundFromSlug, woundFromSplash,
 } from './game-weapon';
+import { CROWN_MODE } from './march/crown-flag';
 import {
   makeMotionJoints, makeMotionState, stepMotion, planSubSteps, SUBSTEP_TUNING,
   applyFloorContact, corpseLift, FALL_DROP_M, MOTION_TUNING, STANDING_RIG, releasedRestScale,
@@ -2716,7 +2717,10 @@ export function createZombieActor(opts: {
   function hitSlug(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../damage').ShotProvenance): Wound | null {
     if (melt) return null;
     const u = unwarpHit(posed, hitWorld);   // the un-warped head, as hit()
-    const wound = scaleGunCrater(woundFromSlug(posed.prims, u.hit, u.field, bodyYaw), opts.profile?.gore);
+    // THE CROWN SPIKE (march/crown-flag.ts): with ?crown the slug is the mid-size splash round.
+    const wound = scaleGunCrater(CROWN_MODE !== 'off'
+      ? woundFromSplash(posed.prims, u.hit, u.field, bodyYaw)
+      : woundFromSlug(posed.prims, u.hit, u.field, bodyYaw), opts.profile?.gore);
     wound.shot = shot?.weapon === 'slug' ? shot : { weapon: 'slug' };
     gunWetLip(wound, 'slug');
     headLip(wound);
