@@ -304,10 +304,12 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     profile: SOLDIER_PROFILE,
   },
   // The grafted conscript: the soldier redone in the zombie variants' language
-  // (trooper.blob's header). Proportions milestone: no kit yet, the soldier's
-  // face until the SD 1.5 one is painted.
+  // (trooper.blob's header). The soldier's face until the SD 1.5 one is painted.
   trooper: {
     name: 'trooper', src: trooperBlobSrc,
+    // The grafted bone armour: Blender parts (assets-source/trooper-kit/) skinned to the soldier's skeleton.
+    kit: '/assets/lab/trooper-kit.gltf',
+    kitSheds: true,
     face: { ...bakedFace('soldier-face.png'), mean: 0.5035671273079847 },
     profile: TROOPER_PROFILE,
   },
