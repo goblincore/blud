@@ -82,6 +82,8 @@ exports[`packBody byte pin > teratoma.blob packs the pinned bytes 1`] = `"4c547c
 
 exports[`packBody byte pin > thin-fixture.blob packs the pinned bytes 1`] = `"3bd8a1982310efc6"`;
 
+exports[`packBody byte pin > trooper.blob packs the pinned bytes 1`] = `"2049876299e6d256"`;
+
 exports[`packBody byte pin > twinhead.blob packs the pinned bytes 1`] = `"d10ab84cda37367d"`;
 
 exports[`packBody byte pin > venus.blob packs the pinned bytes 1`] = `"af4195ee33077eca"`;

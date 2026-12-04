@@ -343,6 +343,10 @@ export const CULTIST_PROFILE: MotionProfile = {
  *  member (family inherited), so every soldier system applies. Only what
  *  makes him a TANK differs: slower, heavier turn, never runs, and a
  *  hip-fired chaingun on CHAINGUN_TUNING (soldier-brain.ts). */
+/** The trooper (characters/trooper.blob): the soldier's skeleton under a
+ *  hunched brute's flesh, so the soldier's gait, carry and injury verbatim. */
+export const TROOPER_PROFILE: MotionProfile = { ...SOLDIER_PROFILE, name: 'trooper' };
+
 export const JUGGERNAUT_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
   name: 'juggernaut',

@@ -30,18 +30,30 @@ licence), and nothing derived from extracted Blood assets.
 | `skin-shape.ts` | Shape suggestion: the painted relief's swellings as `.blob` lumps, folded into a variant `.blob`, built and measured. |
 | `install_skin.py` | A chosen candidate into `public/assets/lab/` under its own name, and the lines that declare it (it edits neither the `.blob` nor the registry). |
 
-Run (model root and python are the dream worktree's; outputs under `.lab-tmp/`, gitignored):
+Run (outputs under `.lab-tmp/`, gitignored). The model root is `~/.cache/blud-sd`, outside every worktree, since the
+dream worktree's copy was archived away on 2026-12-03. Set it up once (about 5 GB: SD 1.5 and the depth ControlNet at
+fp16 only, and a Python 3.11 environment):
+
+```bash
+R=~/.cache/blud-sd; uv venv --python python3.11 $R/venv && uv pip install --python $R/venv/bin/python torch diffusers transformers accelerate safetensors pillow numpy huggingface_hub
+```
+
+```bash
+HF_HOME=~/.cache/blud-sd/hf ~/.cache/blud-sd/venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('stable-diffusion-v1-5/stable-diffusion-v1-5', allow_patterns=['model_index.json','scheduler/*','tokenizer/*','*/config.json','unet/diffusion_pytorch_model.fp16.safetensors','text_encoder/model.fp16.safetensors','vae/diffusion_pytorch_model.fp16.safetensors']); s('lllyasviel/control_v11f1p_sd15_depth', allow_patterns=['config.json','diffusion_pytorch_model.fp16.safetensors'])"
+```
+
+Then:
 
 ```bash
 npx tsx docs/dev-notes/2026-12-01-generated-skins/skin-views.ts butcher .lab-tmp/skins/views
 ```
 
 ```bash
-D=/Users/donny/Projects/blud/.claude/worktrees/neural-rendering-dreams-d9ba36/.lab-tmp/dream; $D/venv/bin/python docs/dev-notes/2026-12-01-generated-skins/skin_face.py $D butcher .lab-tmp/skins/views .lab-tmp/skins/face --looks rot,flayed
+D=~/.cache/blud-sd; $D/venv/bin/python docs/dev-notes/2026-12-01-generated-skins/skin_face.py $D butcher .lab-tmp/skins/views .lab-tmp/skins/face --looks rot,flayed
 ```
 
 ```bash
-D=/Users/donny/Projects/blud/.claude/worktrees/neural-rendering-dreams-d9ba36/.lab-tmp/dream; $D/venv/bin/python docs/dev-notes/2026-12-01-generated-skins/skin_body.py $D butcher .lab-tmp/skins/views .lab-tmp/skins/body --looks rot --depth 30
+D=~/.cache/blud-sd; $D/venv/bin/python docs/dev-notes/2026-12-01-generated-skins/skin_body.py $D butcher .lab-tmp/skins/views .lab-tmp/skins/body --looks rot --depth 30
 ```
 
 In the game (a dev server from this branch; the pictures are read from it), in the console:
