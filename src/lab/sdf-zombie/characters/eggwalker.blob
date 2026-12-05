@@ -22,7 +22,7 @@
 #   - THE CRADLE the egg sits in: a fleshy saddle over the hips, SDF.
 #   - Legs, the scrap-and-root frame gripping the egg, the cannon, the launcher
 #     and its weapon mounts: Blender kit (assets-source/eggwalker-kit/). The leg
-#     and weapon prims here are thin cores and STAND-INs for the same look.
+#     and cannon prims here are thin cores hidden inside it, for hits.
 #
 # THE RIG: the butcher's reverse-knee legs (biomech-style.md, "Reverse-knee
 # (digitigrade) legs on the three leg bones") at 1.1x, no rig change; no arms
@@ -106,23 +106,21 @@ body
   # translucent membrane drawn after the flesh composite, ~1.44 m long, 0.70 m tall, 0.72 m wide, its centre
   # (0, 0.51, 0.01) from the pelvis head. Everything inside it above is what shows through.
 
-  # --- STAND-IN WEAPONS (kit later). The concept's: a ribbed cannon out of the
-  # egg's nose, angled down-forward; the launcher a red flesh pod hung over the
-  # egg's back on a wire arm.
-  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.300,0.550) tip=(0.000,-0.120,0.320) r=0.075 r2=0.060 blend=0.010 rigid color=3a3e45 metal gloss=0.6
-  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.780,-0.300) tip=(0.160,0.240,-0.140) bend=(0.000,0.080,0.040) r=0.022 blend=0.008 rigid color=2a2c30 metal gloss=0.5
-  blob torso on pelvis at=1.00 offset=(0.160,1.020,-0.440) r=0.170 wide=1.00 tall=0.80 deep=1.25 blend=0.010 rigid color=7a2420 gloss=0.7
+  # --- THE CANNON'S CORE, hidden in the kit barrel (assets-source/eggwalker-kit/make_weapons.py: breech (0, 1.57,
+  # 0.46), muzzle (0, 1.47, 0.98)): it takes the hits the barrel would. It starts back in the cradle's front lip so it
+  # stays fused. The launcher pod and its arm are kit only: nothing to fuse them to without a long chain of prims.
+  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.145,0.400) tip=(0.000,-0.105,0.580) r=0.045 r2=0.038 blend=0.010 rigid color=3a3e45 metal gloss=0.6
 
-  # --- LEGS: machine cores (kit later). Heavy, the concept's thick legs: the
-  # thigh about a quarter of the egg's height. Hit volume under the kit. ------
-  blob leg on thigh at=0.00 r=0.130 blend=0.016 mirror core color=3a3e45 metal gloss=0.6
-  bar  leg on thigh from=0.12 to=0.95 r=0.085 r2=0.070 wide=1.15 deep=1.20 blend=0.010 mirror color=3a3e45 metal gloss=0.6
-  blob leg on shin  at=0.00 r=0.090 blend=0.010 mirror color=3a3e45 metal gloss=0.6
-  bar  leg on shin  from=0.06 to=0.94 r=0.065 r2=0.050 wide=1.10 deep=1.10 blend=0.010 mirror color=3a3e45 metal gloss=0.6
-  blob leg on foot  at=0.00 r=0.065 blend=0.010 mirror color=3a3e45 metal gloss=0.6
-  bar  leg on foot  from=0.06 to=1.00 r=0.048 r2=0.040 blend=0.008 mirror color=3a3e45 metal gloss=0.6
-  # A broad splayed foot (the concept's toes splay like roots), stand-in for the kit's.
-  bar  leg on foot  from=1.00 to=1.00 offset=(0,-0.01,-0.08) tip=(0,0,0.30) r=0.040 wide=2.6 tall=0.7 blend=0.008 mirror color=3a3e45 metal gloss=0.6
+  # --- LEGS: cores inside the kit's struts and toothed hubs (make_legs.py), which they must not poke through:
+  # hubs r 0.105 / 0.088 / 0.072, struts r 0.070-0.058 / 0.060-0.050 / 0.048-0.040. Hit volume under the kit. ------
+  blob leg on thigh at=0.00 r=0.090 blend=0.016 mirror core color=3a3e45 metal gloss=0.6
+  bar  leg on thigh from=0.12 to=0.95 r=0.060 r2=0.050 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  blob leg on shin  at=0.00 r=0.075 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  bar  leg on shin  from=0.06 to=0.94 r=0.050 r2=0.042 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  blob leg on foot  at=0.00 r=0.060 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  bar  leg on foot  from=0.06 to=1.00 r=0.038 r2=0.032 blend=0.008 mirror color=3a3e45 metal gloss=0.6
+  # The foot's palm, under the kit's palm and claws.
+  bar  leg on foot  from=1.00 to=1.00 offset=(0,-0.01,-0.04) tip=(0,0,0.16) r=0.028 wide=1.6 tall=0.7 blend=0.008 mirror color=3a3e45 metal gloss=0.6
 
 face
   # No generated face: there is no head.

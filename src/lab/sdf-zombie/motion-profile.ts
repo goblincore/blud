@@ -745,10 +745,9 @@ export const EGGWALKER_PROFILE: MotionProfile = {
   cruise: 1.0,
   turnRate: 1.2,
   gunner: { weapon: 'rocket' },
-  // The cannon's muzzle, body-local from the hips' rig point (compiled (0, 1.43, 0)): the STAND-IN barrel's tip
-  // (eggwalker.blob, pelvis tail + (0, 0.18, 0.87)) plus 5 cm clear along the barrel. Re-read it when the kit
-  // cannon lands.
-  spit: { from: 'pelvis', offset: [0, 0.16, 0.92] },
+  // The cannon's muzzle, body-local from the hips' rig point (compiled (0, 1.43, 0)): the kit barrel's muzzle
+  // (assets-source/eggwalker-kit/make_weapons.py MUZZLE, (0, 1.47, 0.98)) plus 5 cm clear along the barrel.
+  spit: { from: 'pelvis', offset: [0, 0.03, 1.03] },
   rigidFrame: true,
 };
 

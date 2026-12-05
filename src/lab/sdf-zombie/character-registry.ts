@@ -519,10 +519,14 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     profile: motionProfileFor('cerebrax'),
   },
   // THE FLESH MECH (eggwalker.blob's header): a translucent egg of flesh on two reverse-jointed machine legs, a
-  // cannon under its nose. The curled mass inside the egg, the cradle and its cord are the .blob; the shell, the legs,
-  // the frame and the weapons are to be Blender kit (assets-source/eggwalker-kit/). No face sheet: it has no head.
+  // cannon under its nose, a launcher pod over its back. The curled mass inside the egg, the cradle and its cord are
+  // the .blob; the egg's shell is `shell` (egg-shell-look.ts, drawn after the flesh); the legs, the frame gripping the
+  // egg, the cannon, the launcher and their mounts are the Blender kit (assets-source/eggwalker-kit/). No face sheet:
+  // it has no head. kitSheds: a shot-off leg takes its struts, hubs and roots with it.
   eggwalker: {
     name: 'eggwalker', src: eggwalkerBlobSrc,
+    kit: '/assets/lab/eggwalker-kit.gltf',
+    kitSheds: true,
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('eggwalker'),
     shell: EGGWALKER_SHELL,
