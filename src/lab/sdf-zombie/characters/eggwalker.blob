@@ -16,10 +16,9 @@
 #   - INSIDE the egg, SDF flesh: a curled dark mass, the half-seen shape, hung
 #     from the cradle on an umbilical cord. It is what shots hit (the kit is not
 #     hit-tested), so it carries the craters and the gore.
-#   - THE EGG'S SHELL is to be a translucent KIT part (a milky membrane over the
-#     SDF mass). Until that material exists, a pale STAND-IN shell of SDF prims
-#     shows the egg's size for the proportions look; it is marked below and goes
-#     when the shell lands.
+#   - THE EGG'S SHELL is not a prim and not a kit part: a kit mesh cannot be see-
+#     through over flesh (kit-overlay.ts). It is the registry's `shell`, drawn in
+#     the character effects pass after the flesh (egg-shell-look.ts).
 #   - THE CRADLE the egg sits in: a fleshy saddle over the hips, SDF.
 #   - Legs, the scrap-and-root frame gripping the egg, the cannon, the launcher
 #     and its weapon mounts: Blender kit (assets-source/eggwalker-kit/). The leg
@@ -88,9 +87,12 @@ body
   blob torso on pelvis at=1.00 offset=(0.000,0.140,0.300) r=0.140 wide=1.80 tall=0.70 deep=0.80 blend=0.045 rigid
   blob torso on pelvis at=1.00 offset=(0.000,0.140,-0.320) r=0.150 wide=1.80 tall=0.70 deep=0.80 blend=0.045 rigid
 
-  # --- THE CORD: the cradle up into the curled mass (and what keeps that mass
-  # connected for the stranded check). A rope of flesh, bowed.
-  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.160,-0.050) tip=(0.000,0.300,0.060) bend=(0.040,0.000,-0.030) r=0.045 r2=0.035 blend=0.030 rigid
+  # --- THE CORD: the cradle up into the curled mass. A rope of flesh, and what
+  # keeps the mass (and the tiny generated head at the skull, (0, 1.90, 0.135))
+  # fused: the validator walks the STRAIGHT line from the crossbar core up to that
+  # head, so the cord lies along it, barely bowed (more bow than its radius and the
+  # head cluster reads as disconnected; the stand-in shell used to hide that).
+  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.140,0.040) tip=(0.000,0.200,0.058) bend=(0.025,0.000,-0.010) r=0.048 r2=0.038 blend=0.030 rigid
 
   # --- THE CURLED MASS: the half-seen shape inside the egg. A hunched body
   # folded over itself, a lolling head forward and down, a knot of limbs
@@ -100,11 +102,9 @@ body
   blob torso on pelvis at=1.00 offset=(0.000,0.430,0.200) r=0.120 wide=0.95 tall=1.05 deep=1.00 blend=0.050 rigid color=4a1418 gloss=0.7
   bar  torso on pelvis from=1.00 to=1.00 offset=(0.090,0.360,0.120) tip=(0.000,0.020,-0.220) bend=(0.050,-0.040,0.000) r=0.055 r2=0.040 blend=0.040 both rigid color=4a1418 gloss=0.7
 
-  # --- STAND-IN SHELL (goes when the translucent kit shell lands): the egg,
-  # long front to back, fatter at the rear, its nose forward. About 1.44 m long,
-  # 0.70 m tall, 0.72 m wide; its centre ~0.47 m over the hips. Pale and milky.
-  blob torso on pelvis at=1.00 offset=(0.000,0.470,-0.120) r=0.380 wide=0.95 tall=0.92 deep=1.55 blend=0.120 rigid color=d9c4b8 gloss=0.8
-  blob torso on pelvis at=1.00 offset=(0.000,0.450,0.280) r=0.300 wide=0.95 tall=0.92 deep=1.50 blend=0.120 rigid color=d9c4b8 gloss=0.8
+  # --- THE SHELL is not here: it is the registry entry's `shell` (egg-shell-look.ts EGGWALKER_SHELL), a
+  # translucent membrane drawn after the flesh composite, ~1.44 m long, 0.70 m tall, 0.72 m wide, its centre
+  # (0, 0.51, 0.01) from the pelvis head. Everything inside it above is what shows through.
 
   # --- STAND-IN WEAPONS (kit later). The concept's: a ribbed cannon out of the
   # egg's nose, angled down-forward; the launcher a red flesh pod hung over the

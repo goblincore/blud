@@ -32,6 +32,8 @@ exports[`packBody byte pin > deadeye.blob packs the pinned bytes 1`] = `"9aee2db
 
 exports[`packBody byte pin > dragon.blob packs the pinned bytes 1`] = `"960ff4695564269d"`;
 
+exports[`packBody byte pin > eggwalker.blob packs the pinned bytes 1`] = `"6acbb2fd226c54db"`;
+
 exports[`packBody byte pin > female.blob packs the pinned bytes 1`] = `"87643d14c154f1a3"`;
 
 exports[`packBody byte pin > flayer.blob packs the pinned bytes 1`] = `"a5596ecc875872a0"`;
