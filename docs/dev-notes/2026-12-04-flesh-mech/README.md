@@ -78,7 +78,7 @@ a pilot fused into its cockpit), r6 `attach55-s1` (glowing red seams between pla
   - `milky75`, the glossy pearl egg held in a scrap cage.
   (`milky55-s1`, the see-through sac on black legs, is kept beside `milky55` as the other walker candidate.)
 - **More milky55 seeds** (`--far 0.55 --seeds 2,3,4,5,6,7` into `r11/`, sheet `sheet-milky55.jpg`). All six kept the
-  walker. `s7` is the fullest egg walker yet: a glowing translucent egg with a tangle of red organs and cables just
+  walker. **`s7` is the owner's lead pick for the flesh mech (2026-12-05; `keep/r11-milky55-s7.png`)**, the fullest egg walker yet: a glowing translucent egg with a tangle of red organs and cables just
   visible inside, gripped by a black frame of scrap and roots that runs down into scrap-and-root legs, a ribbed
   cannon at the nose, the launcher a red flesh pod on a wire arm. `s2` is the most see-through (a hazy glass bubble
   with organs and a dark curled shape inside, whip tendrils). The others pull the pod elsewhere: `s3` a glowing ring
@@ -106,3 +106,8 @@ After that, the owner suggested building the egg walker as a real enemy, perhaps
 concepts first. The `authoring-sdf-characters` skill's default pipeline (SDF flesh plus a sculpted Blender kit mesh)
 maps well onto it: the egg sac as SDF flesh with a translucent shader idea borrowed from the train egg, and the legs
 and weapons as kit meshes.
+
+Owner on the new seeds: "less egg-like and more jellyfish-like, which is cool of course". The cause is MILKY's words:
+"translucent", "glowing from within" and "sac" together are SD's jellyfish (a soft thin bell, tendrils). To pull back
+to a firm egg while keeping the half-seen shape inside: "a huge oval egg with a thick leathery semi-translucent
+shell", drop "glowing", negatives `jellyfish, tendrils, bell`, strength 0.5. Not run yet.
