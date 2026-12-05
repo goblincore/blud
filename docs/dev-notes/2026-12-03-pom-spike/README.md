@@ -424,6 +424,19 @@ pixels, at half depth (a flap is a few mm thick) and with no fat layer. Its gap 
 colour, which repaints after it. The flaps go from smooth plastic sheets to torn meat (`stills/crown-pom-chest-*`,
 `stills/crown-pom-head-*`: crown alone, fibre, shred, pulp); shred and pulp read strongest.
 
+**Flaps over the arm, second pass (owner: "still glitch when they overlap the arm").** Reproduced with two splash
+rounds into the flank where the upper arm meets it, shot close from four sides (`STANDS` env in `wound-stills.mjs`;
+`stills/crown-arm-before-*`, `stills/crown-arm-after-*`). Three faults showed:
+- **Flat sliced flaps.** A wall wrapping round the curving flank was cut by the entry-side clip plane into flat-faced
+  pieces with hard edges. The wall's height now fades to nothing from 0.05 to 0.6 depths behind the anchor
+  (`CROWN.entryFade`), so it tapers away; the plane (now 0.7 depths) is only a backstop. The cheap early-out keeps
+  the unfaded height, so it stays a true bound.
+- **The blood stain on the arm.** The stain reached 4 cm from any crown wall, whatever part lay there. It now stains
+  only the crowned wound's own part (the hit prim inside the wound's owner span, `crownAtHit`'s z).
+- **Gold glare** on dark flaps in the crevice from the torn-lip glints: halved (`gWoundTear` 0.5). Some gold remains
+  where a flap faces the arena's warm key.
+If it still glitches in play, an F9 capture of the moment would pin down whatever is left.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).

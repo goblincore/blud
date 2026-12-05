@@ -7,6 +7,7 @@
 //   export LAB_VITE_PORT=5431 LAB_CDP_PORT=9431 LAB_TMP=.lab-tmp; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
 //   node docs/dev-notes/2026-12-03-pom-spike/wound-stills.mjs 5431 9431 <out dir> [character] [variants]
 //
+// STANDS (env, JSON [[distance m, turn degrees, aim height m, tag], ...]) replaces the stands.
 // CENSUS=1 adds the march's cost census per stand (machine-independent counts).
 // variants default `;pom=wound` (and `;crown;crown&pom=wound` for the crown spike). 'profile' is the outline stand. ROUNDS (env) repeats them interleaved; stills are written in round 0.
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ const ROUNDS = Number(process.env.ROUNDS ?? 1), REPS = Number(process.env.REPS ?
 const deg = Math.PI / 180;
 const HEAD = process.env.TARGET === 'head';
 /** [distance m, turn from the facing line, aim height m, tag]. */
-const STANDS = HEAD
+const STANDS = process.env.STANDS ? JSON.parse(process.env.STANDS).map(([d, turnDeg, y, tag]) => [d, turnDeg * deg, y, tag]) : HEAD
   ? [[0.9, 0, 1.6, 'front'], [0.45, 0, 1.62, 'close'], [0.7, 45 * deg, 1.62, 'angled'], [0.8, 90 * deg, 1.62, 'profile'], [3.0, 0, 1.4, 'far']]
   : [[1.2, 0, 1.2, 'front'], [0.55, 0, 1.22, 'close'], [0.8, 50 * deg, 1.2, 'angled'], [1.0, 90 * deg, 1.2, 'profile'], [3.0, 0, 1.1, 'far']];
 /** The craters: [lateral offset m (along the enemy's right), height m, kind], shot from 1.2 m in front. TARGET=head

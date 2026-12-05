@@ -105,7 +105,11 @@ export const CROWN = {
   /** smin blend of the wall into the body. */
   blend: 0.06,
   /** How far behind the anchor, along the crater's axis, the wall may root (the entry-side clip). */
-  entrySide: 0.35,
+  entrySide: 0.7,
+  /** The SOFT entry side: the wall's height fades from full at this many depths behind the anchor (along its axis)
+   *  to nothing at the second, so a wall wrapping round a curved part (a flank toward the arm) tapers away instead of
+   *  being sliced flat by the clip plane (the owner's flaps glitching where they meet the arm). */
+  entryFade: [0.05, 0.6] as const,
   /** The slack (depths) before the crater's own axial height overrides dIn: another part must be this much nearer. */
   otherPart: 0.35,
   /** Scale on the term so the field stays a distance bound (dimensionless). */
@@ -186,7 +190,8 @@ const CROWN_WALL = (c: typeof CROWN, m: typeof CROWN_MOTION, age: number | null)
   let crwTau = max(crwAge - ${f(m.rise)}, 0.0);
   let crwGrow = crwGrowX * crwGrowX * (3.0 - 2.0 * crwGrowX) * (1.0 + ${f(m.peak - 1)} * exp(-crwTau / ${f(m.settle)}) * cos(${f(2 * Math.PI / m.wobble)} * crwTau));
   let crwFlare = ${f(c.flare)} * mix(${f(m.flareStart)}, 1.0, smoothstep(0.0, ${f(2 * m.rise)}, crwAge));
-  let crwHMax = depth * ${f(c.height)} * crwGrow;
+  // The unfaded height bounds the cheap early-out (the faded one varies along the axis, so it is no bound elsewhere).
+  let crwHMax0 = depth * ${f(c.height)} * crwGrow;
   let crwR0 = depth * rimOffset * wMeta.w;
   let crwTb = depth * ${f(c.thickBase)};
   // HEIGHT ABOVE THE CRATER'S OWN SKIN. dIn is the distance to the nearest skin of ANY part, so beside an arm or under a
@@ -197,9 +202,11 @@ const CROWN_WALL = (c: typeof CROWN, m: typeof CROWN_MOTION, age: number | null)
   // the tangent plane than above the skin curving away under it.
   let crwUp = max(dIn, crwAx - depth * ${f(c.otherPart)});
   // The cheap bound: out of the annulus [R0, R0 + HMax (flare + curl)] (across the steepest slope), or above HMax.
-  let crwRadOut = max(max(crwRho - (crwR0 + crwHMax * (crwFlare + ${f(c.curl)})), crwR0 - crwRho), 0.0) / sqrt(1.0 + (crwFlare + ${f(2 * c.curl)}) * (crwFlare + ${f(2 * c.curl)}));
-  let crwLb = max(max((max(crwRadOut, crwUp - crwHMax) - crwTb) * ${f(c.lipschitz)}, -(crwAx + depth * ${f(c.entrySide)})), -1e9);
-  if (crwHMax < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }
+  let crwRadOut = max(max(crwRho - (crwR0 + crwHMax0 * (crwFlare + ${f(c.curl)})), crwR0 - crwRho), 0.0) / sqrt(1.0 + (crwFlare + ${f(2 * c.curl)}) * (crwFlare + ${f(2 * c.curl)}));
+  let crwLb = max(max((max(crwRadOut, crwUp - crwHMax0) - crwTb) * ${f(c.lipschitz)}, -(crwAx + depth * ${f(c.entrySide)})), -1e9);
+  if (crwHMax0 < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }
+  // The soft entry side (CROWN.entryFade): full height in front, none behind.
+  let crwHMax = crwHMax0 * smoothstep(-${f(c.entryFade[1])}, -${f(c.entryFade[0])}, crwAx / max(depth, 1e-5));
   let crwE1 = normalize(cross(crwO, select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(crwO.y) > 0.9)));
   let crwE2 = cross(crwO, crwE1);
   let crwTh = atan2(dot(crwRv, crwE2), dot(crwRv, crwE1));
@@ -213,7 +220,8 @@ const CROWN_WALL = (c: typeof CROWN, m: typeof CROWN_MOTION, age: number | null)
   let crwSlope = crwFlare + 2.0 * ${f(c.curl)} * crwT;
   let crwDh = (crwRho - crwRhoT) / sqrt(1.0 + crwSlope * crwSlope);
   // Only on the ENTRY side: the height follows the old skin (dIn), so without this a wall grows wherever any skin
-  // (the back, the flanks, an arm) lies at the lip ring's distance from the axis.
+  // (the back, the flanks, an arm) lies at the lip ring's distance from the axis. A backstop now: the soft fade above
+  // takes the wall to nothing first, so this plane no longer slices it flat.
   let crwSide = -(crwAx + depth * ${f(c.entrySide)});
   // Thick at the root; toward the top the wall thins to nothing between the fingers, so it ends in spikes.
   let crwThick = depth * mix(${f(c.thickBase)}, ${f(c.thickTip)}, crwT) * mix(1.0, crwF, smoothstep(0.35, 0.9, crwT));
@@ -243,8 +251,9 @@ export function crownTerm(mode: CrownMode): string {
 export function crownGlobals(mode: CrownMode): string {
   if (mode === 'off') return '';
   return `\n${CROWN_WALL(CROWN, CROWN_MOTION, CROWN_AGE)}
-fn crownAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, woundCfg: vec4<f32>) -> vec2<f32> {
-  var best = vec2<f32>(1e9, 0.0);
+fn crownAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, woundCfg: vec4<f32>, prim: i32) -> vec3<f32> {
+  // x the nearest wall, y its height share there, z the nearest wall of a crown on the hit prim's OWN part (the stain).
+  var best = vec3<f32>(1e9, 0.0, 1e9);
   let n = i32(gInstWoundCount);
   for (var i = 0; i < ${MAX_WOUNDS}; i = i + 1) {
     if (i >= n) { break; }
@@ -256,7 +265,10 @@ fn crownAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, woundCfg: vec4<f32>
     if (length(wCap.xyz) < 0.5) { continue; }
     let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + gBand), 0);
     let cw = crownWall(p, dIn, w, wCap, wMeta, woundCfg.w, w.w, ${f(CROWN_STAIN)}, 0.0);
-    if (cw.x < best.x) { best = cw.xy; }
+    if (cw.x < best.x) { best = vec3<f32>(cw.xy, best.z); }
+    // The stain stays on the wound's own part: an arm beside a flank's crown is not bloodied by it.
+    let crwOwn = wFlags.y < 0.5 || (f32(prim) >= wFlags.z && f32(prim) < wFlags.w);
+    if (crwOwn && cw.x < best.z) { best.z = cw.x; }
   }
   return best;
 }`;
@@ -268,7 +280,7 @@ fn crownAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, woundCfg: vec4<f32>
  *  square in the head splashes, the pale flaps in profile). Empty when off. */
 export function crownHitCapture(mode: CrownMode): string {
   // The march accepts a hit within a footprint that grows with distance (aaCfg.x per metre), so the test does too.
-  return mode === 'off' ? '' : '\n  let crwAt = crownAtHit(p, hitField.w, data, woundCfg);\n  let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);';
+  return mode === 'off' ? '' : '\n  let crwAt = crownAtHit(p, hitField.w, data, woundCfg, hitBest);\n  let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);';
 }
 
 /** In the wound masks, before they are taken apart: a crown hit's normal is turned to face the camera (two-sided: a
@@ -281,7 +293,8 @@ export function crownMask(mode: CrownMode, wet = CROWN_WET): string {
   // come out on the far side (?crowndebug=n: those were exactly the cream flaps). Light it two-sided.
   if (crwHit && dot(n, rd) > 0.0) { n = -n; }${wet ? `
   // Thrown-out flesh is wound, wet.
-  if (crwHit) { wmBoth = vec3<f32>(1.0, 1.0, wmBoth.z); gWoundTear = 1.0; }` : ''}`;
+  // Half the torn-lip glints: in full, on a dark flap in a crevice they read as gold glare.
+  if (crwHit) { wmBoth = vec3<f32>(1.0, 1.0, wmBoth.z); gWoundTear = 0.5; }` : ''}`;
 }
 
 /** After the face layer, the body normal map, the gore and the torn-lip meat (soldier-meat.wgsl.ts, which crownMask's
@@ -302,7 +315,7 @@ export function crownColour(mode: CrownMode, debug = CROWN_DEBUG, pomWound = POM
     return `
   // CROWN DEBUG (crown-flag.ts ?crowndebug): the post-hit test's verdict.
   // Returned straight out of the fragment (as the after-hit stops do), unlit: nothing after this can repaint it.
-  return vec4<f32>(select(select(vec3<f32>(0.8, 0.0, 0.8), vec3<f32>(0.0, 0.2, 1.0) * (1.0 - crwAt.x / ${f(CROWN_STAIN)}), crwAt.x < ${f(CROWN_STAIN)}), vec3<f32>(0.0, 1.0, 0.0), crwHit), t);`;
+  return vec4<f32>(select(select(vec3<f32>(0.8, 0.0, 0.8), vec3<f32>(0.0, 0.2, 1.0) * (1.0 - crwAt.z / ${f(CROWN_STAIN)}), crwAt.z < ${f(CROWN_STAIN)}), vec3<f32>(0.0, 1.0, 0.0), crwHit), t);`;
   }
   return mode === 'off' ? '' : `
   // CROWN (crown-flag.ts): the thrown-out flesh wears the wound's colour, dark at the root, fresh at the tips.
@@ -311,5 +324,5 @@ export function crownColour(mode: CrownMode, debug = CROWN_DEBUG, pomWound = POM
   if (crwHit) { albedo = deepColor * mix(0.3, 0.6, crwAt.y) * (0.8 + 0.4 * (noise3(anchor * 70.0) * 0.5 + 0.5))${pomWound ? ' * wpomShade' : ''}; }
   // Whatever lies inside and just below a crown (the exposed skull of a head splash: the "pale square") is stained
   // with its blood, fading out ${CROWN_STAIN * 100} cm from the wall.
-  else if (crwAt.x < ${f(CROWN_STAIN)}) { albedo = mix(albedo, albedo * deepColor * 1.6, 0.75 * (1.0 - smoothstep(0.0, ${f(CROWN_STAIN)}, crwAt.x))); }`;
+  else if (crwAt.z < ${f(CROWN_STAIN)}) { albedo = mix(albedo, albedo * deepColor * 1.6, 0.75 * (1.0 - smoothstep(0.0, ${f(CROWN_STAIN)}, crwAt.z))); }`;
 }

@@ -51,7 +51,7 @@ describe('crown flag', () => {
 
   it('skips the wall exactly: only when its lower bound is past the blend of the field it would join', () => {
     const g = crownGlobals('splash');
-    expect(g).toContain('if (crwHMax < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }');
+    expect(g).toContain('if (crwHMax0 < 1e-5 || crwLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }');
     expect(g.indexOf('crwLb > dNow')).toBeLessThan(g.indexOf('atan2('));
     expect(g).toContain(`* ${CROWN.lipschitz}`);
     expect(CROWN.lipschitz).toBeLessThan(1);
@@ -64,6 +64,17 @@ describe('crown flag', () => {
     expect(g).not.toContain('clamp(dIn,');
   });
 
+  it('fades the wall out toward its entry side instead of slicing it, the bound kept on the unfaded height', () => {
+    const g = crownGlobals('splash');
+    expect(g).toContain(`smoothstep(-${CROWN.entryFade[1]}, -${CROWN.entryFade[0]}, crwAx / max(depth, 1e-5))`);
+    expect(g.indexOf('crwLb > dNow')).toBeLessThan(g.indexOf('let crwHMax = crwHMax0 * smoothstep('));
+    expect(g).toContain('crwUp - crwHMax0');
+  });
+
+  it('stains only the crowned wound\'s own part', () => {
+    expect(crownGlobals('splash')).toContain('let crwOwn = wFlags.y < 0.5 || (f32(prim) >= wFlags.z && f32(prim) < wFlags.w);');
+  });
+
   it('ends in finger spikes: the top thins to nothing between them', () => {
     const g = crownGlobals('all');
     expect(g).toContain(`cos(crwTh * ${CROWN.fingers}.0`);
@@ -71,10 +82,10 @@ describe('crown flag', () => {
   });
 
   it('reads the hit off the walls themselves, then marks it wound, wet, and in the wound colour', () => {
-    expect(crownHitCapture('splash')).toContain('let crwAt = crownAtHit(p, hitField.w, data, woundCfg);');
+    expect(crownHitCapture('splash')).toContain('let crwAt = crownAtHit(p, hitField.w, data, woundCfg, hitBest);');
     expect(crownHitCapture('splash')).toContain('let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);');
-    expect(crownColour('splash')).toContain('else if (crwAt.x < 0.04)');
-    expect(crownMask('splash')).toContain('gWoundTear = 1.0;');
+    expect(crownColour('splash')).toContain('else if (crwAt.z < 0.04)');
+    expect(crownMask('splash')).toContain('gWoundTear = 0.5;');
     expect(crownMask('splash')).toContain('if (crwHit && dot(n, rd) > 0.0) { n = -n; }');
     expect(crownColour('splash')).toContain('if (crwHit) { albedo = deepColor');
   });
