@@ -44,14 +44,27 @@ describe('egg-shell-look', () => {
     it('is no shape at all without a shape', () => {
       expect(shellSurfacePoint(semi, undefined, [0, 1, 0])).toEqual([0, semi[1], 0]);
     });
-    it('is fatter at the rear than at the nose', () => {
-      expect(height(-0.6)).toBeGreaterThan(height(0.6) * 1.15);
+    it('is taller at the rear than at the nose', () => {
+      expect(height(-0.6)).toBeGreaterThan(height(0.6) * 1.05);
+    });
+    it('has a hump on top, just behind the middle (owner: "a distinct hump")', () => {
+      const top = (zf: number) => at(zf, 0)[1];
+      expect(top(shape!.humpAt)).toBeGreaterThan(semi[1] * 1.15);
+      expect(top(shape!.humpAt)).toBeGreaterThan(top(-0.6) + 0.04);
+      expect(top(shape!.humpAt)).toBeGreaterThan(top(0.4) + 0.04);
+    });
+    it('has a blunt nose (owner: "a little less pointy"): wider near the tip than the plain ellipsoid', () => {
+      // compare at the same real z: the blunting moves the nose's points forward, so find the direction landing at 0.9
+      const zf = 0.9 ** (1 / (1 - shape!.blunt));
+      expect(at(zf, 0)[2] / semi[2]).toBeCloseTo(0.9, 1); // (the lumps move it a little)
+      expect(height(zf)).toBeGreaterThan(2 * semi[1] * Math.sqrt(1 - 0.81) * 1.15);
     });
     it('is flatter underneath than on top, and its nose droops', () => {
       expect(-at(0, Math.PI)[1]).toBeLessThan(at(0, 0)[1]);
       expect(at(0.8, 0)[1] + at(0.8, Math.PI)[1]).toBeLessThan(at(0, 0)[1] + at(0, Math.PI)[1]);
     });
-    it('stays within 20% of the plain ellipsoid everywhere (the kit frame and the flesh inside are fitted to it)', () => {
+    // 40%: the hump's crest rises about a third over the ellipsoid; nothing else gets near
+    it('stays within 40% of the plain ellipsoid everywhere (the kit frame and the flesh inside are fitted to it)', () => {
       for (let i = 0; i < 400; i++) {
         const zf = -0.98 + 1.96 * ((i * 0.618) % 1), a = 2 * Math.PI * ((i * 0.377) % 1);
         const k = Math.sqrt(1 - zf * zf);
@@ -59,7 +72,7 @@ describe('egg-shell-look', () => {
         const p = shellSurfacePoint(semi, shape, u);
         const r = Math.hypot(p[0] / semi[0], p[1] / semi[1], p[2] / semi[2]);
         expect(r).toBeGreaterThan(0.75);
-        expect(r).toBeLessThan(1.2);
+        expect(r).toBeLessThan(1.4);
       }
     });
   });

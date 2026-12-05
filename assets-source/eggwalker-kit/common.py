@@ -26,7 +26,8 @@ EGG_R = (0.36, 0.35, 0.72)
 
 # The egg's imperfect shape: egg-shell-look.ts EGGWALKER_SHELL.shape, and egg_at below is shellSurfacePoint's twin.
 # Change both together, or the claws float off (or sink into) the shell.
-EGG_SHAPE = dict(taper=0.13, sag=0.18, flatTop=0.06, droop=0.12, bend=0.07, lumps=0.035)
+EGG_SHAPE = dict(taper=0.04, sag=0.14, flatTop=0.0, droop=0.05, bend=0.07, lumps=0.035,
+                 blunt=0.22, bluntRear=0.15, hump=0.32, humpAt=-0.12, humpWidth=0.5)
 
 
 def egg_lumps(u):
@@ -40,12 +41,20 @@ def egg_at(zf, ang, s=1.0):
     k = math.sqrt(max(0.0, 1 - zf * zf))
     u = (k * math.sin(ang), k * math.cos(ang), zf)
     sh = EGG_SHAPE
-    x, y, z = u[0] * EGG_R[0], u[1] * EGG_R[1], u[2] * EGG_R[2]
-    t = 1 - sh['taper'] * zf
+    b = u
+    bl = sh['blunt'] if u[2] > 0 else sh['bluntRear']
+    if u[2] != 0 and bl > 0:                                      # bluntDirection: each end toward a superellipse
+        e = 1 - bl; r = math.hypot(u[0], u[1])
+        f = r ** e / r if r > 1e-9 else 0.0
+        b = (u[0] * f, u[1] * f, math.copysign(abs(u[2]) ** e, u[2]))
+    zn = b[2]
+    x, y, z = b[0] * EGG_R[0], b[1] * EGG_R[1], zn * EGG_R[2]
+    t = 1 - sh['taper'] * zn
     x *= t; y *= t
     y *= (1 - sh['sag']) if y < 0 else (1 - sh['flatTop'])
-    y -= sh['droop'] * EGG_R[1] * max(zf, 0.0) ** 2
-    x += sh['bend'] * EGG_R[0] * zf * zf
+    y += sh['hump'] * EGG_R[1] * math.exp(-((zn - sh['humpAt']) / sh['humpWidth']) ** 2) * max(b[1], 0.0) ** 2
+    y -= sh['droop'] * EGG_R[1] * max(zn, 0.0) ** 2
+    x += sh['bend'] * EGG_R[0] * zn * zn
     g = 1 + sh['lumps'] * egg_lumps(u)
     return bv(EGG_C[0] + x * g * s, EGG_C[1] + y * g * s, EGG_C[2] + z * g * s)
 

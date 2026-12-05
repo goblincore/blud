@@ -74,6 +74,22 @@ export interface EggShape {
   bend: number;
   /** Slow lumps over the whole membrane: a radial swell of +- lumps. */
   lumps: number;
+  /**
+   * A blunt nose. Owner (2026-12-05, second look): "the front end should be a little less pointy". The front half's
+   * profile becomes a superellipse: the unit direction's radial and axial parts are raised to 1 - blunt, so the
+   * cross-section stays wide further forward and rounds off late. 0 is the ellipsoid's nose; 0.3 is clearly blunt.
+   */
+  blunt: number;
+  /** The same for the rear half: the concept's rear is a fat round end, not the ellipsoid's taper to a point. */
+  bluntRear: number;
+  /**
+   * A hump on top. Owner (same look): "the concept has a distinct hump". y rises by hump * semi y, peaking at
+   * z / semi z = humpAt with a Gaussian width humpWidth along the long axis, and fading round the sides as the square
+   * of the direction's upward part, so the underside and the flanks are untouched.
+   */
+  hump: number;
+  humpAt: number;
+  humpWidth: number;
 }
 
 /** The lumps' field on the unit sphere: smooth, about -1..1. */
@@ -82,19 +98,36 @@ export function shellLumps(u: Vec3): number {
     + 0.4 * Math.sin(5.3 * u[2] + 1.7 * u[0] + 2.2 * u[1] + 4.1);
 }
 
+/**
+ * The unit direction pushed toward a superellipse at each end (EggShape.blunt for the nose, bluntRear for the rear):
+ * its radial part r and axial part |z| become r^e and |z|^e, e = 1 - blunt. Both stay in 0..1, and at the equator
+ * (z 0, r 1) nothing moves, so the two halves meet with the same tangent.
+ */
+function bluntDirection(u: Vec3, shape: EggShape): Vec3 {
+  const blunt = u[2] > 0 ? shape.blunt : shape.bluntRear;
+  if (u[2] === 0 || blunt <= 0) return u;
+  const e = 1 - blunt;
+  const r = Math.hypot(u[0], u[1]);
+  const f = r > 1e-9 ? r ** e / r : 0;
+  return [u[0] * f, u[1] * f, Math.sign(u[2]) * Math.abs(u[2]) ** e];
+}
+
 /** The shell's surface (shell frame, m) in the unit direction `u` from its centre. The mesh is built from this. */
 export function shellSurfacePoint(semi: Vec3, shape: EggShape | undefined, u: Vec3): Vec3 {
   let x = u[0] * semi[0], y = u[1] * semi[1];
   const z = u[2] * semi[2];
   if (!shape) return [x, y, z];
-  const zn = u[2];
+  const b = bluntDirection(u, shape);
+  const zn = b[2];
+  x = b[0] * semi[0]; y = b[1] * semi[1];
   const k = 1 - shape.taper * zn;
   x *= k; y *= k;
   y *= y < 0 ? 1 - shape.sag : 1 - shape.flatTop;
+  y += shape.hump * semi[1] * Math.exp(-(((zn - shape.humpAt) / shape.humpWidth) ** 2)) * Math.max(b[1], 0) ** 2;
   y -= shape.droop * semi[1] * Math.max(zn, 0) ** 2;
   x += shape.bend * semi[0] * zn * zn;
   const s = 1 + shape.lumps * shellLumps(u);
-  return [x * s, y * s, z * s];
+  return [x * s, y * s, zn * semi[2] * s];
 }
 
 /**
@@ -127,7 +160,10 @@ export const EGGWALKER_SHELL: EggShellSpec = {
   ],
   figureStrength: 12,
   // The concept's egg (milky55-s7): heavier at the rear, settled flat underneath, its nose dipping, a little lopsided.
-  shape: { taper: 0.13, sag: 0.18, flatTop: 0.06, droop: 0.12, bend: 0.07, lumps: 0.035 },
+  shape: {
+    taper: 0.04, sag: 0.14, flatTop: 0, droop: 0.05, bend: 0.07, lumps: 0.035,
+    blunt: 0.22, bluntRear: 0.15, hump: 0.32, humpAt: -0.12, humpWidth: 0.5,
+  },
 };
 
 /** Where the shell is this frame: the bone's posed head plus the rest offset turned by the bone's rotation. */

@@ -22,7 +22,7 @@ function boundSemi(spec: EggShellSpec): [number, number, number] {
   const sh = spec.shape;
   if (!sh) return [spec.semi[0], spec.semi[1], spec.semi[2]];
   const g = (1 + sh.taper) * (1 + sh.lumps);
-  return [spec.semi[0] * (g + sh.bend), spec.semi[1] * g, spec.semi[2] * (1 + sh.lumps)];
+  return [spec.semi[0] * (g + sh.bend), spec.semi[1] * g * (1 + sh.hump), spec.semi[2] * (1 + sh.lumps)];
 }
 
 /** The egg's mesh: a UV sphere pushed onto shellSurfacePoint, normals recomputed. */
