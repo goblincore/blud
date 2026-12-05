@@ -51,6 +51,50 @@ export interface EggShellSpec {
   figure: readonly { pos: Vec3; sc: Vec3 }[];
   /** Optical depth per unit of the figure's Gaussian integral: how dark the shape is. */
   figureStrength: number;
+  /** How the egg departs from a perfect ellipsoid (shellSurfacePoint). Absent: the plain ellipsoid. */
+  shape?: EggShape;
+}
+
+/**
+ * An egg that is not a perfect elongated orb. Owner (2026-12-05), on the first shell: "the egg shape is a bit too
+ * perfect ... I like in the mockup how it is slightly squished a bit". Each term is a fraction of the semi-axes, so
+ * 0 is the plain ellipsoid. The kit's frame follows the same surface (assets-source/eggwalker-kit/common.py egg_at
+ * is this function's twin: change both).
+ */
+export interface EggShape {
+  /** The rear fatter and the nose thinner: the cross-section scales by 1 - taper * (z / semi z). */
+  taper: number;
+  /** The underside flattened, as if settled by its weight into the cradle: y below the centre scales by 1 - sag. */
+  sag: number;
+  /** The top flattened a little: y above the centre scales by 1 - flatTop. */
+  flatTop: number;
+  /** The nose drooping: y drops by droop * semi y * (z / semi z)^2 over the front half. */
+  droop: number;
+  /** Lopsided: x shifts by bend * semi x * (z / semi z)^2, so the long axis bows to one side. */
+  bend: number;
+  /** Slow lumps over the whole membrane: a radial swell of +- lumps. */
+  lumps: number;
+}
+
+/** The lumps' field on the unit sphere: smooth, about -1..1. */
+export function shellLumps(u: Vec3): number {
+  return 0.6 * Math.sin(3.1 * u[0] + 2.6 * u[2] + 0.7) * Math.sin(2.3 * u[1] + 2.7 * u[2] + 1.9)
+    + 0.4 * Math.sin(5.3 * u[2] + 1.7 * u[0] + 2.2 * u[1] + 4.1);
+}
+
+/** The shell's surface (shell frame, m) in the unit direction `u` from its centre. The mesh is built from this. */
+export function shellSurfacePoint(semi: Vec3, shape: EggShape | undefined, u: Vec3): Vec3 {
+  let x = u[0] * semi[0], y = u[1] * semi[1];
+  const z = u[2] * semi[2];
+  if (!shape) return [x, y, z];
+  const zn = u[2];
+  const k = 1 - shape.taper * zn;
+  x *= k; y *= k;
+  y *= y < 0 ? 1 - shape.sag : 1 - shape.flatTop;
+  y -= shape.droop * semi[1] * Math.max(zn, 0) ** 2;
+  x += shape.bend * semi[0] * zn * zn;
+  const s = 1 + shape.lumps * shellLumps(u);
+  return [x * s, y * s, z * s];
 }
 
 /**
@@ -82,6 +126,8 @@ export const EGGWALKER_SHELL: EggShellSpec = {
     { pos: [-0.09, -0.10, 0], sc: [0.05, 0.05, 0.11] },  // and right
   ],
   figureStrength: 12,
+  // The concept's egg (milky55-s7): heavier at the rear, settled flat underneath, its nose dipping, a little lopsided.
+  shape: { taper: 0.13, sag: 0.18, flatTop: 0.06, droop: 0.12, bend: 0.07, lumps: 0.035 },
 };
 
 /** Where the shell is this frame: the bone's posed head plus the rest offset turned by the bone's rotation. */

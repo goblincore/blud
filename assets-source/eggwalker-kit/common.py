@@ -24,14 +24,30 @@ EGG_C = (0.0, 1.90, 0.01)
 EGG_R = (0.36, 0.35, 0.72)
 
 
+# The egg's imperfect shape: egg-shell-look.ts EGGWALKER_SHELL.shape, and egg_at below is shellSurfacePoint's twin.
+# Change both together, or the claws float off (or sink into) the shell.
+EGG_SHAPE = dict(taper=0.13, sag=0.18, flatTop=0.06, droop=0.12, bend=0.07, lumps=0.035)
+
+
+def egg_lumps(u):
+    return 0.6 * math.sin(3.1 * u[0] + 2.6 * u[2] + 0.7) * math.sin(2.3 * u[1] + 2.7 * u[2] + 1.9) \
+        + 0.4 * math.sin(5.3 * u[2] + 1.7 * u[0] + 2.2 * u[1] + 4.1)
+
+
 def egg_at(zf, ang, s=1.0):
-    """A point on the egg's surface (blender coords), scaled out by `s`: zf -1 (rear) .. 1 (nose) along the long axis,
-    `ang` round it from the top (0) through the +x side (90 deg) to the bottom (180)."""
+    """A point on the egg's surface (blender coords), scaled out from its centre by `s`: zf -1 (rear) .. 1 (nose) along
+    the long axis, `ang` round it from the top (0) through the +x side (90 deg) to the bottom (180)."""
     k = math.sqrt(max(0.0, 1 - zf * zf))
-    x = EGG_C[0] + EGG_R[0] * k * math.sin(ang) * s
-    y = EGG_C[1] + EGG_R[1] * k * math.cos(ang) * s
-    z = EGG_C[2] + EGG_R[2] * zf * s
-    return bv(x, y, z)
+    u = (k * math.sin(ang), k * math.cos(ang), zf)
+    sh = EGG_SHAPE
+    x, y, z = u[0] * EGG_R[0], u[1] * EGG_R[1], u[2] * EGG_R[2]
+    t = 1 - sh['taper'] * zf
+    x *= t; y *= t
+    y *= (1 - sh['sag']) if y < 0 else (1 - sh['flatTop'])
+    y -= sh['droop'] * EGG_R[1] * max(zf, 0.0) ** 2
+    x += sh['bend'] * EGG_R[0] * zf * zf
+    g = 1 + sh['lumps'] * egg_lumps(u)
+    return bv(EGG_C[0] + x * g * s, EGG_C[1] + y * g * s, EGG_C[2] + z * g * s)
 
 
 MATS = {'iron': (0.050, 0.050, 0.056), 'hose': (0.085, 0.030, 0.028), 'gore': (0.42, 0.05, 0.05),

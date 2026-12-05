@@ -8,17 +8,37 @@
 
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { cameraPosition, positionWorld, uniform, wgslFn } from 'three/tsl';
+import { cameraPosition, normalWorld, positionWorld, uniform, wgslFn } from 'three/tsl';
 import type { BoneFrame3 } from '../rig-frames';
-import { shellPlacement, type EggShellSpec } from '../egg-shell-look';
+import { shellPlacement, shellSurfacePoint, type EggShellSpec } from '../egg-shell-look';
 import { EGG_GAUSS, EGG_RAY, EGG_VEINS } from './egg.wgsl';
 import { SHELL_ROT, shellShade } from './egg-shell.wgsl';
 
 type Include = NonNullable<Parameters<typeof wgslFn>[1]>[number];
 
-/** The mesh is this much larger than the analytic ellipsoid, so its facets never cut inside it (a fragment whose ray
- *  misses the true ellipsoid draws nothing). */
-const MESH_PAD = 1.025;
+/** The bounding ellipsoid the shader finds the egg's BACK on: the semi-axes grown by the shape's biggest outward
+ *  terms (the rear's taper, the lumps, the bend), so a ray through the imperfect egg still crosses it. */
+function boundSemi(spec: EggShellSpec): [number, number, number] {
+  const sh = spec.shape;
+  if (!sh) return [spec.semi[0], spec.semi[1], spec.semi[2]];
+  const g = (1 + sh.taper) * (1 + sh.lumps);
+  return [spec.semi[0] * (g + sh.bend), spec.semi[1] * g, spec.semi[2] * (1 + sh.lumps)];
+}
+
+/** The egg's mesh: a UV sphere pushed onto shellSurfacePoint, normals recomputed. */
+function shellGeometry(spec: EggShellSpec): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(1, 64, 40);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const u: [number, number, number] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const n = Math.hypot(u[0], u[1], u[2]) || 1;
+    const p = shellSurfacePoint(spec.semi, spec.shape, [u[0] / n, u[1] / n, u[2] / n]);
+    pos.setXYZ(i, p[0], p[1], p[2]);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
 
 export interface EggShell {
   readonly object: THREE.Mesh;
@@ -40,8 +60,8 @@ export function createEggShell(spec: EggShellSpec): EggShell {
   const v3 = (v: readonly number[]) => uniform(new THREE.Vector3(v[0], v[1], v[2]));
   const mat = new MeshBasicNodeMaterial();
   mat.colorNode = shade({
-    wpos: positionWorld, eye: cameraPosition, c, q,
-    semi: v3(spec.semi),
+    wpos: positionWorld, nw: normalWorld, eye: cameraPosition, c, q,
+    semi: v3(boundSemi(spec)),
     look: uniform(new THREE.Vector4(spec.film, spec.milk, spec.veins, spec.gloss)),
     tint: v3(spec.tint), rim: v3(spec.rim), vein: v3(spec.vein), glow: v3(spec.glow),
   }) as never;
@@ -54,10 +74,9 @@ export function createEggShell(spec: EggShellSpec): EggShell {
   mat.fog = false;
   mat.name = 'egg-shell';
 
-  const geo = new THREE.SphereGeometry(1, 48, 32);
+  const geo = shellGeometry(spec);
   const object = new THREE.Mesh(geo, mat);
   object.name = 'EggShell';
-  object.scale.set(spec.semi[0] * MESH_PAD, spec.semi[1] * MESH_PAD, spec.semi[2] * MESH_PAD);
   object.castShadow = false;
   object.receiveShadow = false;
   object.frustumCulled = true;

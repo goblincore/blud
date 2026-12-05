@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/egg-shell-look.test.ts
 
 import { describe, expect, it } from 'vitest';
-import { EGGWALKER_SHELL, shellPlacement } from './egg-shell-look';
+import { EGGWALKER_SHELL, shellPlacement, shellSurfacePoint } from './egg-shell-look';
 import { qFromAxisAngle } from './vec';
 import { characterEntry } from './character-registry';
 
@@ -32,5 +32,35 @@ describe('egg-shell-look', () => {
       const r = (f.pos[0] / a) ** 2 + (f.pos[1] / b) ** 2 + (f.pos[2] / c) ** 2;
       expect(r).toBeLessThan(1);
     }
+  });
+
+  describe('the imperfect egg (owner: "not a perfect elongated orb")', () => {
+    const { semi, shape } = EGGWALKER_SHELL;
+    const at = (zf: number, ang: number) => {
+      const k = Math.sqrt(1 - zf * zf);
+      return shellSurfacePoint(semi, shape, [k * Math.sin(ang), k * Math.cos(ang), zf]);
+    };
+    const height = (zf: number) => at(zf, 0)[1] - at(zf, Math.PI)[1];
+    it('is no shape at all without a shape', () => {
+      expect(shellSurfacePoint(semi, undefined, [0, 1, 0])).toEqual([0, semi[1], 0]);
+    });
+    it('is fatter at the rear than at the nose', () => {
+      expect(height(-0.6)).toBeGreaterThan(height(0.6) * 1.15);
+    });
+    it('is flatter underneath than on top, and its nose droops', () => {
+      expect(-at(0, Math.PI)[1]).toBeLessThan(at(0, 0)[1]);
+      expect(at(0.8, 0)[1] + at(0.8, Math.PI)[1]).toBeLessThan(at(0, 0)[1] + at(0, Math.PI)[1]);
+    });
+    it('stays within 20% of the plain ellipsoid everywhere (the kit frame and the flesh inside are fitted to it)', () => {
+      for (let i = 0; i < 400; i++) {
+        const zf = -0.98 + 1.96 * ((i * 0.618) % 1), a = 2 * Math.PI * ((i * 0.377) % 1);
+        const k = Math.sqrt(1 - zf * zf);
+        const u = [k * Math.sin(a), k * Math.cos(a), zf] as const;
+        const p = shellSurfacePoint(semi, shape, u);
+        const r = Math.hypot(p[0] / semi[0], p[1] / semi[1], p[2] / semi[2]);
+        expect(r).toBeGreaterThan(0.75);
+        expect(r).toBeLessThan(1.2);
+      }
+    });
   });
 });
