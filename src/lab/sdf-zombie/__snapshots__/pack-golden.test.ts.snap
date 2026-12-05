@@ -54,6 +54,8 @@ exports[`packBody byte pin > goblin-home.blob packs the pinned bytes 1`] = `"e21
 
 exports[`packBody byte pin > gorehound.blob packs the pinned bytes 1`] = `"ee09e397f85a38cb"`;
 
+exports[`packBody byte pin > grotesque.blob packs the pinned bytes 1`] = `"0d5a575b71c39138"`;
+
 exports[`packBody byte pin > gutcrawler.blob packs the pinned bytes 1`] = `"e943b18546481ef3"`;
 
 exports[`packBody byte pin > imp.blob packs the pinned bytes 1`] = `"713c0d8443ec8666"`;

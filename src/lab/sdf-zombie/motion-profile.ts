@@ -346,6 +346,8 @@ export const CULTIST_PROFILE: MotionProfile = {
 /** The trooper (characters/trooper.blob): the soldier's skeleton under a
  *  hunched brute's flesh, so the soldier's gait, carry and injury verbatim. */
 export const TROOPER_PROFILE: MotionProfile = { ...SOLDIER_PROFILE, name: 'trooper' };
+/** The club-armed mutant on the trooper's skeleton (grotesque.blob): the soldier's motion until it gets its own. */
+export const GROTESQUE_PROFILE: MotionProfile = { ...SOLDIER_PROFILE, name: 'grotesque' };
 
 export const JUGGERNAUT_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,

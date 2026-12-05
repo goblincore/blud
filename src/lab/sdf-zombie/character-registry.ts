@@ -39,6 +39,7 @@ import minotaurBlobSrc from './characters/minotaur.blob?raw';
 import soldierBlobSrc from './characters/soldier.blob?raw';
 import juggernautBlobSrc from './characters/juggernaut.blob?raw';
 import trooperBlobSrc from './characters/trooper.blob?raw';
+import grotesqueBlobSrc from './characters/grotesque.blob?raw';
 import warbullBlobSrc from './characters/warbull.blob?raw';
 import femaleBlobSrc from './characters/female.blob?raw';
 import gargoyleBlobSrc from './characters/gargoyle.blob?raw';
@@ -65,7 +66,7 @@ import impBlobSrc from './characters/imp.blob?raw';
 import cerebraxBlobSrc from './characters/cerebrax.blob?raw';
 import tallowBlobSrc from './characters/tallow.blob?raw';
 import {
-  ZOMBIE_PROFILE, SOLDIER_PROFILE, JUGGERNAUT_PROFILE, TROOPER_PROFILE, WARBULL_PROFILE, TWINHEAD_PROFILE, BUTCHER_PROFILE, FLAYER_PROFILE, DEADEYE_PROFILE, GOREHOUND_PROFILE, GUTCRAWLER_PROFILE, GIBBET_PROFILE, CHAIR_PROFILE, GAMER_PROFILE, motionProfileFor, type MotionProfile,
+  ZOMBIE_PROFILE, SOLDIER_PROFILE, JUGGERNAUT_PROFILE, TROOPER_PROFILE, GROTESQUE_PROFILE, WARBULL_PROFILE, TWINHEAD_PROFILE, BUTCHER_PROFILE, FLAYER_PROFILE, DEADEYE_PROFILE, GOREHOUND_PROFILE, GUTCRAWLER_PROFILE, GIBBET_PROFILE, CHAIR_PROFILE, GAMER_PROFILE, motionProfileFor, type MotionProfile,
 } from './motion-profile';
 
 /** A face sheet's texture and its crop. `mean` is the level the shader
@@ -312,6 +313,13 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     kitSheds: true,
     face: { ...bakedFace('soldier-face.png'), mean: 0.5035671273079847 },
     profile: TROOPER_PROFILE,
+  },
+  // The club-armed mutant (owner's pick off the SD 1.5 concepts, docs/dev-notes/2026-12-03-trooper/): the trooper's
+  // skeleton, lopsided flesh, no kit yet (the shoulder growths come later in Blender). The soldier's face until its own.
+  grotesque: {
+    name: 'grotesque', src: grotesqueBlobSrc,
+    face: { ...bakedFace('soldier-face.png'), mean: 0.5035671273079847 },
+    profile: GROTESQUE_PROFILE,
   },
   // The soldier's power-armoured chaingunner variant: soldier.blob scaled
   // (see juggernaut.blob's header) under his own WAM kit. Until

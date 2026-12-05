@@ -1,0 +1,214 @@
+# GROTESQUE — a soldier mutated past armour into a lopsided brute (owner,
+# 2026-12-05, picking two SD 1.5 concepts painted over warp.py's "club arm"
+# body: "promising ... interesting to develop further in blender and in game
+# ... more like mutant grotesques but that's fine"). The concepts:
+# .lab-tmp/trooper/ideas9/w1-graft-0.png, w1-scrap-0.png; the scripts in
+# docs/dev-notes/2026-12-03-trooper/ (warp.py built the body they were
+# painted on; this file is that body, tuned and commented).
+#
+# THE READ, in three beats: ONE ARM — the right arm is a club of fused,
+# veined flesh three times the other's girth, its fist hanging to the knee;
+# THE OTHER ARM — the left is withered, a thin stick by comparison, with
+# branching growths off its shoulder (the Blender kit's, later); THE
+# TROUSERS — below the waist he is still the conscript, olive trousers to
+# the boots, which is all that is left of the soldier.
+#
+# THE TROOPER'S SKELETON (trooper.blob: the soldier's bones, names and
+# lengths, hunched), so gait.ts, carry.ts, rig-bind and the soldier-family
+# injury code apply unchanged. All the asymmetry is in the flesh: every arm
+# and leg prim is one-sided (`side=l|r`), never `mirror`.
+model grotesque
+  height 1.95
+  stance humanoid
+
+skeleton
+  # The trooper's skeleton, unchanged (see trooper.blob for every number).
+  # The soldier's pelvis height: legs are unchanged, so the soles stay on y=0.
+  root pelvis at 0.996029 len=0.12
+
+  # THE HUNCH. Pitches are each bone's absolute direction, +z forward
+  # (blob-compile dirVector). The soldier stands at -1/-1/0/0/2. Here the
+  # spine bows forward progressively, as the zombie's does (its spine 6.8,
+  # neck 19.3), but the lower back stays nearly upright so the hips and the
+  # march gait under them are the soldier's: the curve lives in the chest
+  # and neck, which is where a brute's weight hangs.
+  bone spine1 parent=pelvis dir=up pitch=3  len=0.192
+  bone chest  parent=spine1 dir=up pitch=14 len=0.204
+  bone spine2 parent=chest  dir=up pitch=22 len=0.072
+  # The neck shortened 0.096 -> 0.066 and thrown forward 34 deg: the head
+  # hangs IN FRONT of the yoke rather than on top of it. With the traps below
+  # rising to it, this is the "no neck" read of the brute.
+  bone neck   parent=spine2 dir=up pitch=34 len=0.066
+  # The skull pitched back to 4 so the face looks ahead, not at the floor,
+  # after the neck's lean.
+  bone skull  parent=neck   dir=up pitch=4  len=0.264
+
+  mirror
+    # side 0.048 -> 0.058, len 0.12 -> 0.13: the chest below is ~10% wider
+    # than the soldier's, and the shoulder socket must stay proud of it (the
+    # goblin lesson soldier.blob records).
+    bone clavicle parent=spine2  side=0.058 dir=side  len=0.13
+    # tilt 8 -> 11: the arms hang out off a wider lat spread, the brute's
+    # stance, and keep their daylight past the bigger waist.
+    bone upperarm parent=clavicle dir=down tilt=11 pitch=4  len=0.312
+    bone forearm  parent=upperarm dir=down tilt=4 pitch=10  len=0.288
+    bone hand     parent=forearm  dir=down pitch=6          len=0.114
+    # Legs: the soldier's lengths and angles (the march is his); the hips
+    # 0.0816 -> 0.092 apart so the heavier thighs below do not fuse at the
+    # crotch (the juggernaut's HIP factor, for the same reason).
+    bone thigh    parent=pelvis dir=down tilt=2 side=0.092 len=0.456
+    bone shin     parent=thigh  dir=down tilt=2            len=0.504
+    bone foot     parent=shin   dir=fwd                    len=0.156
+  end
+
+body
+  # ============================================================
+  # TORSO — the trooper's barrel, flayed, with the hump slid over the RIGHT
+  # shoulder (the club's side) so the head hangs off-centre, in front of
+  # and beside it: the lopsided read starts at the neck.
+  # ============================================================
+  blob torso on pelvis at=0.40 r=0.1704 wide=1.05 tall=0.90 deep=0.84 blend=0.012 color=5c5d41
+  bar  torso on spine1 from=0.40 to=1.00 r=0.1548 r2=0.158 deep=0.86 blend=0.0096
+  bar  torso on chest  from=0.15 to=0.95 r=0.170 r2=0.190 wide=1.08 deep=0.90 blend=0.012
+  # The trooper's central trap hump, kept smaller: the mass moved right.
+  blob torso on spine2 at=0.80 offset=(0,0.030,-0.060) r=0.090 wide=1.20 tall=0.80 deep=0.95 blend=0.028
+  # THE RIGHT HUMP: x -0.11 is the body's right. blend 0.06 is wide on
+  # purpose: it fuses into the shoulder and neck like poured flesh, the
+  # "less rigid, more gooey" the owner asked for, not a ball sitting on him.
+  blob torso on spine2 at=0.70 offset=(-0.11,0.02,-0.05) r=0.15 wide=1.2 tall=1.1 blend=0.06
+  # ...swallowing the right side of the neck, so the jaw sits on the mass.
+  blob torso on neck at=0.60 offset=(-0.07,0,0.01) r=0.09 blend=0.05
+  # ...and rising past the shoulder line toward the ear, as in both concepts,
+  # where the mass tops out level with the jaw.
+  blob torso on neck at=1.00 offset=(-0.10,0.02,-0.04) r=0.10 blend=0.05
+  # The right pectoral swollen with it, falling into the club.
+  blob torso on chest at=0.25 offset=(-0.08,0,0.10) r=0.10 deep=0.8 blend=0.05
+
+  # ============================================================
+  # THE CLUB (right arm). The trooper's arm prims x1.55, then three blended
+  # masses on top: the bicep, the forearm (the widest point, as in both
+  # concepts) and a fist that hangs past the hand bone to the knee.
+  # ============================================================
+  blob arm on upperarm at=0.06 r=0.1922 tall=1.05 blend=0.012 side=r
+  bar  arm on upperarm from=0.12 to=0.95 r=0.1643 r2=0.1116 blend=0.0096 side=r
+  blob arm on upperarm at=0.45 offset=(-0.03,0,-0.03) r=0.13 blend=0.05 side=r
+  blob arm on forearm  at=0.00 r=0.1240 blend=0.0072 side=r
+  bar  arm on forearm  from=0.05 to=0.95 r=0.1457 r2=0.0850 blend=0.0096 side=r
+  blob arm on forearm  at=0.35 offset=(0,0,0.02) r=0.14 wide=1.1 deep=1.2 blend=0.05 side=r
+  # KNOBS: v1's club was one smooth sausage (a balloon, the owner's complaint
+  # about the growth round). Both concepts show a knotted mass, so four lumps
+  # sit proud of it at TIGHT blends (0.025-0.03): they bulge the outline at
+  # every yaw instead of melting back into the sleeve.
+  blob arm on upperarm at=0.25 offset=(-0.09,0,0.07) r=0.10 blend=0.025 side=r
+  blob arm on upperarm at=0.80 offset=(0.05,0,-0.11) r=0.095 blend=0.025 side=r
+  blob arm on forearm  at=0.20 offset=(-0.10,0,-0.05) r=0.10 blend=0.025 side=r
+  blob arm on forearm  at=0.65 offset=(0.05,0,0.10) r=0.08 blend=0.02 side=r
+  # (v2: the forearm mass moved up the bone, at 0.55 -> 0.35, r 0.15 ->
+  # 0.14: at 0.55 it reached past the wrist and swallowed the fist again.)
+  # THE FIST: v1's two wide-blended orbs merged into the sleeve's rounded
+  # end, so there was no hand. Now the wrist pinches (the forearm bar's r2
+  # above, 0.0961 -> 0.085) and the fist is its own mass at a tight blend,
+  # pushed forward (+z) as the concepts' knuckles are, with the curled
+  # fingers a flattened roll under them.
+  blob arm on hand at=0.55 offset=(0.01,0,0.04) r=0.12 wide=1.15 tall=1.0 deep=1.1 blend=0.018 side=r
+  blob arm on hand at=0.92 offset=(0.02,0,0.05) r=0.075 wide=1.3 tall=0.8 blend=0.018 side=r
+
+  # ============================================================
+  # THE WITHERED ARM (left): the trooper's x0.75. Thin enough that the club
+  # reads as three times its girth from the front.
+  # ============================================================
+  blob arm on upperarm at=0.06 r=0.0930 tall=1.05 blend=0.012 side=l
+  bar  arm on upperarm from=0.12 to=0.95 r=0.0795 r2=0.0540 blend=0.0096 side=l
+  blob arm on forearm  at=0.00 r=0.0600 blend=0.0072 side=l
+  bar  arm on forearm  from=0.05 to=0.95 r=0.0705 r2=0.0465 blend=0.0096 side=l
+  blob arm on hand at=0.55 offset=(0,0,0.0096) r=0.0525 blend=0.006 side=l
+
+  # ============================================================
+  # LEGS — the conscript's olive trousers. The right leg a little heavier
+  # (x1.08) under the club's weight. Boots: the soldier's barefoot line
+  # (soldier.blob keeps it for exactly this) in boot leather, since this
+  # body has no kit boot to stand in.
+  # ============================================================
+  blob leg on thigh at=0.00 r=0.1180 deep=1.05 blend=0.0096 side=l core color=5c5d41
+  bar  leg on thigh from=0.02 to=1.00 r=0.1140 r2=0.0840 deep=1.05 blend=0.0084 side=l color=5c5d41
+  bar  leg on shin from=0.08 to=1.00 r=0.0860 r2=0.0600 blend=0.0072 side=l color=676549
+  blob leg on thigh at=0.00 r=0.1274 deep=1.05 blend=0.0096 side=r core color=5c5d41
+  bar  leg on thigh from=0.02 to=1.00 r=0.1231 r2=0.0907 deep=1.05 blend=0.0084 side=r color=5c5d41
+  bar  leg on shin from=0.08 to=1.00 r=0.0929 r2=0.0648 blend=0.0072 side=r color=676549
+  blob leg on foot at=0.40 offset=(0.004,-0.094,0.020) r=0.050 wide=1.0 tall=0.75 deep=1.60 blend=0.008 side=l color=2b2a24
+  blob leg on foot at=0.40 offset=(-0.004,-0.094,0.020) r=0.052 wide=1.0 tall=0.75 deep=1.60 blend=0.008 side=r color=2b2a24
+
+  # Neck: the trooper's.
+  bar head on neck from=0.05 to=0.95 r=0.074 deep=1.10 blend=0.0072
+
+bones
+  ratio 0.38
+  # The soldier's skull bones: the head is the same size.
+  blob head on skull at=0.45 r=0.080 wide=0.94 tall=1.10 deep=1.06
+  blob head on skull at=0.18 offset=(0,-0.022,0.035) r=0.052 wide=0.90 tall=0.78 deep=1.00
+
+  # The soldier's cage, x widened 8% to follow the chest (0.120 -> 0.130,
+  # 0.132 -> 0.143, 0.112 -> 0.121); z kept, since deep grew too.
+  bar torso on chest from=0.78 to=0.78 offset=(0,0,-0.052) tip=(0.130,-0.010,0.045) bend=(0.020,0,0.018) r=0.010 both
+  bar torso on chest from=0.78 to=0.78 offset=(0.130,-0.010,-0.007) tip=(-0.130,0.010,0.070) bend=(0,0,0.018) r=0.010 both
+  bar torso on chest from=0.55 to=0.55 offset=(0,0,-0.054) tip=(0.143,-0.014,0.048) bend=(0.022,0,0.020) r=0.011 both
+  bar torso on chest from=0.55 to=0.55 offset=(0.143,-0.014,-0.006) tip=(-0.143,0.014,0.074) bend=(0,0,0.020) r=0.011 both
+  bar torso on chest from=0.32 to=0.32 offset=(0,0,-0.052) tip=(0.121,-0.020,0.045) bend=(0.018,0,0.016) r=0.010 both
+  bar torso on chest from=0.32 to=0.32 offset=(0.121,-0.020,-0.007) tip=(-0.121,0.020,0.066) bend=(0,0,0.016) r=0.010 both
+  bar torso on chest from=0.28 to=0.88 r=0.013 offset=(0,0,0.092)
+  bar torso on chest from=0.18 to=0.95 r=0.015 offset=(0,0,-0.082)
+
+# The soldier's face block and sheet for now: the SD 1.5 face (fanged,
+# bulging-eyed, per the concepts) comes after the proportions are approved.
+face
+  headRadius 0.09
+  headWidth  0.980
+  headHeight 1.150
+  headDepth  1.050
+  jawWidth   0.860
+  jawHeight  0.900
+  jawDrop    0.072
+  jawJut     0.0520
+  noseLength 0.0372
+  noseWidth  1.085
+  noseDrop   0.0168
+  browHeavy  0.0220
+  browRise   0.042
+  headBlend  0.006
+  headRise   0
+  headLead   0
+
+sheet
+  image       soldier-face.png
+  decal       1
+  blendLuma   0
+  projScaleX  0.210
+  projScaleY  0.210
+  projCentreX 0.50
+  projCentreY 0.510
+  eyeGlowAmp  2.2
+  eyeGlowCut  0.55
+  eyeGlowRedOnly 1
+  texRelief   1.050
+  texStrength 1
+  projSpherical 0
+  faceForward 1
+
+# FLAYED FLESH (the concepts: dark red-brown, veined, the club a darker
+# maroon; v1 at 0.42/0.62 rendered salmon pink, so darkened). The base the soldier family's skin shader shades; the veins and
+# the club's lumpy texture come later in the body normal map and the SD skin.
+palette
+  surfaceNoiseAmp 0.08
+  silhouetteNoiseAmp 0.020
+  baseColor     0.30 0.13 0.11
+  deepColor     0.45 0.06 0.06
+  charColor     0.16 0.09 0.08
+  fatColor      0.48 0.20 0.16
+  specIntensity 0.55
+  specRoughness 0.36
+  fresnelBoost  1.2
+  translucency  0.22
+  wetness       0.80
+  mottleAmp     0.24
+  mottleScale   2.4
+  mottleColor   0.30 0.10 0.12

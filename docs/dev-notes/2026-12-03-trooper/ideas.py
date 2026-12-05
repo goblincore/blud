@@ -81,6 +81,28 @@ SCIFI = {
     'grown': 'power armour grown into a living body, bone plates rooted in swollen grey flesh, veins as tubes, blood weeping at the seams',
 }
 
+# Round 7 (owner: "all a bit too generic. they need to be more body horror and asymmetrical even, or less rigid and
+# more gooey and tumorous"). Painted over growths.py's lopsided bodies (--base growA|growB|growC), so the asymmetry is
+# in the volumes SD starts from, not only in the words. He stays the soldier through SCRAPS of his olive armour
+# sinking into the flesh, not a suit of it.
+H_STYLE = ', asymmetrical body horror, horror game enemy concept art, full body, grey background'
+H_NEG = ('symmetrical, armour suit, robot, mech, knight, medieval, clean, dry, clothes, text, watermark, cartoon, anime, '
+         'chrome, gun, weapon, blurry, cropped, multiple people, scenery')
+HORROR = {
+    'tumour': 'a soldier swallowed by tumours, lopsided swollen masses of wet grey and pink flesh bursting from his shoulder, olive armour scraps sinking into the goo',
+    'melt': 'a melting undead soldier, flesh sloughing and dripping like wax, one arm grossly swollen, olive armour plates half absorbed, glistening slime',
+    'graft': 'a mutated soldier, a mass of extra flesh, teeth and eyes growing over one side of his body, pustules, veins, a cracked olive chest plate in the meat',
+    'bloat': 'a bloated mutant soldier covered in lumpy cysts and tumours, one huge swollen club arm, slick wet skin, tubes and armour scraps in the flesh',
+    'split': 'a soldier split open by growths, ribcage bursting outward on one side, strands of sinew, oozing yellow goo, scraps of olive power armour',
+    'colony': 'a soldier overgrown by a flesh colony, clusters of bulbous sacs and polyps on one shoulder and side, dripping slime, olive armour shards',
+    # The owner's visual reference (2026-12-04): the 1989 body-horror film of a man turning into scrap metal. Described,
+    # not named: rusted scrap, cables and pipes erupting through wet torn flesh, grimy, often grainy black and white.
+    'scrap': 'a soldier whose flesh erupts with rusted scrap metal, pipes, wires and machine parts bursting through torn skin on one side, oily black fluid',
+    'cables': 'an undead soldier overgrown by tangled cables, wires and rusted pipes growing out of his flesh, a drill in place of one hand, grimy',
+    'fused': 'flesh and scrap iron fused together, rusted gears and bolts in swollen wet skin, metal spikes splitting his back, oozing, olive armour scraps',
+    'grainy': 'grainy black and white photograph, a man mutating into scrap metal, cables and pipes bursting from his body, rust, oil, harsh light',
+}
+
 F_STYLE = ('extreme close-up front view of the whole face filling the frame, centred, flat even light, plain white '
            'background, horror film practical effects, photograph, ')
 F_NEG = ('text, watermark, logo, cartoon, anime, drawing, painting, illustration, hands, hat, helmet, hair, beard, '
@@ -129,7 +151,7 @@ if 'armour' in a.what:
             for s in seeds:
                 run(text + A_STYLE, A_NEG, lit, depth, a.far, a.hold, s, f'{a.out}/armour-{look}-{s}-view{k}.png')
 if 'pieces' in a.what:
-    stem = {'bare': 'trooper', 'kitted': 'trooper-kitted', 'nohelm': 'trooper-nohelm'}[a.base]
+    stem = {'bare': 'trooper', 'kitted': 'trooper-kitted', 'nohelm': 'trooper-nohelm'}.get(a.base, f'trooper-{a.base}')
     for k in ((0, 1) if a.side else (0,)):
         lit = Image.open(f'{a.views}/{stem}-view{k}-lit.png').convert('RGB')
         depth = Image.open(f'{a.views}/{stem}-view{k}-depth.png').convert('RGB')
@@ -138,7 +160,7 @@ if 'pieces' in a.what:
             for s in seeds:
                 run(text + P_STYLE, P_NEG, lit, depth, a.far, a.hold, s, f'{a.out}/{a.base}-{look}-{s}-view{k}.png', a.cend)
 if 'scifi' in a.what:
-    stem = {'bare': 'trooper', 'kitted': 'trooper-kitted', 'nohelm': 'trooper-nohelm'}[a.base]
+    stem = {'bare': 'trooper', 'kitted': 'trooper-kitted', 'nohelm': 'trooper-nohelm'}.get(a.base, f'trooper-{a.base}')
     for k in ((0, 1) if a.side else (0,)):
         lit = Image.open(f'{a.views}/{stem}-view{k}-lit.png').convert('RGB')
         depth = Image.open(f'{a.views}/{stem}-view{k}-depth.png').convert('RGB')
@@ -146,6 +168,29 @@ if 'scifi' in a.what:
             if pick and look not in pick: continue
             for s in seeds:
                 run(text + S_STYLE, S_NEG, lit, depth, a.far, a.hold, s, f'{a.out}/{a.base}-{look}-{s}-view{k}.png', a.cend)
+if 'horror' in a.what:
+    if a.base.startswith('w'):
+        # warp.py's malformed bodies (views/<w1|w2|w3>/, rendered from their own .blob): the plain grey lit picture
+        # mottled and tinted to dead flesh first, so SD does not keep it as smooth plastic (growths.py's lesson).
+        import numpy as np
+        from PIL import ImageFilter
+        lit0 = np.asarray(Image.open(f'{a.views}/{a.base}/trooper-view0-lit.png').convert('L'), np.float32) / 255
+        rng = np.random.default_rng(3); h, w = lit0.shape; f = np.zeros((h, w), np.float32)
+        for sc, amp in ((24, 0.30), (6, 0.15)):
+            nz = Image.fromarray((rng.random((h // sc + 2, w // sc + 2)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
+            f += (np.asarray(nz.filter(ImageFilter.GaussianBlur(2)), np.float32) / 255 - 0.5) * 2 * amp
+        on = lit0 < 0.999
+        col = np.where(on[..., None], (lit0 * (0.85 + f))[..., None] * np.array([0.62, 0.52, 0.50]), 1.0)
+        lit = Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8))
+        depth = Image.open(f'{a.views}/{a.base}/trooper-view0-depth.png').convert('RGB')
+    else:
+        stem = f'trooper-{a.base}' if a.base.startswith('grow') else 'trooper'
+        lit = Image.open(f'{a.views}/{stem}-view0-lit.png').convert('RGB')
+        depth = Image.open(f'{a.views}/{stem}-view0-depth.png').convert('RGB')
+    for look, text in HORROR.items():
+        if pick and look not in pick: continue
+        for s in seeds:
+            run(text + H_STYLE, H_NEG, lit, depth, a.far, a.hold, s, f'{a.out}/{a.base}-{look}-{s}.png', a.cend)
 if 'face' in a.what:
     lit = Image.open(f'{a.views}/trooper-head-lit.png').convert('RGB')
     depth = Image.open(f'{a.views}/trooper-head-depth.png').convert('RGB')
