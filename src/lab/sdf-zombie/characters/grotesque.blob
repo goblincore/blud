@@ -158,8 +158,8 @@ bones
   bar torso on chest from=0.28 to=0.88 r=0.013 offset=(0,0,0.092)
   bar torso on chest from=0.18 to=0.95 r=0.015 offset=(0,0,-0.082)
 
-# The soldier's face block and sheet for now: the SD 1.5 face (fanged,
-# bulging-eyed, per the concepts) comes after the proportions are approved.
+# The soldier's face block (the head under the painted sheet below; the fangs and the eyes are paint), with the
+# brow ridge cut 0.022 -> 0.008: under the painted face it caught the light as a bright ring above the eyes.
 face
   headRadius 0.09
   headWidth  0.980
@@ -172,38 +172,40 @@ face
   noseLength 0.0372
   noseWidth  1.085
   noseDrop   0.0168
-  browHeavy  0.0220
+  browHeavy  0.0080
   browRise   0.042
   headBlend  0.006
   headRise   0
   headLead   0
 
+# A PASTED-ON PAINTED FACE (`decal 1`, the soldier's kind of sheet): SD 1.5 + the depth ControlNet painted the
+# 'graft' look over this head's own render (docs/dev-notes/2026-12-01-generated-skins/skin_face.py, seed 1: a bald,
+# scowling, fanged face like the concept's), and docs/dev-notes/2026-12-03-trooper/face_decal.py made the painting
+# itself the sheet, in the projection it was painted in. skin_face.py's own MULTIPLY sheet (`decal 0`, the
+# butcher's) was tried first: this head is the soldier's, with no sockets or mouth of its own for a multiplier to
+# darken, and it read as a bald mask with a ring for a brow and a ring for a mouth.
 sheet
-  image       soldier-face.png
+  image       grotesque-face.png
   decal       1
   blendLuma   0
-  projScaleX  0.210
-  projScaleY  0.210
+  projScaleX  0.326
+  projScaleY  0.478
   projCentreX 0.50
-  projCentreY 0.510
-  eyeGlowAmp  2.2
-  eyeGlowCut  0.55
-  eyeGlowRedOnly 0
-  texRelief   1.050
-  texStrength 1
-  projSpherical 0
-  faceForward 1
+  projCentreY 0.502
+  eyeGlowCut  0.99
+  eyeGlowAmp  0
 
 # FLAYED FLESH (the concepts: dark red-brown, veined, the club a darker
-# maroon; v1 at 0.42/0.62 rendered salmon pink, so darkened). The base the soldier family's skin shader shades; the veins and
-# the club's lumpy texture come later in the body normal map and the SD skin.
+# maroon. Base 0.42 rendered salmon pink, and 0.30 still did beside the painted face, so 0.21: the game's light and
+# tone map lift it a long way). The cracks and root-like veins are relief, not colour: the body normal map painted
+# by SD 1.5 (character-registry.ts `bodyNormal`, grotesque.detail's header).
 palette
   surfaceNoiseAmp 0.08
   silhouetteNoiseAmp 0.020
-  baseColor     0.30 0.13 0.11
-  deepColor     0.45 0.06 0.06
+  baseColor     0.21 0.075 0.065
+  deepColor     0.30 0.035 0.035
   charColor     0.16 0.09 0.08
-  fatColor      0.48 0.20 0.16
+  fatColor      0.34 0.12 0.10
   specIntensity 0.55
   specRoughness 0.36
   fresnelBoost  1.2
@@ -211,4 +213,4 @@ palette
   wetness       0.80
   mottleAmp     0.24
   mottleScale   2.4
-  mottleColor   0.30 0.10 0.12
+  mottleColor   0.15 0.05 0.06

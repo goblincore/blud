@@ -1,0 +1,6 @@
+# The grotesque's baked detail: none by hand yet. This file exists so scripts/bake-body-normal.ts lays out the body
+# normal ATLAS (the torso, the club arm and the withered arm) for the generated relief to be painted onto
+# (docs/dev-notes/2026-12-01-generated-skins/skin_body.py): the veins and the club's knots come from the painting.
+#
+#   npx tsx scripts/bake-body-normal.ts grotesque 512 256 --torso-r0 0.7 \
+#     --limb upperarm.r:0:1:0.34:96 --limb forearm.r:0:1:0.32:96 --limb upperarm.l:0:1:0.14:64 --limb forearm.l:0:1:0.12:64

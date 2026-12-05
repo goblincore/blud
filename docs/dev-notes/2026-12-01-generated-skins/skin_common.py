@@ -37,6 +37,11 @@ LOOKS = {
                   'a decayed corpse body, skin tight over the bones, rotted holes, exposed ribs'),
     'ghoul': ('a ghoul face, the nose cut off leaving two raw slits, torn cheeks, a lipless grin of long yellow teeth, grey dead skin',
               'a ghoul body, grey dead skin, torn flesh, long scratches'),
+    # The grotesque (owner's picks, 2026-12-05: .lab-tmp/trooper/ideas9/w1-graft-0.png and w1-scrap-0.png).
+    'graft': ('a mutated bald man face, bulging bloodshot eyes with red irises, a gaping lipless mouth of long jagged fangs, raw dark red veined flesh, swollen lumpy cheeks',
+              'a mutated body of raw dark red flesh, knotted lumpy tumorous muscle, thick swollen veins, wet glistening'),
+    'scrap': ('a mutated face of dark brown cracked flesh, deep sunken red eyes, a drooling mouth of long jagged fangs, black veins branching like roots',
+              'a mutated body of dark brown cracked flesh, black veins branching like tree roots across it, knotted lumps, crusted blood'),
     'wax': ('a face of melting tallow wax, features running downward in drips, violet veins, black tears',
             'a body of melting tallow wax, skin running downward in long drips, violet veins under the skin'),
 }

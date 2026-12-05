@@ -315,10 +315,16 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     profile: TROOPER_PROFILE,
   },
   // The club-armed mutant (owner's pick off the SD 1.5 concepts, docs/dev-notes/2026-12-03-trooper/): the trooper's
-  // skeleton, lopsided flesh, no kit yet (the shoulder growths come later in Blender). The soldier's face until its own.
+  // skeleton, lopsided flesh, no kit yet (the shoulder growths come later in Blender). Its face and skin are SD 1.5
+  // paintings (docs/dev-notes/2026-12-01-generated-skins/).
   grotesque: {
     name: 'grotesque', src: grotesqueBlobSrc,
-    face: { ...bakedFace('soldier-face.png'), mean: 0.5035671273079847 },
+    // The cracked, root-veined flesh: SD 1.5's 'scrap' look (skin_common.py) painted over the four body views and
+    // carried onto the baked atlas (grotesque-body-n.png, from characters/grotesque.detail) by skin_body.py, depth 30.
+    bodyNormal: { url: '/assets/lab/grotesque-scrap-body-n.png', meta: '/assets/lab/grotesque-scrap-body-n.json', strength: 1 },
+    // A pasted-on painted face (decal 1, docs/dev-notes/2026-12-03-trooper/face_decal.py over skin_face.py's 'graft'
+    // seed 1). Its mean measured as the game's applyMeanOf does: luminance over texels with alpha >= 8.
+    face: { ...bakedFace('grotesque-face.png'), mean: 0.152327 },
     profile: GROTESQUE_PROFILE,
   },
   // The soldier's power-armoured chaingunner variant: soldier.blob scaled
