@@ -63,6 +63,7 @@ import venusBlobSrc from './characters/venus.blob?raw';
 import impBlobSrc from './characters/imp.blob?raw';
 import cerebraxBlobSrc from './characters/cerebrax.blob?raw';
 import tallowBlobSrc from './characters/tallow.blob?raw';
+import eggwalkerBlobSrc from './characters/eggwalker.blob?raw';
 import {
   ZOMBIE_PROFILE, SOLDIER_PROFILE, JUGGERNAUT_PROFILE, WARBULL_PROFILE, TWINHEAD_PROFILE, BUTCHER_PROFILE, FLAYER_PROFILE, DEADEYE_PROFILE, GOREHOUND_PROFILE, GUTCRAWLER_PROFILE, GIBBET_PROFILE, CHAIR_PROFILE, GAMER_PROFILE, motionProfileFor, type MotionProfile,
 } from './motion-profile';
@@ -512,6 +513,14 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     bodyNormal: { url: '/assets/lab/cerebrax-body-n.png', meta: '/assets/lab/cerebrax-body-n.json', strength: 1 },
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('cerebrax'),
+  },
+  // THE FLESH MECH (eggwalker.blob's header): a translucent egg of flesh on two reverse-jointed machine legs, a
+  // cannon under its nose. The curled mass inside the egg, the cradle and its cord are the .blob; the shell, the legs,
+  // the frame and the weapons are to be Blender kit (assets-source/eggwalker-kit/). No face sheet: it has no head.
+  eggwalker: {
+    name: 'eggwalker', src: eggwalkerBlobSrc,
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('eggwalker'),
   },
   // The cacodemon-style floater (teratoma.blob's header): a flesh ball in the
   // .blob, its folds and veins in the baked body normal map, and the hard parts
