@@ -380,6 +380,26 @@ export const TALLOW_STOMP: GaitProfile = {
   rockAmp: 0.025,
 };
 
+/** The grotesque's march (characters/grotesque.blob): the soldier's walk clip on the legs (it is the trooper's
+ *  skeleton), with REACH arms at a zero rest pitch so the club and the withered arm HANG and swing, and the swing's arm
+ *  pivot (motion.ts runs it only for the reach style) can throw the club. MARCH carries a gun ('carry'): on it every
+ *  attack rendered as a statue, the tallow's lesson (TALLOW_STOMP). The club's weight shows as a wider roll onto each
+ *  planted leg than the soldier's, with the shoulders following it. */
+export const GROTESQUE_MARCH: GaitProfile = {
+  ...MARCH,
+  name: 'grotesque-march',
+  armStyle: 'reach',
+  reachPitch: 0,
+  reachElbowDrop: 0,
+  reachShoulderUp: 0,
+  reachBobAmp: 0.030,
+  reachSwayAmp: 0.030,
+  reachSwing: 0.14,
+  swayAmp: 0.06,
+  shoulderSway: 0.7,
+  rockAmp: 0.02,
+};
+
 /** The cultist's GLIDE: the shamble with the legs hidden. Under a floor-length
  *  robe the shamble's stride pushed the knees up to 14 cm outside the skirt
  *  cone (cultist-blob.test.ts measures it) and a thigh broke the cloth in

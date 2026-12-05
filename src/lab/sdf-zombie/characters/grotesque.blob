@@ -188,7 +188,7 @@ sheet
   projCentreY 0.510
   eyeGlowAmp  2.2
   eyeGlowCut  0.55
-  eyeGlowRedOnly 1
+  eyeGlowRedOnly 0
   texRelief   1.050
   texStrength 1
   projSpherical 0

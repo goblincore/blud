@@ -5,7 +5,7 @@
 // (and, later, by the game's spawn table). Pure data; THREE-free — the prop
 // is a URL and a grip spec, the view loads it.
 import type { FleshJiggleSpec } from './flesh-jiggle';
-import { SHAMBLE, SHAMBLE_CARRY, PROWL, PROWL_QUICK, IMP_PROWL, PROWL_CARRY, GOBLIN_WALK, GOBLIN_RUN, MARCH, RUN, STOMP, TALLOW_STOMP, GLIDE_CARRY, STALK, GOREHOUND, CRAWL_DRAG, GIBBET_STALK, CHAIR_WADDLE, HOVER, CEREBRAX_STRIDE, type ArmStyle, type GaitJointName, type GaitProfile } from './gait';
+import { SHAMBLE, SHAMBLE_CARRY, PROWL, PROWL_QUICK, IMP_PROWL, PROWL_CARRY, GOBLIN_WALK, GOBLIN_RUN, MARCH, GROTESQUE_MARCH, RUN, STOMP, TALLOW_STOMP, GLIDE_CARRY, STALK, GOREHOUND, CRAWL_DRAG, GIBBET_STALK, CHAIR_WADDLE, HOVER, CEREBRAX_STRIDE, type ArmStyle, type GaitJointName, type GaitProfile } from './gait';
 import type { CarryName } from './carry';
 import { WANDER_TUNING } from './wander';
 import type { JoystickSpec } from './joystick';
@@ -346,8 +346,25 @@ export const CULTIST_PROFILE: MotionProfile = {
 /** The trooper (characters/trooper.blob): the soldier's skeleton under a
  *  hunched brute's flesh, so the soldier's gait, carry and injury verbatim. */
 export const TROOPER_PROFILE: MotionProfile = { ...SOLDIER_PROFILE, name: 'trooper' };
-/** The club-armed mutant on the trooper's skeleton (grotesque.blob): the soldier's motion until it gets its own. */
-export const GROTESQUE_PROFILE: MotionProfile = { ...SOLDIER_PROFILE, name: 'grotesque' };
+/** The grotesque (characters/grotesque.blob): the club-armed mutant on the trooper's skeleton. A MELEE brute (owner,
+ *  2026-12-05: "melee club"), wired as the butcher is: the zombie's mind, every swing thrown with the club
+ *  (`armWeapon` R), on the soldier's legs (GROTESQUE_MARCH: the march clip with hanging reach arms). Not soldier family:
+ *  no gun to aim, drop or be disarmed of. */
+export const GROTESQUE_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE,
+  // The butcher's call: the zombie's ragdoll death is built for the zombie's bones.
+  physicsDeath: false,
+  name: 'grotesque',
+  burn: BURN_HEAVY,
+  gait: { walk: GROTESQUE_MARCH, run: GROTESQUE_MARCH },
+  runBand: { from: Infinity, to: Infinity },
+  // 1.2: a touch over the zombie's 1.15 and under the butcher's 1.45. The club is the threat, not the pace.
+  cruise: 1.2,
+  // Heavier than the soldier's 5.5: the club's weight drags him round.
+  turnRate: 3.0,
+  // 30: over the butcher's axe (25), three zombie bites (VITALS.zombieBite 10). A fist the size of a torso.
+  armWeapon: { side: 'R', damage: 30 },
+};
 
 export const JUGGERNAUT_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
