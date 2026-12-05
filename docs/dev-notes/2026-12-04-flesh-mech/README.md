@@ -71,6 +71,12 @@ a pilot fused into its cockpit), r6 `attach55-s1` (glowing red seams between pla
 - At 0.65 and 0.75 the walker is lost: the legs became one twisted stalk of cables and scrap (`milky65`), a scrap
   cage cradling a glossy pearl egg (`milky75`, the glossiest shell), a skeletal humanoid in glowing sinew
   (`milky65-s1`), and a dark cocoon of tangled cords with a pale head rising out (`milky75-s1`).
+- **Owner's picks (2026-12-05), all in `keep/`:** `milky55` is "a good base" for the walker. Three more stand as
+  SEPARATE enemy concepts, each with its own way of moving:
+  - `milky65`, the sac on one twisted stalk of cables and scrap: it could **float slightly above the ground**.
+  - `milky75-s1`, the dark cocoon of tangled cords with a pale head rising out: it could move by **hopping**.
+  - `milky75`, the glossy pearl egg held in a scrap cage.
+  (`milky55-s1`, the see-through sac on black legs, is kept beside `milky55` as the other walker candidate.)
 - So: **0.55 is the ceiling** for keeping the walker over this block-out. More seeds at 0.5-0.55 are the next cheap
   step, and the scrap wording in MILKY carries the late-80s scrap-in-flesh look into the legs without round 9.
 
