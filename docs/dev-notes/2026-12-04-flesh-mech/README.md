@@ -59,15 +59,29 @@ a pilot fused into its cockpit), r6 `attach55-s1` (glowing red seams between pla
 8. **The pull to four legs.** Almost every animal-ish result stood on 3 or 4 legs; "two legs" plus quadruped
    negatives helped, a block-out fixes it.
 
-## Next (not run: the machine was under load)
+## Round 10: the translucent pod (2026-12-05)
+
+`blockout.py --milky`, then `--prompt milky --far 0.55,0.65,0.75 --seeds 0,1` (sheet: `.lab-tmp/flesh-mech/sheet-r10.jpg`).
+
+- **`milky55-s1` is the closest to the brief so far**: a glassy, see-through membrane with a pale lobed mass inside
+  that does not resolve, red sinew cables laced over it, a dangling segmented spine with glowing threads, on two
+  heavy black reverse-jointed legs. It kept the walker and has the most rendered finish.
+- `milky55` (seed 0): a pale milky egg in vivid red veins with a warm glow at one point, a wire-mesh cage where the
+  cannon was, dark sinew legs sprouting wire hooks. Strong, but the membrane came out opaque.
+- At 0.65 and 0.75 the walker is lost: the legs became one twisted stalk of cables and scrap (`milky65`), a scrap
+  cage cradling a glossy pearl egg (`milky75`, the glossiest shell), a skeletal humanoid in glowing sinew
+  (`milky65-s1`), and a dark cocoon of tangled cords with a pale head rising out (`milky75-s1`).
+- So: **0.55 is the ceiling** for keeping the walker over this block-out. More seeds at 0.5-0.55 are the next cheap
+  step, and the scrap wording in MILKY carries the late-80s scrap-in-flesh look into the legs without round 9.
+
+## Next
 
 Run these one at a time when the machine is free; each image is about 2 minutes on MPS.
 
 ```
 P=~/.cache/blud-sd/venv/bin/python; D=docs/dev-notes/2026-12-04-flesh-mech; O=.lab-tmp/flesh-mech
-$P $D/blockout.py $O/blockout/egg-walker-milky.png --milky
-# round 10: the translucent pod with a dark shape inside, on scrap-and-sinew legs
-$P $D/concepts.py $O/r10 --over $O/blockout/egg-walker-milky.png --prompt milky --far 0.55,0.65,0.75 --seeds 0,1
+# more round 10 seeds at the strength that keeps the walker
+$P $D/concepts.py $O/r10 --over $O/blockout/egg-walker-milky.png --prompt milky --far 0.5,0.55 --seeds 2,3,4
 # round 9: the scrap-invading-flesh egg walker, colour and grainy black-and-white film
 $P $D/concepts.py $O/r9 --over $O/blockout/egg-walker-flesh.png --prompt scrap --far 0.65,0.75 --seeds 0,1
 $P $D/concepts.py $O/r9 --over $O/blockout/egg-walker-flesh.png --prompt scrapfilm --far 0.65,0.75 --seeds 0,1
