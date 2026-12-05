@@ -322,9 +322,10 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     // The cracked, root-veined flesh: SD 1.5's 'scrap' look (skin_common.py) painted over the four body views and
     // carried onto the baked atlas (grotesque-body-n.png, from characters/grotesque.detail) by skin_body.py, depth 30.
     bodyNormal: { url: '/assets/lab/grotesque-scrap-body-n.png', meta: '/assets/lab/grotesque-scrap-body-n.json', strength: 1 },
-    // A pasted-on painted face (decal 1, docs/dev-notes/2026-12-03-trooper/face_decal.py over skin_face.py's 'graft'
-    // seed 1). Its mean measured as the game's applyMeanOf does: luminance over texels with alpha >= 8.
-    face: { ...bakedFace('grotesque-face.png'), mean: 0.152327 },
+    // The CONCEPT's face, pasted on (decal 1): w1-graft-0's face, the owner's pick, projected onto the head from the
+    // front view it was painted over (docs/dev-notes/2026-12-03-trooper/concept_face.py). Its mean measured as the
+    // game's applyMeanOf does: luminance over texels with alpha >= 8.
+    face: { ...bakedFace('grotesque-face.png'), mean: 0.214885 },
     profile: GROTESQUE_PROFILE,
   },
   // The soldier's power-armoured chaingunner variant: soldier.blob scaled

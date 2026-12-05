@@ -2,7 +2,7 @@
   "generator": "scripts/bake-body-normal.ts",
   "character": "grotesque",
   "width": 512,
-  "height": 577,
+  "height": 769,
   "version": 2,
   "yMin": 0.8907,
   "yMax": 1.7472,
@@ -30,9 +30,9 @@
       "label": "upperarm.r",
       "kind": "limb",
       "head": [
-        -0.188,
-        1.5725,
-        0.0864
+        -0.1524,
+        1.7558,
+        0.0733
       ],
       "tail": [
         -0.2474,
@@ -41,7 +41,7 @@
       ],
       "rMax": 0.34,
       "row0": 257,
-      "rows": 96
+      "rows": 128
     },
     {
       "label": "forearm.r",
@@ -57,16 +57,33 @@
         0.1581
       ],
       "rMax": 0.32,
-      "row0": 353,
+      "row0": 385,
       "rows": 96
+    },
+    {
+      "label": "hand.r",
+      "kind": "limb",
+      "head": [
+        -0.2672,
+        0.984,
+        0.1581
+      ],
+      "tail": [
+        -0.2672,
+        0.8706,
+        0.1701
+      ],
+      "rMax": 0.24,
+      "row0": 481,
+      "rows": 48
     },
     {
       "label": "upperarm.l",
       "kind": "limb",
       "head": [
-        0.188,
-        1.5725,
-        0.0864
+        0.1583,
+        1.7252,
+        0.0755
       ],
       "tail": [
         0.2474,
@@ -74,8 +91,8 @@
         0.1081
       ],
       "rMax": 0.14,
-      "row0": 449,
-      "rows": 64
+      "row0": 529,
+      "rows": 80
     },
     {
       "label": "forearm.l",
@@ -91,8 +108,25 @@
         0.1581
       ],
       "rMax": 0.12,
-      "row0": 513,
+      "row0": 609,
       "rows": 64
+    },
+    {
+      "label": "hump",
+      "kind": "torso",
+      "head": [
+        -0.36,
+        1.58,
+        0
+      ],
+      "tail": [
+        0.14,
+        1.58,
+        0
+      ],
+      "rMax": 0.24,
+      "row0": 673,
+      "rows": 96
     }
   ],
   "backend": "gpu",

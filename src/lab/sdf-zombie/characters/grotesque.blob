@@ -178,12 +178,14 @@ face
   headRise   0
   headLead   0
 
-# A PASTED-ON PAINTED FACE (`decal 1`, the soldier's kind of sheet): SD 1.5 + the depth ControlNet painted the
-# 'graft' look over this head's own render (docs/dev-notes/2026-12-01-generated-skins/skin_face.py, seed 1: a bald,
-# scowling, fanged face like the concept's), and docs/dev-notes/2026-12-03-trooper/face_decal.py made the painting
-# itself the sheet, in the projection it was painted in. skin_face.py's own MULTIPLY sheet (`decal 0`, the
-# butcher's) was tried first: this head is the soldier's, with no sockets or mouth of its own for a multiplier to
-# darken, and it read as a bald mask with a ring for a brow and a ring for a mouth.
+# A PASTED-ON PAINTED FACE (`decal 1`, the soldier's kind of sheet): the CONCEPT's own face (owner, 2026-12-05: "i
+# like the faces in the concept art better, they are more grotesque"). w1-graft-0 is an SD 1.5 + depth ControlNet
+# painting over the front view of warp.py's club-arm body, whose head is this one, so
+# docs/dev-notes/2026-12-03-trooper/concept_face.py looks each sheet texel's head point up in it (the front view's
+# pixel mapping fitted from its own per-pixel points). w1-scrap-0's face is the alternative, made the same way.
+# Tried first and dropped: a face newly painted over this head (skin_face.py's 'graft' look), worn as skin_face.py's
+# MULTIPLY sheet (`decal 0`: a bald mask with rings, since the soldier's head has no sculpted sockets or mouth for a
+# multiplier to darken) and then pasted on (face_decal.py): readable, but tamer than the concept's.
 sheet
   image       grotesque-face.png
   decal       1
@@ -196,16 +198,16 @@ sheet
   eyeGlowAmp  0
 
 # FLAYED FLESH (the concepts: dark red-brown, veined, the club a darker
-# maroon. Base 0.42 rendered salmon pink, and 0.30 still did beside the painted face, so 0.21: the game's light and
-# tone map lift it a long way). The cracks and root-like veins are relief, not colour: the body normal map painted
+# maroon. Base 0.42 rendered salmon pink, 0.30 and 0.21 still did beside the concept's brown face, so 0.16
+# and browner: the game's light and tone map lift it a long way). The cracks and root-like veins are relief, not colour: the body normal map painted
 # by SD 1.5 (character-registry.ts `bodyNormal`, grotesque.detail's header).
 palette
   surfaceNoiseAmp 0.08
   silhouetteNoiseAmp 0.020
-  baseColor     0.21 0.075 0.065
+  baseColor     0.16 0.07 0.055
   deepColor     0.30 0.035 0.035
   charColor     0.16 0.09 0.08
-  fatColor      0.34 0.12 0.10
+  fatColor      0.28 0.12 0.09
   specIntensity 0.55
   specRoughness 0.36
   fresnelBoost  1.2

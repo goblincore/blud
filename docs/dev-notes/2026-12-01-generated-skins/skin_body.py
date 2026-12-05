@@ -31,7 +31,7 @@
 #   hit are the stock atlas's.
 #
 #   <dream venv python> docs/dev-notes/2026-12-01-generated-skins/skin_body.py <model root> <character> <views dir> \
-#     <out dir> [--looks rot,flayed] [--seed 0] [--far 0.95] [--hold 0.8] [--depth 6] [--keep 1]
+#     <out dir> [--looks rot,flayed] [--seed 0] [--far 0.95] [--hold 0.8] [--depth 6] [--keep 1] [--synth 1]
 #
 # Writes <out>/<character>-<look>-<seed>-k<keep>-body-n.png (the atlas), -body-nc.png (the same with the BODY COLOUR
 # band below it: the painting as a multiplier of the plain flesh, stored at half, header version 3, read only with
@@ -51,6 +51,7 @@ ROOT, NAME, VIEWS, OUT = sys.argv[1:5]
 arg = lambda name, default: type(default)(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
 LOOK_LIST, SEED, FAR, HOLD = arg('--looks', 'rot'), arg('--seed', 0), arg('--far', 0.95), arg('--hold', 0.8)
 DEPTH, KEEP, PAINTS = arg('--depth', 6.0), arg('--keep', 1.0), arg('--paints', '')
+SYNTH = arg('--synth', 0)   # 1: texels no view sees take relief COPIED from seen skin, not a smear (synth() below)
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 SIDE = ['front view', 'side view from the right', 'back view', 'side view from the left']
 FRAME = 'full body standing, arms down, plain white background, even soft light, horror film practical effects, photograph'
@@ -119,6 +120,46 @@ def fill(a, known, valid, rounds=6):
     return np.where(valid[..., None] if a.ndim == 3 else valid, a, 0)
 
 
+def synth(h, known, valid, T=32):
+    """--synth 1 (2026-12-05, the grotesque): skin that no view sees takes relief COPIED from seen skin in its own region,
+    instead of fill()'s smear. The four views are all side-on, so whatever faces UP is never seen: the top of the
+    grotesque's hump came out smooth flesh under a hard line where the painted cracks stopped.
+    In TILES: each T x T tile (stepping T/2, so they overlap) with unseen skin in it is copied whole from the nearest
+    atlas offset whose source tile is seen skin of the same region (u wraps round the axis), and the overlapping tiles
+    cross-fade under a smooth window. Copying per TEXEL (each its own nearest offset) striped: along a seen edge every
+    texel stepped one column further and the same edge column was repeated across the gap."""
+    region = np.full(AH, -1)
+    for i, R in enumerate(meta['atlas']['regions']):
+        region[R['row0']:R['row0'] + R['rows']] = i
+    win = np.outer(np.hanning(T + 2)[1:-1], np.hanning(T + 2)[1:-1]).astype(np.float32)
+    acc, wacc = np.zeros((AH, AW), np.float32), np.zeros((AH, AW), np.float32)
+    shifts = sorted(((dy, dx) for dy in range(-64, 65, 8) for dx in range(-AW // 2, AW // 2, 8) if (dy, dx) != (0, 0)),
+                    key=lambda s: (2 * s[0]) ** 2 + s[1] ** 2)
+    hk = np.where(known, h, 0)
+    for y0 in range(0, AH - T + 1, T // 2):
+        for x0 in range(0, AW, T // 2):
+            rows, cols = np.arange(y0, y0 + T), np.arange(x0, x0 + T) % AW
+            need = valid[np.ix_(rows, cols)] & ~known[np.ix_(rows, cols)]
+            if not need.any():
+                continue
+            mask = valid[np.ix_(rows, cols)]
+            for dy, dx in shifts:
+                sr, sc = rows + dy, (cols + dx) % AW
+                if sr[0] < 0 or sr[-1] >= AH or not (region[sr] == region[rows]).all():
+                    continue
+                if known[np.ix_(sr, sc)][mask].mean() > 0.97:
+                    acc[np.ix_(rows, cols)] += hk[np.ix_(sr, sc)] * win
+                    wacc[np.ix_(rows, cols)] += win
+                    break
+    out = np.where(known, h, np.where(wacc > 1e-3, acc / np.maximum(wacc, 1e-6), 0))
+    got = known | (wacc > 1e-3)
+    # Feather the seen edge: the copied relief and the painted one cross-fade over a few texels, not a cut.
+    k = np.clip(blur(known.astype(np.float32), 2.0) * 1.0, 0, 1)
+    out = np.where(known & (wacc > 1e-3), k * h + (1 - k) * acc / np.maximum(wacc, 1e-6), out)
+    rest = valid & ~got   # anything still bare (no seen tile anywhere in its region): the smear
+    return np.where(rest, fill(np.where(got, out, 0), got, valid), out) * valid
+
+
 # The metric size of a texel: round the axis (r x 2 pi / AW) and along it (length / rows), per region.
 col_m, row_m = np.ones((AH, AW), np.float32), np.ones((AH, AW), np.float32)
 for R in meta['atlas']['regions']:
@@ -169,7 +210,8 @@ for look in LOOK_LIST.split(','):
     hsum, wsum = project(reliefs)
     csum, _ = project(colours)
     known = wsum > 1e-3
-    height = fill(np.where(known, hsum / np.maximum(wsum, 1e-6), 0), known, A_HIT) * DEPTH / 1000
+    h0 = np.where(known, hsum / np.maximum(wsum, 1e-6), 0)
+    height = (synth(h0, known, A_HIT) if SYNTH else fill(h0, known, A_HIT)) * DEPTH / 1000
     colour = fill(np.where(known[..., None], csum / np.maximum(wsum, 1e-6)[..., None], 0), known, A_HIT)
     np.save(f'{OUT}/{tag}-height.npy', height.astype(np.float32))   # metres, for skin_shape.py
     gen = normals_from(height)

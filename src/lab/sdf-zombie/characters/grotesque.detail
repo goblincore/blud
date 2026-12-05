@@ -2,5 +2,12 @@
 # normal ATLAS (the torso, the club arm and the withered arm) for the generated relief to be painted onto
 # (docs/dev-notes/2026-12-01-generated-skins/skin_body.py): the veins and the club's knots come from the painting.
 #
-#   npx tsx scripts/bake-body-normal.ts grotesque 512 256 --torso-r0 0.7 \
-#     --limb upperarm.r:0:1:0.34:96 --limb forearm.r:0:1:0.32:96 --limb upperarm.l:0:1:0.14:64 --limb forearm.l:0:1:0.12:64
+#   npx tsx scripts/bake-body-normal.ts grotesque 512 256 --torso-r0 0.7 --limb upperarm.r:-0.6:1:0.34:128 \
+#     --limb forearm.r:0:1:0.32:96 --limb hand.r:0:1:0.24:48 --limb upperarm.l:-0.5:1:0.14:80 --limb forearm.l:0:1:0.12:64 \
+#     --torso-seg hump:-0.36,1.58,0:0.14,1.58,0:0.24:96
+# upperarm.r from t -0.6 (and upperarm.l from -0.5, the same on the thin arm): the club's shoulder ball (r 0.19 at the joint) domes up ABOVE where the bone starts, and a
+# limb region only takes hits alongside its segment, so the dome's top had no relief until the segment ran up past it.
+# hand.r: the club's fist, 0.12 m prims round a 0.114 m bone; without it the fist had no relief at all.
+# hump: a second torso cylinder lying ACROSS the shoulders (rest x), so its rays fan up, down, forward and back. The
+# torso's own cylinder is vertical and its rays run level, so the TOP of the hump (overhanging the right shoulder to y
+# 1.74-1.81) was hit by none of them: smooth flesh under a hard line where the relief stopped.
