@@ -51,6 +51,10 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   `?pom=off` drops it (the march golden re-recorded on the owner's call; the old text held by a `?pom=off` test). The
   crown rule defaults to `logic`; crowns still need `?crown`. Not done: a distance fade (the relief costs up to +2 to
   +4 ms with a crater filling the screen).
+- [x] **Crowns on by default (owner, 2026-12-06):** the splash round crowns with no flag (`?crown=off` drops it; the
+  march golden re-recorded on the owner's call, the old text held by a `crown=off` test). Two reach gaps that cut
+  crowns off were fixed on the way: the crater grid listed wounds only within the lip's reach (flaps cut at cell faces:
+  the likeliest arm glitch), and the per-ray wound list's preload used the lip's reach too.
 - [ ] **Crown wounds polish, when picked up:** the flap-over-arm glitch that still shows in play (F9 capture first),
   gold highlights facing warm lights, size per weapon, a crowned-only age-aware reach, a tighter proven bound, a
   distance fade for the crater-wall relief. On by default is the owner's call (march golden re-record).

@@ -2429,6 +2429,15 @@ export function writeWounds(
  * if the knob grew) — re-stamp or nudge wounds to refresh. The game's wound
  * settings are boot constants, so this never bites in play.
  */
+/** The crater grid's per-wound reach floors under the crown flag (march/crown-flag.ts): crownReachK on every wound
+ *  that can wear a crown (`?crown=all`: all; `blast`: the flagged and the blast-typed, type 1 as the shader reads it; the default: the flagged), 0 on
+ *  the rest, so an uncrowned wound keeps its tight cells. Undefined with crowns off. */
+export function crownGridFloors(mode: typeof CROWN_MODE, n: number, types: readonly number[] | undefined, crowns: readonly boolean[] | undefined): number[] | undefined {
+  if (mode === 'off') return undefined;
+  const k = crownReachK();
+  return Array.from({ length: n }, (_, i) => (mode === 'all' || !!crowns?.[i] || (mode === 'blast' && Math.floor((types?.[i] ?? 0) + 0.001) === 1) ? k : 0));
+}
+
 export function woundReachBound(
   worldPositions: Vec3[], radii: number[], count: number,
   blendK: number, rimOffset: number, rimWidth: number,
@@ -3282,7 +3291,8 @@ export function createZombieGpuView(
       // (woundGridFresh): a body that stands or lies dead keeps its grid.
       if (WOUND_GRID && !woundGridFresh(woundGridBuiltFrom, worldPositions, radii, u.woundCfg.value.x, WOUND_GRID_SLACK / 3)) {
         lastWoundGrid = writeWoundGrid(texels, sink.woundLayout, worldPositions, radii, u.woundCfg.value.x,
-          u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, WOUND_GRID_SLACK, offsetScales);
+          u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, WOUND_GRID_SLACK, offsetScales,
+          crownGridFloors(CROWN_MODE, worldPositions.length, types, crowns));
         woundGridBuiltFrom = woundGridKey(worldPositions, radii, u.woundCfg.value.x, woundGridBuiltFrom);
         woundGridBuilds++;
       }
