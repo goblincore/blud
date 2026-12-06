@@ -137,8 +137,16 @@ describe('compileCharacterSheet', () => {
   });
 
   it('every character with no sheet block falls back to the zombie flat', () => {
+    const r = compileCharacterSheet(characterEntry('bloatmaw'));
+    expect(r.sheet).toBeNull();
+    expect(r.face.url).toBe('/assets/lab/zombie-face.png');
+  });
+
+  it('the zombie, which has no sheet block either, wears its own generated face (2026-12-01)', () => {
     const r = compileCharacterSheet(characterEntry('zombie'));
     expect(r.sheet).toBeNull();
-    expect(r.face.url).toContain('zombie-face');
+    expect(r.face.url).toBe('/assets/lab/zombie-skullface-face.png');
+    // Worn by luminance like the old 64 x 64 sheet, so the same level divides it out.
+    expect(r.face.mean).toBe(0.406);
   });
 });

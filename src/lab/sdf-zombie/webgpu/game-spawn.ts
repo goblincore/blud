@@ -54,7 +54,7 @@ import { fleshLookNamed, withFleshLook, type FleshLook } from './flesh-look';
 import { applyWoundRamp, faceFor } from './game-wound-vfx';
 import { igniteExplosionLight } from './game-dynamite-throw';
 import { emitMuzzleSmoke } from './muzzle-smoke';
-import { ZOMBIE_FLAT, headShape } from './game-zombie-face';
+import { headShape } from './game-zombie-face';
 import { type LevelRoom } from './level-def';
 import { VITALS } from './player-vitals';
 import { GUTCRAWLER_TUNING } from '../hound-attack';
@@ -289,9 +289,9 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   view.uniforms.aaCfg.value.x = ctx.render.sdfLayer.pixelConeK;
   view.uniforms.levelShadowCfg.value.x = GAME_LEVEL_SHADOW;
   const face = name === 'zombie'
-    ? { tex: ctx.vfx.faceTex, atlas: ctx.vfx.faceAtlas, mean: ZOMBIE_FLAT.mean }
+    ? { tex: ctx.vfx.faceTex, atlas: ctx.vfx.faceAtlas, mean: characterEntry('zombie').face.mean }
     : faceFor(ctx, name);
-  view.setFaceTexture(face.tex, face.atlas, face.mean);
+  view.setFaceTexture(face.tex, face.atlas, ctx.vfx.faceMean.get(name) ?? face.mean);
   // The character's baked BODY NORMAL MAP, if it has one (body-normal-load.ts). Async: the body shades without
   // it for the frames the PNG takes to arrive, then the crowd type picks it up from this view by reference.
   const bodyNormalSpec = characterEntry(name).bodyNormal;

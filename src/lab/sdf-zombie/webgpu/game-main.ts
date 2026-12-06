@@ -102,7 +102,7 @@ import { compileFace, compilePalette } from '../blob-compile';
 import { FLESH_PRESETS, LIGHT_PRESETS } from '../material';
 import { fleshLookFromQuery, fleshLookNamed } from './flesh-look';
 import type { Vec3 } from '../types';
-import { ZOMBIE_FLAT, headShape } from './game-zombie-face';
+import { headShape } from './game-zombie-face';
 import type { Quat } from '../vec';
 import zombieBlobSrc from '../characters/zombie.blob?raw';
 import { wanderBounds, type RoomDef } from './game-level';
@@ -2921,12 +2921,14 @@ async function main() {
   ctx.vfx.face = compileFace(ctx.boot.doc);
   ctx.vfx.flesh = compilePalette(ctx.boot.doc) ?? { ...FLESH_PRESETS['henenlotter-latex'] };
   ctx.vfx.fleshLook = fleshLookFromQuery(location.search);
-  ctx.vfx.faceTex = new THREE.TextureLoader().load(ZOMBIE_FLAT.url);
+  // The zombie's own face, from its registry entry (its generated skull face since 2026-12-01; game-zombie-face.ts's
+  // ZOMBIE_FLAT is the old shared sheet every no-sheet character still wears through the registry).
+  ctx.vfx.faceTex = new THREE.TextureLoader().load(characterEntry('zombie').face.url);
   ctx.vfx.faceTex.magFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.minFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.generateMipmaps = false;
   ctx.vfx.faceTex.flipY = true;
-  const [fx, fy, fw, fh, fsw, fsh] = ZOMBIE_FLAT.rect;
+  const [fx, fy, fw, fh, fsw, fsh] = characterEntry('zombie').face.rect;
   ctx.vfx.faceAtlas = new THREE.Vector4(fw / fsw, fh / fsh, fx / fsw, fy / fsh);
 
   /** Face textures BY CHARACTER, loaded once and shared by every body of that
