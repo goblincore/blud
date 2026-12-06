@@ -67,3 +67,39 @@ materials, one 16 x 4 texture and a third PMREM environment, and no shader of it
 - The left hand lies open on the top handle; it is not closed round it. The right fist is mostly below the frame.
 - Revved, the bar is a plain grey plate seen from above; the chain's teeth show only along its edge.
 - Rolled flat when pushed out, because a saw held still cuts level (spec section 2).
+
+## Milestone 2a: the growing cut (2026-12-06)
+
+Gate `scripts/chainsaw-gate.mjs`: **59 of 59**, scenarios R, V, B, X and the new C (still bite), D (dragged bite),
+P (pull), H (body held). Spec section 10 has what differs from the design.
+
+| Scenario | Measured |
+| --- | --- |
+| C still bite | one wound, kerf 0.035, slot 0.24 m; bite depth 0.02 → 0.099 → 0.15 m over 0.83 s, the wound's the same; plane normal y 0.91 (bar pitched 24° down); one bleed emitter |
+| D dragged up | one wound, 0.240 → 0.376 m long, plane normal [1, 0, 0], depth 0.15 m |
+| H held | root moved 0.052 m (first 0.3 s), 0.071 m (next 0.6 s), 0.020 m (last 0.6 s); meter 0 → 0.40 (0.9 s) → 0.70 (1.5 s); standing, mind in stagger throughout; 10 of 90 ticks off the body |
+| P pull | player drawn 0.128 m (gap 0.965 → 0.837 m), no retreat |
+
+**The first gate run failed the look and one check.** A still bite's 0.10 m slot was clamped to kerf 0.015 and
+0.07 m deep (`stampCut`'s per-half-length limits; the unit tests stub `stampCut`, so only the gate saw it), and the
+chest was under one glossy blob of blood: every rewrite registered a new bleed emitter and a gout fell every 0.2 s.
+Fixed: slot 0.24 m, one emitter a cut, gouts every 0.5 s. A code review of the six commits found the rest (the cut
+shrinking on a drag back, the normal flipping with drag direction, a cut a tick when the aim flickers between two
+bodies, the last cut deepening away from the bar, phantom cuts on a melting body, the wound's age resetting).
+
+**Photos** (`gate/`, git-ignored; `-dry` are bites with bleed off from the start):
+
+- `C-still-bite-dry`: a wide level gash across the upper chest with swollen lips, about half the chest wide. It
+  reads as an open wound, more a mouth than a sawn slot. A pale pink shape shows inside it (bone or an artefact; not
+  chased). **The bar does not visibly reach the gash**: the saw sits low and only the engine and a hand show.
+- `D-dragged-bite-dry`: a vertical slot down the midline, dark inside, ragged edges, the toothed bar entering its
+  lower end. This one reads as a saw cut. A small pale flap sits under the reticle.
+- Wet: drops and streaks down the belly now, but a glossy red mass still sits over the wound and hides the slot.
+
+**Open after 2a**
+
+- The look is the plain cut's. The sawn lips, the mulched interior, flesh bits and blood on the bar are 2b.
+- On a still bite at the chest the bar is not seen entering the wound (the milestone 1 carry).
+- The blood still pools as a blob over the cut instead of throwing along the chain.
+- The pull has 0.13 m of travel at `pullStop` 0.75 (spec section 10): the owner's call.
+- No frame-time number under a bite; soldiers and cultists unchecked.

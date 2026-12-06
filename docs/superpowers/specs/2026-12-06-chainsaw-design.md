@@ -201,3 +201,40 @@ What differed from section 3. Numbers and photos: [NOTES](../../dev-notes/2026-1
 - **The saw's press and release are recorded input** (they go through `applyMouseButton`), unlike section 3's "not a
   recorded demo verb". A blur or a lost pointer lock queues the recorded release.
 - **The trace ignores level geometry**, as the rod's does.
+
+## 10. As built (milestone 2a, 2026-12-06)
+
+Milestone 2 was split, as the axe was: **2a the growing cut** (built, below), **2b the sawn look** (open: the `sawn`
+flag, the splayed lips, the relief interior, `?saw=plain`, the march golden, flesh bits, blood on the bar). 2a changes
+no WGSL: the cut wears the existing cut look at the saw's calibre. What differs from section 4:
+[plan](../plans/2026-12-06-chainsaw-m2a-growing-cut.md) · [notes](../../dev-notes/2026-12-06-chainsaw/NOTES.md).
+
+- **The cut is two ends, not a fitted sample list.** `saw-cut.ts` keeps the first contact, a drag direction latched
+  once the drag across the bar passes `SAW_CUT.minDrag`, and the least and greatest reach along it. The cut only grows
+  (out and back keeps the long cut). Drag along the bar is depth, not length. The plane's normal does not flip with
+  the drag's direction. The turn from the level slot to the dragged one at the latch is a snap, not a blend.
+- **A still bite's slot is 0.24 m**, not the bar's height. `stampCut` clamps kerf and depth by the slot's half-length;
+  at 0.10 m the saw cut came out narrower than the axe's (kerf 0.015) and 0.07 m deep.
+- **Protection is `Wound.live`**: `pushWound` never takes a live wound as its victim. Cuts already never merged.
+  `WoundRing.update` rewrites by event id and keeps the wound's age.
+- **Open question 1, answered.** A body with bounded wound rows draws from `shared-wounds/torso.ts`, so a rewrite
+  also swaps that list's fallback copy (`replace`). A torso cut on such a body still feeds a region preset and shows
+  no slot; the rod's and the axe's do the same.
+- **The body on the bar is beats, not a new stagger state** (`SAW_CUT.beatSec` 0.1 s): a flinch with meter credit, a
+  rig shake along the chain that alternates, and the mind's stagger hold renewed (`ZombieActor.sawHold`). One beat a
+  bite, past 0.5 s, is a `'blast'` reaction: what staggers a soldier and can start a soft target's death.
+- **`cutsPerBite` bounds one stretch of cut, not a whole drag.** When the bar leaves the open cut (past its frozen
+  end, or sideways off its line) the bite ends and the next tick opens another. A contact flickering between two
+  bodies keeps the first until it has gone `SAW.biteGrace` without contact.
+- **One bleed emitter per cut.** The bleed registry and the blood stream ids key on the wound OBJECT, and a rewrite
+  makes a new one, so the harness bleeds each cut through the object it was stamped with (its first centre and
+  length). Gouts every 0.5 s.
+- **The pull is forward move intent** (`SAW_CUT.pull` 0.35), one tick late, zero while the loop blocks input or a
+  seam holds the player. **`pullStop` is 0.75 m, not 0.45:** below that the pull walked a held body backwards (crowd
+  separation keeps a live body 0.76 m off). With 0.9 m of reach that leaves about 0.13 m of travel: the pull barely
+  acts, and wants the owner's call (more reach, or no pull).
+- **Depth stops at `CUT.maxDepth`** (0.15 m) and at `CUT.thickFrac` of the flesh. The through test is milestone 3.
+- **Known limits.** The cut rides the body's root frame (position and yaw), not the struck primitive's: on a
+  swinging limb it can drift or re-land on what is behind. Each beat re-poses and re-uploads the body (10 Hz) on top
+  of the 30 Hz wound rewrite; unmeasured. A long frame's beats are credited in one. Soldiers and cultists were not
+  gated, only the zombie.

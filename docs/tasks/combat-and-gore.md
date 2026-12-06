@@ -359,6 +359,14 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
   [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
   [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
   checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
+  - [x] **M2a, the growing cut (2026-12-06).** A bite stamps ONE cut at the saw's calibre and rewrites it in place at
+    30 Hz (deeper with time, longer and tilted with the drag); the body is held in beats, bleeds from one emitter and
+    takes meter; a slight pull. No shader change. [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md) ·
+    gate 59 checks · spec section 10.
+  - [ ] **M2b, the sawn look:** the `sawn` flag, splayed lips (the crown's wall along the cut), the relief interior,
+    `?saw=plain`, flesh bits, blood on the bar. Also open from 2a: the bar is not seen entering a still bite, the
+    blood pools over the cut, and the pull's 0.13 m of travel wants the owner's call.
+  - [ ] **M3** limbs and the neck (plane sever); **M4** the torso.
 
 ## Cut wounds and the head split — designed 2026-10-03
 
