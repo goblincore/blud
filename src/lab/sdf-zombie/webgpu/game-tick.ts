@@ -627,6 +627,7 @@ export function tick(ctx: GameContext, dt: number) {
   ctx.weapon.melter?.tickCooldown(fireDt);
   ctx.weapon.rod?.tick(fireDt);
   ctx.weapon.axe?.tick(fireDt);
+  ctx.weapon.chainsaw?.tick(fireDt);
   ctx.weapon.launcher?.tick(reloadDt);   // its cycle is mostly the reload (bullet time reloadScale)
   ctx.weapon.recoilPitch *= Math.exp(-9 * fireDt);
   // ——— FREE AIM ————————————————————————————————————————————————————

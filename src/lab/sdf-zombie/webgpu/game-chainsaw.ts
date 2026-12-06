@@ -1,0 +1,266 @@
+// src/lab/sdf-zombie/webgpu/game-chainsaw.ts
+//
+// WEAPON SLOT 9: THE CHAINSAW (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3; milestone 1, the
+// saw in hand). The renderer half: the saw model (public/assets/lab/chainsaw.glb, scripts/model_chainsaw.py; a
+// primitive stand-in until it loads, and for good without a renderer) on the aim rig, held in both goblin hands,
+// posed from saw-pose.ts. Hold fire to rev and push the bar out along the aim; saw-contact.ts says what the bar
+// touches. THIS MILESTONE WOUNDS NOTHING: the contact is reported (debug, telemetry) and drives the bite shake.
+// Its press and release are recorded input (mouse-button.ts applyMouseButton), so a release the DOM never reports (a
+// blur, a lost pointer lock) is queued as an 'x0' event too, never applied behind the recording's back.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { GameContext } from './game-context';
+import type { Vec3 } from '../types';
+import { slotLowerAmount, slotReady } from './game-weapon-slots';
+import { loopBlocksInput } from './game-loop';
+import { BEND_L_VIEW, BEND_R_VIEW, SHOULDER_L_VIEW, SHOULDER_R_VIEW } from './game-weapon-rig';
+import { GOBLIN_ARM_GLB, aimArm, loadGoblinArms, seatOnBar } from './game-arms';
+import { createViewmodelLights } from './viewmodel-lights';
+import { chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawPhase, type SawState } from './saw-pose';
+import { SAW, sawContact, type SawContact, type SawTrace } from './saw-contact';
+
+const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
+
+export const SAW_LOOK = {
+  handScale: 1.3,
+  /** The torch FILL's share of the torch on the saw and its hands (viewmodel-lights.ts; the axe's value). */
+  flashFill: 0.018,
+  /** Metres of chain per repeat of its texture (scripts/model_chainsaw.py PITCH). */
+  chainPitch: 0.02,
+  /** The stand-in's and the fallback's node positions, saw-local (three space: -z forward), as the model script lays them out. */
+  gripTop: new THREE.Vector3(0, 0.135, -0.16),
+  barTip: new THREE.Vector3(0, -0.005, -0.67),
+} as const;
+
+export interface ChainsawDeps {
+  eye(): Vec3;
+  /** The aim ray's direction (world, unit): through the free-aim reticle (game-weapon-rig aimDir). */
+  aimDir(): Vec3;
+  /** A straight ray capped at `reach` (game-hit-trace traceMeleeHitFrom). */
+  traceMelee: SawTrace;
+}
+
+export interface ChainsawDebug {
+  phase: SawPhase; rev: number; bite: number; held: boolean;
+  /** This tick's contact, null when the bar is in nothing. */
+  contact: SawContact | null;
+  /** Bites started (a new bite: contact after none, or on another actor). */
+  bites: number;
+  /** The chain texture's U offset (repeats run since boot). */
+  chainU: number;
+  /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
+  rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
+}
+
+export interface ChainsawHarness {
+  onMouseDown(button: number): boolean;
+  onMouseUp(button: number): void;
+  tick(dt: number): void;
+  updateRig(): void;
+  syncFill(): void;
+  refreshLights(): void;
+  /** Seams (gates): hold and let go without pointer lock. `press` returns whether it took. */
+  press(): boolean;
+  release(): void;
+  debug(): ChainsawDebug;
+  dispose(): void;
+}
+
+/** The chain's texture: dark links with a bright tooth every repeat. A DataTexture, so it needs no canvas. */
+function makeChainTexture(): THREE.DataTexture {
+  const W = 16, H = 4, data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const tooth = x >= 2 && x < 7, rivet = x >= 10 && x < 12 && (y === 1 || y === 2);
+    const v = tooth ? 150 : rivet ? 90 : 34;
+    data.set([v, v, Math.min(255, v + 6), 255], (y * W + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): ChainsawHarness {
+  const rig = new THREE.Group(); rig.name = 'chainsaw-rig';
+  ctx.weapon.aimRig!.add(rig);
+  const saw = new THREE.Group(); saw.name = 'chainsaw-saw';
+  rig.add(saw);
+
+  // The stub ctx (tests) has no renderer: no env, so no GLB and no hands; the primitive stays.
+  let env: THREE.Texture | null = null;
+  const renderer = ctx.boot.handle?.renderer;
+  if (renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    env = pmrem.fromScene(room, 0.04).texture;
+    pmrem.dispose();
+    room.dispose();
+  }
+
+  // THE STAND-IN: an engine box and a bar box, in the model's layout. Replaced when the GLB loads.
+  const standIn = new THREE.Group(); standIn.name = 'chainsaw-stand-in';
+  const paint = new THREE.MeshStandardMaterial({ color: 0x29090a, roughness: 0.55, metalness: 0.1 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x333336, roughness: 0.38, metalness: 0.9, envMap: env, envMapIntensity: 0.8 });
+  const engine = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.20), paint);
+  engine.position.set(0, 0.02, -0.17);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.075, 0.42), steel);
+  bar.position.set(0, -0.005, -0.46);
+  standIn.add(engine, bar);
+  saw.add(standIn);
+
+  const gripRear = new THREE.Object3D(); gripRear.name = 'saw-grip-rear';
+  const gripTop = new THREE.Object3D(); gripTop.name = 'saw-grip-top'; gripTop.position.copy(SAW_LOOK.gripTop);
+  const barTip = new THREE.Object3D(); barTip.name = 'saw-bar-tip'; barTip.position.copy(SAW_LOOK.barTip);
+  saw.add(gripRear, gripTop, barTip);
+
+  if (ctx.boot.deferredApi) ctx.boot.deferredApi.router.register(rig, 'mesh', 'level-only');
+  const vlights = renderer ? createViewmodelLights(ctx, { name: 'saw-flash-fill', fillScale: SAW_LOOK.flashFill }) : null;
+  vlights?.relist();
+  vlights?.ownLights(rig);
+
+  const chainTex = makeChainTexture();
+  let glb = false;
+  if (env) {
+    void (async () => {
+      try {
+        const gltf = await new GLTFLoader().loadAsync(CHAINSAW_GLB);
+        const root = gltf.scene;
+        root.updateMatrixWorld(true);
+        const need = (n: string): THREE.Object3D => {
+          const o = root.getObjectByName(n);
+          if (!o) throw new Error(`chainsaw.glb is missing the ${n} node`);
+          return o;
+        };
+        const sawNode = need('Saw'), chainNode = need('Chain');
+        const local = (n: string) => sawNode.worldToLocal(need(n).getWorldPosition(new THREE.Vector3()));
+        gripRear.position.copy(local('GripRear'));
+        gripTop.position.copy(local('GripTop'));
+        barTip.position.copy(local('BarTip'));
+        root.traverse((o) => {
+          const m = (o as THREE.Mesh).material;
+          for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
+            const std = mat as THREE.MeshStandardMaterial;
+            if (std.isMeshStandardMaterial && std.metalness > 0.5) { std.envMap = env; std.envMapIntensity = 0.8; std.needsUpdate = true; }
+          }
+        });
+        chainNode.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const std = mesh.material as THREE.MeshStandardMaterial;
+          std.map = chainTex; std.color.set(0xffffff); std.needsUpdate = true;
+        });
+        sawNode.removeFromParent(); sawNode.position.set(0, 0, 0); sawNode.quaternion.identity();
+        saw.add(sawNode);
+        standIn.visible = false;
+        vlights?.ownLights(saw);
+        glb = true;
+      } catch (e) {
+        console.warn('[sdf-game] chainsaw.glb absent or unreadable: using the stand-in', e);
+      }
+    })();
+  }
+
+  // BOTH HANDS: the right fist on the rear grip, the left on the top handle; both grips run along the saw's X.
+  let right: THREE.Object3D | null = null, left: THREE.Object3D | null = null;
+  if (env) {
+    void loadGoblinArms(GOBLIN_ARM_GLB, { env, envMapIntensity: 1.1 }).then((arms) => {
+      right = arms.right; right.name = 'saw-hand-rear';
+      left = arms.left; left.name = 'saw-hand-top';
+      for (const h of [right, left]) { h.scale.setScalar(SAW_LOOK.handScale); vlights?.ownLights(h); saw.add(h); }
+    }).catch((e) => console.warn('[sdf-game] chainsaw hands: goblin-arm.glb failed', e));
+  }
+  const _sh = new THREE.Vector3(), _bend = new THREE.Vector3(), _shHand = new THREE.Vector3();
+  const BAR_X = new THREE.Vector3(1, 0, 0);
+  function seatHand(h: THREE.Object3D, grip: THREE.Object3D, shoulder: THREE.Vector3, bendView: THREE.Vector3, thumb: 1 | -1): void {
+    const view = ctx.weapon.viewModelAnchor;
+    saw.updateWorldMatrix(true, false);
+    view.localToWorld(_sh.copy(shoulder));
+    view.localToWorld(_bend.copy(shoulder).add(bendView));
+    saw.worldToLocal(_sh); saw.worldToLocal(_bend);
+    _bend.sub(_sh).normalize();
+    // aimArm solves with the arm's unscaled bone lengths: solve against the shoulder offset / handScale (game-axe.ts).
+    seatOnBar(h, grip.position, BAR_X, thumb, (dorsal) => {
+      _shHand.copy(_sh).sub(h.position).divideScalar(SAW_LOOK.handScale).add(h.position);
+      aimArm(h, _shHand, _bend, null, dorsal);
+    });
+  }
+
+  let state: SawState = makeSaw();
+  let held = false, bites = 0, chainU = 0;
+  let contact: SawContact | null = null;
+  /** The bite in progress: its actor, and the seconds since the bar last touched it (SAW.biteGrace). */
+  let biteActor = -1, sinceContact = Infinity;
+  /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
+  const armed = () => ctx.weapon.slotState.live === 'chainsaw' && slotReady(ctx.weapon.slotState) && !loopBlocksInput(ctx)
+    && !ctx.world.sequence?.started;
+  const release = () => { held = false; };
+  /** A release the canvas listeners never see. Queued as the recorded release event, so a replay lets go where the
+   *  live run did; a replay itself is not the player's to interrupt. (No queue: a stub ctx; let go at once.) */
+  const lostRelease = () => {
+    if (!held || ctx.demo?.replayActive) return;
+    const q = ctx.weapon.pendingMouse as string[] | undefined;
+    if (q) q.push('x0'); else release();
+  };
+  const onBlur = () => lostRelease();
+  const onLock = () => { if (document.pointerLockElement !== ctx.boot.canvas) lostRelease(); };
+  window.addEventListener('blur', onBlur);
+  document.addEventListener('pointerlockchange', onLock);
+
+  return {
+    onMouseDown(button) {
+      if (ctx.weapon.slotState.live !== 'chainsaw') return false;
+      if (button === 0 && armed()) held = true;
+      return true;
+    },
+    onMouseUp(button) { if (button === 0) held = false; },
+    tick(dt) {
+      if (!armed()) release();
+      const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee) : null;
+      sinceContact = next ? 0 : sinceContact + dt;
+      if (next && next.actorId !== biteActor) {
+        biteActor = next.actorId;
+        bites++;
+        ctx.telemetry.telemetry.event('saw-bite', { actor: next.actorId });
+      } else if (!next && sinceContact > SAW.biteGrace) {
+        biteActor = -1;
+      }
+      contact = next;
+      state = stepSaw(state, { held, biting: contact !== null }, dt);
+      chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
+    },
+    updateRig() {
+      const lower = slotLowerAmount(ctx.weapon.slotState, 'chainsaw');
+      rig.position.set(0, -0.42 * lower, 0.06 * lower);
+      rig.rotation.set(THREE.MathUtils.degToRad(38) * lower, 0, 0);
+      rig.visible = lower < 0.999 && !ctx.world.sequence?.started;
+      const p = sawPose(state);
+      saw.position.set(p.grip[0], p.grip[1], p.grip[2]);
+      saw.rotation.set(p.rot[0], p.rot[1], p.rot[2], 'XYZ');
+      // Scrolling -U runs the top of the chain away from the player.
+      chainTex.offset.x = -(chainU % 1);
+      if (!rig.visible) return;   // a hidden saw skips the arm IK
+      if (right) seatHand(right, gripRear, SHOULDER_R_VIEW, BEND_R_VIEW, 1);
+      if (left) seatHand(left, gripTop, SHOULDER_L_VIEW, BEND_L_VIEW, -1);
+    },
+    syncFill() { vlights?.syncFill(); },
+    refreshLights() { vlights?.relist(); },
+    press() { if (!armed()) return false; held = true; return true; },
+    release,
+    debug: () => {
+      rig.updateMatrixWorld(true);
+      const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;
+      return {
+        phase: sawPhase(state), rev: state.rev, bite: state.bite, held, contact, bites, chainU,
+        rig: { grip: w(gripRear), tip: w(barTip), visible: rig.visible, glb, hands: (right ? 1 : 0) + (left ? 1 : 0) },
+      };
+    },
+    dispose() {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onLock);
+      chainTex.dispose();
+    },
+  };
+}
