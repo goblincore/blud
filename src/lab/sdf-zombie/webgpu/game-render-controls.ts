@@ -264,45 +264,75 @@ export function laySpriteBench(ctx: GameContext): number {
 
 export const CULL_DWELL_MS = 250;
 
+/** The capture camera's own dwell (a draw-only twin of ctx.world.lastSeenMs, which the simulation reads). */
+const drawnLastSeenMs = new Map<number, number>();
+const simEye: [number, number, number] = [0, 0, 0];
+
+/** THE MARCH CULL. With no capture camera: one pass from the camera, whose verdict (`visibleActors`) both the
+ *  next tick reads and this draw marches, exactly as it always was. With a capture camera in force
+ *  (ctx.render.simCamera set by game-seams-capture-views.ts for this draw only): TWO passes. The first is the
+ *  player's own: from the camera as the tick left it, with the shared dwell (ctx.world.lastSeenMs) and the
+ *  player's own portal flood, so everything the simulation reads from it (the next tick's alsoKeep, the update
+ *  LOD's inView, the kit-pose skip) is what it would have been without the capture. The second is the capture
+ *  camera's, for the draw only (`drawnActors`), with a dwell of its own; the refine twins and the coverage
+ *  numbers, which only the draw reads, follow it. */
 export function updateVisibleActors(ctx: GameContext): void {
+  const cam = ctx.boot.handle.camera;
+  const sim = ctx.render.simCamera;
+  if (!sim) {
+    ctx.render.visibleActors = marchCull(ctx, cam, ctx.world.lastSeenMs, 'draw', true);
+    ctx.render.drawnActors = ctx.render.visibleActors;
+    return;
+  }
+  ctx.render.visibleActors = marchCull(ctx, sim, ctx.world.lastSeenMs, 'player', false);
+  ctx.render.drawnActors = marchCull(ctx, cam, drawnLastSeenMs, 'draw', true);
+}
+
+/** One march-cull pass from `view` (its pose; the projection is the live camera's, which a capture never
+ *  changes). `drawn`: this pass is the one the draw marches, so it also writes the refine twins, the sight
+ *  origin they read, the coverage and the counts. */
+function marchCull(ctx: GameContext, view: THREE.PerspectiveCamera, lastSeen: Map<number, number>,
+  flood: 'draw' | 'player', drawn: boolean): ZombieActor[] {
   const now = simTimeMs();
-  ctx.world.cullCounts.total = ctx.world.actors.length;
+  const cam = ctx.boot.handle.camera;
+  if (drawn) ctx.world.cullCounts.total = ctx.world.actors.length;
   // THE TEST ARENA holds a new character out of the draw while it compiles (arena-cycle.ts arenaPending).
   const actors = arenaPending.size === 0 ? ctx.world.actors : ctx.world.actors.filter(a => !arenaPending.has(a.id));
   if (!ctx.render.actorCullEnabled) {
-    ctx.render.visibleActors = actors;
+    if (!drawn) return actors;
     ctx.world.cullCounts.visible = actors.length;
     // Cull off: the frustum/dwell work is skipped, but the refine gate is
     // NOT — the spec's first rule (a dead body never refines) has to hold in
     // both modes, so a body that collapses with the cull off still loses its
     // twin. Same band + hysteresis, every actor, no visibility work.
-    ctx.world.sightA[0] = ctx.boot.handle.camera.position.x; ctx.world.sightA[1] = ctx.boot.handle.camera.position.y; ctx.world.sightA[2] = ctx.boot.handle.camera.position.z;
+    ctx.world.sightA[0] = view.position.x; ctx.world.sightA[1] = view.position.y; ctx.world.sightA[2] = view.position.z;
     ctx.render.refinedBodies = 0;
     for (const a of ctx.world.actors) {
       const torso = a.posed().clusters.find(c => c.limb === 'torso');
       if (gateRefineTwin(ctx, a, torso ? torso.center as Vec3 : null, !arenaPending.has(a.id))) ctx.render.refinedBodies++;
     }
     ctx.world.coverage.screenFrac = 0; ctx.world.coverage.nearestM = 0; ctx.world.coverage.biggestFrac = 0;
-    return;
+    return actors;
   }
-  ctx.world.projScreen.multiplyMatrices(ctx.boot.handle.camera.projectionMatrix, ctx.boot.handle.camera.matrixWorldInverse);
+  ctx.world.projScreen.multiplyMatrices(cam.projectionMatrix, view.matrixWorldInverse);
   ctx.world.frustum.setFromProjectionMatrix(ctx.world.projScreen);
-  ctx.world.sightA[0] = ctx.boot.handle.camera.position.x; ctx.world.sightA[1] = ctx.boot.handle.camera.position.y; ctx.world.sightA[2] = ctx.boot.handle.camera.position.z;
+  const eye = drawn ? ctx.world.sightA : simEye;
+  eye[0] = view.position.x; eye[1] = view.position.y; eye[2] = view.position.z;
   const out: ZombieActor[] = [];
   const tw = ctx.render.sdfLayer.marchTarget.width, th = ctx.render.sdfLayer.marchTarget.height;
   const px = Math.max(1, tw * th);
   const halfHpx = th / 2;
-  const tanHalfFov = Math.tan((ctx.boot.handle.camera.fov * Math.PI / 180) / 2);
+  const tanHalfFov = Math.tan((cam.fov * Math.PI / 180) / 2);
   let area = 0, nearest = 0, biggest = 0;
-  ctx.render.refinedBodies = 0;
+  if (drawn) ctx.render.refinedBodies = 0;
   for (const a of actors) {
     const torso = a.posed().clusters.find(c => c.limb === 'torso');
     // No torso cluster (mid-gib, exotic body): never cull what we cannot
     // measure — fall back to drawing it. No distance to band-test either, so
     // the refine twin stays off for it.
     if (!torso) {
-      out.push(a); ctx.world.lastSeenMs.set(a.id, now);
-      gateRefineTwin(ctx, a, null, true);
+      out.push(a); lastSeen.set(a.id, now);
+      if (drawn) gateRefineTwin(ctx, a, null, true);
       continue;
     }
     const c = torso.center;
@@ -317,13 +347,14 @@ export function updateVisibleActors(ctx: GameContext): void {
       // Sector levels add their walls, floors and ceilings (ctx.world.sightOccluder; null on
       // room levels, where this is the boxes-only test exactly).
       // The zone cull's camera flood first (game-zone-cull.ts): flesh in no flooded sector is out of sight, no rays.
-      seen = bodyMaySee(ctx, c, 'draw')
-        && bodyInSight(ctx.world.sightA, a.posed().clusters, ctx.world.colliders, ctx.world.sightOccluder ?? undefined);
+      seen = bodyMaySee(ctx, c, flood)
+        && bodyInSight(eye, a.posed().clusters, ctx.world.colliders, ctx.world.sightOccluder ?? undefined);
     }
-    if (seen) ctx.world.lastSeenMs.set(a.id, now);
-    const since = now - (ctx.world.lastSeenMs.get(a.id) ?? -Infinity);
+    if (seen) lastSeen.set(a.id, now);
+    const since = now - (lastSeen.get(a.id) ?? -Infinity);
     const kept = seen || since < CULL_DWELL_MS;
     if (kept) out.push(a);
+    if (!drawn) continue;
 
     // Run 5b: the per-body refine gate (see gateRefineTwin).
     if (gateRefineTwin(ctx, a, c as Vec3, kept)) ctx.render.refinedBodies++;
@@ -331,7 +362,7 @@ export function updateVisibleActors(ctx: GameContext): void {
     // Coverage estimate — only for bodies actually seen this frame, so a
     // body coasting on its dwell grace does not inflate the area.
     if (seen) {
-      const dx = c[0] - ctx.world.sightA[0], dy = c[1] - ctx.world.sightA[1], dz = c[2] - ctx.world.sightA[2];
+      const dx = c[0] - eye[0], dy = c[1] - eye[1], dz = c[2] - eye[2];
       const dist = Math.hypot(dx, dy, dz);
       if (nearest === 0 || dist < nearest) nearest = dist;
       const r = ctx.world.bodySphere.radius;
@@ -342,11 +373,12 @@ export function updateVisibleActors(ctx: GameContext): void {
       if (frac > biggest) biggest = frac;
     }
   }
+  if (!drawn) return out;
   ctx.world.coverage.screenFrac = Math.min(1, area);
   ctx.world.coverage.nearestM = nearest;
   ctx.world.coverage.biggestFrac = biggest;
-  ctx.render.visibleActors = out;
   ctx.world.cullCounts.visible = out.length;
+  return out;
 }
 
 /** THE POLYGON HALVES FOLLOW THE CULL (sector levels, 2026-10-25). Also settles the view upload a
@@ -362,10 +394,10 @@ const kitDrawn = new Set<ZombieActor>();
 export function syncKitVisibility(ctx: GameContext): void {
   if (!ctx.world.sightOccluder) return;
   kitDrawn.clear();
-  for (const a of ctx.render.visibleActors) kitDrawn.add(a);
+  for (const a of ctx.render.drawnActors) kitDrawn.add(a);
   let now = NaN;
   for (const a of ctx.world.actors) {
-    const visual = ctx.render.visualActors.has(a);
+    const visual = ctx.render.drawnVisual.has(a);
     if (kitDrawn.has(a)) {
       // The tick skipped the view upload of a body outside its visual set (game-tick VIEW SYNC): one the
       // march draws anyway is uploaded now, before the draw reads it. Back off again next tick if still out.
@@ -383,8 +415,10 @@ export function syncKitVisibility(ctx: GameContext): void {
     if (!ch) continue;
     const on = visual || kitDrawn.has(a);
     // The kit pre-warm's root of this step draws whatever the cull says (game-kit-prewarm.ts forcedRoot): out of
-    // sight, behind a wall, it builds now rather than the frame it comes into view.
-    const warm = ctx.boot.kitPrewarm?.forcedRoot ?? null;
+    // sight, behind a wall, it builds now rather than the frame it comes into view. Not in a CAPTURE draw
+    // (game-seams-capture-views.ts): "out of the player's sight" can be in the capture camera's, where a forced kit
+    // stood in the open without its body (E1M1 frame 15, a shifted view). Its build waits for a player-view frame.
+    const warm = ctx.render.simCamera ? null : ctx.boot.kitPrewarm?.forcedRoot ?? null;
     if (ch.kit) { ch.kit.object.visible = on || ch.kit.object === warm; guardHiddenMatrices(ctx, ch.kit.object); }
     if (ch.prop) guardHiddenMatrices(ctx, ch.prop.object);
     if (ch.prop && !ch.prop.released) ch.prop.object.visible = on || ch.prop.object === warm;

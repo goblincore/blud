@@ -63,7 +63,7 @@ import { applyInputFrame } from './game-player-input';
 import { gibBlurSubjects } from './game-render-controls';
 import { applySequenceCamera, stepSequence } from './game-sequence';
 import { applyEmergenceCamera, stepEmergence } from './game-emergence';
-import { applyViewTurn, restoreViewTurn } from './game-seams-capture-views';
+import { applyCaptureView, captureViewPose, restoreCaptureView } from './game-seams-capture-views';
 import { applyTrainCamera, lightSteam, stepTrain } from './game-train';
 import { setShellHold } from './game-arms';
 /** The rig's toward-the-viewer direction: the fore hand's turn rolls its thumb this way. */
@@ -137,8 +137,8 @@ export const SPRITE_TRAIL_ID_BASE = 0x4000_0000;
 export const MESH_TRAIL_ID_BASE = 0x2000_0000;
 
 export function tick(ctx: GameContext, dt: number) {
-  // A capture's head turn (game-seams-capture-views.ts) was for the last draw only: the sim reads the camera.
-  restoreViewTurn(ctx.boot.handle.camera);
+  // A capture camera (game-seams-capture-views.ts) was for the last draw only: the sim reads the camera.
+  restoreCaptureView(ctx);
   if (ctx.demo.simLocked) return; // render-lock: drawFn still runs; nothing mutates.
   // The step this tick was GIVEN, before any scaling: what the demo recorder
   // stores. A replay calls tick() with it and every scale below is re-derived
@@ -354,8 +354,31 @@ export function tick(ctx: GameContext, dt: number) {
       for (const a of unmeasurable) visual.add(a);
       for (const a of ctx.world.actors) if (keptIds.has(a.id)) visual.add(a);
       ctx.render.visualActors = visual;
+      // A CAPTURE CAMERA (game-seams-capture-views.ts): the set above stays the PLAYER's (the LOD and the kit-pose
+      // skip read it); the per-body visual upkeep below takes it unioned with the capture camera's own padded cone,
+      // from where that camera will stand this frame, kept by last frame's capture march set (drawnActors).
+      const view = ctx.render.captureView;
+      if (view) {
+        const pose = captureViewPose(ctx, view, eye, ctx.player.player.yaw, ctx.player.player.pitch);
+        const drawnKeep = new Set<number>();
+        for (const a of ctx.render.drawnActors) drawnKeep.add(a.id);
+        const drawnIds = selectVisualActors(
+          { eye: pose.pos, yaw: pose.yaw, pitch: pose.pitch, fovYDeg: cam.fov, aspect: cam.aspect },
+          bodies, drawnKeep, undefined,
+          (id) => {
+            const a = byId.get(id);
+            return !a || bodyInSight(pose.pos, a.posed().clusters, ctx.world.colliders, ctx.world.sightOccluder ?? undefined);
+          },
+        );
+        const drawn = new Set<ZombieActor>(visual);
+        for (const a of ctx.world.actors) if (drawnIds.has(a.id)) drawn.add(a);
+        ctx.render.drawnVisual = drawn;
+      } else {
+        ctx.render.drawnVisual = visual;
+      }
     } else {
       ctx.render.visualActors = new Set(ctx.world.actors);
+      ctx.render.drawnVisual = ctx.render.visualActors;
     }
     ctx.telemetry.telemetry.end('tick:visual-set', visualSetTiming);
   }
@@ -447,7 +470,7 @@ export function tick(ctx: GameContext, dt: number) {
     for (const a of ctx.world.actors) {
       const adt = lodDt.get(a) ?? dt;
       if (adt <= 0) continue;
-      if (viewCull) a.setViewSync(!a.crowd || ctx.render.visualActors.has(a), false);
+      if (viewCull) a.setViewSync(!a.crowd || ctx.render.drawnVisual.has(a), false);
       a.step(adt);
     }
     // A thrown corpse knocks the standing body it struck (game-actor.ts BODY_KNOCK).
@@ -477,6 +500,7 @@ export function tick(ctx: GameContext, dt: number) {
     // only the VISUAL pose is held, so gameplay is untouched.
     if (!(ctx.render.sdfLayer.halfRate && ctx.render.sdfLayer.willHold)) {
       const march = new Set(ctx.render.visibleActors);
+      const drawnOnly = ctx.render.captureView ? new Set(ctx.render.drawnActors) : null;
       for (const a of ctx.world.actors) {
         if (!a.character) continue;
         const p = a.pose();
@@ -489,7 +513,8 @@ export function tick(ctx: GameContext, dt: number) {
           ctx.telemetry.telemetry.event('disarm', { actor: a.id });
         }
         // Its kit and prop are hidden this frame (out of the visual and march sets): nothing reads their pose.
-        if (kitPoseSkippable(ctx, a, march)) continue;
+        // (A capture camera's own sets show a kit too: then it is posed for the draw.)
+        if (kitPoseSkippable(ctx, a, march) && (!drawnOnly || !(ctx.render.drawnVisual.has(a) || drawnOnly.has(a)))) continue;
         a.character.pose(a.body, a.boundRig(), p.yaw, a.sinceFire(), a.motionFrame(), dt, a.id, a.posed(), a.barrelSpin(), a.armorView(), a.statusLights(), a.arcDrive?.() ?? null);
       }
     }
@@ -505,7 +530,7 @@ export function tick(ctx: GameContext, dt: number) {
       // state — skipped for bodies that cannot be on screen. Both writes
       // are absolute-time uniform stores (no dt integration), so an actor
       // leaving and re-entering the set just picks the current time up.
-      if (!ctx.render.visualActors.has(a)) continue;
+      if (!ctx.render.drawnVisual.has(a)) continue;
       a.view.setTime(now);
       // Face projection tracks the posed skull through the gait jiggle — and
       // the RUPTURE's displaced head while a doomed body is coming apart, so
@@ -519,7 +544,7 @@ export function tick(ctx: GameContext, dt: number) {
     // hull updates and the wound-exclusion flatMap (visual-actor-cull task
     // 2). With the cull off the set is every actor, so this is the old
     // `ctx.world.actors` list exactly (order included).
-    const hullActors = ctx.world.actors.filter(a => ctx.render.visualActors.has(a));
+    const hullActors = ctx.world.actors.filter(a => ctx.render.drawnVisual.has(a));
     // Wound exclusion, same contract as the lab's woundSpheres: hull
     // endpoint spheres must not sit inside carve zones, or they render as
     // pale discs inside craters. The carve sphere is centred ON the anchor
@@ -1584,7 +1609,7 @@ export function tick(ctx: GameContext, dt: number) {
   applyDeathCamera(ctx, ctx.boot.handle.camera);
   applySequenceCamera(ctx, ctx.boot.handle.camera);
   applyEmergenceCamera(ctx, ctx.boot.handle.camera);
-  applyViewTurn(ctx, ctx.boot.handle.camera);
+  applyCaptureView(ctx);
   ctx.boot.handle.camera.updateMatrixWorld();
 
   // Optional impact crown: rebuild from the current event times after the

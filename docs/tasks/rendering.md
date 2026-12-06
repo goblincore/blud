@@ -253,8 +253,26 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
     are distinct at a loose / middle / strict threshold, and each turned pass adds 250 to 440 at the middle one.
     Many turned views are a wall under the torch with the weapon in front. Not built: depth for each view (the
     student's second input; the same seed and pass give the same views again, so it can be added in a later run),
-    shifted camera positions, replay on a pod. Pass 0 alone with `VIEW_QUERY=vhs=off` replays the recording
+    replay on a pod. Pass 0 alone with `VIEW_QUERY=vhs=off` replays the recording
     exactly (0 mismatched frames of 3,826).
+  - **A free camera with the culls on (2026-12-01).** The second cameraman no longer changes the run: what the
+    simulation reads (the march cull's verdict and dwell, the portal flood under it, the visual set the LOD reads,
+    the camera itself) is taken from the player's own camera, and only what is drawn follows the capture camera (its
+    own march pass, and the per-body visual upkeep from its own cone: hull, view upload, view time). So the tool's
+    default is back to the shipped flags, and it gained SHIFTED passes (`s1`, `s2`, ...: the camera 1.2 to 2.6 m from
+    the player, behind, behind right, behind left, in front, a little above the eye, watching the point 5 m ahead of
+    the player's eye; `capture-views.ts` `shiftedViewAt`), kept out of walls by one rule (`keepInOpen`: along the
+    line from the eye, 0.3 m short of the first wall, floor or ceiling the game's sight test meets). Away from the
+    eye the first-person weapon model's geometry is taken off the draw; in every capture view the torch and the
+    muzzle light stay where the PLAYER aims (before, they turned with the camera: turned views were lit by a torch
+    that was not there). On the 3,826-frame E1M1 run with the shipped flags, passes 0, 1, 2, 3 (turned) and s1, s2
+    (shifted) each matched the recording on every frame and ended in the same state: 2,874 views, 217 MB, 2 to 3
+    minutes a pass ([shifted views](../dev-notes/2026-12-01-free-camera/shifted-views.jpg)). Bodies behind the player are now drawn in a view that looks behind
+    ([sheet](../dev-notes/2026-12-01-free-camera/behind-before-after.png): before, bare bones and a smear where the
+    flesh should be, because the per-body upkeep followed the player's cone). Couplings table and limits:
+    [engineering](engineering.md) "A camera that is not the player's". Still not possible: a visible player body
+    (not built; what it would take, with the goblin as the stand-in:
+    [third-person-player.md](../dev-notes/2026-12-01-free-camera/third-person-player.md)).
 - [x] **The first run, and what holds a picture still** (2026-12-02; results in the first-run plan). Both students
   invent and are in the look; played live the picture shifts every frame, nothing holds and faces are wrecked.
   On one 150-frame clip painted eight ways (`steady_clip.py`, `clip_film.py`), carrying the noise along with the
