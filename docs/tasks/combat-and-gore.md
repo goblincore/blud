@@ -349,6 +349,17 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
   - Gameplay unchanged: same gib decision, damage, AOE radius 3.84 m, piece counts. `explosion-vfx.ts` untouched
     (next pass: the fire never reaches the body, the fireball peaks 0.5–1.2 s).
 
+## The chainsaw — designed 2026-12-06
+
+- [~] **The chainsaw (slot 9).** Hold to grind, the drag steers the cut plane, and the saw cuts through limbs, the neck
+  and the torso where the bar is. Four milestones. **M1, the saw in hand, built 2026-12-06:** the low-poly model on both
+  goblin hands, rev, push-out, bite shake, the bar's contact reported; it wounds nothing yet. Not yet seen by the owner.
+  Open: M2 the growing saw wound (splayed lips from the crown spike) and the pull-in, M3 limb and neck cut-through, M4
+  the torso.
+  [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
+  [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
+  checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
+
 ## Cut wounds and the head split — designed 2026-10-03
 
 - [~] **The axe (slot 7) and the head split — built 2026-10-05; owner playtested; PR goblincore/blud#31 (branch

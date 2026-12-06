@@ -1,6 +1,6 @@
 # The chainsaw: the saw in hand, the saw wound, cutting through — Design
 
-**Date:** 2026-12-06 · **Status:** design agreed with the owner in chat; awaiting the owner's review of this file; no plan yet
+**Date:** 2026-12-06 · **Status:** approved by the owner; milestone 1 built (section 9)
 **Branch:** `claude/chainsaw-weapon-impl-d62596`
 **Follows:** [cut wounds](2026-10-03-cut-wounds-design.md) (which named the chainsaw as a later caller and left "severing
 through a limb with a cut" out of scope), [the axe](2026-10-04-axe-and-head-split-design.md),
@@ -184,3 +184,20 @@ the plan measures it first, and the fallback is to hide a crossed segment and le
 3. The mesh skeleton's clip (section 5).
 4. Whether the saw's walls can share the crown's code path under one switch or need their own copy of the profile.
 5. The ragdoll for two torso halves: joint sets, and the lower half's standing beat.
+
+## 9. As built (milestone 1, 2026-12-06)
+
+What differed from section 3. Numbers and photos: [NOTES](../../dev-notes/2026-12-06-chainsaw/NOTES.md).
+
+- **The pull-in is not built.** It moves to milestone 2, with the bite that gives it a reason.
+- **The seams are in `game-seams-fire.ts`** (`saw`, `sawPress`, `sawRelease`), beside the rod's and the axe's. `sawCut`
+  comes with milestone 2.
+- **No normal map on the body yet.** The chain's scrolling texture is in.
+- **Four phases, not five:** `idle`, `rev`, `bite`, `through`. A saw winding down reports `rev`; there is no `release`.
+- **The bite's shake follows a smoothed in-flesh value**, not the cut's depth rate, which does not exist until milestone 2.
+- **Pushed out, the saw is rolled flat** (`SAW_POSE.out.rot[2]`), because a saw held still cuts level, and the bar
+  converges on the aim from the lower right instead of lying along the eye's aim line (end-on it read as a stub).
+- **A bite survives 0.15 s without contact** (`SAW.biteGrace`), so a contact flickering on a limb's edge is one bite.
+- **The saw's press and release are recorded input** (they go through `applyMouseButton`), unlike section 3's "not a
+  recorded demo verb". A blur or a lost pointer lock queues the recorded release.
+- **The trace ignores level geometry**, as the rod's does.
