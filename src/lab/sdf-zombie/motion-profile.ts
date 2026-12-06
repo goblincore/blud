@@ -839,6 +839,8 @@ const BY_NAME: Record<string, MotionProfile> = {
   imp: IMP_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
   tallow: TALLOW_PROFILE,
+  // (the game reads the registry's profile; the lab's held poses read this table, so it needs the entry too)
+  grotesque: GROTESQUE_PROFILE,
 };
 
 /** The profile for a character name; anything unlisted moves like the zombie. */

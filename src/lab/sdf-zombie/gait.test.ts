@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   GAIT_JOINTS,
   GAIT_TUNING,
+  GROTESQUE_MARCH,
   MARCH,
   RUN,
   SHAMBLE,
@@ -518,5 +519,39 @@ describe('soldier cadence continuity', () => {
     }
     // A bad sampled thigh angle used to kick the knee ~16 m/s for one frame.
     expect(fastest).toBeLessThan(7);
+  });
+});
+
+// The grotesque's club-dragging limp (GaitProfile.heavy, owner 2026-12-06).
+describe('heavy side (club-dragging limp)', () => {
+  const H = GROTESQUE_MARCH.heavy!;
+  const plain: GaitProfile = { ...GROTESQUE_MARCH, heavy: undefined };
+  const cycle = (profile: GaitProfile) => {
+    let st = makeGaitState(3);
+    const out: GaitPose[] = [];
+    for (let i = 0; i < 120; i++) { const r = stepGait(st, NONE, 1 / 60, 'reach', profile); st = r.state; out.push(r.pose); }
+    return out;
+  };
+  const withH = cycle(GROTESQUE_MARCH), without = cycle(plain);
+  const mean = (ps: GaitPose[], f: (p: GaitPose) => number) => ps.reduce((a, p) => a + f(p), 0) / ps.length;
+
+  it('lists the upper body toward the club (the body\'s right, -x) and drops the club shoulder', () => {
+    expect(H.side).toBe('R');
+    const dx = mean(withH, p => p.offsets.chest[0]) - mean(without, p => p.offsets.chest[0]);
+    expect(dx).toBeLessThan(-H.lean * 0.8);
+    const drop = mean(withH, p => p.offsets.shoulderR[1] - p.offsets.shoulderL[1])
+      - mean(without, p => p.offsets.shoulderR[1] - p.offsets.shoulderL[1]);
+    expect(drop).toBeCloseTo(-H.shoulderDrop * 4 / 3, 5);
+  });
+
+  it('trails the club behind the hip and swings it less than the free arm', () => {
+    for (const p of withH) expect(p.reach!.pitchR).toBeLessThan(0);
+    const swing = (side: 'L' | 'R') => Math.max(...withH.map(p => Math.abs(p.reach!.swing![side])));
+    expect(swing('R')).toBeLessThan(swing('L') * 0.5);
+  });
+
+  it('limps on the club side: its leg reaches less far than the other', () => {
+    const reach = (k: 'footL' | 'footR') => Math.max(...withH.map(p => p.offsets[k][2]));
+    expect(reach('footR')).toBeLessThan(reach('footL'));
   });
 });

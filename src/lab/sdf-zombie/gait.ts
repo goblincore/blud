@@ -252,6 +252,28 @@ export type GaitProfile = {
    *  toward the hauling arm, the hips the other way a beat later, and the tail (hem -> hem2 -> hem3) whips after
    *  them with growing swing and lag: a wave running from the shoulders out to the tail tip. Absent/0: none. */
   undulate?: number;
+  /** A HEAVY SIDE: one arm far heavier than the other (the grotesque's club, owner 2026-12-06: "club-dragging limp").
+   *  The upper body leans toward it and sags further onto it while that side's foot bears the weight; that shoulder
+   *  hangs low and the other rides up; the arm on it TRAILS behind the hip and barely swings, dragged rather than
+   *  carried; and with `limp` the leg under it steps short and drops its hip (the wounded-leg skew, permanently).
+   *  Every length in metres. Absent: none, and the pose is bit-identical to before. */
+  heavy?: {
+    side: 'L' | 'R';
+    /** Steady lean of everything above the hips toward the heavy side. */
+    lean: number;
+    /** Extra lean onto it at the heavy foot's mid-stance (0 while the other foot carries the weight). */
+    sag: number;
+    /** The upper body's extra drop at the heavy foot's mid-stance: the hitch of the limp. */
+    dip: number;
+    /** The heavy shoulder's drop (the light one rises a third as much). */
+    shoulderDrop: number;
+    /** The heavy arm's reach pitch (rad) in place of reachPitch: negative trails it behind the hip. */
+    trail: number;
+    /** Scale on the heavy arm's reachSwing. */
+    swing: number;
+    /** The heavy side's leg limps: GAIT_TUNING's wounded-leg stride, stance and hip drop, always. */
+    limp: boolean;
+  };
 };
 
 export const SHAMBLE: GaitProfile = GAIT_TUNING as unknown as GaitProfile;
@@ -398,6 +420,10 @@ export const GROTESQUE_MARCH: GaitProfile = {
   swayAmp: 0.06,
   shoulderSway: 0.7,
   rockAmp: 0.02,
+  // (v1 at lean 3.5 cm, sag 3, dip 3, drop 5, trail -0.22 read as a straight walk at 2 m.)
+  // THE CLUB-DRAGGING LIMP (owner, 2026-12-06): he lists toward the club, sags onto it with every step of the right
+  // foot, the club trails behind the hip, and the right leg steps short under the weight.
+  heavy: { side: 'R', lean: 0.06, sag: 0.045, dip: 0.045, shoulderDrop: 0.08, trail: -0.35, swing: 0.35, limp: true },
 };
 
 /** The cultist's GLIDE: the shamble with the legs hidden. Under a floor-length
@@ -896,8 +922,9 @@ export function stepGait(
 
   const missingL = !!skew.missing.legL;
   const missingR = !!skew.missing.legR;
-  const woundedL = !!skew.wounded.legL;
-  const woundedR = !!skew.wounded.legR;
+  const H = profile.heavy;
+  const woundedL = !!skew.wounded.legL || (!!H?.limp && H.side === 'L');
+  const woundedR = !!skew.wounded.legR || (!!H?.limp && H.side === 'R');
   const missingArmL = !!skew.missing.armL;
   const missingArmR = !!skew.missing.armR;
   const woundedArmL = !!skew.wounded.armL;
@@ -1105,6 +1132,10 @@ export function stepGait(
       };
       reach.swing = { L: -T.reachSwing * raiseL * foot(phiL, 'L'), R: -T.reachSwing * raiseR * foot(phiR, 'R') };
     }
+    if (H) {
+      if (H.side === 'L') reach.pitchL = H.trail * raiseL; else reach.pitchR = H.trail * raiseR;
+      if (reach.swing) reach.swing[H.side] *= H.swing;
+    }
   }
 
   const legA = leg(phiL, 'L');
@@ -1156,6 +1187,23 @@ export function stepGait(
     // head frame anyway; this keeps the pre-override target sane).
     jaw: [-sway * 0.2 * T.upperSway, -bob * T.headBob, 0],
   };
+
+  if (H) {
+    // +x is the body's left. `load` is 0..1 through the heavy foot's stance, deepest at mid-stance.
+    const sx = H.side === 'L' ? 1 : -1;
+    const hp = stanceProgress(H.side === 'L' ? phiL : phiR, duty(H.side));
+    const load = hp.stance ? Math.sin(Math.PI * hp.v) : 0;
+    const x = sx * (H.lean + H.sag * load), y = -H.dip * load;
+    // Each joint's share: the hips a little, rising to the full lean at the shoulders. The head leans less than
+    // the chest under it, so it tips back toward upright instead of riding the lean out sideways.
+    const share: [Exclude<GaitJointName, 'pelvis'>, number][] = [['hips', 0.25], ['spineA', 0.5], ['spineB', 0.75],
+      ['chest', 0.85], ['clavicleL', 1], ['clavicleR', 1], ['neck', 0.85], ['head', 0.6], ['jaw', 0.6]];
+    for (const [j, k] of share) { const o = offsets[j]; offsets[j] = [o[0] + x * k, o[1] + y * Math.min(1, k * 1.5), o[2]]; }
+    const heavyJ = H.side === 'L' ? 'shoulderL' : 'shoulderR', lightJ = H.side === 'L' ? 'shoulderR' : 'shoulderL';
+    const hs = offsets[heavyJ], ls = offsets[lightJ];
+    offsets[heavyJ] = [hs[0] + x, hs[1] + y - H.shoulderDrop, hs[2]];
+    offsets[lightJ] = [ls[0] + x, ls[1] + y + H.shoulderDrop / 3, ls[2]];
+  }
 
   let p = (phiL % TAU) / TAU;
   if (p < 0) p += 1;
