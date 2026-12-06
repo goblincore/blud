@@ -441,6 +441,13 @@ If it still glitches in play, an F9 capture of the moment would pin down whateve
 still wants polish, but the spike is merged to main as it stands, all of it behind its flags (off by default, the
 shipped shader byte-identical).
 
+**On by default (owner, 2026-12-06):** the crater-wall relief (`?pom=wound`, `layered` preset) is now on without a
+flag; `?pom=off` turns it off and gives back the old shader text to the byte (the march golden's `?pom=off` test
+holds the old snapshot; the shipped one was re-recorded on the owner's call: only `MARCH_BODY`, `MARCH_BODY_TRACE`,
+`MARCH_TRACE_POST` and `REFINE_BODY` moved). The crown rule defaults to `logic` (`?crownrule=always` for every splash
+round); crowns themselves still need `?crown`. Cost of the default: about +0.3 ms of march at 1.2 m from one wounded
+zombie, +2 to +4 ms with a crater filling much of the screen (no distance fade yet).
+
 ## Learned, for later
 
 What this spike taught that is worth keeping, whatever happens to the flags.

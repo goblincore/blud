@@ -47,6 +47,10 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   (now gated to the wound's own part), the torn-lip glints glared gold (halved).
 - [x] **Merged to main (2026-12-06, PR goblincore/blud#144), all behind flags.** Owner: "looks good enough", still
   wants polish. What was learned, traps included: spike README "Learned, for later".
+- [x] **Crater-wall relief on by default (owner, 2026-12-06):** `?pom=wound` with the `layered` preset is the default,
+  `?pom=off` drops it (the march golden re-recorded on the owner's call; the old text held by a `?pom=off` test). The
+  crown rule defaults to `logic`; crowns still need `?crown`. Not done: a distance fade (the relief costs up to +2 to
+  +4 ms with a crater filling the screen).
 - [ ] **Crown wounds polish, when picked up:** the flap-over-arm glitch that still shows in play (F9 capture first),
   gold highlights facing warm lights, size per weapon, a crowned-only age-aware reach, a tighter proven bound, a
   distance fade for the crater-wall relief. On by default is the owner's call (march golden re-record).
