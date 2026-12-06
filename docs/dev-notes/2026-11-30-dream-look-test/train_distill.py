@@ -36,7 +36,12 @@
 #
 #   python docs/dev-notes/2026-11-30-dream-look-test/train_distill.py <root> <pairs dir> --out <dir> [--arm A]
 #     [--steps 30000] [--batch 64] [--lr 2e-5] [--init bk|none] [--l2 1] [--lpips 5] [--gan 0.5]
-#     [--param start|eps999] [--hold prefix,prefix] [--sheet 2000]
+#     [--param start|eps999] [--hold prefix,prefix] [--sheet 2000] [--from <student dir>] [--body 0] [--head 0]
+#   --from starts from a student already trained (its unet/, arm and --param; its other looks are kept in looks.pt
+#   as they were), to teach it new lessons. --body and --head make the pixels inside the enemies' outlines, and
+#   inside their heads' on top of that, count for more in the two picture grades (a pixel's weight is 1 + body +
+#   head, feathered; the lessons' m/<frame>.png has the outlines, pack_lessons.py): faces are small and were the
+#   first run's worst fault.
 #   --init none builds the shape untrained (no download): for proving the plumbing, not for a result.
 #
 # Writes <out>/{sheet-NNNNN.jpg, held-out.jpg, unet/ (the averaged student, half floats), looks.pt, student.json,
@@ -53,10 +58,15 @@ arg = lambda name, default: type(default)(sys.argv[sys.argv.index(name) + 1]) if
 OUT, ARM, STEPS, BATCH, LR = arg('--out', 'student'), arg('--arm', 'A'), arg('--steps', 30000), arg('--batch', 64), arg('--lr', 2e-5)
 INIT, L2, LPIPS, GAN, PARAM = arg('--init', 'bk'), arg('--l2', 1.0), arg('--lpips', 5.0), arg('--gan', 0.5), arg('--param', 'start')
 HOLD, SHEET = [p for p in arg('--hold', '').split(',') if p], arg('--sheet', 2000)
+FROM, BODY, HEAD = arg('--from', ''), arg('--body', 0.0), arg('--head', 0.0)
+if FROM:
+    was = json.load(open(f'{FROM}/student.json'))
+    ARM, PARAM = was['arm'], was['param']
 os.environ['HF_HOME'] = os.path.abspath(os.environ.get('DREAM_HF', f'{ROOT}/hf'))
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from diffusers import AutoencoderTiny, DDPMScheduler, UNet2DConditionModel
 from PIL import Image
 from transformers import CLIPTextModel, CLIPTokenizer
@@ -82,6 +92,8 @@ Z = torch.stack([torch.from_numpy(np.load(f'{PAIRS}/z/{p["key"]}.npy')) for p in
 FI = torch.tensor([names.index(p['frame']) for p in pairs])
 LI = torch.tensor([looks.index(p['look']) for p in pairs])
 TI = torch.tensor([p.get('t', 999) for p in pairs])                               # where the teacher's noising started
+# The enemies' outlines a frame (0 the room, 127 a body, 254 its head), when body pixels are to count for more.
+M = torch.stack([px(f'{PAIRS}/m/{n}.png')[0] for n in names]) if (BODY > 0 or HEAD > 0) and os.path.isdir(f'{PAIRS}/m') else None
 is_held = torch.tensor([p['frame'] in held_names for p in pairs])
 train_i, held_i = torch.nonzero(~is_held).flatten(), torch.nonzero(is_held).flatten()
 H, W = X.shape[-2:]
@@ -95,7 +107,7 @@ with torch.no_grad():
     ids = tok([LOOKS[l][0] for l in looks], padding='max_length', max_length=tok.model_max_length, truncation=True, return_tensors='pt')
     LOOK_E = enc(ids.input_ids.to(dev))[0].float()                                 # looks x 77 x 768
     del enc
-torch.save({l: LOOK_E[i].half().cpu() for i, l in enumerate(looks)}, f'{OUT}/looks.pt')
+torch.save({**(torch.load(f'{FROM}/looks.pt') if FROM else {}), **{l: LOOK_E[i].half().cpu() for i, l in enumerate(looks)}}, f'{OUT}/looks.pt')
 
 # ---- the student ----
 CA, DN, UP_CA, UP = 'CrossAttnDownBlock2D', 'DownBlock2D', 'CrossAttnUpBlock2D', 'UpBlock2D'
@@ -103,25 +115,29 @@ TINY = dict(block_out_channels=(320, 640, 1280), mid_block_type=None, layers_per
             down_block_types=(CA, CA, CA), up_block_types=(UP_CA, UP_CA, UP_CA))
 NO_TOP = dict(down_block_types=(DN, CA, CA), up_block_types=(UP_CA, UP_CA, UP))
 shape = {**dict(UNet2DConditionModel.load_config(SD, subfolder='unet')), **TINY, **(NO_TOP if ARM == 'B' else {})}
-if INIT == 'bk':
-    published = UNet2DConditionModel.from_pretrained('nota-ai/bk-sdm-tiny', subfolder='unet')
-    if ARM == 'B':
-        unet = UNet2DConditionModel.from_config(shape)
-        missing, extra = unet.load_state_dict(published.state_dict(), strict=False)
-        print(f'arm B: {len(extra)} of the published tensors dropped (top-level attention), {len(missing)} left untrained', flush=True)
-        assert not missing, missing[:5]
-    else:
-        unet = published
+if FROM:
+    unet = UNet2DConditionModel.from_pretrained(f'{FROM}/unet').float()                   # 8 channels in already
+    print(f'from {FROM}: arm {ARM}, output read as {PARAM}', flush=True)
 else:
-    unet = UNet2DConditionModel.from_config(shape)
-    print('UNTRAINED WEIGHTS (--init none): this run proves the plumbing only', flush=True)
-wide = nn.Conv2d(8, unet.conv_in.out_channels, 3, padding=1)
-with torch.no_grad():
-    wide.weight.zero_()
-    wide.weight[:, :4] = unet.conv_in.weight
-    wide.bias.copy_(unet.conv_in.bias)
-unet.conv_in = wide
-unet.register_to_config(in_channels=8)
+    if INIT == 'bk':
+        published = UNet2DConditionModel.from_pretrained('nota-ai/bk-sdm-tiny', subfolder='unet')
+        if ARM == 'B':
+            unet = UNet2DConditionModel.from_config(shape)
+            missing, extra = unet.load_state_dict(published.state_dict(), strict=False)
+            print(f'arm B: {len(extra)} of the published tensors dropped (top-level attention), {len(missing)} left untrained', flush=True)
+            assert not missing, missing[:5]
+        else:
+            unet = published
+    else:
+        unet = UNet2DConditionModel.from_config(shape)
+        print('UNTRAINED WEIGHTS (--init none): this run proves the plumbing only', flush=True)
+    wide = nn.Conv2d(8, unet.conv_in.out_channels, 3, padding=1)
+    with torch.no_grad():
+        wide.weight.zero_()
+        wide.weight[:, :4] = unet.conv_in.weight
+        wide.bias.copy_(unet.conv_in.bias)
+    unet.conv_in = wide
+    unet.register_to_config(in_channels=8)
 unet = unet.to(dev).train()
 avg = copy.deepcopy(unet).eval().requires_grad_(False)                             # the averaged copy that is judged
 tae = AutoencoderTiny.from_pretrained('madebyollin/taesd').to(dev).eval().requires_grad_(False)
@@ -166,7 +182,7 @@ seen_as = None
 if LPIPS > 0:
     try:
         import lpips
-        seen_as = lpips.LPIPS(net='vgg', verbose=False).to(dev).eval().requires_grad_(False)
+        seen_as = lpips.LPIPS(net='vgg', verbose=False, spatial=M is not None).to(dev).eval().requires_grad_(False)
     except ImportError:
         print('NO lpips PACKAGE: the "looks like" grade is skipped (pip install lpips for a real run)', flush=True)
 og = torch.optim.AdamW(unet.parameters(), LR, weight_decay=1e-2)
@@ -179,14 +195,20 @@ print(f'student arm {ARM}: {sum(p.numel() for p in unet.parameters()) / 1e6:.0f}
 
 def batch(idx, mirror=None):
     x, y, z = X[FI[idx]], Y[idx], Z[idx]
-    if (rng.random() < 0.5) if mirror is None else mirror:                         # mirrored: frame, picture and noise alike
+    flip = (rng.random() < 0.5) if mirror is None else mirror                      # mirrored: frame, picture and noise alike
+    if flip:
         x, y, z = x.flip(-1), y.flip(-1), z.flip(-1)
-    return x.to(dev).float() / 255, y.to(dev).float() / 255, z.to(dev).float(), LI[idx].to(dev), TI[idx].to(dev)
+    w = None
+    if M is not None:                                                              # what each pixel counts for, feathered
+        m = M[FI[idx]].flip(-1) if flip else M[FI[idx]]
+        m = m.to(dev).float()[:, None]
+        w = F.avg_pool2d(1 + BODY * (m > 60).float() + HEAD * (m > 190).float(), 7, 1, 3, count_include_pad=False)
+    return x.to(dev).float() / 255, y.to(dev).float() / 255, z.to(dev).float(), LI[idx].to(dev), TI[idx].to(dev), w
 
 
 def sheet(path, n=6):
     pick = held_i[torch.linspace(0, len(held_i) - 1, min(n, len(held_i))).long()]
-    x, y, z, li, t = batch(pick, mirror=False)
+    x, y, z, li, t, _ = batch(pick, mirror=False)
     other = torch.randn(z.shape, generator=torch.Generator().manual_seed(99)).to(dev)
     with torch.no_grad():
         xl = to_lat(x)
@@ -195,9 +217,18 @@ def sheet(path, n=6):
     Image.fromarray((rows.clamp(0, 1).permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)).save(path, quality=90)
 
 
+def save():
+    """The averaged student as it stands (a copy: the one in training keeps its full floats). Written at every sheet,
+    so a run cut short still leaves a student; the learning rate's fall is then unfinished."""
+    copy.deepcopy(avg).half().save_pretrained(f'{OUT}/unet')
+    new_t = {l: int(TI[LI == i][0]) for i, l in enumerate(looks)}
+    json.dump(dict(arm=ARM, param=PARAM, w=W, h=H, looks=sorted({*(was['looks'] if FROM else []), *looks}), t={**(was['t'] if FROM else {}), **new_t},
+                   **({'from': FROM, 'taught': looks} if FROM else {})), open(f'{OUT}/student.json', 'w'))
+
+
 t0, EMA = time.time(), 0.999
 for step in range(1, STEPS + 1):
-    x, y, z, li, t = batch(train_i[torch.from_numpy(rng.integers(0, len(train_i), BATCH))])
+    x, y, z, li, t, w = batch(train_i[torch.from_numpy(rng.integers(0, len(train_i), BATCH))])
     with torch.no_grad():
         xl, yl = to_lat(x), to_lat(y)
     pl = paint(unet, z, xl, li, t)
@@ -209,10 +240,15 @@ for step in range(1, STEPS + 1):
         nn.utils.clip_grad_norm_(D.parameters(), 1.0)
         od.step(); sd.step()
     og.zero_grad()
-    l2 = ((pl - yl) ** 2).mean()
+    if w is None:
+        l2 = ((pl - yl) ** 2).mean()
+    else:                                                                          # (the mean weight divides: the grade keeps its size)
+        wl = F.avg_pool2d(w, 8)
+        l2 = (((pl - yl) ** 2).mean(1, keepdim=True) * wl).sum() / wl.sum()
     loss = L2 * l2
     if seen_as is not None:
-        loss = loss + LPIPS * seen_as(p * 2 - 1, y * 2 - 1).mean()
+        seen = seen_as(p * 2 - 1, y * 2 - 1)                                       # a number a picture, or a map of them (spatial)
+        loss = loss + LPIPS * (seen.mean() if w is None else (seen * w).sum() / w.sum())
     if D:
         loss = loss + GAN * ((D(x, p) - 1) ** 2).mean()
     loss.backward()
@@ -227,6 +263,8 @@ for step in range(1, STEPS + 1):
         if not np.isfinite(l2.item()): raise SystemExit('the difference is not a number: stopping')
     if step % SHEET == 0:
         sheet(f'{OUT}/sheet-{step:05d}.jpg')
+        save()
+        print(f'saved at step {step}', flush=True)
 
 # ---- judged on frames never trained on ----
 detail = lambda t: ((t[..., 1:] - t[..., :-1]).abs().mean() + (t[..., 1:, :] - t[..., :-1, :]).abs().mean()).item() / 2
@@ -234,7 +272,7 @@ with torch.no_grad():
     outs, l2s = [], []
     for i in range(0, len(held_i), 16):
         idx = held_i[i:i + 16]
-        x, y, z, li, t = batch(idx, mirror=False)
+        x, y, z, li, t, _ = batch(idx, mirror=False)
         pl = paint(avg, z, to_lat(x), li, t)
         l2s.append(((pl - to_lat(y)) ** 2).mean().item())
         outs.append(to_img(pl).clamp(0, 1).cpu())
@@ -251,9 +289,8 @@ with torch.no_grad():
     g2 = dict(student=detail(S), teacher=detail(Yh), frame=detail(X[FI[held_i]].float() / 255))
     g2['ratio'] = g2['student'] / max(g2['teacher'], 1e-9)
 sheet(f'{OUT}/held-out.jpg', n=8)
-avg.half().save_pretrained(f'{OUT}/unet')
-json.dump(dict(arm=ARM, param=PARAM, w=W, h=H, looks=looks, t={l: int(TI[LI == i][0]) for i, l in enumerate(looks)}), open(f'{OUT}/student.json', 'w'))
-report = dict(arm=ARM, init=INIT, param=PARAM, steps=STEPS, batch=BATCH, lr=LR, grades=dict(l2=L2, lpips=LPIPS if seen_as is not None else 0, gan=GAN),
+save()
+report = dict(arm=ARM, init=FROM or INIT, body=BODY if M is not None else 0, head=HEAD if M is not None else 0, param=PARAM, steps=STEPS, batch=BATCH, lr=LR, grades=dict(l2=L2, lpips=LPIPS if seen_as is not None else 0, gan=GAN),
               lessons=len(train_i), held_out=len(held_i), held_out_latent_difference=float(np.mean(l2s)),
               G1_two_seeds_differ=g1, G2_detail=g2, seconds=time.time() - t0)
 json.dump(report, open(f'{OUT}/report.json', 'w'), indent=1)

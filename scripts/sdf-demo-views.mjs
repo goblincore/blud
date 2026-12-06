@@ -21,7 +21,7 @@
 // VIEW_QUERY=vhs=off and VIEW_PASSES=0: pass 0 alone then matches it frame for frame.
 //
 // Writes <out>/p<pass>-f<frame>.jpg (or .png) and <out>/views.jsonl, one line a view:
-//   { pass, frame, file, stateHash, matches, pose: { pos, dir }, turn: { yaw, pitch } }
+//   { pass, frame, file, stateHash, matches, pose: { pos, dir }, turn: { yaw, pitch }, bodies: [{ id, kind, seen, headSeen, discs, head }] }
 // `matches` is the replayed simulation's state hash against the recording's for that frame (false throughout
 // under the default flags, see above).
 //
@@ -86,7 +86,10 @@ for (const pass of PASSES) {
     if (r.kept && r.frame >= FROM && r.frame < TO) {
       const name = `p${pass}-f${String(r.frame).padStart(6, '0')}.${EXT}`;
       writeFileSync(`${OUT}/${name}`, Buffer.from(await evaluate(`__sdfGame.viewShot(${JPEG === 'png' ? '' : Number(JPEG)})`), 'base64'));
-      appendFileSync(manifest, `${JSON.stringify({ pass, frame: r.frame, file: name, stateHash: r.stateHash, matches: r.matches, pose: r.pose, turn: r.turn })}\n`);
+      // Where each drawn body, and its head alone, is on this frame, by actor id (flat [u, v, r, ...] discs), with its
+      // type and whether the camera can see it and its head ([] on a game without the seam).
+      const bodies = await evaluate('__sdfGame.bodyDiscsById ? __sdfGame.bodyDiscsById(0.05).bodies : []').catch(() => []);
+      appendFileSync(manifest, `${JSON.stringify({ pass, frame: r.frame, file: name, stateHash: r.stateHash, matches: r.matches, pose: r.pose, turn: r.turn, bodies })}\n`);
       shots++;
     }
     if (r.done || r.frame >= TO - 1) break;

@@ -255,6 +255,57 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
     student's second input; the same seed and pass give the same views again, so it can be added in a later run),
     shifted camera positions, replay on a pod. Pass 0 alone with `VIEW_QUERY=vhs=off` replays the recording
     exactly (0 mismatched frames of 3,826).
+- [x] **The first run, and what holds a picture still** (2026-12-02; results in the first-run plan). Both students
+  invent and are in the look; played live the picture shifts every frame, nothing holds and faces are wrecked.
+  On one 150-frame clip painted eight ways (`steady_clip.py`, `clip_film.py`), carrying the noise along with the
+  motion helps a little; AnimateDiff's motion module beside the same SD 1.5 weights holds things together best.
+- [x] **One face an enemy: a reference picture inside an outline** (2026-12-02; two L40S sessions, $1.45).
+  The teacher paints an enemy as a different creature on every frame. A picture fed beside the prompt (IP-Adapter
+  plus, `steady_clip.py --ref`, `--ref-head`) and let reach only inside the enemy's outline steers every painting
+  toward one creature. The outlines come from the capture: `__sdfGame.bodyDiscsById()` now gives each drawn body's
+  discs, its head's discs, its type and whether the camera can see it (`{id, kind, seen, headSeen, discs, head}`;
+  the discs alone ignore walls, and with the culls off every body in the level has them), written on every view line by
+  `scripts/sdf-demo-views.mjs`; `enemy_portrait.py` makes the pictures (the frame where the enemy or its head is
+  largest, painted by the look's own teacher, laid on grey).
+  - **Numbers** (whole picture / inside enemies / fine detail inside enemies; lower is steadier, but a softer
+    picture also scores lower). First clip: game .053 / .125 / .051; teacher .074 / .159 / .045; teacher + picture
+    .075 / .177 / .054; AnimateDiff .069 / .145 / .046; AnimateDiff + picture .070 / .166 / .055; over the whole
+    frame .078 / .171 / .057. Close clip: AnimateDiff .068 / .148 / .038; + body picture .070 / .170 / .047;
+    + head picture alone .068 / .149 / .039. Group clip: .056 / .117 / .035; .059 / .143 / .044; .056 / .119 /
+    .035. **The number inside enemies goes UP with a picture** (more detail is more change): it does not measure
+    whether it is the same creature. That is judged by eye.
+  - **By eye, and the owner's verdicts:** the frame-by-frame teacher with pictures has the sharpest faces and a
+    different person on each frame. AnimateDiff alone is the look he prefers, with no readable face. AnimateDiff +
+    a body picture is "the most consistent"; at full strength or over the whole frame it is "way overcooked" (soft,
+    the room tinted) and dropped. **AnimateDiff + a head picture alone keeps AnimateDiff's look and gives every
+    head the same face: chosen.** A clear face with teeth when the head is over about 110 of 384 pixels tall; at
+    55 to 90 a face or skull mask in half the samples and a pale blob in the rest; strength 0.9 against 0.6 changes
+    almost nothing. Far faces need not read; medium and close ones should (owner).
+  - **Found on the way:** the adapter takes a mask a frame only if the mask's batch equals the layer's, and in the
+    AnimateDiff U-Net that is every frame unguided then every frame guided; diffusers' frame-splitting wrapper
+    cannot split the picture's inputs, so the attention layers have our own (`SplitFrames`); several pictures go
+    in ONE adapter, a mask channel each, and only those with something to steer on a piece are handed over (a
+    second picture took 0.64 s a frame to 0.87).
+- [~] **Next: a portrait a type of enemy, and a student retaught from that teacher, to play** (2026-12-02; owner:
+  "would be nice one portrait per enemy type. would be cool to see in game live"). Plan:
+  [`2026-12-02-dream-student-second-run.md`](../superpowers/plans/2026-12-02-dream-student-second-run.md). The
+  first run's arm B retaught on 3,828 consecutive frames (four passes of the E1M1 run) painted by AnimateDiff with
+  each type's head steered by its own portrait (`--ref-heads`), bodies counting 4 times and heads 8 times in the
+  grading (`train_distill.py --from --body --head`, `pack_lessons.py`, `pod-run5.sh`).
+  - **Run 2026-12-02** (one L40S session, 5.5 hours, about $6; two of the hours were the pod idle behind a waiter
+    that could not fire). The teacher with a portrait a type works: each type's heads take their own portrait
+    (0.81 to 1.00 s a frame). The student, 10,000 steps at 0.42 s: on the held-out stretch its fine detail is
+    79% of the teacher's (the bar was 80%); two noises give nearly the same picture, as taught; 64 ms a picture
+    and about 10 a second live on the M3, as arm B.
+  - **By eye on the close clip's stills:** the rooms are the teacher's; heads are head-shaped flesh with a hint
+    of sockets and do NOT read as faces, little better than arm B's (and on those frames the teacher's own are
+    mostly mangled meat). Played with `live.html?look=flesh` and `student_server.py`; film
+    `.lab-tmp/clip/student-C/close-film.mp4`.
+  - **Owner's verdict (2026-12-02, played live):** not clearly better or worse than arm B. Faces are definitely not working; detail is still lacking; temporal stability is fairly decent. It does feel dreamlike, but a shader with a slowed frame rate and smeared render buffers could get something similar without a network. Paused while he thinks about where the experiment goes.
+  - **Owner's diagnosis (2026-12-03):** the teacher's own faces shift from frame to frame, so there is no one face for a frame to teach; a small network graded on likeness to shifting pictures learns their average, a blur of flesh. A face the student could keep would have to be in the game's frame (or be the same in every lesson).
+  - **Cleared 2026-12-03:** the working files are deleted (the models, captured frames, packs, lessons, and the older `.lab-tmp/neural`); every `.lab-tmp` path named here is gone. What was made is in five archive files in the owner's Google Drive, folder "Blud dream-look experiment archive 2026-12-03" (1.9 GB, with a README: both students, the teacher's painted frames, portraits, films, sheets, logs; sizes checked byte for byte), and nowhere on the Mac. Running anything again means fetching the models again (about 6 GB).
+  - The steadiness number is no use here: the Mac has no torchvision, so it is not corrected for the camera's
+    motion (arm B .0682, the new student .0678, the game .0669).
 - [x] **The live preview** (`live.html` over the running game + `dream_server.py`, a local PyTorch server; a dev
   toy, nothing ships): the first width-32 network at 320 x 240 ran at 24 to 30 dream frames a second, 25 ms round
   trip, beside the game at 60 on the dev M3 with nothing else on the GPU. The owner's bar is 15. (Measure with the
