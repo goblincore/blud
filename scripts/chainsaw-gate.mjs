@@ -8,8 +8,11 @@
 //      contact is that zombie, the contact is off the screen centre and the bar is not the camera forward (the
 //      wound is scenarios C, D, H, P).
 //   C. A STILL BITE (milestone 2a, plan docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md Task 7): held
-//      on the chest, ONE live cut wound that deepens, the saw's kerf, level; let go, it stays and is settled.
-//   D. A DRAGGED BITE: the aim walked up the torso lengthens the cut and stands its plane up, inside the bite's cap.
+//      on the chest, ONE live cut wound that deepens, the saw's kerf, level, bleeding as ONE emitter; let go, it stays
+//      and is settled.
+//   D. A DRAGGED BITE: the aim walked up the torso lengthens the cut and stands its plane up, inside one cut's room.
+//      C and D each photograph the bite twice: wet, and DRY: the same bite again on another zombie with the bleed
+//      switched off before it starts, so the photo is the slot and not the blood over it.
 //   P. THE PULL: from the edge of the reach, no move keys, the bite draws the player in and stops short of the body.
 //   H. THE BODY ON THE BAR: the zombies UNFROZEN, one walks onto a revved saw: it stops while it is cut, its collapse
 //      meter climbs, and it is on its feet after 1.5 s of saw. Last of the four: it lets the room's zombies walk.
@@ -167,7 +170,7 @@ async function capture(name) {
   return Object.assign(decodePng(buf), { buf });
 }
 // ---- Boot the bare ring page, frozen zombies -----------------------------------------------------------
-let centre = [0, 0, 0], pool = [], usedZ = new Set();
+let centre = [0, 0, 0], pool = [], spare = [], usedZ = new Set();
 async function boot(label) {
   const s = await openSession(label);
   await send("Page.enable"); await send("Runtime.enable");
@@ -181,8 +184,11 @@ async function boot(label) {
   for (let i = 0; i < 480; i++) { if (await evaluate("window.__warmGate ? window.__warmGate.phase : \"ready\"") === "ready") break; await sleep(500); }
   if (await evaluate("window.__warmGate ? window.__warmGate.phase : \"ready\"") !== "ready") die(`[${label}] warm gate never reached ready`);
   await evaluate("__sdfGame.setLoopRunning(false)");
-  // The dev panels (head-damage-gate's list) would sit over the photos.
-  await evaluate(`(() => { for (const e of document.body.children) { if (/TUNING|DYNAMITE \\/ GIB|BLOOD \\+ GIB BLUR|Record \\[F8\\]/.test(e.innerText || "")) e.style.display = "none"; } return 1; })()`);
+  // The dev panels (head-damage-gate's list, and this page's own: the light layers, bullet time and surface blood
+  // panels, the status bar) would sit over the photos. Never an element that holds the canvas.
+  const hid = await evaluate(`(() => { const out = []; for (const e of document.body.children) { if (e.tagName === "CANVAS" || e.querySelector("canvas")) continue;
+    const t = e.innerText || ""; if (/TUNING|DYNAMITE \\/ GIB|BLOOD \\+ GIB BLUR|Record \\[F8\\]|LIGHT LAYERS|BULLET TIME|Surface blood|bodies \\d+\\/\\d+/.test(t)) { e.style.display = "none"; out.push(t.slice(0, 24).replace(/\\s+/g, " ")); } } return out; })()`);
+  console.log(`[${label}] panels hidden: ${JSON.stringify(hid)}`);
   s.rect = await evaluate(`(() => { const r = document.querySelector("#app canvas, canvas").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   await evaluate("__sdfGame.freeze(true)");
   // The page names no skull, so it draws the default: the sculpted skull, `full`. Checked, so a change of default
@@ -199,6 +205,8 @@ async function boot(label) {
   for (const z of zs) byRoom.set(z.room, [...(byRoom.get(z.room) ?? []), z]);
   const ROOM = [...byRoom.entries()].sort((a, b) => b[1].length - a[1].length)[0][0];
   pool = byRoom.get(ROOM);
+  // The other rooms' zombies, the fullest room first: the dry photos' bodies (nothing is measured on them).
+  spare = [...byRoom.entries()].filter((e) => e[0] !== ROOM).sort((a, b) => b[1].length - a[1].length).flatMap((e) => e[1]);
   const room = (await evaluate("__sdfGame.rooms")).find((r) => r.id === ROOM);
   centre = [(room.bounds.minX + room.bounds.maxX) / 2, 0, (room.bounds.minZ + room.bounds.maxZ) / 2];
   // The background gib / crowd compiles would confound the draw timings: wait for the gib warm, as the head-burst gate
@@ -224,6 +232,8 @@ const yawOf = (dx, dz) => Math.atan2(dx, -dz);
 let calm = null;
 const bystander = () => (calm ??= fresh());
 function fresh() { const z = pool.find((q) => !usedZ.has(q.id)); if (!z) die("ran out of fresh zombies"); usedZ.add(z.id); return z; }
+/** A fresh zombie for a photo only: from another room, so the pool's six still cover the measured scenarios. */
+function freshSpare() { const z = spare.find((q) => !usedZ.has(q.id)); if (!z) return null; usedZ.add(z.id); return z; }
 const J = (v) => JSON.stringify(v);
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -319,8 +329,11 @@ const mean = (xs) => xs.reduce((m, q) => m + q.l, 0) / xs.length;
 const BITE_D = 0.7;
 /** Target the chest, not the belly: the eye is at 1.62 m, and a bar that points down at the belly is not level. */
 const CHEST_RISE = 0.2;
-/** D's drag: the free-aim point's y, from and to (each axis -1..1 of the dead zone). */
-const D_AIM_Y0 = -0.3, D_AIM_Y1 = 0.35;
+/** D's drag: the free-aim point's y, from and to (each axis -1..1 of the dead zone). Sized to stay inside ONE cut's
+ *  room (CUT.maxLen 0.45 less SAW_CUT.startLen 0.24: 0.21 m of drag across the bar); -0.3 to 0.35 closed the cut and
+ *  opened a second. */
+const D_AIM_Y0 = -0.3, D_AIM_Y1 = 0.08;
+const D_ROOM = 0.45 - 0.24;
 /** P's stance: the eye this far from the chest point, so the skin is just inside SAW.reach (0.9 m). */
 const PULL_D = 1.0;
 /** H: the player stands this far (m) from the chest while the zombie gets into its stride (H_WALK_M in 0.6 s), and
@@ -345,6 +358,35 @@ async function letGo() {
   await stepN(30);
   await evaluate("__sdfGame.setAimPoint(0, 0)");
   await evaluate("__sdfGame.setFreeAim(false)");
+}
+/** THE DRY PHOTO: a scenario's own bite (`hold`: holdOn's options; `drive`: its ticks) again on a zombie nobody has
+ *  touched, with the bleed switched off BEFORE the bite starts (setBleed(false) also drops the droplets and splats in
+ *  the air), so no blood is ever spawned over the slot; shot while the saw is still in it, then let go, and the bleed
+ *  put back as it was. `wantDist`: the eye-to-target distance the scenario's own stance had; a spare whose stance does
+ *  not come out within 0.06 m of it (another room's zombie may stand against a wall) is passed over, untouched. */
+async function dryShot(name, hold, drive, wantDist) {
+  const was = (await evaluate("__sdfGame.bleed")).enabled;
+  await evaluate("__sdfGame.setBleed(false)");
+  const em0 = (await evaluate("__sdfGame.bleed")).emitters;
+  let z = null, st = null; const passed = [];
+  for (;;) {
+    z = freshSpare(); if (!z) break;
+    st = await holdOn(z, { ...hold, press: false });
+    if (Math.abs(st.dist - wantDist) <= 0.06) break;
+    passed.push(`${z.id}: ${st.dist}`);
+  }
+  if (passed.length) note(`${name}: spares passed over for their stance (eye to target, want ${wantDist}): ${passed.join(", ")}`);
+  if (!z) { note(`${name}: no spare zombie outside the pool's room gives the stance: the dry photo is skipped`); await evaluate(`__sdfGame.setBleed(${was})`); return null; }
+  await evaluate("__sdfGame.sawPress()");
+  await drive();
+  const s = await evaluate("__sdfGame.saw()");
+  const cuts = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
+  const b = await evaluate("__sdfGame.bleed");
+  note(`${name}: zombie ${z.id} (room ${z.room}), bleed off from before the bite: ${J({ eyeToTarget: st.dist, contactDist: s.contact?.dist, cut: s.cut, wounds: cuts.map((w) => ({ kerf: w.kerf, carveDepth: w.carveDepth, radius: w.radius, live: w.live })), bleed: b })}`);
+  await capture(name);
+  await letGo();
+  await evaluate(`__sdfGame.setBleed(${was})`);
+  return { z, s, cuts, bleed: b, emittersAdded: b.emitters - em0 };
 }
 /** The saw's light along the bar: from the rear grip to the nose, the brightest pixel within 4 px of the line at 56
  *  stations; the share clipped and the mean luma (the axe gate's haft measure). */
@@ -464,9 +506,10 @@ try {
     const z = fresh();
     const w0 = (await woundsOf(z.id)).length;
     await evaluate("__sdfGame.setBleed(true)");   // the photo is looked at for blood
+    // Every bite before this one was made with the bleed off, so the live emitters are this bite's.
+    const em0 = (await evaluate("__sdfGame.bleed")).emitters;
     const st = await holdOn(z, { rise: CHEST_RISE });
-    // The first read while the wound on the body is still short of its own caps (stampCut: a 0.10 m slot is at most
-    // 0.07 m deep, CUT_SHADE.maxDepthPerHalfLen), so its growth shows; then the plan's 0.45 s and 0.95 s.
+    // The first read at the stamp (the start depth), so the wound's growth shows; then the plan's 0.45 s and 0.95 s.
     let first = [], sF = null;
     for (let i = 0; i < 27; i++) {
       await stepOne();
@@ -492,24 +535,33 @@ try {
     check(s1.cut && s2.cut && s2.cut.eventId === s1.cut.eventId && s2.cut.cuts === 1, `C: the same wound, rewritten (cuts ${s2.cut?.cuts})`);
     check(s2.cut && Math.abs(s2.cut.normal[1]) > 0.9, `C: a still saw cuts level (normal y ${s2.cut?.normal[1].toFixed(2)})`);
     check(early[0]?.live === true && late[0]?.live === true, `C: the open cut is live on the ring (${early[0]?.live}, ${late[0]?.live})`);
+    // ONE EMITTER A CUT: the bite has bled twice by now (the stamp and a gout, SAW_CUT.goutSec 0.5), and both are the
+    // one wound to the bleed registry, which keeps PER_BODY_EMITTER_CAP (6) a body: an emitter a gout would crowd the
+    // body's other wounds out. (No seam counts emitters per body: this is the page's total, and the saw's own bite is
+    // all that has bled on it. A body with other wounds bleeding beside the saw's is not staged here.)
+    const bl = await evaluate("__sdfGame.bleed");
+    out.c.emitters = [em0, bl.emitters]; out.c.droplets = bl.droplets;
+    check(bl.emitters - em0 === 1, `C: the cut bleeds as ONE emitter, however many gouts (${em0} -> ${bl.emitters} live emitters after ${s2.biteSec.toFixed(2)} s; ${bl.droplets} droplets)`);
     await capture("C-still-bite");
-    // And with the blood sim cleared (setBleed(false) drops its droplets and splats): the slot itself.
-    await evaluate("__sdfGame.setBleed(false)");
-    await capture("C-still-bite-dry");
     await letGo();
     const after = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
     check(after.length === 1 && !after[0].live, `C: let go, the cut stays and is settled (${after.length} cut, live ${after[0]?.live})`);
+    // The slot itself: the same hold on another zombie, the bleed off from before the bite.
+    const dry = await dryShot("C-still-bite-dry", { rise: CHEST_RISE }, () => stepN(57), st.dist);
+    if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `C dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
+    await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
   // -------- D. dragging steers: the aim walks UP the torso.
   if (run("D")) {
     const z = fresh();
     await evaluate("__sdfGame.setBleed(true)");
-    await holdOn(z, { aim: [0, D_AIM_Y0] });
+    const drag = async () => { for (let i = 1; i <= 8; i++) { await evaluate(`__sdfGame.setAimPoint(0, ${(D_AIM_Y0 + (D_AIM_Y1 - D_AIM_Y0) * i / 8).toFixed(3)})`); await stepN(3); } };
+    const st = await holdOn(z, { aim: [0, D_AIM_Y0] });
     await stepN(21);
     const s0 = await evaluate("__sdfGame.saw()");
     const len0 = s0.cut?.len ?? NaN;
-    for (let i = 1; i <= 8; i++) { await evaluate(`__sdfGame.setAimPoint(0, ${(D_AIM_Y0 + (D_AIM_Y1 - D_AIM_Y0) * i / 8).toFixed(3)})`); await stepN(3); }
+    await drag();
     const s = await evaluate("__sdfGame.saw()");
     const cuts = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
     const open = cuts.find((w) => w.live);
@@ -518,16 +570,20 @@ try {
       contactRoseM: s0.contact && s.contact ? +(s.contact.point[1] - s0.contact.point[1]).toFixed(3) : null,
       contactDist: [s0.contact?.dist, s.contact?.dist], limbs: cuts.map((w) => w.limb), phase: await actorPhase(z.id) };
     note(`D: ${J(out.d)}`);
+    // The room is measured ACROSS the bar (the cut's length less its start), not by the contact's rise: the bar points
+    // down at the belly, so part of the rise is along it.
+    check(s.cut && s.cut.len - len0 < D_ROOM - 0.03, `D: the drag is inside one cut's room (${(s.cut?.len - len0).toFixed(3)} m across the bar of ${D_ROOM.toFixed(2)} m; the contact rose ${out.d.contactRoseM} m)`);
     check(s.cut && s.cut.len > len0 + 0.05, `D: the drag lengthened the cut (${len0.toFixed(3)} -> ${s.cut?.len.toFixed(3)} m)`);
     check(s.cut && Math.abs(s.cut.normal[1]) < 0.5, `D: an upward drag stands the blade plane up (normal y ${s.cut?.normal[1].toFixed(2)})`);
     check(s.cut && s.cut.cuts <= 3, `D: within the bite's cap (${s.cut?.cuts} cuts)`);
     check(s.cut?.cuts === 1 && cuts.length === 1, `D: a drag inside one cut's length is still ONE wound (${s.cut?.cuts} cuts, ${cuts.length} cut wounds)`);
     check(open && Math.abs(open.kerf - 0.035) < 1e-6, `D: at this length the slot is the saw's full kerf (${open?.kerf}, half-length ${open?.radius?.toFixed(3)} m)`);
     await capture("D-dragged-bite");
-    // And with the blood sim cleared (setBleed(false) drops its droplets and splats): the slot itself.
-    await evaluate("__sdfGame.setBleed(false)");
-    await capture("D-dragged-bite-dry");
     await letGo();
+    // The slot itself: the same drag on another zombie, the bleed off from before the bite.
+    const dry = await dryShot("D-dragged-bite-dry", { aim: [0, D_AIM_Y0] }, async () => { await stepN(21); await drag(); }, st.dist);
+    if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `D dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
+    await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
   // -------- P. the pull: no move keys, the bite draws the player in and stops short.
