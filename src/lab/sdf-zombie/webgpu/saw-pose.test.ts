@@ -65,6 +65,23 @@ describe('saw state', () => {
 });
 
 describe('saw pose', () => {
+  it('the shake stays smooth through a rev-up however long the saw has idled', () => {
+    // Ten minutes at idle, then the trigger: frame to frame the grip must move by no more than the shake itself can.
+    let s = makeSaw();
+    for (let i = 0; i < 600 * 60; i++) s = stepSaw(s, { held: false, biting: false }, 1 / 60);
+    let worst = 0, prev = sawPose(s).grip[1];
+    const base = (rev: number) => SAW_POSE.rest.grip[1] + (SAW_POSE.out.grip[1] - SAW_POSE.rest.grip[1]) * rev * rev * (3 - 2 * rev);
+    for (let i = 0; i < Math.round(SAW_POSE.revUpSec / DT); i++) {
+      const before = base(s.rev);
+      s = stepSaw(s, { held: true, biting: false }, DT);
+      const y = sawPose(s).grip[1];
+      worst = Math.max(worst, Math.abs((y - base(s.rev)) - (prev - before)));
+      prev = y;
+    }
+    // One step at the fastest rate turns the phase 2 pi 23 / 120 = 1.2 rad: under 1.2 amplitudes of change.
+    expect(worst).toBeLessThan(SAW_POSE.revAmp * 1.2);
+  });
+
   it('rests near SAW_POSE.rest and reaches SAW_POSE.out when revved', () => {
     expect(dist(sawPose(makeSaw()).grip, SAW_POSE.rest.grip)).toBeLessThan(SAW_POSE.idleAmp * 2);
     const out = run(makeSaw(), { held: true, biting: false }, 0.5);

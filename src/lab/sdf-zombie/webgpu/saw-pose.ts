@@ -13,8 +13,11 @@ export type SawPhase = 'idle' | 'rev' | 'bite' | 'through';
 
 export const SAW_POSE = {
   /** View-space carry at rest and pushed out: the rear grip's position (m; -z is forward) and XYZ Euler (rad). */
-  rest: { grip: [0.13, -0.27, -0.30] as Vec3, rot: [0.16, -0.30, 0.10] as Vec3 },
-  out: { grip: [0.06, -0.21, -0.46] as Vec3, rot: [0.03, -0.05, 1.40] as Vec3 },
+  // The saw is carried low on the right and its bar CONVERGES on the aim: seen from the eye along the bar it is a
+  // stub (the first gate photos), so pushed out it is yawed left and pitched up until the nose sits just under the
+  // reticle about 0.9 m out, and the flat plate is seen from above along its length.
+  rest: { grip: [0.19, -0.26, -0.28] as Vec3, rot: [0.15, 0.20, 0.10] as Vec3 },
+  out: { grip: [0.22, -0.30, -0.40] as Vec3, rot: [0.44, 0.35, 1.40] as Vec3 },
   /** Seconds from rest to out while held, and back once released. */
   revUpSec: 0.18,
   revDownSec: 0.30,
@@ -37,24 +40,28 @@ export interface SawState {
   bite: number;
   /** Seconds of kickback left. */
   through: number;
-  /** The saw's own clock (s), for the shake. */
-  t: number;
+  /** The engine shake's phase (rad). Carried, not derived from a clock: the shake's rate changes with rev, and a
+   *  rate times elapsed time would jump the phase by thousands of turns during every rev change. */
+  phase: number;
 }
 
 export interface SawInput { held: boolean; biting: boolean; through?: boolean }
 
 export function makeSaw(): SawState {
-  return { rev: 0, bite: 0, through: 0, t: 0 };
+  return { rev: 0, bite: 0, through: 0, phase: 0 };
 }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 export function stepSaw(s: SawState, input: SawInput, dt: number): SawState {
   const rev = clamp01(s.rev + (input.held ? dt / SAW_POSE.revUpSec : -dt / SAW_POSE.revDownSec));
   const target = input.held && input.biting ? 1 : 0;
   const bite = s.bite + (target - s.bite) * (1 - Math.exp(-dt / SAW_POSE.biteTau));
   const through = input.through ? SAW_POSE.throughSec : Math.max(0, s.through - dt);
-  return { rev, bite, through, t: s.t + dt };
+  const phase = s.phase + 2 * Math.PI * mix(SAW_POSE.idleHz, SAW_POSE.revHz, rev) * dt;
+  return { rev, bite, through, phase };
 }
 
 export function sawPhase(s: SawState): SawPhase {
@@ -63,8 +70,6 @@ export function sawPhase(s: SawState): SawPhase {
   return s.rev > 0 ? 'rev' : 'idle';
 }
 
-const smooth = (x: number) => x * x * (3 - 2 * x);
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** The rear grip's view-space position and XYZ Euler. */
 export function sawPose(s: SawState): { grip: Vec3; rot: Vec3 } {
@@ -73,9 +78,8 @@ export function sawPose(s: SawState): { grip: Vec3; rot: Vec3 } {
   const grip = lerp3(SAW_POSE.rest.grip, SAW_POSE.out.grip);
   const rot = lerp3(SAW_POSE.rest.rot, SAW_POSE.out.rot);
   // The engine's shake: two sines at unrelated rates per axis, so it never loops visibly.
-  const hz = mix(SAW_POSE.idleHz, SAW_POSE.revHz, s.rev);
   const amp = mix(SAW_POSE.idleAmp, SAW_POSE.revAmp, s.rev) + SAW_POSE.biteAmp * s.bite;
-  const w = 2 * Math.PI * hz * s.t;
+  const w = s.phase;
   grip[0] += amp * 0.6 * Math.sin(w * 1.31 + 1.7);
   grip[1] += amp * Math.sin(w);
   grip[2] += amp * 0.4 * Math.sin(w * 0.77 + 0.4);

@@ -11,6 +11,9 @@ export const SAW = {
   reach: 0.9,
   /** The saw must be pushed out this far (saw-pose.ts rev, 0..1) before it can bite. */
   biteRev: 0.6,
+  /** A bite survives this long without contact (s): the aim riding a limb's edge flickers hit and miss, and that is
+   *  one bite, not thirty a second. */
+  biteGrace: 0.15,
 } as const;
 
 export type SawTrace = (origin: Vec3, dir: Vec3, reach: number) => { actorId: number; hit: Vec3 | null };
@@ -44,7 +47,7 @@ export function levelNormal(bar: Vec3): Vec3 {
   return perp([0, 1, 0], bar) ?? perp([1, 0, 0], bar) ?? [0, 0, 1];
 }
 
-/** The bar's contact with a body this tick, or null. `planeNormal` (milestone 2: the fitted cut plane) defaults to the level cut. */
+/** The bar's contact with a body this tick, or null. `aim` must be unit length. `planeNormal` (milestone 2: the fitted cut plane) defaults to the level cut. */
 export function sawContact(eye: Vec3, aim: Vec3, rev: number, trace: SawTrace, planeNormal?: Vec3): SawContact | null {
   if (rev < SAW.biteRev) return null;
   const h = trace(eye, aim, SAW.reach);

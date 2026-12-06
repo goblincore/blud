@@ -5,7 +5,8 @@
 // primitive stand-in until it loads, and for good without a renderer) on the aim rig, held in both goblin hands,
 // posed from saw-pose.ts. Hold fire to rev and push the bar out along the aim; saw-contact.ts says what the bar
 // touches. THIS MILESTONE WOUNDS NOTHING: the contact is reported (debug, telemetry) and drives the bite shake.
-// Not a recorded demo verb (like the flail, the rod and the axe).
+// Its press and release are recorded input (mouse-button.ts applyMouseButton), so a release the DOM never reports (a
+// blur, a lost pointer lock) is queued as an 'x0' event too, never applied behind the recording's back.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -17,7 +18,7 @@ import { BEND_L_VIEW, BEND_R_VIEW, SHOULDER_L_VIEW, SHOULDER_R_VIEW } from './ga
 import { GOBLIN_ARM_GLB, aimArm, loadGoblinArms, seatOnBar } from './game-arms';
 import { createViewmodelLights } from './viewmodel-lights';
 import { chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawPhase, type SawState } from './saw-pose';
-import { sawContact, type SawContact, type SawTrace } from './saw-contact';
+import { SAW, sawContact, type SawContact, type SawTrace } from './saw-contact';
 
 const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
 
@@ -190,12 +191,21 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let state: SawState = makeSaw();
   let held = false, bites = 0, chainU = 0;
   let contact: SawContact | null = null;
+  /** The bite in progress: its actor, and the seconds since the bar last touched it (SAW.biteGrace). */
+  let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
   const armed = () => ctx.weapon.slotState.live === 'chainsaw' && slotReady(ctx.weapon.slotState) && !loopBlocksInput(ctx)
     && !ctx.world.sequence?.started;
   const release = () => { held = false; };
-  const onBlur = () => release();
-  const onLock = () => { if (document.pointerLockElement !== ctx.boot.canvas) release(); };
+  /** A release the canvas listeners never see. Queued as the recorded release event, so a replay lets go where the
+   *  live run did; a replay itself is not the player's to interrupt. (No queue: a stub ctx; let go at once.) */
+  const lostRelease = () => {
+    if (!held || ctx.demo?.replayActive) return;
+    const q = ctx.weapon.pendingMouse as string[] | undefined;
+    if (q) q.push('x0'); else release();
+  };
+  const onBlur = () => lostRelease();
+  const onLock = () => { if (document.pointerLockElement !== ctx.boot.canvas) lostRelease(); };
   window.addEventListener('blur', onBlur);
   document.addEventListener('pointerlockchange', onLock);
 
@@ -209,9 +219,13 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     tick(dt) {
       if (!armed()) release();
       const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee) : null;
-      if (next && next.actorId !== contact?.actorId) {
+      sinceContact = next ? 0 : sinceContact + dt;
+      if (next && next.actorId !== biteActor) {
+        biteActor = next.actorId;
         bites++;
         ctx.telemetry.telemetry.event('saw-bite', { actor: next.actorId });
+      } else if (!next && sinceContact > SAW.biteGrace) {
+        biteActor = -1;
       }
       contact = next;
       state = stepSaw(state, { held, biting: contact !== null }, dt);
@@ -233,7 +247,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     },
     syncFill() { vlights?.syncFill(); },
     refreshLights() { vlights?.relist(); },
-    press() { if (armed()) held = true; return held; },
+    press() { if (!armed()) return false; held = true; return true; },
     release,
     debug: () => {
       rig.updateMatrixWorld(true);

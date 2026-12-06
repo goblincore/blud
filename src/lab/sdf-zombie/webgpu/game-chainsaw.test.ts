@@ -111,11 +111,41 @@ describe('chainsaw harness: rev and bite', () => {
     f.saw.press();
     f.ticks(30);
     f.body.on = false;
-    f.ticks(5);
+    f.ticks(Math.ceil(SAW.biteGrace * 60) + 2);
     expect(f.saw.debug().contact).toBeNull();
     f.body.on = true;
     f.ticks(5);
     expect(f.saw.debug().bites).toBe(2);
+  });
+
+  it('a contact that flickers hit and miss is one bite', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(30);
+    for (let i = 0; i < 40; i++) { f.body.on = i % 2 === 0; f.ticks(1); }
+    expect(f.saw.debug().bites).toBe(1);
+    expect(f.ctx.telemetry.telemetry.event).toHaveBeenCalledTimes(1);
+  });
+
+  it('a blur while held queues the recorded release instead of letting go behind the recording', () => {
+    const f = fixture();
+    const q: string[] = [];
+    (f.ctx.weapon as unknown as { pendingMouse: string[] }).pendingMouse = q;
+    f.saw.press();
+    window.dispatchEvent(new Event('blur'));
+    expect(q).toEqual(['x0']);
+    expect(f.saw.debug().held).toBe(true);   // the tick applies the queued release (mouse-button.ts)
+    window.dispatchEvent(new Event('blur'));
+    f.saw.release();
+    window.dispatchEvent(new Event('blur'));
+    expect(q).toEqual(['x0', 'x0']);          // held twice, queued twice; not held, nothing queued
+  });
+
+  it('press reports false when it does not take, even if already held', () => {
+    const f = fixture();
+    expect(f.saw.press()).toBe(true);
+    f.ctx.world.sequence = { started: true, active: true };
+    expect(f.saw.press()).toBe(false);
   });
 
   it('traces along the aim it is given, not the camera', () => {
