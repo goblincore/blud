@@ -2,7 +2,7 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
-## POM spike: parallax for body detail at the outline — 2026-12-03
+## POM spike: parallax for body detail, crater-wall relief, crown wounds — 2026-12-03 (merged 2026-12-06, flagged)
 
 Findings, scripts and stills: [`docs/dev-notes/2026-12-03-pom-spike/`](../dev-notes/2026-12-03-pom-spike/README.md).
 Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, shader byte-identical off.
@@ -42,8 +42,14 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   flesh); the wall's height is floored above the crater's own tangent plane so another part (an arm, a jaw) cannot
   bend it (the likeliest cause of the overlap glitches; not confirmed, nothing was captured); and `?pom=wound` relief
   now runs on the flaps too (shred and pulp read best).
-- [ ] **Crown wounds, owner's call:** look at the refined splash in play. Next if wanted: a tighter proven bound, a
-  crowned-only reach, size per weapon.
+- [x] **Flaps over the arm, second pass:** reproduced (two splash rounds where the flank meets the upper arm); the
+  entry-side clip sliced wrapping walls flat (now a soft height fade, `CROWN.entryFade`), the stain reached the arm
+  (now gated to the wound's own part), the torn-lip glints glared gold (halved).
+- [x] **Merged to main (2026-12-06, PR goblincore/blud#144), all behind flags.** Owner: "looks good enough", still
+  wants polish. What was learned, traps included: spike README "Learned, for later".
+- [ ] **Crown wounds polish, when picked up:** the flap-over-arm glitch that still shows in play (F9 capture first),
+  gold highlights facing warm lights, size per weapon, a crowned-only age-aware reach, a tighter proven bound, a
+  distance fade for the crater-wall relief. On by default is the owner's call (march golden re-record).
 - [ ] **Owner's call, if outline detail is still wanted:** the atlas height inside the walk's silhouette-noise shell
   band (true displacement, distance-limited, region cached per ray), a march golden re-record when it ships. Or:
   use the baked height for a cavity/AO darkening term (no trace); untried.

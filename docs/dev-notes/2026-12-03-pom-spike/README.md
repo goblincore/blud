@@ -437,6 +437,70 @@ rounds into the flank where the upper arm meets it, shot close from four sides (
   where a flap faces the arena's warm key.
 If it still glitches in play, an F9 capture of the moment would pin down whatever is left.
 
+**Owner's verdict (2026-12-06):** "looks good enough"; some flap-over-arm glitching still shows in play and the look
+still wants polish, but the spike is merged to main as it stands, all of it behind its flags (off by default, the
+shipped shader byte-identical).
+
+## Learned, for later
+
+What this spike taught that is worth keeping, whatever happens to the flags.
+
+**Where parallax belongs on an SDF body**
+- A post-hit trace can only take pixels away, never add them. Outline detail on a marched body has to come from the
+  walk (true displacement in a near-surface band) or from geometry. Do not spend more time on POM for the outline.
+- POM pays where relief is cut INTO a surface the walk has already shaped, seen close, on few pixels: the inside of a
+  crater. Procedural relief over the rest point needs no texture, binding or UVs and sticks to the flesh.
+- The baked TRUE detail height (`bake-height.ts`, the plain and detailed skins along one ray) is cheap (about 4 s)
+  and fits the atlas's unused alpha. Using it for a cavity/AO term with no trace is the untried cheap idea.
+
+**What the SDF can do that a mesh cannot**
+- Geometry that leaves the body's outline on the fly: a crown unioned into `applyWounds` changes the head's
+  silhouette, which a mesh with POM cannot fake. That is the case for keeping crater wounds in the field.
+- The price is walk steps, not shading: the crown's extra steps scale with its distance bound. Raising the
+  Lipschitz scale from 0.6 to 0.8 cut those steps by 35 to 40% with no holes. An exact early-out on the shape's
+  maximum height changed nothing measurable.
+
+**Traps, and what fixed them** (each cost a round or more)
+- **Thin sheets in the field come out with back-facing normals.** The finite-difference taps straddle a sheet a few
+  mm thick. Light it two-sided (flip `n` when it faces away from the eye) and keep the tips thick enough for the taps.
+  The analytic normal (`ngBody`) knows nothing of added terms; turn it off on those pixels.
+- **Recognise new geometry's pixels after the hit, not with a flag set during the walk.** A global set inside
+  `mapBody` (gCrownTouch) missed pixels: the last evaluation is not always the hit's. A post-hit test on the shape
+  itself (`crownAtHit`) is exact and costs one evaluation per wound.
+- **"Height above the skin" bends near other parts.** The distance to any skin reads low beside an arm or under a
+  jaw. Floor it with the height along the wound's own axis, with slack (0.35 depths) or crowns on curved parts shrink.
+- **Hard clip planes leave flat, sliced faces** where a wall wraps round a curve. Fade the height to nothing instead
+  (`CROWN.entryFade`); keep the plane only as a backstop, and keep the early-out on the UNFADED height so it stays a
+  true bound.
+- **Shading round a wound must stay on the wound's own part.** A stain by distance alone painted the arm beside a
+  flank crater. Gate it on the hit prim lying inside the wound's owner span (`ROW_WOUND_FLAGS` .z/.w).
+- **Anything that grows a wound must grow its reach**, in the shader's early-out and in the CPU's
+  `woundReachBound` together, or the cull clips it.
+- **Colour order matters.** The soldier-meat block repaints albedo from `gWoundTear`; a wound colour that has to win
+  goes after it, and anything darkening before it (the relief's `wpomShade`) has to be carried through.
+- **Gold glare on dark wet flaps** comes from the torn-lip glints; halve them on dark sheets.
+- **Per-round decisions use a hash of the shot id** (`crown-rule.ts` `shotHash01`), never the game's random
+  streams, so demo replays stay deterministic.
+- **A new wound flag bit breaks two pins:** the torn-lips flag test and any test that reads `setWounds` arguments by
+  position. Update both in the same change.
+
+**Capture tooling**
+- `wound-stills.mjs` takes `SHOTS`, `STANDS`, `TARGET=head`, `CENSUS=1`, `ROUNDS`, `REPS`; one boot per variant
+  (the flags are compile-time).
+- Frozen boots (`?frozen=1`) stamp wounds at age 0: pin an age with `?crownage=<s>` for stills.
+- The census readback (`installDebugProbe` + `readMarchTarget`) stops the flesh layer drawing for the rest of the
+  boot: stills and census in separate boots.
+- `?crowndebug` (verdict colours) and `?crowndebug=n` (normals) found the back-facing sheets in minutes after
+  several rounds of guessing at albedo.
+
+**If crowns are ever promoted from a flag**
+- Size per weapon (the 9 cm splash is the only size; pellet-sized on the head).
+- A reach that grows only for crowned wounds, and only while they are young.
+- A tighter Lipschitz bound proven from the petal and finger terms' real slope.
+- A distance fade for the crater-wall relief, and a preset per wound kind.
+- The remaining flap-over-arm glitch (F9 capture first) and the gold highlights facing warm lights.
+- The march golden is unchanged today; turning any of this on by default is the owner's call on a re-record.
+
 ## Not done
 
 - No self-shadowing of the relief and no lighting at the parallaxed point (`p` stays on the march surface).
