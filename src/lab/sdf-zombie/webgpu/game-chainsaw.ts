@@ -65,6 +65,8 @@ export interface ChainsawDebug {
   cut: { actorId: number; eventId: number; depth: number; len: number; normal: Vec3; cuts: number } | null;
   /** Cut wounds the saw has stamped since boot. */
   cutsTotal: number;
+  /** Seconds the bite in progress has been on its body (0 with none). */
+  biteSec: number;
   /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
   rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
 }
@@ -79,6 +81,9 @@ export interface ChainsawHarness {
   /** Seams (gates): hold and let go without pointer lock. `press` returns whether it took. */
   press(): boolean;
   release(): void;
+  /** The forward move intent the bite adds to the player's (0..1 of walk speed; game-tick): SAW_CUT.pull times how
+   *  far the bar is in the flesh, while a body further than SAW_CUT.pullStop is being cut. */
+  pull(): number;
   debug(): ChainsawDebug;
   dispose(): void;
 }
@@ -212,6 +217,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let cutWound: Wound | null = null, cutId = -1;
   let biteCuts = 0, cutsTotal = 0, sinceRegrow = 0;
   let cutNormal: Vec3 = [0, 1, 0];
+  /** The body on the bar: the bite's age, the time since its last beat and gout, the next shake's sign, the heavy beat spent. */
+  let biteSec = 0, sinceBeat = 0, sinceGout = 0, beatSign = 1, heavyDone = false;
   /** The bite in progress: its actor, and the seconds since the bar last touched it (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
@@ -240,6 +247,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   function endBite(): void {
     if (bite) settleCut(actorOf(bite.actorId));
     bite = null; biteCuts = 0; sinceRegrow = 0;
+    biteSec = 0; sinceBeat = 0; sinceGout = 0; beatSign = 1; heavyDone = false;
   }
   /** Stamp the open cut from the bite, or rewrite it in place. World space at the body's CURRENT pose. */
   function writeCut(a: ZombieActor, c: SawContact): void {
@@ -277,6 +285,29 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     sinceRegrow += dt;
     if (fresh || sinceRegrow >= SAW_CUT.regrowSec) { sinceRegrow = 0; writeCut(a, c); }
   }
+  /** The body on the bar (SAW_CUT.beatSec): flinch, shake, hold, meter; and the open cut's bleed (SAW_CUT.goutSec). */
+  function beat(a: ZombieActor, c: SawContact, dt: number): void {
+    biteSec += dt; sinceBeat += dt; sinceGout += dt;
+    if (sinceBeat >= SAW_CUT.beatSec) {
+      sinceBeat -= SAW_CUT.beatSec;
+      const heavy = !heavyDone && biteSec >= SAW_CUT.heavySec;
+      if (heavy) heavyDone = true;
+      a.blast({
+        wounds: [], meterCredit: SAW_CUT.meterPerSec * SAW_CUT.beatSec,
+        impulse: { at: c.point, vel: c.chain },
+        reaction: heavy ? 'blast' : 'flinch',
+        ...(heavy ? { gain: SAW_CUT.heavyGain } : {}),
+      });
+      const k = SAW_CUT.judderM * beatSign;
+      a.rigImpulse(c.point, [c.chain[0] * k, c.chain[1] * k, c.chain[2] * k]);
+      beatSign = -beatSign;
+      a.sawHold?.();
+    }
+    if (sinceGout >= SAW_CUT.goutSec && cutWound) {
+      sinceGout -= SAW_CUT.goutSec;
+      deps.bleed(a, cutWound, c.point, c.chain);
+    }
+  }
 
   return {
     onMouseDown(button) {
@@ -298,7 +329,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       }
       contact = next;
       const a = next ? actorOf(next.actorId) : undefined;
-      if (a && next) grind(a, next, dt);
+      if (a && next) { grind(a, next, dt); beat(a, next, dt); }
       else if (bite && (next || sinceContact > SAW.biteGrace)) endBite();   // another body's contact with no actor, or the grace ran out
       state = stepSaw(state, { held, biting: contact !== null }, dt);
       chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
@@ -321,6 +352,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     refreshLights() { vlights?.relist(); },
     press() { if (!armed()) return false; held = true; return true; },
     release,
+    pull: () => (bite && contact && contact.dist > SAW_CUT.pullStop ? SAW_CUT.pull * state.bite : 0),
     debug: () => {
       rig.updateMatrixWorld(true);
       const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;
@@ -331,7 +363,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
           actorId: bite!.actorId, eventId: cutId, depth: s.depth,
           len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
         }; })() : null,
-        cutsTotal,
+        cutsTotal, biteSec,
       };
     },
     dispose() {

@@ -310,3 +310,75 @@ describe('chainsaw harness: the growing cut', () => {
     expect(f.saw.debug().cut).toBeNull();
   });
 });
+
+describe('chainsaw harness: the body on the bar', () => {
+  const beats = (f: ReturnType<typeof fixture>) => f.actor.blast.mock.calls.map(c => c[0]).filter(e => e.wounds.length === 0);
+
+  it('beats at beatSec: a flinch with meter credit, a rig shake that alternates, and the hold renewed', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    f.ticks(Math.round(0.35 * 60));
+    const b = beats(f);
+    expect(b.length).toBeGreaterThanOrEqual(3);
+    expect(b.length).toBeLessThanOrEqual(4);
+    expect(b[0]).toMatchObject({ reaction: 'flinch' });
+    expect(b[0]!.meterCredit).toBeCloseTo(SAW_CUT.meterPerSec * SAW_CUT.beatSec, 6);
+    expect(b[0]!.impulse!.at).toEqual(f.saw.debug().contact!.point);
+    expect(f.actor.sawHold.mock.calls.length).toBe(b.length);
+    const shakes = f.actor.rigImpulse.mock.calls.map(c => c[1] as Vec3);
+    expect(shakes.length).toBe(b.length);
+    expect(Math.hypot(...shakes[0]!)).toBeCloseTo(SAW_CUT.judderM, 6);
+    expect(shakes[0]![0] * shakes[1]![0] + shakes[0]![1] * shakes[1]![1] + shakes[0]![2] * shakes[1]![2]).toBeLessThan(0);
+  });
+
+  it('one beat a bite is heavy: a blast reaction, once', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2 + Math.round(1.5 * 60));
+    const heavy = beats(f).filter(e => e.reaction === 'blast');
+    expect(heavy).toHaveLength(1);
+    expect(heavy[0]).toMatchObject({ gain: SAW_CUT.heavyGain });
+  });
+
+  it('bleeds on the stamp and again every goutSec', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    expect(f.bleed).toHaveBeenCalledTimes(1);
+    f.ticks(Math.round(0.5 * 60));
+    expect(f.bleed.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(f.bleed.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(f.bleed.mock.calls.at(-1)![1]).toBe(f.ring[0]);     // the wound as it stands now
+  });
+
+  it('no beats without a bite, and none once it is let go', () => {
+    const f = fixture();
+    f.body.on = false;
+    f.saw.press();
+    f.ticks(60);
+    expect(f.actor.blast).not.toHaveBeenCalled();
+    f.body.on = true;
+    f.ticks(20);
+    f.saw.release();
+    f.ticks(30);
+    const n = f.actor.blast.mock.calls.length;
+    f.ticks(60);
+    expect(f.actor.blast.mock.calls.length).toBe(n);
+  });
+
+  it('pulls the player in while biting from further than pullStop, and not otherwise', () => {
+    const f = fixture();
+    expect(f.saw.pull()).toBe(0);
+    f.body.d = 0.7;
+    f.saw.press();
+    f.ticks(REV + 20);
+    expect(f.saw.pull()).toBeCloseTo(SAW_CUT.pull, 2);
+    f.body.d = SAW_CUT.pullStop - 0.05;
+    f.ticks(2);
+    expect(f.saw.pull()).toBe(0);
+    f.saw.release();
+    f.ticks(2);
+    expect(f.saw.pull()).toBe(0);
+  });
+});
