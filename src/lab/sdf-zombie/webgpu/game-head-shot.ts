@@ -126,6 +126,9 @@ export function createHeadShot(ctx: GameContext, deps: HeadShotDeps): HeadShotLe
   return {
     hit(a, point, dir, shot, kind = 'slug') {
       if (!burstTuning.on || !splitsHead(a.characterName())) return false;
+      // THE CROWN SPIKE (march/crown-flag.ts): the splash round craters a head and throws its flesh out; it never
+      // splits, opens or pops one (that would hide the splash it exists to show). An ordinary slug keeps every rule.
+      if (shot?.weapon === 'slug' && shot.splash) return false;
       const posed = a.posed();
       if (!headAlive(posed) || a.headPopping()) return false;
       // A split head's prims are the closed head's: the hit is judged where it lands on them.

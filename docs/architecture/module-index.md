@@ -35,7 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [webgpu/march/](#webgpumarch) | 78 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 83 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 29 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -57,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 70 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 71 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -91,6 +91,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/blocks/loop/debug-counters.wgsl.ts` — Task-3 split of the march body (2026-09-19): raw-counter debug modes returned before the miss discard.
 - `webgpu/march/body/blocks/post/body-grain.wgsl.ts` — BODY GRAIN (spec docs/superpowers/specs/2026-10-02-body-grain-design.md; plan docs/superpowers/plans/2026-10-02-body-grain.md): the face sheet's…
 - `webgpu/march/body/blocks/post/body-normal.wgsl.ts` — BODY NORMAL MAP (spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md): a per-character tangent-space normal texture projected…
+- `webgpu/march/body/blocks/post/body-pom.wgsl.ts` — POM SPIKE (2026-12-03; march/pom-flag.ts, docs/dev-notes/2026-12-03-pom-spike/): parallax occlusion mapping of a body's baked DETAIL HEIGHT inside…
 - `webgpu/march/body/blocks/post/burn.wgsl.ts` — Task-3 split of the march body (2026-09-19): burning body, soot and skeleton show-through (post-hit material).
 - `webgpu/march/body/blocks/post/cut-face.wgsl.ts` — THE CUT FACE'S LOOK (the head split; head-split.ts SPLIT_SHADE holds its numbers).
 - `webgpu/march/body/blocks/post/gore.wgsl.ts` — Task-3 split of the march body (2026-09-19): gore mask (post-hit material).
@@ -104,6 +105,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/blocks/post/split-hit.wgsl.ts` — THE HEAD SPLIT after the hit (head-split.ts unwarpPoint / unwarpDir are the CPU mirror): the hit piece's un-warped point, its turn, the head frame…
 - `webgpu/march/body/blocks/post/tissue.wgsl.ts` — Task-3 split of the march body (2026-09-19): tissue-depth ramp and viscera (post-hit material).
 - `webgpu/march/body/blocks/post/wound-masks.wgsl.ts` — Task-3 split of the march body (2026-09-19): wound and char masks, micro-detail normal (post-hit material).
+- `webgpu/march/body/blocks/post/wound-pom.wgsl.ts` — POM SPIKE, WOUNDS (2026-12-03; `?pom=wound`, march/pom-flag.ts, docs/dev-notes/2026-12-03-pom-spike/): parallax detail INSIDE a crater the walk…
 - `webgpu/march/body/blocks/setup/hull-bounds.wgsl.ts` — Task-3 split of the march body (2026-09-19): occluder pre-pass and outer-hull entry/exit bounds.
 - `webgpu/march/body/blocks/setup/ray-window.wgsl.ts` — Task-3 split of the march body (2026-09-19): ray window: tMax, proxy-box entry, early discards.
 - `webgpu/march/body/blocks/setup/start-bounds.wgsl.ts` — Task-3 split of the march body (2026-09-19): cone, depth-prepass and temporal ray start bounds.
@@ -121,6 +123,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/trace.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): march trace setup/loop/post and assembled trace.
 - `webgpu/march/compute-flag.ts` — COMPILE-TIME switch for the COMPUTE MARCH (2026-11-10; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march/cone-march.wgsl.ts` — WGSL for the cone march, the depth prepass and the quad empty-tile gate.
+- `webgpu/march/crown-flag.ts` — CROWN WOUNDS SPIKE (2026-12-03; docs/dev-notes/2026-12-03-pom-spike/README.md section 6).
 - `webgpu/march/fields/bones.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): bone fold and bone application.
 - `webgpu/march/fields/carves.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): carve/noise anchor helpers.
 - `webgpu/march/fields/groups.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): group fold and crowd instance state.
@@ -140,6 +143,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/melt.ts` — Face-melt and melt-skin tuning constants — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/normal-loose-flag.ts` — COMPILE-TIME switch for the CHEAPER FALLBACK NORMAL (2026-11-10; docs/dev-notes/2026-11-10-silhouette-spike/LOOSEN.md).
 - `webgpu/march/normal-wound-flag.ts` — COMPILE-TIME switch for THE ANALYTIC NORMAL ON WOUNDED PIXELS (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md: on a wounded…
+- `webgpu/march/pom-flag.ts` — COMPILE-TIME switch for the POM SPIKE (2026-12-03; docs/dev-notes/2026-12-03-pom-spike/): parallax occlusion mapping of a body's baked DETAIL HEIGHT…
 - `webgpu/march/primitives.wgsl.ts` — SDF primitives, fold operators and the detail field — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/probe-lean-flag.ts` — COMPILE-TIME switch for THE AO AND SCATTER PROBES ON THE LEAN FIELD (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md).
 - `webgpu/march/raymask-flag.ts` — COMPILE-TIME switch for the per-ray primitive mask PROBE (2026-10-08).
@@ -148,6 +152,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/tile-ref-flag.ts` — COMPILE-TIME switch for the TILE REFERENCE LIST (2026-11-09; docs/dev-notes/2026-11-09-sdf-perf-research/ONE-CALL.md).
 - `webgpu/march/wound-fold-flag.ts` — COMPILE-TIME switch for the OWNER RE-FOLD (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, stage 1; measured in…
 - `webgpu/march/wound-grid-flag.ts` — COMPILE-TIME switch for THE CRATER GRID (2026-11-11, a spike; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stage 1).
+- `webgpu/march/wound-relief.ts` — THE WOUND RELIEF PRESETS of the POM spike (2026-12-03; `?pom=wound&wpom=<name>`, march/body/blocks/post/ wound-pom.wgsl.ts,…
 - `webgpu/march/wound-volume-flag.ts` — COMPILE-TIME switch for THE BAKED WOUND VOLUME (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").
 
 ## webgpu/earlyz/
@@ -690,6 +695,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
 - `webgpu/capture-views.ts` — WHICH VIEWS OF A REPLAYED RUN TO KEEP, AND WHERE A SECOND CAMERAMAN LOOKS (2026-12-01, the dream research's training frames:…
 - `webgpu/cloth-proxy.ts` — THE RASTERISED CLOTH PROXY (SDF-cloth cost spike, option 1, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
+- `webgpu/crown-rule.ts` — WHETHER A SPLASH ROUND THROWS A CROWN (crown spike, march/crown-flag.ts; owner 2026-12-03: "sometimes the round causes the splash/crown but other…
 - `webgpu/curl-volume-node.ts` — THE SHARED CURL VOLUME, TSL SIDE (extracted from flame-cards.ts for the explosion-curl task).
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).

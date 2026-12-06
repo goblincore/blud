@@ -19,6 +19,7 @@
 // its target is dropped, so the next step picks a fresh heading. A clamp,
 // not navigation.
 
+import { splashCrowns } from './crown-rule';
 import type { EncounterNavigation } from './encounter-navigation';
 import type { EncounterOrder } from './encounter-director';
 import type { BuildResult } from '../build-body';
@@ -63,7 +64,7 @@ import type { LimbId, Primitive, Vec3 } from '../types';
 import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from './sector-def';
 import { createFloater, type FloaterSpace } from './floater-move';
 import {
-  woundFromPellet, woundFromSlug,
+  woundFromPellet, woundFromSlug, woundFromSplash,
 } from './game-weapon';
 import {
   makeMotionJoints, makeMotionState, stepMotion, planSubSteps, SUBSTEP_TUNING,
@@ -2716,11 +2717,40 @@ export function createZombieActor(opts: {
   function hitSlug(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../damage').ShotProvenance): Wound | null {
     if (melt) return null;
     const u = unwarpHit(posed, hitWorld);   // the un-warped head, as hit()
-    const wound = scaleGunCrater(woundFromSlug(posed.prims, u.hit, u.field, bodyYaw), opts.profile?.gore);
+    // THE CROWN SPIKE (march/crown-flag.ts): the splash round (a slug whose shot says so) stamps a mid-size crater, and
+    // throws a crown out of it when crown-rule.ts says the round has the energy and the flesh to (?crownrule).
+    const wound = scaleGunCrater(shot?.weapon === 'slug' && shot.splash
+      ? woundFromSplash(posed.prims, u.hit, u.field, bodyYaw, splashCrownsHere(hitWorld, dirWorld, shot, u.field, u.hit))
+      : woundFromSlug(posed.prims, u.hit, u.field, bodyYaw), opts.profile?.gore);
     wound.shot = shot?.weapon === 'slug' ? shot : { weapon: 'slug' };
     gunWetLip(wound, 'slug');
     headLip(wound);
     return applyProjectileHit(wound, hitWorld, dirWorld);
+  }
+
+  /** The crown rule's inputs at a splash round's hit (crown-rule.ts): the skin's normal there (the un-warped field's
+   *  gradient), the round's flight from the eye it was aimed from, and how near the nearest earlier crater is. */
+  function splashCrownsHere(hitWorld: Vec3, dirWorld: Vec3, shot: import('../damage').ShotProvenance & { weapon: 'slug' }, field: (p: Vec3) => number, at: Vec3): boolean {
+    const e = 1e-3;
+    const g: Vec3 = [
+      field([at[0] + e, at[1], at[2]]) - field([at[0] - e, at[1], at[2]]),
+      field([at[0], at[1] + e, at[2]]) - field([at[0], at[1] - e, at[2]]),
+      field([at[0], at[1], at[2] + e]) - field([at[0], at[1], at[2] - e]),
+    ];
+    const gl = Math.hypot(g[0], g[1], g[2]) || 1, dl = Math.hypot(dirWorld[0], dirWorld[1], dirWorld[2]) || 1;
+    let craterReach = Infinity;
+    for (const w of woundRing.all()) {
+      const c = woundWorldPos(posed.prims, w, bodyYaw);
+      craterReach = Math.min(craterReach, Math.hypot(c[0] - hitWorld[0], c[1] - hitWorld[1], c[2] - hitWorld[2]) / Math.max(w.radius, 1e-4));
+    }
+    const eye = shot.aim?.eye;
+    return splashCrowns({
+      shotId: shot.shotId,
+      dir: [dirWorld[0] / dl, dirWorld[1] / dl, dirWorld[2] / dl],
+      normal: [g[0] / gl, g[1] / gl, g[2] / gl],
+      rangeM: eye ? Math.hypot(hitWorld[0] - eye[0], hitWorld[1] - eye[1], hitWorld[2] - eye[2]) : undefined,
+      craterReach,
+    });
   }
 
   /** A GUN CRATER ON THE HEAD KEEPS A LOW LIP (head-burst.ts burstTuning.headLip): the skull's face is 1 to 2 cm

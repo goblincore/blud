@@ -333,7 +333,7 @@ export function convergedDir(ctx: GameContext, origin: Vec3): Vec3 {
  *  the impact (head-burst.ts headShotRule). */
 export function launchSlug(ctx: GameContext): Projectile {
   const muz = muzzleWorld(ctx);
-  return spawnSlug(muz, convergedDir(ctx, muz), { eye: eyeOf(ctx.player.player), dir: aimDir(ctx) });
+  return spawnSlug(muz, convergedDir(ctx, muz), { eye: eyeOf(ctx.player.player), dir: aimDir(ctx) }, ctx.weapon.splashMode);
 }
 
 /** The two elbows, rig space. See aimArm. */
