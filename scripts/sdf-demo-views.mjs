@@ -19,7 +19,7 @@
 // the script checks each frame's simulation state against the recording's and exits non-zero on any mismatch.
 //
 // Writes <out>/p<pass>-f<frame>.jpg (or .png; "ps1-..." for shifted passes) and <out>/views.jsonl, one line a view:
-//   { pass, frame, file, stateHash, matches, pose: { pos, dir }, view: { yaw, pitch, shift } }
+//   { pass, frame, file, stateHash, matches, pose: { pos, dir }, view: { yaw, pitch, shift }, bodies: [{ id, kind, seen, headSeen, discs, head }] }
 // `matches` is the replayed simulation's state hash against the recording's for that frame.
 //
 //   node scripts/sdf-demo-views.mjs <vite> <cdp> <file.dem.json> [outDir]
@@ -92,7 +92,10 @@ for (const { name, pass, shift } of PASSES) {
     if (SHOTS && r.kept && r.frame >= FROM && r.frame < TO) {
       const shot = `p${name}-f${String(r.frame).padStart(6, '0')}.${EXT}`;
       writeFileSync(`${OUT}/${shot}`, Buffer.from(await evaluate(`__sdfGame.viewShot(${JPEG === 'png' ? '' : Number(JPEG)})`), 'base64'));
-      appendFileSync(manifest, `${JSON.stringify({ pass: name, frame: r.frame, file: shot, stateHash: r.stateHash, matches: r.matches, pose: r.pose, view: r.view })}\n`);
+      // Where each drawn body, and its head alone, is on this frame, by actor id (flat [u, v, r, ...] discs), with its
+      // type and whether the camera can see it and its head ([] on a game without the seam).
+      const bodies = await evaluate('__sdfGame.bodyDiscsById ? __sdfGame.bodyDiscsById(0.05).bodies : []').catch(() => []);
+      appendFileSync(manifest, `${JSON.stringify({ pass: name, frame: r.frame, file: shot, stateHash: r.stateHash, matches: r.matches, pose: r.pose, view: r.view, bodies })}\n`);
       shots++;
     }
     if (r.done || r.frame >= TO - 1) break;
