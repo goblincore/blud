@@ -84,6 +84,9 @@ export interface ChainsawHarness {
   /** The forward move intent the bite adds to the player's (0..1 of walk speed; game-tick): SAW_CUT.pull times how
    *  far the bar is in the flesh, while a body further than SAW_CUT.pullStop is being cut. */
   pull(): number;
+  /** Seam (gates, tuning): one settled saw cut on `actorId` along a→b (world), seen along `view`, `depth` m deep
+   *  (default 0.08). Returns the wounds stamped (0: no such actor). */
+  cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
   debug(): ChainsawDebug;
   dispose(): void;
 }
@@ -353,6 +356,17 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     press() { if (!armed()) return false; held = true; return true; },
     release,
     pull: () => (bite && contact && contact.dist > SAW_CUT.pullStop ? SAW_CUT.pull * state.bite : 0),
+    cut(actorId, a, b, view, depth = 0.08) {
+      const actor = actorOf(actorId);
+      if (!actor) return 0;
+      const posed = actor.posed();
+      const u = unwarpCutSeg(posed, { a, b, view });
+      const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth }, actor.pose().yaw, u.field);
+      actor.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'flinch' });
+      cutsTotal++;
+      deps.bleed(actor, w, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], view);
+      return 1;
+    },
     debug: () => {
       rig.updateMatrixWorld(true);
       const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;

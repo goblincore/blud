@@ -382,3 +382,15 @@ describe('chainsaw harness: the body on the bar', () => {
     expect(f.saw.pull()).toBe(0);
   });
 });
+
+describe('chainsaw harness: the sawCut seam', () => {
+  it('stamps one settled saw-calibre cut along a segment and bleeds it', () => {
+    const f = fixture();
+    expect(f.saw.cut(7, [-0.1, 1.2, -0.4], [0.1, 1.2, -0.4], [0, 0, -1], 0.09)).toBe(1);
+    expect(f.ring).toHaveLength(1);
+    expect(f.ring[0]).toMatchObject({ kerf: SAW_CALIBRE.kerf, carveDepth: 0.09 });
+    expect(f.ring[0]!.live).toBeUndefined();
+    expect(f.bleed).toHaveBeenCalledTimes(1);
+    expect(f.saw.cut(99, [0, 0, 0], [1, 0, 0], [0, 0, -1])).toBe(0);
+  });
+});

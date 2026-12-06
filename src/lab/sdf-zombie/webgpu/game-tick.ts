@@ -276,6 +276,10 @@ export function tick(ctx: GameContext, dt: number) {
     return { min: [p[0] - 0.35, p[1], p[2] - 0.35] as Vec3, max: [p[0] + 0.35, p[1] + 1.8, p[2] + 0.35] as Vec3 };
   });
   if (loopBlocksInput(ctx)) input = { x: 0, z: 0, jump: false };   // dead or done
+  // THE CHAINSAW'S PULL (game-chainsaw.ts pull(), saw-cut.ts SAW_CUT.pull): a biting saw draws the player in, as
+  // forward MOVE INTENT, so the step below collides it like a walk (walls, the body's own box). From last tick's bite.
+  const sawPull = ctx.weapon.chainsaw?.pull() ?? 0;
+  if (sawPull > 0) input = { ...input, z: Math.min(1, input.z + sawPull) };
   const preStep = [...ctx.player.player.pos] as Vec3;
   // Bullet time's shootdodge hang: the jump eases from the walk's pace into the apex hang (BULLET_TIME.airScale)
   // and back out for the landing (airScaleAt).
