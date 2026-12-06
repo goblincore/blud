@@ -46,10 +46,16 @@ export type ShotProvenance =
   | { weapon: 'shotgun'; shotId: number; barrels: 1 | 2; barrel: 0 | 1;
       /** Where the volley left the muzzle: the PLAYER's volleys only (pellet-falloff.ts measures range from it). */
       origin?: Vec3 }
-  | { weapon: 'slug'; shotId?: number; aim?: ShotAim }
+  | { weapon: 'slug'; shotId?: number; aim?: ShotAim;
+      /** The crown spike's SPLASH round (webgpu/game-weapon.ts SPLASH; ?crown only): a slug that stamps a mid-size
+       *  crowned crater and leaves the head-shot rules alone. Absent: an ordinary slug. */
+      splash?: boolean }
   | { weapon: 'explosion' };
 
 export interface Wound {
+  /** CROWN SPIKE (webgpu/march/crown-flag.ts): flesh thrown up and out round this crater's mouth, under ?crown only
+   *  (flags bit 6). Set by the ?crown page's splash round (game-weapon.ts woundFromSplash). Absent = none. */
+  crown?: boolean;
   /** Stable render-event identity. Wound aging replaces objects each frame. */
   eventId?: number;
   /** Head damage model (head-damage.ts): the head keeps at most MAX_HEAD_WOUNDS craters of its own; 'keep' craters (the eye socket, the scalp, the brain) outlive 'face' ones and survive the total cap. */

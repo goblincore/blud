@@ -262,14 +262,14 @@ export function spawnRound(origin: Vec3, aimDir: Vec3, seed: number): Projectile
  * crosshair's ray): it rides the slug's provenance, copied, and a slug
  * given none carries none.
  */
-export function spawnSlug(origin: Vec3, dir: Vec3, aim?: ShotAim): Projectile {
+export function spawnSlug(origin: Vec3, dir: Vec3, aim?: ShotAim, splash = false): Projectile {
   return {
     pos: [...origin] as Vec3,
     vel: [dir[0] * SLUG.speed, dir[1] * SLUG.speed, dir[2] * SLUG.speed],
     ageSec: 0,
     radius: SLUG.radius,
     kind: 'slug',
-    shot: { weapon: 'slug', shotId: nextShotId++, ...(aim ? { aim: { eye: [...aim.eye] as Vec3, dir: [...aim.dir] as Vec3 } } : {}) },
+    shot: { weapon: 'slug', shotId: nextShotId++, ...(aim ? { aim: { eye: [...aim.eye] as Vec3, dir: [...aim.dir] as Vec3 } } : {}), ...(splash ? { splash: true } : {}) },
   };
 }
 
@@ -299,6 +299,35 @@ export function woundFromSlug(
   // every slug at the blast pin (1.0) and SPILL_CHANCE.slug is dead.
   w.spillCalibre = 'slug';
   // Through cloth a slug TEARS: ragged hole, the wound shows through it.
+  return clothifyWound(prims, w, 'heavy');
+}
+
+/** THE SPLASH ROUND (crown spike, march/crown-flag.ts; owner 2026-12-03): with ?crown the shotgun's E cycles pellet ->
+ *  slug -> SPLASH, and the splash round (a slug whose shot carries `splash`) stamps this: a
+ *  crater between the pellet's (0.055) and the slug's (0.16) that throws its flesh up and out (Wound.crown). Smaller
+ *  sever than the slug, and no body cavity: it is a splash, not a hole through the torso. */
+export const SPLASH = {
+  woundRadius: 0.09,
+  /** On the HEAD the crater is pellet-sized: at 9 cm it took the whole face and its crown ring was wider than the face
+   *  (horn-like flaps at the sides); pellet-sized crowned craters read as a splash (owner, 2026-12-03). */
+  headRadius: 0.055,
+  severRadius: 0.07,
+} as const;
+
+/** Splash hit -> wound: the slug's path at SPLASH size (pellet size on the head), crowned. */
+export function woundFromSplash(
+  prims: import('../types').Primitive[],
+  hit: Vec3,
+  field: (p: Vec3) => number,
+  bodyYaw = 0,
+  /** Whether it throws a crown (crown-rule.ts decides for the game; the seam and tests take the default). */
+  crowned = true,
+): Wound {
+  let w = worldHitToWound(prims, hit, SPLASH.woundRadius, 'blast', bodyYaw, field);
+  if (prims[w.primIdx]?.limb === 'head') w = worldHitToWound(prims, hit, SPLASH.headRadius, 'blast', bodyYaw, field);
+  w.severRadius = SPLASH.severRadius;
+  w.spillCalibre = 'slug';
+  if (crowned) w.crown = true;
   return clothifyWound(prims, w, 'heavy');
 }
 

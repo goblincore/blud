@@ -114,6 +114,8 @@ export function createMarchDebugSeams(ctx: GameContext) {
           id: a.id, room: a.room,
           name: (a as unknown as { name?: string }).name ?? null,
           visible: ctx.render.visibleActors.includes(a),
+          // The draw's own march set: the capture camera's while one is set (game-seams-capture-views.ts), else `visible`.
+          drawn: ctx.render.drawnActors.includes(a),
           proxyVisible: o.visible,
           crowdSlot: a.crowd?.slot ?? null,
           dist: Math.round(o.position.distanceTo(cam) * 100) / 100,

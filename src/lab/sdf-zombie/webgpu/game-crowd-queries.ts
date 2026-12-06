@@ -15,7 +15,7 @@ import type { GameContext } from './game-context';
 export function nearestCrowdBody(ctx: GameContext, t: unknown): [number, number, number] | null {
   const pp = ctx.player.player.pos;
   let best: [number, number, number] | null = null, bd = Infinity;
-  for (const a of ctx.render.visualActors) {
+  for (const a of ctx.render.drawnVisual) {
     if (ctx.crowd.typeOfView.get(a.view) !== t) continue;
     const p = a.pose().pos, d = (p[0] - pp[0]) ** 2 + (p[2] - pp[2]) ** 2;
     if (d < bd) { bd = d; best = [p[0], p[1], p[2]]; }
@@ -25,7 +25,7 @@ export function nearestCrowdBody(ctx: GameContext, t: unknown): [number, number,
 
 export function boneExposedActors(ctx: GameContext, c: typeof ctx): Set<unknown> {
   const out = new Set<unknown>();
-  for (const a of c.render.visualActors) {
+  for (const a of c.render.drawnVisual) {
     // A melting body's whole skeleton shows as its flesh runs off it.
     if (a.melting()) { out.add(a); continue; }
     // The bare-skeleton debug view (__sdfGame.bareSkeleton): every body's bones show.

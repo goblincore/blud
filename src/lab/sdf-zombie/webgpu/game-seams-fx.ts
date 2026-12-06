@@ -14,7 +14,7 @@ import { type Vec3 } from '../types';
 import { sdBody } from '../validate';
 import { unwarpHit } from '../damage';
 import { chunkSettled } from '../gib-chunks';
-import { woundFromPellet, woundFromSlug, traceProjectile } from './game-weapon';
+import { woundFromPellet, woundFromSlug, woundFromSplash, traceProjectile } from './game-weapon';
 import { spillVerdict, woundTuningNow } from './game-wound-vfx';
 import { clearSpritePieces, setSpritePiecesVisible, spritePieceStates } from './gib-sprite-pieces';
 import { type GooReconstruction } from './goo-layer';
@@ -573,7 +573,7 @@ export function createFxSeams(ctx: GameContext) {
      *  kills and death-gibs (the weapon works), so a pocked STANDING torso
      *  only exists through this seam. */
     stampWoundAt: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number,
-      kind: 'pellet' | 'slug' = 'pellet', bodyId?: number) => {
+      kind: 'pellet' | 'slug' | 'splash' = 'pellet', bodyId?: number) => {
       const a = bodyId === undefined ? ctx.world.actors[0] : ctx.world.actors.find(q => q.id === bodyId);
       if (!a) return null;
       const posed = a.posed();
@@ -588,9 +588,12 @@ export function createFxSeams(ctx: GameContext) {
       // Stamped in the un-warped head, as the actor's own hit() / hitSlug() (damage.ts unwarpHit).
       const u = unwarpHit(posed, hit);
       const yaw = a.pose().yaw;
+      // 'splash': the crown spike's mid-size crowned crater (game-weapon.ts SPLASH; drawn crowned under ?crown only).
       const w = kind === 'slug'
         ? woundFromSlug(posed.prims, u.hit, u.field, yaw)
-        : woundFromPellet(posed.prims, u.hit, yaw, u.field);
+        : kind === 'splash'
+          ? woundFromSplash(posed.prims, u.hit, u.field, yaw)
+          : woundFromPellet(posed.prims, u.hit, yaw, u.field);
       a.stampBlast([w]);
       // Capture twins must spill too — task 8 judges the rope from exactly
       // this seam. Rolls bleedRng deterministically: same command sequence,

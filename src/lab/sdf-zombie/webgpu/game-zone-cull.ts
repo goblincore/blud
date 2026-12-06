@@ -41,6 +41,9 @@ export interface ZoneCullRuntime {
   readonly zones: Uint8Array;
   /** This tick's LOD flood (player eye). */
   readonly lodSectors: Uint8Array;
+  /** During a capture draw only (ctx.render.simCamera set): the flood from the PLAYER's own camera, which the
+   *  simulation's march cull pre-tests against while `sectors` follows the capture camera for the draw. */
+  readonly playerSectors: Uint8Array;
   readonly scratch: FloodScratch;
   cullables: Cullable[];
   seenCount: number;
@@ -65,6 +68,7 @@ export function createZoneCull(ctx: GameContext): ZoneCullRuntime | null {
     graph, ground: ctx.world.level.ground as SectorGround,
     sectors: new Uint8Array(graph.sectorCount).fill(1), zones: new Uint8Array(graph.zoneCount).fill(1),
     lodSectors: new Uint8Array(graph.sectorCount).fill(1),
+    playerSectors: new Uint8Array(graph.sectorCount).fill(1),
     scratch: createFloodScratch(graph),
     cullables: [], seenCount: -1, eyeSector: -1, stats: { steps: 0, failOpen: false }, floodUs: 0, culled: 0, frame: 0,
     clocks: new Map(), tiers: new Map(),
@@ -154,6 +158,13 @@ export function updateZoneCull(ctx: GameContext): void {
   const t0 = performance.now();
   if (z.on) {
     const cam = ctx.boot.handle.camera;
+    // A capture draw (game-seams-capture-views.ts): the player's own flood first, for the sim's march cull
+    // (bodyMaySee 'player'); `sectors` below is the capture camera's, which places the meshes this draw shows.
+    const sim = ctx.render.simCamera;
+    if (sim) {
+      sim.getWorldDirection(camDir);
+      flood(z, sim.position.x, sim.position.y, sim.position.z, camDir.x, camDir.y, camDir.z, cam.fov, cam.aspect, z.playerSectors);
+    }
     cam.getWorldDirection(camDir);
     z.eyeSector = flood(z, cam.position.x, cam.position.y, cam.position.z, camDir.x, camDir.y, camDir.z, cam.fov, cam.aspect, z.sectors);
   } else {
@@ -191,12 +202,14 @@ export function zoneCullTick(ctx: GameContext, eye: readonly [number, number, nu
 }
 
 /** Whether a body round `center` can be in sight at all: false only when no sector its flesh reaches is in the
- *  flood (`which`: the tick's omni flood or the draw's camera flood). Always true with the cull off. */
-export function bodyMaySee(ctx: GameContext, center: readonly number[], which: 'tick' | 'draw'): boolean {
+ *  flood (`which`: the tick's omni flood, the draw's camera flood, or during a capture draw the player's own camera
+ *  flood). Always true with the cull off. */
+export function bodyMaySee(ctx: GameContext, center: readonly number[], which: 'tick' | 'draw' | 'player'): boolean {
   const z = ctx.world.zoneCull;
   if (!z || !z.on) return true;
   const s = z.ground.sectorAt(center[0]!, center[2]!);
-  return discVisible(z.graph, s, center[0]!, center[2]!, BODY_DISC_M, which === 'tick' ? z.lodSectors : z.sectors, discScratch);
+  const seen = which === 'tick' ? z.lodSectors : which === 'player' ? z.playerSectors : z.sectors;
+  return discVisible(z.graph, s, center[0]!, center[2]!, BODY_DISC_M, seen, discScratch);
 }
 const discScratch: number[] = [];
 
@@ -267,7 +280,7 @@ export function setZoneCullOn(ctx: GameContext, on: boolean): boolean {
   const z = ctx.world.zoneCull;
   if (!z) return false;
   z.on = on;
-  if (!on) { z.sectors.fill(1); z.lodSectors.fill(1); for (const c of z.clocks.values()) c.owed = 0; }
+  if (!on) { z.sectors.fill(1); z.lodSectors.fill(1); z.playerSectors.fill(1); for (const c of z.clocks.values()) c.owed = 0; }
   return z.on;
 }
 
