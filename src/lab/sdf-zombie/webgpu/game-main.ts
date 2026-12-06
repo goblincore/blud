@@ -319,6 +319,7 @@ import { createFlareHarness } from './game-flare';
 import { createMelterHarness } from './game-melter';
 import { createRodHarness } from './game-rod';
 import { createAxeHarness } from './game-axe';
+import { createChainsawHarness } from './game-chainsaw';
 import { createFlail } from './game-flail';
 import { lightHeldMeshes, syncHeldLights } from './viewmodel-lights';
 import { createHeadDamage } from './game-head-damage';
@@ -1715,6 +1716,7 @@ async function main() {
     // The flail's and the axe's torch FILLs follow this frame's torch (viewmodel-lights.ts OWN LIGHT LIST).
     ctx.weapon.flail?.syncFill();
     ctx.weapon.axe?.syncFill();
+    ctx.weapon.chainsaw?.syncFill();
     syncHeldLights(ctx, camera);
     // The kit twin follows the flashlight's SWITCH like the spot and the bodies' beam do (night-train
     // starts dark until the coat-check pickup): ungated it lit kitted enemies at full strength first.
@@ -3399,7 +3401,7 @@ async function main() {
   // player holds, and carries NOTHING but viewmodelFovScale()'s scale — so
   // the anchor's ride height below is scaled with the rest of the rig rather
   // than surviving as an unscaled camera-space offset. Every weapon slot
-  // (flail, shotgun, dynamite, launcher, flare, rod, axe) is a descendant, so this is
+  // (flail, shotgun, dynamite, launcher, flare, rod, axe, chainsaw) is a descendant, so this is
   // one transform for all of them.
   ctx.weapon.fovRig = new THREE.Group();
   ctx.weapon.fovRig.name = 'view-model-fov-rig';
@@ -3444,6 +3446,10 @@ async function main() {
     // the slot (registerCutBleed).
     bleed: (a, w, point, incoming) => registerCutBleed(ctx, a, w, 'slug', { point, incoming }),
     split: ctx.weapon.headSplit,
+  });
+  // WEAPON SLOT 9 (the chainsaw, game-chainsaw.ts): its own rig on aimRig.
+  ctx.weapon.chainsaw = createChainsawHarness(ctx, {
+    eye: () => eyeOf(ctx.player.player), aimDir: withCtx(ctx, aimDir), traceMelee: withCtx(ctx, traceMeleeHitFrom),
   });
   // WEAPON SLOT 1 (the spike flail, game-flail.ts): its own rig on aimRig.
   ctx.weapon.flail = createFlail(ctx, {
@@ -3835,6 +3841,7 @@ async function main() {
     // …and so were the flail's and the axe's own lists (viewmodel-lights.ts OWN LIGHT LIST).
     ctx.weapon.flail?.refreshLights();
     ctx.weapon.axe?.refreshLights();
+    ctx.weapon.chainsaw?.refreshLights();
     // …and the gun, the arms and the shells take the near-light list from here on (viewmodel-lights.ts).
     lightHeldMeshes(ctx);
     ctx.weapon.gunReady = true;

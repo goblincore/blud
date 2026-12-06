@@ -39,6 +39,11 @@ export function createFireSeams(ctx: GameContext) {
     axe: () => ctx.weapon.axe?.debug() ?? null,
     axeSwing: () => ctx.weapon.axe?.click(),
     axeChop: (id: number, side: 'H' | 'R' | 'L', target?: 'torso' | 'head') => ctx.weapon.axe?.chop(id, side, target) ?? 0,
+    /** THE CHAINSAW (game-chainsaw.ts): debug state; hold and let go without pointer lock (headless gates). `sawPress`
+     *  returns whether the press took (false off its slot, mid-switch, or with input blocked). */
+    saw: () => ctx.weapon.chainsaw?.debug() ?? null,
+    sawPress: () => ctx.weapon.chainsaw?.press() ?? false,
+    sawRelease: () => ctx.weapon.chainsaw?.release(),
     /** THE HEAD SPLIT (game-head-split.ts): actor `id`'s split state (preset, side, plane offset, the spring's angle,
      *  rate and target), null while it has none; and the tuning / gate seam: set it by hand, at `angleFrac` of the
      *  preset's max at once (`offset` in head-local metres along the plane normal; `angleFrac` 0 closes it). */
