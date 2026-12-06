@@ -4,7 +4,11 @@
 // saw in hand). The renderer half: the saw model (public/assets/lab/chainsaw.glb, scripts/model_chainsaw.py; a
 // primitive stand-in until it loads, and for good without a renderer) on the aim rig, held in both goblin hands,
 // posed from saw-pose.ts. Hold fire to rev and push the bar out along the aim; saw-contact.ts says what the bar
-// touches. THIS MILESTONE WOUNDS NOTHING: the contact is reported (debug, telemetry) and drives the bite shake.
+// touches.
+// MILESTONE 2a, THE GROWING CUT (saw-cut.ts): a bite stamps ONE cut wound at the saw's calibre (cut-wound.ts stampCut)
+// and rewrites it in place at SAW_CUT.regrowSec (ZombieActor.regrowWound) as the bar drags and sinks: a held saw costs
+// one wound, not one a tick. The bite's samples are kept in the BODY's frame. The cut wears the existing cut look; the
+// sawn look is milestone 2b.
 // Its press and release are recorded input (mouse-button.ts applyMouseButton), so a release the DOM never reports (a
 // blur, a lost pointer lock) is queued as an 'x0' event too, never applied behind the recording's back.
 import * as THREE from 'three/webgpu';
@@ -19,6 +23,11 @@ import { GOBLIN_ARM_GLB, aimArm, loadGoblinArms, seatOnBar } from './game-arms';
 import { createViewmodelLights } from './viewmodel-lights';
 import { chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawPhase, type SawState } from './saw-pose';
 import { SAW, sawContact, type SawContact, type SawTrace } from './saw-contact';
+import { rotateYaw } from '../gait';
+import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
+import type { Wound } from '../damage';
+import type { ZombieActor } from './game-actor';
+import { SAW_CALIBRE, SAW_CUT, biteSeg, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
 
 const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
 
@@ -39,6 +48,8 @@ export interface ChainsawDeps {
   aimDir(): Vec3;
   /** A straight ray capped at `reach` (game-hit-trace traceMeleeHitFrom). */
   traceMelee: SawTrace;
+  /** Blood for a saw cut at the bar's contact: `incoming` is the way the chain runs there (game-bleed registerCutBleed). */
+  bleed(a: ZombieActor, wound: Wound, point: Vec3, incoming: Vec3): void;
 }
 
 export interface ChainsawDebug {
@@ -49,6 +60,11 @@ export interface ChainsawDebug {
   bites: number;
   /** The chain texture's U offset (repeats run since boot). */
   chainU: number;
+  /** The bite's open cut: whose, the ring wound's event id (-1: none on the ring), its depth and length (m), the
+   *  blade plane's normal (world) and the cuts this bite has stamped. Null with no bite on a body in the world. */
+  cut: { actorId: number; eventId: number; depth: number; len: number; normal: Vec3; cuts: number } | null;
+  /** Cut wounds the saw has stamped since boot. */
+  cutsTotal: number;
   /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
   rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
 }
@@ -191,6 +207,11 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let state: SawState = makeSaw();
   let held = false, bites = 0, chainU = 0;
   let contact: SawContact | null = null;
+  let bite: SawBite | null = null;
+  /** The open cut's wound as last written, and its event id on the ring (-1: not stamped, or lost). */
+  let cutWound: Wound | null = null, cutId = -1;
+  let biteCuts = 0, cutsTotal = 0, sinceRegrow = 0;
+  let cutNormal: Vec3 = [0, 1, 0];
   /** The bite in progress: its actor, and the seconds since the bar last touched it (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
@@ -209,6 +230,54 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   window.addEventListener('blur', onBlur);
   document.addEventListener('pointerlockchange', onLock);
 
+  const actorOf = (id: number): ZombieActor | undefined => ctx.world.actors.find(x => x.id === id);
+
+  /** The open cut is done growing: its wound is no longer live (the ring may evict it like any cut). */
+  function settleCut(a: ZombieActor | undefined): void {
+    if (a && cutWound && cutId >= 0) a.regrowWound?.(cutId, { ...cutWound, live: false });
+    cutWound = null; cutId = -1;
+  }
+  function endBite(): void {
+    if (bite) settleCut(actorOf(bite.actorId));
+    bite = null; biteCuts = 0; sinceRegrow = 0;
+  }
+  /** Stamp the open cut from the bite, or rewrite it in place. World space at the body's CURRENT pose. */
+  function writeCut(a: ZombieActor, c: SawContact): void {
+    const { pos, yaw } = a.pose();
+    const s = biteSeg(bite!);
+    const toWorld = (p: Vec3): Vec3 => { const r = rotateYaw(p, yaw); return [pos[0] + r[0], pos[1] + r[1], pos[2] + r[2]]; };
+    const seg: CutSeg = { a: toWorld(s.a), b: toWorld(s.b), view: rotateYaw(s.view, yaw) };
+    cutNormal = rotateYaw(s.normal, yaw);
+    const posed = a.posed();
+    const u = unwarpCutSeg(posed, seg);
+    const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth: s.depth }, yaw, u.field);
+    w.live = true;
+    if (cutId >= 0 && a.regrowWound?.(cutId, w)) { cutWound = w; return; }
+    // Not on the ring (a fresh cut, or the ring lost it): stamp, inside the bite's cap.
+    if (biteCuts >= SAW_CUT.cutsPerBite) { cutWound = null; cutId = -1; return; }
+    a.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'none' });
+    cutWound = w; cutId = w.eventId ?? -1;
+    biteCuts++; cutsTotal++;
+    deps.bleed(a, w, c.point, c.chain);
+    ctx.telemetry.telemetry.event('saw-cut', { actor: a.id, cuts: biteCuts });
+  }
+  function grind(a: ZombieActor, c: SawContact, dt: number): void {
+    const { pos, yaw } = a.pose();
+    const sample: SawSample = {
+      point: rotateYaw([c.point[0] - pos[0], c.point[1] - pos[1], c.point[2] - pos[2]], -yaw),
+      bar: rotateYaw(c.bar, -yaw),
+    };
+    let fresh = false;
+    if (!bite || bite.actorId !== a.id) { endBite(); bite = openBite(a.id, sample); fresh = true; }
+    else {
+      const g = growBite(bite, sample, dt);
+      if (g.closed) { settleCut(a); fresh = true; }
+      bite = g.bite;
+    }
+    sinceRegrow += dt;
+    if (fresh || sinceRegrow >= SAW_CUT.regrowSec) { sinceRegrow = 0; writeCut(a, c); }
+  }
+
   return {
     onMouseDown(button) {
       if (ctx.weapon.slotState.live !== 'chainsaw') return false;
@@ -218,7 +287,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     onMouseUp(button) { if (button === 0) held = false; },
     tick(dt) {
       if (!armed()) release();
-      const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee) : null;
+      const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee, bite ? cutNormal : undefined) : null;
       sinceContact = next ? 0 : sinceContact + dt;
       if (next && next.actorId !== biteActor) {
         biteActor = next.actorId;
@@ -228,6 +297,9 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
         biteActor = -1;
       }
       contact = next;
+      const a = next ? actorOf(next.actorId) : undefined;
+      if (a && next) grind(a, next, dt);
+      else if (bite && (next || sinceContact > SAW.biteGrace)) endBite();   // another body's contact with no actor, or the grace ran out
       state = stepSaw(state, { held, biting: contact !== null }, dt);
       chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
     },
@@ -255,9 +327,15 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       return {
         phase: sawPhase(state), rev: state.rev, bite: state.bite, held, contact, bites, chainU,
         rig: { grip: w(gripRear), tip: w(barTip), visible: rig.visible, glb, hands: (right ? 1 : 0) + (left ? 1 : 0) },
+        cut: bite ? (() => { const s = biteSeg(bite!); return {
+          actorId: bite!.actorId, eventId: cutId, depth: s.depth,
+          len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
+        }; })() : null,
+        cutsTotal,
       };
     },
     dispose() {
+      endBite();
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('pointerlockchange', onLock);
       chainTex.dispose();

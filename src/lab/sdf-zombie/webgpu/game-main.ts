@@ -3450,6 +3450,8 @@ async function main() {
   // WEAPON SLOT 9 (the chainsaw, game-chainsaw.ts): its own rig on aimRig.
   ctx.weapon.chainsaw = createChainsawHarness(ctx, {
     eye: () => eyeOf(ctx.player.player), aimDir: withCtx(ctx, aimDir), traceMelee: withCtx(ctx, traceMeleeHitFrom),
+    // A saw cut's blood: the cut's own gouts along the slot (registerCutBleed), thrown the way the chain runs.
+    bleed: (a, w, point, incoming) => registerCutBleed(ctx, a, w, 'slug', { point, incoming }),
   });
   // WEAPON SLOT 1 (the spike flail, game-flail.ts): its own rig on aimRig.
   ctx.weapon.flail = createFlail(ctx, {
