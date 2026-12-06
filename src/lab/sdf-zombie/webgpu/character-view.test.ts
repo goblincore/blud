@@ -161,6 +161,17 @@ describe('WoundRing.update', () => {
     expect(new Set(ring.all().map(x => x.eventId)).size).toBe(4);
   });
 
+  it('the rewritten wound keeps the old wound\'s age (a live cut does not sit at age 0, nor restart when it settles)', () => {
+    const ring = createWoundRing();
+    const a = wound(0.01);
+    ring.stampBundle([a]);
+    a.ageSec = 1.25;
+    const next = wound(0.09);
+    expect(next.ageSec).not.toBe(1.25);
+    expect(ring.update(a.eventId!, next)).toBe(true);
+    expect(ring.all()[0]!.ageSec).toBe(1.25);
+  });
+
   it('refuses an id that is no longer on the ring', () => {
     const ring = createWoundRing();
     ring.stampBundle([wound(0.01)]);

@@ -32,39 +32,44 @@ afterEach(() => { for (const r of made.splice(0)) r.dispose(); });
 
 function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw') {
   let nextId = 1;
-  const ring: Wound[] = [];
-  const actor = {
-    id: 7,
-    at: { pos: [0, 0, -0.5] as Vec3, yaw: 0 },
-    pose() { return this.at; },
-    posed: () => ({ prims: [] }),
-    blast: vi.fn((e: ActorBlastEffect) => { for (const w of e.wounds) { w.eventId = nextId++; ring.push(w); } }),
-    regrowWound: vi.fn((id: number, w: Wound) => {
-      const i = ring.findIndex(x => x.eventId === id);
-      if (i < 0) return false;
-      w.eventId = id; ring[i] = w; return true;
-    }),
-    sawHold: vi.fn(),
-    rigImpulse: vi.fn(),
+  /** `takes: false`: the body takes no wound (a melting one: blast leaves the wound without an event id). */
+  const mk = (id: number) => {
+    const ring: Wound[] = [];
+    const actor = {
+      id, takes: true,
+      at: { pos: [0, 0, -0.5] as Vec3, yaw: 0 },
+      pose() { return this.at; },
+      posed: () => ({ prims: [] }),
+      blast: vi.fn((e: ActorBlastEffect) => { if (actor.takes) for (const w of e.wounds) { w.eventId = nextId++; ring.push(w); } }),
+      regrowWound: vi.fn((eid: number, w: Wound) => {
+        const i = ring.findIndex(x => x.eventId === eid);
+        if (i < 0) return false;
+        w.eventId = eid; ring[i] = w; return true;
+      }),
+      sawHold: vi.fn(),
+      rigImpulse: vi.fn(),
+    };
+    return { actor, ring };
   };
+  const { actor, ring } = mk(7), other = mk(8);
   const ctx = {
     weapon: { aimRig: new THREE.Group(), viewModelAnchor: new THREE.Group(), slotState: makeWeaponSlotState(live) as WeaponSlotState },
     player: { player: { yaw: 0, pitch: 0 } },
-    world: { actors: [actor], loop: null as unknown, sequence: null as { started: boolean; active: boolean } | null },
+    world: { actors: [actor, other.actor], loop: null as unknown, sequence: null as { started: boolean; active: boolean } | null },
     boot: { canvas: {}, deferredApi: null },
     telemetry: { telemetry: { event: vi.fn() } },
   };
   /** A body 0.5 m down the aim; `body.on = false` removes it. */
-  const body = { on: true, d: 0.5 };
+  const body = { on: true, d: 0.5, id: 7 };
   const view = { eye: [0, 1.6, 0] as Vec3, aim: [0, 0, -1] as Vec3 };
   const traceMelee = vi.fn((o: Vec3, d: Vec3, reach: number) =>
-    body.on && body.d <= reach ? { actorId: 7, hit: [o[0] + d[0] * body.d, o[1] + d[1] * body.d, o[2] + d[2] * body.d] as Vec3 } : { actorId: -1, hit: null });
+    body.on && body.d <= reach ? { actorId: body.id, hit: [o[0] + d[0] * body.d, o[1] + d[1] * body.d, o[2] + d[2] * body.d] as Vec3 } : { actorId: -1, hit: null });
   const bleed = vi.fn();
   const deps: ChainsawDeps = { eye: () => view.eye, aimDir: () => view.aim, traceMelee, bleed };
   const saw = createChainsawHarness(ctx as unknown as GameContext, deps);
   made.push(saw);
   const ticks = (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) saw.tick(dt); };
-  return { ctx, saw, body, view, traceMelee, ticks, actor, ring, bleed };
+  return { ctx, saw, body, view, traceMelee, ticks, actor, ring, bleed, other };
 }
 
 describe('chainsaw harness: input', () => {
@@ -301,6 +306,53 @@ describe('chainsaw harness: the growing cut', () => {
     expect(stamps(f).length).toBeLessThanOrEqual(SAW_CUT.cutsPerBite);
   });
 
+  it('a contact that flickers between two bodies stays on the first: no stamp a tick', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    for (let i = 0; i < 60; i++) { f.body.id = i % 2 === 0 ? 7 : 8; f.ticks(1); }
+    const all = [...stamps(f), ...f.other.actor.blast.mock.calls.filter(c => c[0].wounds.length > 0)];
+    expect(all.length).toBeLessThanOrEqual(2);
+    expect(f.other.actor.blast).not.toHaveBeenCalled();         // no stamp and no beat on the body that flickered in
+    expect(f.saw.debug().bites).toBe(1);
+    expect(f.ring[0]!.live).toBe(true);
+  });
+
+  it('another body takes the bite over once the first has been out of contact past the grace', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    f.body.id = 8;
+    f.ticks(Math.floor(SAW.biteGrace * 60) - 1);
+    expect(f.other.ring).toHaveLength(0);
+    expect(f.saw.debug().cut?.actorId).toBe(7);
+    f.ticks(4);
+    expect(f.other.ring).toHaveLength(1);
+    expect(f.ring[0]!.live).toBe(false);
+    expect(f.saw.debug().cut?.actorId).toBe(8);
+    expect(f.saw.debug().bites).toBe(2);
+  });
+
+  it('a bar that strays off the cut ends the bite, and the next tick opens a new one where it is', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    f.view.eye = [0.05, 1.6, 0];                // a short drag: the direction is latched, level
+    f.ticks(2);
+    const d0 = f.ring[0]!.carveDepth!;
+    f.view.eye = [0.05, 1.6 + SAW_CUT.startLen + 0.1, 0];   // and now well above the slot
+    f.ticks(1);
+    expect(stamps(f)).toHaveLength(1);
+    expect(f.ring[0]!.live).toBe(false);
+    expect(f.ring[0]!.carveDepth!).toBe(d0);    // the strayed tick did not deepen it
+    expect(f.saw.debug().cut).toBeNull();
+    f.ticks(1);
+    expect(stamps(f)).toHaveLength(2);
+    expect(f.ring[1]!.live).toBe(true);
+    expect(f.saw.debug().cut).toMatchObject({ cuts: 1 });
+    expect(f.ring[1]!.local[1]).toBeCloseTo(1.6 + SAW_CUT.startLen + 0.1, 6);
+  });
+
   it('a contact on an actor that is not in the world wounds nothing', () => {
     const f = fixture();
     f.ctx.world.actors.length = 0;
@@ -341,15 +393,42 @@ describe('chainsaw harness: the body on the bar', () => {
     expect(heavy[0]).toMatchObject({ gain: SAW_CUT.heavyGain });
   });
 
-  it('bleeds on the stamp and again every goutSec', () => {
+  it('bleeds on the stamp and again every goutSec, always as the SAME wound object (one emitter a cut)', () => {
     const f = fixture();
     f.saw.press();
     f.ticks(REV + 2);
     expect(f.bleed).toHaveBeenCalledTimes(1);
-    f.ticks(Math.round(0.5 * 60));
-    expect(f.bleed.mock.calls.length).toBeGreaterThanOrEqual(3);
-    expect(f.bleed.mock.calls.length).toBeLessThanOrEqual(4);
-    expect(f.bleed.mock.calls.at(-1)![1]).toBe(f.ring[0]);     // the wound as it stands now
+    const key = f.bleed.mock.calls[0]![1];
+    f.ticks(2 * 60);
+    expect(f.bleed.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(f.bleed.mock.calls.length).toBeLessThanOrEqual(6);
+    for (const c of f.bleed.mock.calls) expect(c[1]).toBe(key);
+    expect(f.ring[0]).not.toBe(key);                            // the ring's wound has been rewritten since
+  });
+
+  it('a tick that spans several beats sends ONE blast with the credit of all of them', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    const n = beats(f).length, shakes = f.actor.rigImpulse.mock.calls.length;
+    f.saw.tick(0.35);
+    const b = beats(f).slice(n);
+    expect(b).toHaveLength(1);
+    expect(b[0]!.meterCredit).toBeGreaterThanOrEqual(3 * SAW_CUT.meterPerSec * SAW_CUT.beatSec - 1e-9);
+    expect(b[0]!.meterCredit).toBeLessThanOrEqual(4 * SAW_CUT.meterPerSec * SAW_CUT.beatSec + 1e-9);
+    expect(f.actor.rigImpulse.mock.calls.length).toBe(shakes + 1);
+  });
+
+  it('a body that takes no wound (melting) is not counted, bled or reported', () => {
+    const f = fixture();
+    f.actor.takes = false;
+    f.saw.press();
+    f.ticks(REV + 60);
+    expect(f.ring).toHaveLength(0);
+    expect(f.bleed).not.toHaveBeenCalled();
+    expect(f.saw.debug().cutsTotal).toBe(0);
+    expect(f.saw.debug().cut).toMatchObject({ eventId: -1, cuts: 0 });
+    expect(f.ctx.telemetry.telemetry.event.mock.calls.filter(c => c[0] === 'saw-cut')).toHaveLength(0);
   });
 
   it('no beats without a bite, and none once it is let go', () => {

@@ -489,6 +489,9 @@ export function createWoundRing(): WoundRing {
       const i = wounds.findIndex(w => w.eventId === eventId);
       if (i < 0) return false;
       wound.eventId = eventId;
+      // The wound keeps its age: a rewrite is the same wound grown (stampCut hands back age 0, which would hold a
+      // live cut at age 0 and restart it when it settles).
+      wound.ageSec = wounds[i]!.ageSec;
       wounds = wounds.map((w, j) => (j === i ? wound : w));
       return true;
     },
