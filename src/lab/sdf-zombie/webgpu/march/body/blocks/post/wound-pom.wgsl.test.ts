@@ -17,8 +17,8 @@ describe('wound pom', () => {
     expect(pomAtlasUrl('/assets/lab/zombie-body-n.png', 'wound', '')).toBe('/assets/lab/zombie-body-n.png');
   });
 
-  it('is left out of the shipped trace', () => {
-    expect(MARCH_TRACE_POST).not.toContain('wpom');
+  it('is in the shipped trace (on by default since 2026-12-06), at the layered preset', () => {
+    expect(MARCH_TRACE_POST).toContain(woundPomBlock('wound', 'layered'));
   });
 
   it('runs only on wound pixels off a cut face, and pushes t', () => {

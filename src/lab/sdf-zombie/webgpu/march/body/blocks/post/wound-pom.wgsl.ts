@@ -53,7 +53,7 @@ export const WOUND_RELIEF_NAME: WoundReliefName = (() => {
   }
 })();
 
-/** The block, or nothing unless `?pom=wound`; its relief is the preset's. */
+/** The block, or nothing unless the mode is 'wound' (the default since 2026-12-06; `?pom=off` drops it); its relief is the preset's. */
 export function woundPomBlock(mode: PomMode, preset: WoundReliefName = WOUND_RELIEF_NAME, crown = CROWN_MODE !== 'off'): string {
   if (mode !== 'wound') return '';
   const r: WoundRelief = WOUND_RELIEF[preset];

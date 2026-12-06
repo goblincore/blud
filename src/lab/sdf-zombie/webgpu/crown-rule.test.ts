@@ -5,11 +5,12 @@ import { CROWN_LOGIC, crownRuleConfig, shotHash01, splashCrowns, type SplashHit 
 const square: SplashHit = { shotId: 7, dir: [0, 0, -1], normal: [0, 0, 1], rangeM: 3, craterReach: Infinity };
 
 describe('crown rule', () => {
-  it('reads ?crownrule and ?crownchance, always by default', () => {
-    expect(crownRuleConfig('')).toEqual({ rule: 'always', chance: 0.5 });
+  it('reads ?crownrule and ?crownchance, logic by default', () => {
+    expect(crownRuleConfig('')).toEqual({ rule: 'logic', chance: 0.5 });
+    expect(crownRuleConfig('?crownrule=always')).toMatchObject({ rule: 'always' });
     expect(crownRuleConfig('?crownrule=chance&crownchance=0.3')).toEqual({ rule: 'chance', chance: 0.3 });
     expect(crownRuleConfig('?crownrule=logic')).toMatchObject({ rule: 'logic' });
-    expect(crownRuleConfig('?crownrule=nonsense&crownchance=7')).toEqual({ rule: 'always', chance: 1 });
+    expect(crownRuleConfig('?crownrule=nonsense&crownchance=7')).toEqual({ rule: 'logic', chance: 1 });
   });
 
   it('always: every splash round crowns, however it lands', () => {

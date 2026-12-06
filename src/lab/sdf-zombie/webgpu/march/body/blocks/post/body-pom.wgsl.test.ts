@@ -8,9 +8,10 @@ import { POM_PROBE_STEPS, POM_STEPS, pomBlock } from './body-pom.wgsl';
 import { pomAtlasUrl, pomMode } from '../../../pom-flag';
 
 describe('pom flag', () => {
-  it('is off unless ?pom, carve on a bare ?pom, flat on ?pom=flat', () => {
-    expect(pomMode('')).toBe('off');
-    expect(pomMode('?level=arena&spawn=zombie')).toBe('off');
+  it('is the crater-wall relief by default, off on ?pom=off, carve on a bare ?pom, flat on ?pom=flat', () => {
+    expect(pomMode('')).toBe('wound');
+    expect(pomMode('?level=arena&spawn=zombie')).toBe('wound');
+    expect(pomMode('?pom=off')).toBe('off');
     expect(pomMode('?pom')).toBe('carve');
     expect(pomMode('?spawn=zombie&pom=1')).toBe('carve');
     expect(pomMode('?pom=flat')).toBe('flat');
@@ -26,7 +27,7 @@ describe('pom flag', () => {
 });
 
 describe('pom block', () => {
-  it('is left out of the shipped block (the flag is off unless ?pom)', () => {
+  it('is left out of the shipped block (the default is the crater-wall relief, which has no body trace)', () => {
     expect(BODY_NORMAL_BLOCK).toBe(bodyNormalBlock(false, 'off'));
     expect(BODY_NORMAL_BLOCK).not.toContain('pom');
     expect(BODY_NORMAL_BLOCK).not.toContain('__POM__');
