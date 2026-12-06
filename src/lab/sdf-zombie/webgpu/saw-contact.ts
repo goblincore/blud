@@ -1,0 +1,56 @@
+// src/lab/sdf-zombie/webgpu/saw-contact.ts
+//
+// WHAT THE CHAINSAW'S BAR TOUCHES (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3). Pure. The bar
+// bites along the aim ray from the eye (free aim: the caller passes game-weapon-rig aimDir, never the camera forward),
+// within SAW.reach, once the saw is pushed out past SAW.biteRev (saw-pose.ts rev). The trace is injected: the game
+// passes game-hit-trace.ts traceMeleeHitFrom, which ignores level geometry, as the rod's does.
+import type { Vec3 } from '../types';
+
+export const SAW = {
+  /** The bar bites within this of the eye (m). */
+  reach: 0.9,
+  /** The saw must be pushed out this far (saw-pose.ts rev, 0..1) before it can bite. */
+  biteRev: 0.6,
+} as const;
+
+export type SawTrace = (origin: Vec3, dir: Vec3, reach: number) => { actorId: number; hit: Vec3 | null };
+
+export interface SawContact {
+  actorId: number;
+  /** World point on the skin. */
+  point: Vec3;
+  /** The bar's direction (world, unit): the aim. */
+  bar: Vec3;
+  /** The cut plane's normal (world, unit, perpendicular to the bar). */
+  normal: Vec3;
+  /** The chain's direction of travel at the contact (world, unit): in the cut plane, across the bar. Flesh is thrown this way. */
+  chain: Vec3;
+  /** Eye to point (m). */
+  dist: number;
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** `v` with its component along unit `axis` removed, or null when nothing is left. */
+function perp(v: Vec3, axis: Vec3): Vec3 | null {
+  const k = dot(v, axis);
+  const r: Vec3 = [v[0] - axis[0] * k, v[1] - axis[1] * k, v[2] - axis[2] * k];
+  return Math.hypot(r[0], r[1], r[2]) > 1e-4 ? unit(r) : null;
+}
+
+/** The level cut's normal for a bar: world up made perpendicular to it. A vertical bar has no level plane: any normal across it. */
+export function levelNormal(bar: Vec3): Vec3 {
+  return perp([0, 1, 0], bar) ?? perp([1, 0, 0], bar) ?? [0, 0, 1];
+}
+
+/** The bar's contact with a body this tick, or null. `planeNormal` (milestone 2: the fitted cut plane) defaults to the level cut. */
+export function sawContact(eye: Vec3, aim: Vec3, rev: number, trace: SawTrace, planeNormal?: Vec3): SawContact | null {
+  if (rev < SAW.biteRev) return null;
+  const h = trace(eye, aim, SAW.reach);
+  if (h.actorId < 0 || !h.hit) return null;
+  const normal = (planeNormal && perp(planeNormal, aim)) ?? levelNormal(aim);
+  const chain = unit(cross(aim, normal));
+  const dist = Math.hypot(h.hit[0] - eye[0], h.hit[1] - eye[1], h.hit[2] - eye[2]);
+  return { actorId: h.actorId, point: h.hit, bar: aim, normal, chain, dist };
+}
