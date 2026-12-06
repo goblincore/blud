@@ -370,7 +370,7 @@ describe('chainsaw harness: the body on the bar', () => {
   it('pulls the player in while biting from further than pullStop, and not otherwise', () => {
     const f = fixture();
     expect(f.saw.pull()).toBe(0);
-    f.body.d = 0.7;
+    f.body.d = SAW_CUT.pullStop + 0.05;   // inside the reach, past the stop
     f.saw.press();
     f.ticks(REV + 20);
     expect(f.saw.pull()).toBeCloseTo(SAW_CUT.pull, 2);

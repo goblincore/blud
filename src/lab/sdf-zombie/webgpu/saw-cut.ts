@@ -11,11 +11,15 @@ import { levelNormal } from './saw-contact';
 
 export const SAW_CALIBRE: Omit<CutCalibre, 'depth'> = { kerf: 0.035, lip: 1.1 };
 
+/** `pullStop` (eye to the contact, m) was 0.45, which no bite on a chest reaches: the player's step stops at a body's
+ *  box with the contact 0.50 m off, and crowd separation holds a staggered body 0.76 m off (root to root), the contact
+ *  0.62 to 0.71 m off. Below those the pull never let go and walked the held body backwards at the pull's pace (the
+ *  gate's scenario H: 0.92 m in 0.6 s). 0.75 stops the player short of both (scripts/chainsaw-gate.mjs, H and P). */
 export const SAW_CUT = {
   depthRate: 0.25, startDepth: 0.02, startLen: 0.10, minDrag: 0.02, cutsPerBite: 3,
   regrowSec: 1 / 30,
   beatSec: 0.1, judderM: 0.012, meterPerSec: 0.5, heavySec: 0.5, heavyGain: 0.5, goutSec: 0.2,
-  pull: 0.35, pullStop: 0.45,
+  pull: 0.35, pullStop: 0.75,
 } as const;
 
 /** One tick's contact, in the body's frame: where the bar meets the flesh and the way the bar points (unit). */

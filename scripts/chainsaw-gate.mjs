@@ -5,8 +5,14 @@
 //      and the bar's nose are inside the frame; the share of clipped pixels along the bar (the blow-out measure).
 //   V. REV IN AIR: sawPress with nothing in reach: phase 'rev', rev 1, no contact, the nose moved up-screen (pushed out).
 //   B. THE BITE: a zombie 0.7 m in front, the aim point set OFF-CENTRE on its torso (free aim on): phase 'bite', the
-//      contact is that zombie, the contact is off the screen centre and the bar is not the camera forward, and the body takes NO wound
-//      (this milestone wounds nothing).
+//      contact is that zombie, the contact is off the screen centre and the bar is not the camera forward (the
+//      wound is scenarios C, D, H, P).
+//   C. A STILL BITE (milestone 2a, plan docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md Task 7): held
+//      on the chest, ONE live cut wound that deepens, the saw's kerf, level; let go, it stays and is settled.
+//   D. A DRAGGED BITE: the aim walked up the torso lengthens the cut and stands its plane up, inside the bite's cap.
+//   P. THE PULL: from the edge of the reach, no move keys, the bite draws the player in and stops short of the body.
+//   H. THE BODY ON THE BAR: the zombies UNFROZEN, one walks onto a revved saw: it stops while it is cut, its collapse
+//      meter climbs, and it is on its feet after 1.5 s of saw. Last of the four: it lets the room's zombies walk.
 //   X. RELEASE AND SWITCH: sawRelease winds down to 'idle'; selecting the shotgun hides the saw.
 //   plus THE DEPTH GUARD at every screenshot and zero console errors.
 // ONLY=R,B (env) runs just those scenarios.
@@ -214,6 +220,9 @@ async function boot(label) {
 const stepOne = () => evaluate("__sdfGame.step(1, 1 / 60)");
 async function stepN(n) { for (let i = 0; i < n; i++) await stepOne(); }
 const yawOf = (dx, dz) => Math.atan2(dx, -dz);
+/** R and V only look at a body from 3 m: they share one, so the pool's six cover B, C, D, P and H too. */
+let calm = null;
+const bystander = () => (calm ??= fresh());
 function fresh() { const z = pool.find((q) => !usedZ.has(q.id)); if (!z) die("ran out of fresh zombies"); usedZ.add(z.id); return z; }
 const J = (v) => JSON.stringify(v);
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -308,6 +317,35 @@ const actorPhase = async (id) => (await evaluate("__sdfGame.actorList()")).find(
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mean = (xs) => xs.reduce((m, q) => m + q.l, 0) / xs.length;
 const BITE_D = 0.7;
+/** Target the chest, not the belly: the eye is at 1.62 m, and a bar that points down at the belly is not level. */
+const CHEST_RISE = 0.2;
+/** D's drag: the free-aim point's y, from and to (each axis -1..1 of the dead zone). */
+const D_AIM_Y0 = -0.3, D_AIM_Y1 = 0.35;
+/** P's stance: the eye this far from the chest point, so the skin is just inside SAW.reach (0.9 m). */
+const PULL_D = 1.0;
+/** H: the player stands this far (m) from the chest while the zombie gets into its stride (H_WALK_M in 0.6 s), and
+ *  walks at it from there; it is stood back if the zombie comes inside H_MEET_FROM m (root to root) before that. */
+const H_STAND_D = 3.2, H_WALK_M = 0.2, H_MEET_FROM = 1.8, H_BITE_SEC = 0.1;
+/** B's set-up, shared: stand `dist` m in front of zombie `z` looking at its torso (raised `rise` m), free aim on, the
+ *  reticle at `aim`, and (unless `press` is false) the trigger held. */
+async function holdOn(z, { dist = BITE_D, aim = [0, 0], rise = 0, press = true } = {}) {
+  const t = add(await torsoOf(z.id), [0, rise, 0]), f = await frontOf(z.id);
+  await look(t, dist, f);
+  await stepN(2);
+  await evaluate("__sdfGame.setFreeAim(true)");
+  await evaluate(`__sdfGame.setAimPoint(${aim[0]}, ${aim[1]})`);
+  await stepN(3);
+  const e = await eye();
+  if (press) await evaluate("__sdfGame.sawPress()");
+  return { target: t, dist: +len(sub(t, e)).toFixed(3) };
+}
+/** Let go and wind down, the reticle back at the centre, free aim off. */
+async function letGo() {
+  await evaluate("__sdfGame.sawRelease()");
+  await stepN(30);
+  await evaluate("__sdfGame.setAimPoint(0, 0)");
+  await evaluate("__sdfGame.setFreeAim(false)");
+}
 /** The saw's light along the bar: from the rear grip to the nose, the brightest pixel within 4 px of the line at 56
  *  stations; the share clipped and the mean luma (the axe gate's haft measure). */
 async function sawLight(img) {
@@ -354,7 +392,7 @@ try {
 
   // -------- R. at rest.
   if (run("R")) {
-    const z = fresh(); const t = await torsoOf(z.id), f = await frontOf(z.id);
+    const z = bystander(); const t = await torsoOf(z.id), f = await frontOf(z.id);
     await look(t, 3.0, f);
     await stepN(2);
     const img = await capture("R-rest");
@@ -372,7 +410,7 @@ try {
 
   // -------- V. rev in air.
   if (run("V")) {
-    const z = fresh(); const t = await torsoOf(z.id), f = await frontOf(z.id);
+    const z = bystander(); const t = await torsoOf(z.id), f = await frontOf(z.id);
     await look(t, 3.0, f);
     await stepN(2);
     const rest = await sawLight(await capture(null));
@@ -399,7 +437,6 @@ try {
     // The reticle OFF-CENTRE (setAimPoint takes the free-aim point, each axis -1..1 of its dead zone), still on the torso.
     await evaluate("__sdfGame.setAimPoint(0.5, 0.3)");
     await stepN(3);
-    const w0 = (await woundsOf(z.id)).length;
     await evaluate("__sdfGame.sawPress()");
     await stepN(40);
     const d = await evaluate("__sdfGame.saw()");
@@ -418,10 +455,213 @@ try {
     }
     const img = await capture("B-bite");
     out.bBite = await sawLight(img);
-    const w1 = (await woundsOf(z.id)).length;
-    check(w1 === w0, `B: milestone 1 wounds nothing (${w0} -> ${w1} wounds)`);
     check(d.bites >= 1, `B: a bite was counted (${d.bites})`);
-    await evaluate("__sdfGame.setFreeAim(false)");
+    await letGo();
+  }
+
+  // -------- C. a still bite is ONE cut that grows.
+  if (run("C")) {
+    const z = fresh();
+    const w0 = (await woundsOf(z.id)).length;
+    await evaluate("__sdfGame.setBleed(true)");   // the photo is looked at for blood
+    const st = await holdOn(z, { rise: CHEST_RISE });
+    // The first read while the wound on the body is still short of its own caps (stampCut: a 0.10 m slot is at most
+    // 0.07 m deep, CUT_SHADE.maxDepthPerHalfLen), so its growth shows; then the plan's 0.45 s and 0.95 s.
+    let first = [], sF = null;
+    for (let i = 0; i < 27; i++) {
+      await stepOne();
+      if (!first.length) { first = (await woundsOf(z.id)).filter((w) => w.shape === "cut"); if (first.length) sF = await evaluate("__sdfGame.saw()"); }
+    }
+    const s1 = await evaluate("__sdfGame.saw()");
+    const early = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
+    await stepN(30);
+    const s2 = await evaluate("__sdfGame.saw()");
+    const late = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
+    const all = (await woundsOf(z.id)).length;
+    out.c = { eyeToTarget: st.dist, barPitchDeg: s2.contact ? +(Math.asin(s2.contact.bar[1]) * 180 / Math.PI).toFixed(1) : null,
+      biteSec: [sF?.biteSec, s1.biteSec, s2.biteSec], depth: [sF?.cut?.depth, s1.cut?.depth, s2.cut?.depth], len: [s1.cut?.len, s2.cut?.len],
+      carveDepth: [first[0]?.carveDepth, early[0]?.carveDepth, late[0]?.carveDepth], radius: late[0]?.radius, kerf: late[0]?.kerf, normal: s2.cut?.normal, cuts: s2.cut?.cuts,
+      contactDist: [s1.contact?.dist, s2.contact?.dist], limb: late[0]?.limb, phase: await actorPhase(z.id) };
+    note(`C: ${J(out.c)}`);
+    check(s1.cut && s1.cut.actorId === z.id && s1.cut.eventId > 0, `C: the bite holds a cut on the ring (event ${s1.cut?.eventId})`);
+    check(early.length === 1 && late.length === 1, `C: one cut wound early and late (${early.length}, ${late.length})`);
+    check(all === w0 + 1, `C: the hold cost one wound, not one a tick (${w0} -> ${all})`);
+    check(late[0] && Math.abs(late[0].kerf - 0.035) < 1e-6, `C: the saw's kerf (${late[0]?.kerf})`);
+    check(s1.cut && s2.cut && s2.cut.depth > s1.cut.depth + 0.05, `C: the bite deepened (${s1.cut?.depth.toFixed(3)} -> ${s2.cut?.depth.toFixed(3)} m)`);
+    check(first[0] && late[0] && late[0].carveDepth > first[0].carveDepth, `C: and the wound on the body with it (${first[0]?.carveDepth?.toFixed(3)} at ${sF?.biteSec.toFixed(2)} s -> ${early[0]?.carveDepth?.toFixed(3)} -> ${late[0]?.carveDepth?.toFixed(3)} m)`);
+    check(s1.cut && s2.cut && s2.cut.eventId === s1.cut.eventId && s2.cut.cuts === 1, `C: the same wound, rewritten (cuts ${s2.cut?.cuts})`);
+    check(s2.cut && Math.abs(s2.cut.normal[1]) > 0.9, `C: a still saw cuts level (normal y ${s2.cut?.normal[1].toFixed(2)})`);
+    check(early[0]?.live === true && late[0]?.live === true, `C: the open cut is live on the ring (${early[0]?.live}, ${late[0]?.live})`);
+    await capture("C-still-bite");
+    // And with the blood sim cleared (setBleed(false) drops its droplets and splats): the slot itself.
+    await evaluate("__sdfGame.setBleed(false)");
+    await capture("C-still-bite-dry");
+    await letGo();
+    const after = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
+    check(after.length === 1 && !after[0].live, `C: let go, the cut stays and is settled (${after.length} cut, live ${after[0]?.live})`);
+  }
+
+  // -------- D. dragging steers: the aim walks UP the torso.
+  if (run("D")) {
+    const z = fresh();
+    await evaluate("__sdfGame.setBleed(true)");
+    await holdOn(z, { aim: [0, D_AIM_Y0] });
+    await stepN(21);
+    const s0 = await evaluate("__sdfGame.saw()");
+    const len0 = s0.cut?.len ?? NaN;
+    for (let i = 1; i <= 8; i++) { await evaluate(`__sdfGame.setAimPoint(0, ${(D_AIM_Y0 + (D_AIM_Y1 - D_AIM_Y0) * i / 8).toFixed(3)})`); await stepN(3); }
+    const s = await evaluate("__sdfGame.saw()");
+    const cuts = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
+    const open = cuts.find((w) => w.live);
+    out.d = { len: [len0, s.cut?.len], normal: s.cut?.normal, cuts: s.cut?.cuts, depth: s.cut?.depth, cutWounds: cuts.length,
+      wound: open ? { kerf: open.kerf, carveDepth: open.carveDepth, radius: open.radius } : null,
+      contactRoseM: s0.contact && s.contact ? +(s.contact.point[1] - s0.contact.point[1]).toFixed(3) : null,
+      contactDist: [s0.contact?.dist, s.contact?.dist], limbs: cuts.map((w) => w.limb), phase: await actorPhase(z.id) };
+    note(`D: ${J(out.d)}`);
+    check(s.cut && s.cut.len > len0 + 0.05, `D: the drag lengthened the cut (${len0.toFixed(3)} -> ${s.cut?.len.toFixed(3)} m)`);
+    check(s.cut && Math.abs(s.cut.normal[1]) < 0.5, `D: an upward drag stands the blade plane up (normal y ${s.cut?.normal[1].toFixed(2)})`);
+    check(s.cut && s.cut.cuts <= 3, `D: within the bite's cap (${s.cut?.cuts} cuts)`);
+    check(s.cut?.cuts === 1 && cuts.length === 1, `D: a drag inside one cut's length is still ONE wound (${s.cut?.cuts} cuts, ${cuts.length} cut wounds)`);
+    check(open && Math.abs(open.kerf - 0.035) < 1e-6, `D: at this length the slot is the saw's full kerf (${open?.kerf}, half-length ${open?.radius?.toFixed(3)} m)`);
+    await capture("D-dragged-bite");
+    // And with the blood sim cleared (setBleed(false) drops its droplets and splats): the slot itself.
+    await evaluate("__sdfGame.setBleed(false)");
+    await capture("D-dragged-bite-dry");
+    await letGo();
+  }
+
+  // -------- P. the pull: no move keys, the bite draws the player in and stops short.
+  if (run("P")) {
+    const z = fresh();
+    const st = await holdOn(z, { dist: PULL_D, rise: CHEST_RISE, press: false });
+    const zp = (await evaluate("__sdfGame.actorList()")).find((q) => q.id === z.id).pos;
+    const gap = async () => { const p = (await evaluate("__sdfGame.pose()")).pos; return Math.hypot(p[0] - zp[0], p[2] - zp[2]); };
+    const p0 = (await evaluate("__sdfGame.pose()")).pos;
+    // No bite, no pull: the stance holds with the trigger up.
+    await stepN(10);
+    const pIdle = (await evaluate("__sdfGame.pose()")).pos;
+    const idle = Math.hypot(pIdle[0] - p0[0], pIdle[2] - p0[2]);
+    check(idle < 1e-3, `P: with the trigger up the player stands still (${idle.toFixed(4)} m in 10 ticks)`);
+    await evaluate("__sdfGame.sawPress()");
+    const gaps = [await gap()]; let firstDist = null, retreat = 0;
+    for (let i = 0; i < 54; i++) {
+      await stepOne();
+      const g = await gap(); retreat = Math.max(retreat, g - Math.min(...gaps)); gaps.push(g);
+      if (firstDist === null) firstDist = (await evaluate("__sdfGame.saw()")).contact?.dist ?? null;
+    }
+    const p1 = (await evaluate("__sdfGame.pose()")).pos;
+    const s = await evaluate("__sdfGame.saw()");
+    const went = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+    // Settled: the last 0.25 s of the 0.9 s.
+    const tail = gaps.slice(-15), tailMove = Math.max(...tail) - Math.min(...tail);
+    out.p = { eyeToTarget: st.dist, went: +went.toFixed(3), gap: [+gaps[0].toFixed(3), +gaps[gaps.length - 1].toFixed(3)], firstContactDist: firstDist, contactDist: s.contact?.dist ?? null,
+      maxRetreat: +retreat.toFixed(4), tailMove: +tailMove.toFixed(4), phase: s.phase, bite: s.bite, zombiePhase: await actorPhase(z.id) };
+    note(`P: ${J(out.p)}`);
+    check(firstDist !== null && firstDist > 0.6, `P: the bite starts out at arm's length (first contact at ${firstDist?.toFixed(3)} m > 0.6)`);
+    check(went > 0.05, `P: the bite drew the player in (${went.toFixed(3)} m)`);
+    check(gaps[gaps.length - 1] < gaps[0] - 0.05, `P: toward the body (${gaps[0].toFixed(3)} -> ${gaps[gaps.length - 1].toFixed(3)} m from its root)`);
+    check(s.contact && s.contact.dist > 0.3, `P: and stopped short of the body (contact at ${s.contact?.dist.toFixed(2)} m)`);
+    check(retreat < 0.01, `P: the pull never backs the player off (largest retreat ${retreat.toFixed(4)} m)`);
+    await capture("P-pulled-in");
+    await letGo();
+  }
+
+  // -------- H. the body on the bar: an UNFROZEN zombie walks onto a revved saw.
+  if (run("H")) {
+    const row = async (id) => (await evaluate("__sdfGame.actorList()")).find((q) => q.id === id);
+    const brain = async (id) => { const b = (await evaluate("__sdfGame.brains()")).find((q) => q.id === id); return b ? { state: b.state, dist: +b.dist.toFixed(3), hits: b.meleeContacts } : null; };
+    const hd = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+    // The player keeps the bar on the chest, as a player would: by the MOUSE (mouseDelta, the pointer-locked path), so
+    // the feet and their velocity are the walk's and the pull's own. Radians a pixel, measured here on the still room.
+    const mouseK = await (async () => {
+      const p0 = await evaluate("__sdfGame.pose()"); await evaluate("__sdfGame.mouseDelta(40, 40)"); await stepOne();
+      const p1 = await evaluate("__sdfGame.pose()"); await stepOne(); const p2 = await evaluate("__sdfGame.pose()");
+      return { x: (p1.yaw - p0.yaw) / 40, y: (p1.pitch - p0.pitch) / 40, drift: Math.abs(p2.yaw - p1.yaw) + Math.abs(p2.pitch - p1.pitch) };
+    })();
+    check(Math.abs(mouseK.x) > 1e-5 && Math.abs(mouseK.y) > 1e-5 && mouseK.drift < 1e-6, `H: the mouse turns the view, with no smoothing (${mouseK.x.toExponential(2)}, ${mouseK.y.toExponential(2)} rad / px; drift ${mouseK.drift.toExponential(1)})`);
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const aimChest = async (id) => { const pp = await evaluate("__sdfGame.pose()"); const tt = await torsoOf(id); const e = [pp.pos[0], pp.pos[1] + EYE_H, pp.pos[2]], d = sub(add(tt, [0, CHEST_RISE, 0]), e);
+      await evaluate(`__sdfGame.mouseDelta(${wrap(yawOf(d[0], d[2]) - pp.yaw) / mouseK.x}, ${(Math.atan2(d[1], Math.hypot(d[0], d[2])) - pp.pitch) / mouseK.y})`); };
+    /** Stand the player on the line from the body to where the player is now, the eye `dist` m from its chest, with
+     *  no tick spent (look() steps the sim to centre the view; the zombies are walking here). */
+    const standOnItsPath = async (id, dist) => {
+      const pp = await evaluate("__sdfGame.pose()"); const zp = (await row(id)).pos; const c = add(await torsoOf(id), [0, CHEST_RISE, 0]);
+      const l = hd(pp.pos, zp) || 1, fx = (pp.pos[0] - zp[0]) / l, fz = (pp.pos[2] - zp[2]) / l;
+      const dy = EYE_H - c[1], hz = Math.sqrt(Math.max(dist * dist - dy * dy, 0.09));
+      await evaluate(`__sdfGame.placePlayer({ x: ${c[0] + fx * hz}, z: ${c[2] + fz * hz}, yaw: ${yawOf(-fx, -fz)}, pitch: ${Math.atan2(-dy, hz)} })`);
+    };
+    const gapTo = async (id) => hd((await row(id)).pos, (await evaluate("__sdfGame.pose()")).pos);
+    /** A zombie walking at the player, met mid-stride. The player stands H_STAND_D off until it is in pursuit and has covered
+     *  H_WALK_M in the last 0.6 s, then WALKS at it (walkTo: the real move path). `sawOn`: the trigger is held from the start,
+     *  so the saw is pushed out when they meet, and the walk ends when the bite has had its first beat (H_BITE_SEC: a player
+     *  pushes the bar in; a zombie in its ring backs off a walking player at his own pace, so the first touch is at the
+     *  very end of the reach and the first flinch can lose it); from there only the pull moves the player. The control (trigger up) ends its walk at the root-to-root gap the saw run's did
+     *  (`meetGap`). Then 1.5 s, the view kept on the chest. */
+    const meet = async (id, sawOn, meetGap = 0) => {
+      const start = await row(id);
+      { const t = add(await torsoOf(id), [0, CHEST_RISE, 0]); const d = [centre[0] - t[0], 0, centre[2] - t[2]]; await look(t, H_STAND_D, Math.hypot(d[0], d[2]) > 0.5 ? d : await frontOf(id)); }
+      if (sawOn) await evaluate("__sdfGame.sawPress()");
+      await evaluate("__sdfGame.freeze(false)");
+      const track = [start.pos]; let walking = false;
+      for (let i = 0; i < 500 && !walking; i++) {
+        await aimChest(id); await stepOne();
+        const r = await row(id); track.push(r.pos);
+        const g = await gapTo(id);
+        if (g < H_MEET_FROM) await standOnItsPath(id, H_STAND_D);   // it got close before it was striding: back off again
+        walking = track.length > 36 && hd(r.pos, track[track.length - 37]) > H_WALK_M && g >= H_MEET_FROM && (await brain(id))?.state === "pursue";
+      }
+      const stride = track.length > 36 ? hd(track[track.length - 1], track[track.length - 37]) : 0;
+      const bBefore = await brain(id);
+      let met = false, walkTicks = 0, touchGap = null, touchTick = -1;
+      for (; walkTicks < 240 && !met; walkTicks++) {
+        const zp = (await row(id)).pos;
+        await evaluate(`__sdfGame.walkTo(${zp[0]}, ${zp[2]})`); await aimChest(id); await stepOne();
+        if (sawOn) {
+          const sw = await evaluate("__sdfGame.saw()"), c = sw.contact;
+          if (c?.actorId === id && touchGap === null) { touchGap = await gapTo(id); touchTick = walkTicks; }
+          met = c?.actorId === id && sw.biteSec >= H_BITE_SEC;
+        } else met = await gapTo(id) <= meetGap;
+      }
+      await evaluate("__sdfGame.walkCancel()");
+      const gapMet = await gapTo(id), bMet = await brain(id);
+      const at = [await row(id)]; const brains = [bBefore, bMet]; let off = 0; const saws = []; const gaps = [gapMet];
+      for (const n of [18, 36, 36]) {
+        for (let i = 0; i < n; i++) {
+          await aimChest(id); await stepOne();
+          if (sawOn && (await evaluate("__sdfGame.saw()")).contact?.actorId !== id) off++;
+        }
+        at.push(await row(id)); brains.push(await brain(id)); gaps.push(await gapTo(id)); if (sawOn) saws.push(await evaluate("__sdfGame.saw()"));
+      }
+      return { start, walking, met, walkTicks, touchGap, pushInTicks: touchTick < 0 ? null : walkTicks - 1 - touchTick, stride06s: +stride.toFixed(3), gapMet, ticksOffTheBody: off,
+        moved03s: +hd(at[1].pos, at[0].pos).toFixed(3), moved06s: +hd(at[2].pos, at[1].pos).toFixed(3), movedLast06s: +hd(at[3].pos, at[2].pos).toFixed(3),
+        meter: [start.meter, ...at.map((q) => q.meter)], phase: [start.phase, ...at.map((q) => q.phase)], brains, saws, gaps: gaps.map((g) => +g.toFixed(3)) };
+    };
+    const z = fresh();
+    const h = await meet(z.id, true);
+    await capture("H-held");
+    await evaluate("__sdfGame.sawRelease()");
+    // THE CONTROL: R and V's bystander (never touched), met the same way with the trigger up.
+    const k = await meet(bystander().id, false, h.gapMet);
+    await evaluate("__sdfGame.freeze(true)");
+    await letGo();
+    const s9 = h.saws[1], s15 = h.saws[2];
+    out.h = { ...h, saws: undefined, biteSec: h.saws.map((q) => q.biteSec), cutsTotal: s15.cutsTotal };
+    out.hControl = { ...k, saws: undefined };
+    note(`H: ${J(out.h)}`);
+    note(`H control (no saw): ${J(out.hControl)}`);
+    check(h.walking, `H: the zombie was walking at the player when the saw met it (${h.brains[0]?.state}, ${h.stride06s} m in the 0.6 s before > ${H_WALK_M})`);
+    check(h.met, `H: the bar is pushed into it (${h.walkTicks} ticks of the player's walk, the last ${h.pushInTicks} in contact; first touch at ${h.touchGap?.toFixed(3)} m root to root, the walk ends at ${h.gapMet.toFixed(3)} m; its mind: ${h.brains[1]?.state})`);
+    check(s9.contact?.actorId === z.id && h.ticksOffTheBody <= 12, `H: and stays in it (${h.ticksOffTheBody} of 90 ticks off the body; bite ${s9.biteSec.toFixed(2)} s at 0.9 s)`);
+    check(h.moved06s < 0.12, `H: held on the bar (root moved ${h.moved06s.toFixed(3)} m in 0.6 s)`);
+    check(h.movedLast06s < 0.12, `H: and the pull does not shove it along (root moved ${h.movedLast06s.toFixed(3)} m in the last 0.6 s; the player ${h.gaps[1].toFixed(3)} -> ${h.gaps[3].toFixed(3)} m from its root)`);
+    // Not a check: with the trigger up the same meeting may carry the body on round its ring or stop it for its own
+    // swing, as its token falls. What tells the two apart is the mind (below).
+    note(`H: root motion in the 0.9 s after the meeting: on the bar ${(h.moved03s + h.moved06s).toFixed(3)} m, the control ${(k.moved03s + k.moved06s).toFixed(3)} m (walking ${k.walking})`);
+    check(h.brains[2]?.state === "stagger" && h.brains[3]?.state === "stagger" && h.brains[4]?.state === "stagger", `H: its mind is held in the stagger (${h.brains.map((q) => q?.state).join(" -> ")}; the control: ${k.brains.map((q) => q?.state).join(" -> ")})`);
+    check(h.brains[4]?.hits === h.brains[0]?.hits, `H: and it lands no blow from the bar (${h.brains[0]?.hits} -> ${h.brains[4]?.hits} melee contacts; the control: ${k.brains[0]?.hits} -> ${k.brains[4]?.hits})`);
+    check(h.meter[3] > h.meter[0] + 0.2, `H: the collapse meter climbed (${h.meter[0].toFixed(2)} -> ${h.meter[3].toFixed(2)} at 0.9 s)`);
+    check(h.phase[3] === h.phase[0], `H: on its feet at 0.9 s (${h.phase[0]} -> ${h.phase[3]})`);
+    check(h.phase[4] === h.phase[0], `H: a fresh zombie survives 1.5 s of saw (${h.phase[4]}, meter ${h.meter[4].toFixed(2)}, bite ${s15.biteSec.toFixed(2)} s)`);
   }
 
   // -------- X. release and switch.
