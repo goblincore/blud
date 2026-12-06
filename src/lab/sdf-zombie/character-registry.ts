@@ -315,10 +315,14 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     profile: TROOPER_PROFILE,
   },
   // The club-armed mutant (owner's pick off the SD 1.5 concepts, docs/dev-notes/2026-12-03-trooper/): the trooper's
-  // skeleton, lopsided flesh, no kit yet (the shoulder growths come later in Blender). Its face and skin are SD 1.5
-  // paintings (docs/dev-notes/2026-12-01-generated-skins/).
+  // skeleton, lopsided flesh. Its face and skin are SD 1.5 paintings (docs/dev-notes/2026-12-01-generated-skins/).
   grotesque: {
     name: 'grotesque', src: grotesqueBlobSrc,
+    // The shoulder growths: the graft concept's dead branching root off the withered shoulder, the scrap concept's
+    // thorny sprigs over the hump and club shoulder (assets-source/grotesque-kit/make_growths.py).
+    kit: '/assets/lab/grotesque-kit.gltf',
+    // each growth comes off with the bone it rides (kit-sheds.test.ts)
+    kitSheds: true,
     // The cracked, root-veined flesh: SD 1.5's 'scrap' look (skin_common.py) painted over the four body views and
     // carried onto the baked atlas (grotesque-body-n.png, from characters/grotesque.detail) by skin_body.py, depth 30.
     bodyNormal: { url: '/assets/lab/grotesque-scrap-body-n.png', meta: '/assets/lab/grotesque-scrap-body-n.json', strength: 1 },
