@@ -52,7 +52,7 @@ Each line is the first sentence of the module's header comment.
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 9 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 55 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
@@ -65,7 +65,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 11 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 9 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 32 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 33 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## webgpu/march/
 
@@ -568,6 +568,8 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/disco-stars.ts` — THE BOILER ROOM DISCO BALL (spec 2026-09-27-disco-ball-design.md).
 - `webgpu/disco-tiles.wgsl.ts` — The disco ball's mirror tiles (spec 2026-09-27-disco-ball-design.md §1), hand-written WGSL.
 - `webgpu/egg-look.ts` — THE CONTROL ROOM'S EGG (spec 2026-09-30-night-train-egg-ending-design.md §1-§2), as pure maths.
+- `webgpu/egg-shell.ts` — The GPU half of a character's translucent egg shell (egg-shell-look.ts says what and why).
+- `webgpu/egg-shell.wgsl.ts` — A character's translucent egg shell (egg-shell-look.ts), hand-written WGSL.
 - `webgpu/egg.wgsl.ts` — The control room's egg (spec 2026-09-30-night-train-egg-ending-design.md §2), hand-written WGSL.
 - `webgpu/enclosure.ts` — The toggleable Cornell-box enclosure (walls, ceiling, colours) used by the light-bounce spike.
 - `webgpu/encounter-director.ts` — Encounter director: line-of-sight and fire-lane tests, plus the per-agent orders (idle, combat, pursue, search, return, yield).
@@ -948,6 +950,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `death-fall.ts` — AUTHORED DEATH FALLS (owner playtest 2026-11-02: the free ragdoll "still demonstrates unnatural body ragdolling"; "ideally some kind of blended…
 - `debris-ground.ts` — WHAT LOOSE DEBRIS LANDS ON (plan 2026-10-25-sector-levels-3b): the floor under a piece at its CURRENT x/z and the walls it must not pass.
 - `depth-diff.ts` — Depth diff — comparing the INSIDE of the outline: per-pixel surface depth of the compiled body against the reference mesh, where both agree the…
+- `egg-shell-look.ts` — A TRANSLUCENT EGG SHELL worn by a character: a milky membrane drawn over the character's own SDF flesh, so what is inside reads as a dark shape you…
 - `expression-library.ts` — Which expression clips (and which tuning) each character has, by the name the lab and the game use for it.
 - `expression.ts` — THE EXPRESSION LAYER's pure half (spec docs/superpowers/specs/2026-10-13-goblin-expressions-design.md, plan…
 - `fireball.ts` — The imp's FIREBALL (characters/imp.blob) and its THROW.

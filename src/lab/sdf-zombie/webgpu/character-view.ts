@@ -44,6 +44,7 @@ import type { VisualWound } from '../shared-wounds/torso';
 import { tearUpload, wetLipUpload } from '../torn-lips';
 import type { FaceSheetParams } from '../blob-face-sheet';
 import { loadKit, type KitOverlay, type KitWreck } from './kit-overlay';
+import { createEggShell } from './egg-shell';
 import { loadHeldProp, type HeldProp } from './held-prop';
 import { applyKitBeam } from './kit-lights';
 import { hash01 } from '../gib-launch';
@@ -730,6 +731,9 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
   // A convulsing brain (MotionProfile.fleshJiggle, the cerebrax) crackles with electricity while it seizes.
   const brainArcs = entry.profile.fleshJiggle && opts.effectsScene ? createBrainArcs() : null;
   if (brainArcs) opts.effectsScene!.add(brainArcs.object);
+  // A translucent egg shell (the egg walker's) draws after the composite, over the flesh inside it (egg-shell-look.ts).
+  const eggShell = entry.shell && opts.effectsScene ? createEggShell(entry.shell) : null;
+  if (eggShell) opts.effectsScene!.add(eggShell.object);
   if (muzzleFlash) opts.effectsScene!.add(muzzleFlash.object);
   if (armorSparks) opts.effectsScene!.add(armorSparks.object);
   const chaingun = entry.profile.gunner?.weapon === 'chaingun';
@@ -765,6 +769,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
     if (equipmentRetired) return null;
     const rolls = (key: string) => [hash01(key, 5, seed), hash01(key, 6, seed), hash01(key, 7, seed)] as const;
     const launchKit = (key: string, centre: Vec3) => kitBurstLaunch(launch(key, centre), centre, torso, rolls(key));
+    eggShell?.burst();
     const wreck = kit?.burst(launchKit, rolls, opts.seat) ?? null;
     const keptKit = wreck ? kit : null;
     if (keptKit) kit = null; // never posed: left for retireEquipment, which disposes it
@@ -794,6 +799,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
     muzzleFlash?.dispose();
     armorSparks?.dispose();
     brainArcs?.dispose();
+    eggShell?.dispose();
     casings?.dispose();
   }
 
@@ -814,13 +820,16 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       // the motion frame's gun pose (right forearm). Collapse and gib release
       // the gun; the kit simply keeps following the (fallen) rig.
       casings?.step(dt, opts.ground);
+      // The shell rides its bone's frame; computed here because a shell-only body has no kit or prop to pose below.
+      const shellFrames = eggShell ? kitFrames(body, bound, bodyYaw) : null;
+      if (shellFrames) eggShell!.pose(shellFrames);
       if (!kit && !heldProp) {
         ejection.update(sinceFire, false);
         return;
       }
       // kitFrames = boneFrames, but a jaw bone takes the `on jaw` prims' own transform (rig-bind.ts; the cinematic goblin's lower
       // teeth): pass the bound applyRig was given, gape included.
-      const frames = kitFrames(body, bound, bodyYaw);
+      const frames = shellFrames ?? kitFrames(body, bound, bodyYaw);
       const armorSpec = entry.profile.armor?.spec;
       const events=kit?.pose(frames, { body: damageBody ?? body, wounds: wounds.all(), bodyYaw, dt,
         armor: armor && armorSpec ? { spec: armorSpec, shed: armor.shed, hits: armor.hits } : null,
@@ -864,6 +873,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       kit?.resetDamage();
       armorSparks?.reset();
       brainArcs?.reset();
+      eggShell?.reset();
       heldProp?.reset();
       muzzleFlash?.pose(null, Infinity);
     },

@@ -1,0 +1,162 @@
+# THE EGGWALKER — a flesh mech: a translucent egg of flesh carried on two
+# reverse-jointed machine legs, a cannon under its nose and a launcher on its
+# back (owner, 2026-12-04/05). The brief, in the owner's words: "imagine a
+# [heavy western walker mech] type but it's made out of fleshy masses, though of
+# course some metal bits", then, on a reference picture of the classic walker
+# (an elongated cockpit pod on bird legs, a box launcher, an arm cannon): "the
+# elongated pod being like a fleshy elongated egg-like flesh thing sitting on
+# top of mechanical legs with biomechanical weapons attached". The pod is
+# translucent, "you can kind of make out what's in it but not really ... a dark
+# shadow thing inside the sac" (kin to the Night Train's egg, "not the same egg
+# per se"); the body horror leans on scrap invading flesh. The picked concept is
+# .lab-tmp/flesh-mech/keep/r11-milky55-s7.png (docs/dev-notes/2026-12-04-flesh-mech/).
+#
+# THE SPLIT (biomech-style.md, "Split the body by what is cheap"; the gibbet's
+# rule: the MACHINE is the body, the flesh is the cargo):
+#   - INSIDE the egg, SDF flesh: a curled dark mass, the half-seen shape, hung
+#     from the cradle on an umbilical cord. It is what shots hit (the kit is not
+#     hit-tested), so it carries the craters and the gore.
+#   - THE EGG'S SHELL is not a prim and not a kit part: a kit mesh cannot be see-
+#     through over flesh (kit-overlay.ts). It is the registry's `shell`, drawn in
+#     the character effects pass after the flesh (egg-shell-look.ts).
+#   - THE CRADLE the egg sits in: a fleshy saddle over the hips, SDF.
+#   - Legs, the scrap-and-root frame gripping the egg, the cannon, the launcher
+#     and its weapon mounts: Blender kit (assets-source/eggwalker-kit/). The leg
+#     and cannon prims here are thin cores hidden inside it, for hits.
+#
+# THE RIG: the butcher's reverse-knee legs (biomech-style.md, "Reverse-knee
+# (digitigrade) legs on the three leg bones") at 1.1x, no rig change; no arms
+# (motion.ts makeMotionJoints measures a missing chain as 0). Everything above
+# the hips rides `pelvis` `rigid`, the cerebrax's locked frame, so the egg, its
+# contents and the guns never move against each other.
+#
+# SIZE (owner, 2026-12-05: "heavy, ~2.3 m", so it walks the train's carriages):
+# the egg's top at ~2.25 m, the hips at 1.43 m. The concept's proportions: an egg
+# about TWICE as long as it is tall, on legs about twice the egg's height (the
+# first look, an egg 0.9 m tall on 1.25 m legs, read as a ball on sticks).
+model eggwalker
+  height 2.26
+  # checkStance measures the thigh/shin knee, and that knee is forward (the butcher's note).
+  stance humanoid
+
+skeleton
+  # The hips at y 1.43 (root 1.39 + len 0.04), under the egg's belly.
+  root pelvis at 1.39 len=0.04
+  # Up into the egg: the frame's spine. Everything rides pelvis rigid, so these
+  # bones only carry the aim (skull) and the gait's chest/neck joints.
+  bone spine parent=pelvis dir=up len=0.30
+  bone chest parent=spine  dir=up len=0.15
+  bone neck  parent=chest  dir=up len=0.02
+  # The skull points FORWARD (the cerebrax's lesson: a level gaze is then no pitch).
+  bone skull parent=neck   dir=fwd len=0.30
+
+  mirror
+    # VESTIGIAL ARMS, short and folded inside the egg, with no prims on them. The
+    # walker has no arms, but stepMotion's shoulder socket and arm passes read
+    # shoulder/elbow/hand unguarded (motion.ts), and an armless rig threw every
+    # frame in the lab (2026-12-05). Every cast member so far, even the armless-
+    # looking teratoma, has an arm chain, so this keeps the shared code untouched.
+    bone clavicle parent=chest    dir=side len=0.10
+    bone upperarm parent=clavicle dir=down len=0.10
+    bone forearm  parent=upperarm dir=down len=0.10
+    bone hand     parent=forearm  dir=down len=0.04
+    # THE LEG: the butcher's three bones x1.265 (his x1.1, then x1.15 for the
+    # concept's long legs). Vertical runs
+    # 0.506 cos35 + 0.633 cos38 + 0.506 cos15 = 1.402, so the toes land at y 0.03.
+    # Wider than the butcher's 0.11: a walker's stance, the hips under the egg's flanks.
+    # Femur forward 35 deg: the knee 25 cm ahead of the hip.
+    bone thigh parent=pelvis dir=down side=0.24 pitch=35  len=0.506
+    # Tibia back 38 deg: the hock behind the hip.
+    bone shin  parent=thigh  dir=down pitch=-38           len=0.633
+    # Metatarsal down and forward 15 deg to the toes.
+    bone foot  parent=shin   dir=down pitch=15            len=0.506
+  end
+
+body
+  # --- THE FRAME'S CORES: a crossbar through both hip sockets (the validator
+  # fuses clusters along STRAIGHT lines between `core` prims, the gibbet's rule),
+  # and a post up the spine into the cradle. Hidden in the kit. -----------------
+  bar  torso on pelvis from=1.00 to=1.00 offset=(-0.24,0,0) tip=(0.48,0,0) r=0.050 blend=0.006 core rigid color=3a3e45 metal gloss=0.6
+  bar  torso on pelvis from=1.00 to=1.00 tip=(0,0.12,0) r=0.050 blend=0.006 rigid color=3a3e45 metal gloss=0.6
+
+  # --- THE CRADLE: a saddle of flesh over the hips that the egg sits down in,
+  # swelling round each hip socket. Its top (y ~1.38) is where the shell meets it.
+  blob torso on pelvis at=1.00 offset=(0.000,0.080,0.000) r=0.300 wide=1.20 tall=0.40 deep=1.35 blend=0.040 rigid
+  blob torso on pelvis at=1.00 offset=(0.220,0.010,0.000) r=0.130 wide=1.00 tall=0.90 deep=1.10 blend=0.050 both rigid
+  # A lip of flesh round the egg's base, front and back, so the egg sits IN it.
+  blob torso on pelvis at=1.00 offset=(0.000,0.140,0.300) r=0.140 wide=1.80 tall=0.70 deep=0.80 blend=0.045 rigid
+  blob torso on pelvis at=1.00 offset=(0.000,0.140,-0.320) r=0.150 wide=1.80 tall=0.70 deep=0.80 blend=0.045 rigid
+
+  # --- THE CORD: the cradle up into the curled mass. A rope of flesh, and what
+  # keeps the mass (and the tiny generated head at the skull, (0, 1.90, 0.135))
+  # fused: the validator walks the STRAIGHT line from the crossbar core up to that
+  # head, so the cord lies along it, barely bowed (more bow than its radius and the
+  # head cluster reads as disconnected; the stand-in shell used to hide that).
+  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.140,0.040) tip=(0.000,0.200,0.058) bend=(0.025,0.000,-0.010) r=0.048 r2=0.038 blend=0.030 rigid
+
+  # --- THE CURLED MASS: the half-seen shape inside the egg. A hunched body
+  # folded over itself, a lolling head forward and down, a knot of limbs
+  # tucked under: read only as a dark shape through the shell. Dark wine red.
+  blob torso on pelvis at=1.00 offset=(0.000,0.480,-0.020) r=0.200 wide=0.95 tall=0.90 deep=1.20 blend=0.060 rigid color=4a1418 gloss=0.7
+  blob torso on pelvis at=1.00 offset=(0.000,0.560,-0.120) r=0.150 wide=1.00 tall=0.95 deep=1.00 blend=0.060 rigid color=4a1418 gloss=0.7
+  blob torso on pelvis at=1.00 offset=(0.000,0.430,0.200) r=0.120 wide=0.95 tall=1.05 deep=1.00 blend=0.050 rigid color=4a1418 gloss=0.7
+  bar  torso on pelvis from=1.00 to=1.00 offset=(0.090,0.360,0.120) tip=(0.000,0.020,-0.220) bend=(0.050,-0.040,0.000) r=0.055 r2=0.040 blend=0.040 both rigid color=4a1418 gloss=0.7
+
+  # --- THE SHELL is not here: it is the registry entry's `shell` (egg-shell-look.ts EGGWALKER_SHELL), a
+  # translucent membrane drawn after the flesh composite, ~1.44 m long, 0.70 m tall, 0.72 m wide, its centre
+  # (0, 0.51, 0.01) from the pelvis head. Everything inside it above is what shows through.
+
+  # --- THE CANNON'S CORE, hidden in the kit barrel (assets-source/eggwalker-kit/make_weapons.py: breech (0, 1.57,
+  # 0.46), muzzle (0, 1.47, 0.98)): it takes the hits the barrel would. It starts back in the cradle's front lip so it
+  # stays fused. The launcher pod and its arm are kit only: nothing to fuse them to without a long chain of prims.
+  bar  torso on pelvis from=1.00 to=1.00 offset=(0.000,0.145,0.400) tip=(0.000,-0.105,0.580) r=0.045 r2=0.038 blend=0.010 rigid color=3a3e45 metal gloss=0.6
+
+  # --- LEGS: cores inside the kit's struts and toothed hubs (make_legs.py), which they must not poke through:
+  # hubs r 0.105 / 0.088 / 0.072, struts r 0.070-0.058 / 0.060-0.050 / 0.048-0.040. Hit volume under the kit. ------
+  blob leg on thigh at=0.00 r=0.090 blend=0.016 mirror core color=3a3e45 metal gloss=0.6
+  bar  leg on thigh from=0.12 to=0.95 r=0.060 r2=0.050 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  blob leg on shin  at=0.00 r=0.075 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  bar  leg on shin  from=0.06 to=0.94 r=0.050 r2=0.042 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  blob leg on foot  at=0.00 r=0.060 blend=0.010 mirror color=3a3e45 metal gloss=0.6
+  bar  leg on foot  from=0.06 to=1.00 r=0.038 r2=0.032 blend=0.008 mirror color=3a3e45 metal gloss=0.6
+  # The foot's palm, under the kit's palm and claws.
+  bar  leg on foot  from=1.00 to=1.00 offset=(0,-0.01,-0.04) tip=(0,0,0.16) r=0.028 wide=1.6 tall=0.7 blend=0.008 mirror color=3a3e45 metal gloss=0.6
+
+face
+  # No generated face: there is no head.
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  # Raw meat for the cradle and cord: a wet red, the deep tone a bruised wine
+  # (the curled mass's colour), a faint fatty mottle. Muted (the teratoma's lesson).
+  baseColor     0.62 0.30 0.28
+  deepColor     0.30 0.06 0.08
+  charColor     0.08 0.05 0.06
+  specIntensity 0.80
+  specRoughness 0.25
+  fresnelBoost  0.60
+  translucency  0.50
+  wetness       0.85
+  surfaceNoiseAmp    0.030
+  silhouetteNoiseAmp 0.010
+  mottleAmp     0.30
+  mottleScale   1.4
+  mottleColor   0.55 0.42 0.25
+  grain         0.10
+
+sheet
+  # No face sheet (biomech-style.md: a non-person wears none).
+  enabled 0

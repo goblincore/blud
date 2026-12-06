@@ -730,6 +730,27 @@ export const CEREBRAX_PROFILE: MotionProfile = {
   },
 };
 
+/** THE EGGWALKER (characters/eggwalker.blob): a flesh mech, a translucent egg of flesh on two reverse-jointed machine
+ *  legs, a cannon under its nose. The butcher's legs (x1.1) on his PROWL, slower: a heavy walker. Everything above the
+ *  hips is one locked frame (the cerebrax's rigidFrame), so the egg, its contents and the gun never part, and the gun
+ *  fires from the body (`spit`), aimed by the body's turn. */
+export const EGGWALKER_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE,
+  physicsDeath: false,
+  name: 'eggwalker',
+  burn: BURN_HEAVY,
+  gait: { walk: PROWL, run: PROWL },
+  runBand: { from: Infinity, to: Infinity },
+  // A heavy walker: slower than the butcher's 1.45, the cannon is the threat.
+  cruise: 1.0,
+  turnRate: 1.2,
+  gunner: { weapon: 'rocket' },
+  // The cannon's muzzle, body-local from the hips' rig point (compiled (0, 1.43, 0)): the kit barrel's muzzle
+  // (assets-source/eggwalker-kit/make_weapons.py MUZZLE, (0, 1.47, 0.98)) plus 5 cm clear along the barrel.
+  spit: { from: 'pelvis', offset: [0, 0.03, 1.03] },
+  rigidFrame: true,
+};
+
 /** The bride: a slow STALK in a high sword guard; the point trails on the
  *  run. Melee only — the sword mind (enemy-mind.ts) swings it. */
 export const BRIDE_PROFILE: MotionProfile = {
@@ -815,6 +836,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   teratoma: TERATOMA_PROFILE,
   imp: IMP_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
+  eggwalker: EGGWALKER_PROFILE,
   tallow: TALLOW_PROFILE,
 };
 

@@ -999,3 +999,27 @@ grown into cannons. Three owner looks in one day; what they taught:
 - **A new character with `glow=` prims needs a `GLOW_PRIMS` entry** in `pack.test.ts` (each glow author at its exact
   count). `npm run test:changed` does not run that file for a new `.blob` (nothing beside it changed); CI's full suite
   caught the tallow's two eyes.
+
+## The egg walker: a see-through part, an armless rig (2026-12-05)
+
+The egg walker (`characters/eggwalker.blob`, kit `assets-source/eggwalker-kit/`, concept in
+`docs/dev-notes/2026-12-04-flesh-mech/`) is a flesh mech: a translucent egg with a dark curled mass inside, carried on
+the butcher's reverse-knee legs at x1.265. What it added:
+
+- **A see-through part is a `shell`, not kit and not prims.** Kit meshes draw before the SDF composite, so a
+  transparent kit part either vanishes under the flesh or shows the background (kit-overlay.ts, the lens note). The
+  registry's `shell` (`egg-shell-look.ts`, `webgpu/egg-shell.ts`) is an ellipsoid mesh in the character effects pass,
+  after the composite and depth-tested against the finished flesh, posed from one bone's frame. Because the mesh IS
+  the ellipsoid, the cradle's lip in front of the egg still hides it.
+- **Glow over dark flesh gives no contrast.** The first shell added its milk glow equally over the dark mass and the
+  dark background, so nothing showed inside. Like the train egg, the shell carries a FIGURE of Gaussians copying the
+  flesh inside, which blocks a core light, so the shape reads dark against the glow. Blend the figure's front/back
+  switch (here over 30 cm): a hard switch cuts a straight edge through the shadow in three-quarter views.
+- **An armless rig needs arm bones.** stepMotion reads shoulder/elbow/hand without a guard. Give the body vestigial
+  `clavicle/upperarm/forearm/hand` bones with no prims rather than touching motion.ts.
+- **A 1 mm face head must stay fused.** With `headRadius 0.001` the head is a tiny cluster at the skull, and the
+  validator walks the STRAIGHT line from the torso core to it. The stand-in shell hid a gap; once it was gone, the cord
+  had to be laid along that line.
+- **Kit look: scrap invaded by roots.** Blackened `iron` struts, bolted plates, gear-toothed joint drums, `hose` roots
+  wound round each segment and crawling over the egg, a `gore` flesh pod. The house `iron` look renders gunmetal grey
+  under the room environment, not black.

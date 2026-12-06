@@ -63,6 +63,8 @@ import venusBlobSrc from './characters/venus.blob?raw';
 import impBlobSrc from './characters/imp.blob?raw';
 import cerebraxBlobSrc from './characters/cerebrax.blob?raw';
 import tallowBlobSrc from './characters/tallow.blob?raw';
+import eggwalkerBlobSrc from './characters/eggwalker.blob?raw';
+import { EGGWALKER_SHELL, type EggShellSpec } from './egg-shell-look';
 import {
   ZOMBIE_PROFILE, SOLDIER_PROFILE, JUGGERNAUT_PROFILE, WARBULL_PROFILE, TWINHEAD_PROFILE, BUTCHER_PROFILE, FLAYER_PROFILE, DEADEYE_PROFILE, GOREHOUND_PROFILE, GUTCRAWLER_PROFILE, GIBBET_PROFILE, CHAIR_PROFILE, GAMER_PROFILE, motionProfileFor, type MotionProfile,
 } from './motion-profile';
@@ -97,6 +99,9 @@ export interface CharacterEntry {
    *  tooth row knocks it out (webgpu/kit-damage.ts). Implied by `armoured`. Absent: the kit stays on the bones, which
    *  characters/kit-sheds.test.ts allows no kit. */
   kitSheds?: boolean;
+  /** A TRANSLUCENT EGG SHELL worn over the flesh (egg-shell-look.ts; drawn in the character effects pass by
+   *  webgpu/egg-shell.ts): the egg walker's milky egg, through which its curled mass shows. Absent: none. */
+  shell?: EggShellSpec;
   /** The face sheet the character wears when its own `sheet` block does not
    *  produce one — its baked PNG where it has one (the sheet block's `image`
    *  line names the same file), else the shared zombie flat. Multiplier-vs-
@@ -512,6 +517,19 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     bodyNormal: { url: '/assets/lab/cerebrax-body-n.png', meta: '/assets/lab/cerebrax-body-n.json', strength: 1 },
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('cerebrax'),
+  },
+  // THE FLESH MECH (eggwalker.blob's header): a translucent egg of flesh on two reverse-jointed machine legs, a
+  // cannon under its nose, a launcher pod over its back. The curled mass inside the egg, the cradle and its cord are
+  // the .blob; the egg's shell is `shell` (egg-shell-look.ts, drawn after the flesh); the legs, the frame gripping the
+  // egg, the cannon, the launcher and their mounts are the Blender kit (assets-source/eggwalker-kit/). No face sheet:
+  // it has no head. kitSheds: a shot-off leg takes its struts, hubs and roots with it.
+  eggwalker: {
+    name: 'eggwalker', src: eggwalkerBlobSrc,
+    kit: '/assets/lab/eggwalker-kit.gltf',
+    kitSheds: true,
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('eggwalker'),
+    shell: EGGWALKER_SHELL,
   },
   // The cacodemon-style floater (teratoma.blob's header): a flesh ball in the
   // .blob, its folds and veins in the baked body normal map, and the hard parts
