@@ -375,6 +375,10 @@ export interface WoundRing {
   /** Push a bundle with no stamp-time record (resolveExplosion's blast
    *  wounds arrive already resolved against a posed body). */
   stampBundle(wounds: readonly Wound[]): void;
+  /** Rewrite the wound whose event id is `eventId`, in its slot (the chainsaw's growing cut, saw-cut.ts): `wound`
+   *  takes that id. False when no such wound is on the ring any more (evicted, merged away, baked, or the ring was
+   *  rebuilt): the caller stamps afresh. No stamp-time record is kept for it. */
+  update(eventId: number, wound: Wound): boolean;
   /**
    * Where `wound` was placed AT STAMP TIME, before any recoil moved the body.
    *
@@ -480,6 +484,13 @@ export function createWoundRing(): WoundRing {
     },
     stampBundle(ws) {
       for (const w of ws) push(identify(w));
+    },
+    update(eventId, wound) {
+      const i = wounds.findIndex(w => w.eventId === eventId);
+      if (i < 0) return false;
+      wound.eventId = eventId;
+      wounds = wounds.map((w, j) => (j === i ? wound : w));
+      return true;
     },
     stampWorldOf: (w) => stampWorld.get(w) ?? null,
     set(next) { wounds = next.map(identify); },
