@@ -155,6 +155,16 @@ describe('the head-shot leaf: ordinary rounds', () => {
     expect(near.slug(FRONT, { dist: BURST_TUNING_DEFAULTS.splitRangeM - 0.5 })).toBe(true);
     expect(near.leaf.last(near.a.id)!.rule).toBe('split');
   });
+  it('the crown spike\'s SPLASH round is left to the caller even when precise: it craters, it never splits', () => {
+    const f = fixture();
+    const dir = FRONT, shot = { ...f.aimed(dir), splash: true };
+    expect(f.leaf.hit(f.a, f.on(dir, BROW), dir, shot, 'slug')).toBe(false);
+    expect(f.split.isOpen(f.a)).toBe(false);
+    // The same aim without the mark splits (the ordinary slug keeps every rule).
+    const g = fixture();
+    expect(g.slug(FRONT)).toBe(true);
+  });
+
   it('a slug that carries no aim is ordinary: nothing but a crosshair makes a shot precise', () => {
     const f = fixture();
     expect(f.leaf.hit(f.a, f.on(FRONT), FRONT, undefined, 'slug')).toBe(false);

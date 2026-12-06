@@ -56,6 +56,7 @@ describe('WEAPON_BINDINGS', () => {
     // 61: +2 for the gibbet's bile and its tracer views (bile.ts, 2026-10-22).
     // 64: +1 for foreRoll, the reload's palm turn of the fore arm (2026-10-24); +2 for the imp's fireballs and their
     // tracer views (fireball.ts, 2026-10-24).
-    expect(Object.keys(WEAPON_BINDINGS)).toHaveLength(64);
+    // 65: +1 for splashMode, the crown spike's splash round (march/crown-flag.ts; 2026-12-03).
+    expect(Object.keys(WEAPON_BINDINGS)).toHaveLength(65);
   });
 });

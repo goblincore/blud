@@ -37,6 +37,7 @@ import type { buildSegmentAtlas, SegmentVolumeCache } from './skeleton-spike/vol
 import type { createSegmentAtlasTexture, SegmentVolumeBinding } from './skeleton-spike/volume-gpu';
 import type { UpscaleConfig, UpscaleModel } from './upscale/upscale-model';
 import type { RefineTail } from './zombie-gpu';
+import type { FreeView } from './capture-views';
 
 /** The lazily built texture round-trip probe rig (a diagnostic of the
  *  2026-09-04 close-up task; nothing outside `texRoundTrip` touches it). */
@@ -173,6 +174,20 @@ export interface RenderState {
   bonesVisible: boolean;
   /** Whether the hulls have been built for the CURRENT frozen stretch. */
   frozenHullBuilt: boolean;
+  /** A CAPTURE CAMERA for the VIEW only (game-seams-capture-views.ts, capture-views.ts FreeView): a turn from the
+   *  player's look (rad; yaw right, pitch up) and a shift from its eye (m: right, up, back), applied after the tick
+   *  aims the camera and taken off at the start of the next tick. Null unless a capture script sets it. */
+  captureView: FreeView | null;
+  /** SIM VIEW vs DRAWN VIEW (2026-12-01). `visibleActors` and `visualActors` are what the SIMULATION reads (the
+   *  next tick's alsoKeep, the update LOD's inView, the kit-pose skip): always from the PLAYER's own camera. These
+   *  two are what the draw shows. With no capture camera they ARE those same objects (one assignment a frame);
+   *  with one they are the capture camera's: the march cull from it, and the union of the sim set and the capture
+   *  camera's own padded cone for the per-body visual upkeep (view upload, view time, head shape, hulls). */
+  drawnActors: ZombieActor[];
+  drawnVisual: Set<ZombieActor>;
+  /** During a capture draw: the camera as the tick left it (the player's own view), for the sim's march cull and
+   *  the player's torch. Null otherwise. */
+  simCamera: THREE.PerspectiveCamera | null;
   /** Sprites that composite depth-tested over the presented frame. */
   depthProbes: THREE.Sprite[];
 }
@@ -228,6 +243,10 @@ export function makeRenderState(): RenderState {
     boneRatioOverride: null,
     bonesVisible: true,
     frozenHullBuilt: false,
+    captureView: null,
+    drawnActors: [],
+    drawnVisual: new Set<ZombieActor>(),
+    simCamera: null,
     depthProbes: [],
   };
 }
