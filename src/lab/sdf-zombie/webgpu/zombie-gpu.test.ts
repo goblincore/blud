@@ -4,6 +4,7 @@
 // itself is guarded by tripwires in march.wgsl.test.ts; these pin the CPU side:
 // WHICH channel carries it, what its default is, and who overwrites it.
 import { describe, it, expect, vi } from 'vitest';
+import { CROWN_MODE, crownReachK } from './march/crown-flag';
 // @ts-expect-error — node:fs available in vitest via happy-dom/node
 import { readFileSync } from 'node:fs';
 import {
@@ -871,7 +872,8 @@ describe('wound union-reach bound (close-up wound-cull task, 2026-09-05)', () =>
     const types = wounds.map(() => 1);
     const ages = wounds.map(() => 0);
     view.setWounds(wounds, radii, types, ages);
-    const [cx, cy, cz, R] = woundReachBound(wounds, radii, wounds.length, blendK, rimOffset, rimWidth);
+    // With crowns on (crown-flag.ts, the default) the reach is floored by the crown's.
+    const [cx, cy, cz, R] = woundReachBound(wounds, radii, wounds.length, blendK, rimOffset, rimWidth, CROWN_MODE !== 'off' ? crownReachK() : 0);
     const v = view.uniforms.woundBound.value;
     expect([v.x, v.y, v.z, v.w]).toEqual([cx, cy, cz, R]); // ships ON
     // The A/B seam flips the radius to the no-cull identity and back —

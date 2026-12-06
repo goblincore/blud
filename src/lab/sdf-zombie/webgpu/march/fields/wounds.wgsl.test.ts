@@ -6,6 +6,7 @@
 // contract and docs/dev-notes/2026-09-18-march-split/ for the split.
 
 import { describe, it, expect } from 'vitest';
+import { CROWN_MODE, woundReachFactorWgsl } from '../crown-flag';
 import {
   HELPERS,
   MARCH_BODY,
@@ -61,8 +62,9 @@ describe('ported features reach the entry point', () => {
     // Reach covers the crater (2 depth, the nearWound radius), the smax
     // fillet (exact min beyond 4k, plus 0.25 m for how deep inside a limb
     // the running field can be) and three rim widths past the rim offset.
+    // (the factor floored by the crown's reach while crowns are on, crown-flag.ts woundReachFactorWgsl)
     expect(APPLY_WOUNDS).toContain(
-      'let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + slack;');
+      `let reach = w.w * ${woundReachFactorWgsl()} + 4.0 * woundCfg.y + slack;`);
     // Ship keeps the 0.25; the exact-fix switch narrows it to the running -d.
     expect(APPLY_WOUNDS).toContain('let slack = select(0.25, max(0.0, -d), gWoundExact > 0.5);');
   });
@@ -280,8 +282,9 @@ describe('cut wounds in the march', () => {
     expect(branch).toContain(`cs < max(depthT, wCut.w) * 2.0) { near = max(near, ${f(CUT_NEAR)}); }`);
     expect(branch).not.toContain('near = 1.0');
     // Every other branch still reports 1 (the preset, the crater).
-    // Two: the two crater rows' (the baked wound volume's third is off under the crater grid, the default).
-    expect(APPLY_WOUNDS.replace(branch, '').match(/near = 1\.0;/g)).toHaveLength(2);
+    // Two: the two crater rows' (the baked wound volume's third is off under the crater grid, the default); and the
+    // crown's wall, while crowns are on (crown-flag.ts, the default).
+    expect(APPLY_WOUNDS.replace(branch, '').match(/near = 1\.0;/g)).toHaveLength(CROWN_MODE !== 'off' ? 3 : 2);
     expect(MAP_BODY).toContain(`if ((nearWound > ${(1 + CUT_NEAR) / 2} || (nearWound > 0.5 && gWoundRaisers != 0u) || counts2.y > 0.5) && counts2.x > 0.0) {`);
     // The trace's own reader keeps the plain test, and so does the re-fold's trigger.
     expect(MARCH_BODY).toContain('let nearWound = dres.z > 0.5;');

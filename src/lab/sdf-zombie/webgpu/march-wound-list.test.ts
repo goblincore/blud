@@ -22,6 +22,7 @@
 //      binding by one slot).
 
 import { describe, it, expect } from 'vitest';
+import { woundReachFactorWgsl } from './march/crown-flag';
 import { APPLY_WOUNDS, MARCH_BODY, RAY_CULL_SLACK } from './march.wgsl';
 import { MAX_WOUNDS } from '../damage';
 import { WG_CELL_MAX } from '../wound-grid';
@@ -30,7 +31,7 @@ import { WG_CELL_MAX } from '../wound-grid';
  *  MARCH_BODY (the preload) must carry it verbatim; MARCH_BODY may append
  *  RAY_CULL_SLACK after it for the off-ray probes. */
 const REACH_FORMULA =
-  'w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + 0.25';
+  `w.w * ${woundReachFactorWgsl()} + 4.0 * woundCfg.y + 0.25`;
 
 describe('per-ray wound list', () => {
   it('APPLY_WOUNDS carries the list branch (gWoundListOn + gWoundList[])', () => {

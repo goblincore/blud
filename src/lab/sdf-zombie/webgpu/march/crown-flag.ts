@@ -5,7 +5,8 @@
 // exaggerated, for some projectiles. A mesh cannot cheaply grow flesh outward at runtime; the SDF can, and the
 // outline, shadows and depth follow for free.
 //
-//   (absent)       off: the shader text is byte-identical (the march golden), the same contract as pom-flag.ts;
+//   (absent)       'splash', the DEFAULT since 2026-12-06 (owner: "we should make it default"), as `?crown`;
+//   ?crown=off     off: the shader text as before the spike (the march golden's `crown=off` test), E toggles pellet/slug;
 //   ?crown         the SPLASH round's wounds wear a crown (flags bit 6, damage.ts Wound.crown): with the flag on, the
 //                  shotgun's slug fires the splash round (game-weapon.ts SPLASH, a 9 cm crater between the pellet's and
 //                  the slug's; owner 2026-12-03: the 16 cm slug's crown was far too big on the chest);
@@ -29,9 +30,9 @@ export type CrownMode = 'off' | 'splash' | 'blast' | 'all';
 
 export function crownMode(search: string): CrownMode {
   const q = new URLSearchParams(search);
-  if (!q.has('crown')) return 'off';
+  if (!q.has('crown')) return 'splash';
   const v = q.get('crown');
-  return v === 'all' ? 'all' : v === 'blast' ? 'blast' : 'splash';
+  return v === 'off' ? 'off' : v === 'all' ? 'all' : v === 'blast' ? 'blast' : 'splash';
 }
 
 /** `?crownage=<s>` (stills only): pin every crown's age to s seconds, so one boot shows one moment of the rise and
@@ -81,7 +82,7 @@ export const CROWN_MODE: CrownMode = (() => {
   try {
     return crownMode((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {
-    return 'off';
+    return 'splash';
   }
 })();
 
@@ -163,6 +164,15 @@ export function crownReachK(): number {
 /** crownReachK as a WGSL literal. */
 export function crownReachWgsl(): string {
   return f(crownReachK());
+}
+
+/** The wound reach's factor on the radius, as WGSL over woundCfg and woundCfg2: the lip's, floored by the crown's
+ *  (crownReachK) when crowns are on. ONE text for the walk's fold (fields/wounds.wgsl.ts) and the per-ray wound list's
+ *  preload (body/blocks/setup/wound-list.wgsl.ts), which must not drift: a preload smaller than the fold drops a wound
+ *  from a ray that meets only its crown. Off, the text is the old one to the byte. */
+export function woundReachFactorWgsl(mode: CrownMode = CROWN_MODE): string {
+  const lip = 'max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x)';
+  return mode !== 'off' ? `max(${crownReachWgsl()}, ${lip})` : lip;
 }
 
 /** Which wounds wear a crown, as a WGSL condition over wFlags, wMeta and isBurn. */

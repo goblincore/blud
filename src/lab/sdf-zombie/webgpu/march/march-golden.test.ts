@@ -48,14 +48,26 @@ describe('march.wgsl split golden', () => {
   // Re-recorded again 2026-12-06 on the owner's call: the crater-wall relief (pom-flag.ts, `?pom=wound`) is on by
   // default, so the trace's post-hit shading and the bodies built from it moved (the next test holds the text
   // without it to the snapshot this one had before). The older flags' tests below take `pom=off`.
+  // Re-recorded again 2026-12-06 on the owner's call ("we should make it default"): crown wounds (crown-flag.ts) are on
+  // by default, the splash round's flagged wounds, so applyWounds, the wound list's preload, the trace's post-hit
+  // shading and what is built from them moved (the next test holds the text without them to the snapshot this one had
+  // before). The older flags' tests below take `crown=off`.
   it('keeps every string export byte-identical', () => {
     expect(digest(M)).toMatchSnapshot();
+  });
+  // THE MARCH WITHOUT CROWN WOUNDS (`?crown=off`): the snapshot the test above held until crowns went on by default,
+  // value for value.
+  it('keeps the ?crown=off text byte-identical', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?crown=off' });
+    expect((await import('./crown-flag')).CROWN_MODE).toBe('off');
+    expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
   // THE MARCH WITHOUT THE CRATER-WALL RELIEF (`?pom=off`): the snapshot the test above held until 2026-12-06, value
   // for value.
   it('keeps the ?pom=off text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off' });
     expect((await import('./pom-flag')).POM_MODE).toBe('off');
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -63,7 +75,7 @@ describe('march.wgsl split golden', () => {
   // the snapshot the test above held until the three went on by default, value for value.
   it('keeps the ?woundgrid=0&ngwound=0&probelean=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-grid-flag')).WOUND_GRID).toBe(false);
     expect((await import('./wound-volume-flag')).WOUND_VOL).toBe(true);
     expect((await import('./normal-wound-flag')).NG_WOUND_ANALYTIC).toBe(false);
@@ -74,7 +86,7 @@ describe('march.wgsl split golden', () => {
   // on by default, value for value.
   it('keeps the ?woundvol=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-volume-flag')).WOUND_VOL).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -82,7 +94,7 @@ describe('march.wgsl split golden', () => {
   // by default, value for value.
   it('keeps the ?woundfold=1 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-fold-flag')).WOUND_FOLD).toBe(true);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -90,7 +102,7 @@ describe('march.wgsl split golden', () => {
   // went on by default, value for value.
   it('keeps the ?ngloose=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./normal-loose-flag')).NORMAL_LOOSE).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -98,7 +110,7 @@ describe('march.wgsl split golden', () => {
   // value for value. The flag's off side must stay the old text to the byte.
   it('keeps the ?tileref=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     const flag = await import('./tile-ref-flag');
     expect(flag.TILE_REF).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
@@ -107,7 +119,7 @@ describe('march.wgsl split golden', () => {
   // held until 2026-11-09, value for value. With both flags off the text must stay the old text to the byte.
   it('keeps the ?leanwalk=0&tileref=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?pom=off&leanwalk=0&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?crown=off&pom=off&leanwalk=0&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     const flag = await import('./lean-walk-flag');
     expect(flag.LEAN_WALK).toBe(false);
     expect((await import('./tile-ref-flag')).TILE_REF).toBe(false);
