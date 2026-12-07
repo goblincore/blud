@@ -147,6 +147,8 @@ export const SHAPES: { id: ShapeId; label: string }[] = [
  *  normal pointing off the front of the body proxy — not world-up. */
 export const SPLASH_ORIGIN: Vec3 = [0, 1.35, 0.55];
 export const SPLASH_DIRECTION: Vec3 = [0, 0, 1];
+/** The fixture's floor plane, which the baked sheets fall onto. */
+export const SPLASH_FLOOR_Y = 0;
 /** The representative crown moment the preview freezes on by default: the
  *  crown has expanded and begun to tear, before dissolve eats the sheets. */
 export const SPLASH_CROWN_SEC = 0.30;
@@ -975,7 +977,8 @@ async function bootstrap(): Promise<void> {
   /** (Re)build the splash event and pose it at the shared event time. */
   function syncSplashTo(seconds: number): void {
     splashLayer.clear();
-    splashEvent = splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: impactSplashPresets[splashPreset] });
+    // floorY: the fixture's floor plane. Only the baked sheets read it (they fall onto it and land).
+    splashEvent = splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: impactSplashPresets[splashPreset], floorY: SPLASH_FLOOR_Y });
     // Freeze on the representative crown moment by default; when the reviewer
     // unfreezes, the shared event clock loops the bounded lifetime.
     splashEvent.time = Math.max(0, Math.min(splashEvent.lifetime, seconds));
@@ -1456,6 +1459,11 @@ async function bootstrap(): Promise<void> {
     if (shape === 'splash') {
       // The sim is empty here, so the mist fade does nothing, but the
       // splash layer's own cards/membranes/mist carry the fade.
+      // The baked sheets' landings are drawn as the blood view's floor splats, rebuilt from the event's
+      // time on every draw: scrubbing back removes them, and they stay while the event sits at its end.
+      // Procedural sprites have no landings, so the sim stays empty there as before.
+      sim.splats.length = 0;
+      for (const l of splashLayer.sheetLandings()) sim.splats.push({ pos: [l.pos[0], l.pos[1], l.pos[2]], size: l.size, yaw: l.yaw });
       bloodView.setSoftFade(softFadeM);
       bloodView.sync(sim, camera);
       splashLayer.setSoftFade(softFadeM);

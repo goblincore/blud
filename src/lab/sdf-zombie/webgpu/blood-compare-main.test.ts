@@ -148,3 +148,12 @@ describe('blood comparison page — density axis (blood-density spike)', () => {
     expect(m).not.toBeNull();
   });
 });
+
+describe('blood comparison page — baked sheets fall onto the fixture floor', () => {
+  it('emits the splash event with the floor and draws the layer\'s landings as the blood view\'s splats', () => {
+    expect(src).toContain('floorY: SPLASH_FLOOR_Y');
+    expect(src).toContain('for (const l of splashLayer.sheetLandings()) sim.splats.push(');
+    // rebuilt on every draw (stateless under scrubbing): the clear sits right before the fill
+    expect(src).toMatch(/sim\.splats\.length = 0;\n\s+for \(const l of splashLayer\.sheetLandings\(\)\)/);
+  });
+});
