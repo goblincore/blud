@@ -301,3 +301,99 @@ What is still wrong:
 - A heavy hit's second card leaves no marks of its own. About 38 marks a hit would churn the game's 256-splat cap
   under pellets: the game wiring should cap or thin them.
 - Not re-measured: cost (one more smoothstep per fragment, and up to 54 landings solved once per event).
+
+## Update, 2026-12-07: mixing layers
+
+The owner, after watching the baked burst in motion: "I guess we would mix this with a more 'mist' effect and maybe
+some of our existing ones ... figuring out what combination looks good for what situation." So the lab can now
+play several looks on the one hit, and has a starting combination per situation.
+
+What was built:
+
+- **Recipes** (`src/lab/sdf-zombie/blood-mix.ts`, pure). A `BloodMix` is
+  `{ sheets: { kind: off | single | heavy, size }, spray: { kind: off | pellet | slug | stump, amount }, mist, droplets, marks }`.
+  `size` multiplies the baked card's edge (0.25 to 3), `amount` the gout's droplet count (0 to 2, through the sim's
+  existing `DensityPack.countMul`), `mist` is 0 to 2. `resolveBloodMix` clamps and fills from a base,
+  `parseBloodMix` takes a name, a partial object (with an optional `base`) or either as JSON.
+
+  | recipe | baked burst | particle spray | mist | small droplets | burst floor marks |
+  | --- | --- | --- | --- | --- | --- |
+  | `pellet` | single x0.45 | pellet gout x0.6 | 0.5 | on | off |
+  | `slug` | single x1.0 | pellet gout x1.0 | 0.9 | on | on |
+  | `stump` | heavy (doubled) x1.8 | stump gout x0.6 | 1.8 | on | on |
+  | `sheets-only` | single x1.0 | off | 0 | on | on |
+
+- **Mist** (new: `impact-mist.ts`, `webgpu/impact-mist.wgsl.ts`, `webgpu/impact-mist-view.ts`). Nothing existing
+  was a cloud: the sim's `mist` droplets are small cutout sprites riding wound-bleed beads (an impact gout spawns
+  none), and the splash layer's mist is a 0.10-opacity dark unlit quad on each small droplet. The new one is eight
+  large soft camera-facing puffs per event, closed-form in event time and seeded. Six "back" puffs are thrown into a
+  0.6 rad cone about the spray axis, travel up to 0.28 m against drag (time constant 0.14 s), swell from 0.20 to
+  0.62 m (time constant 0.2 s), reach full opacity (0.30 each) in 0.03 s, hold to 0.16 s and are gone by 0.62 s,
+  sinking at 0.9 m/s2. They are drawn BEFORE the baked sheets (render order 1.5), so they frame the burst and do
+  not veil it. Two "front" puffs sit on the wound, are drawn AFTER the sheets (order 3.5) at opacity 0.40, and are
+  gone by 0.24 s: they cover the burst's first tenth of a second. Strength scales opacity directly (capped at 0.8)
+  and size by 0.5 + 0.55 x strength. Shading is hand-written WGSL: a density that is 1 in the middle and 0 at a rim
+  wobbled by three sines, colour between the sheet's thin and deep reds, lit as a soft ball with a wrapped key and
+  the sheet's ambient, all multiplied by the key colour (not self-luminous), and soft-faded over 0.18 m against the
+  scene depth. The view is created by the first event that asks for mist.
+- **Splash layer.** An event may carry `layers` (`bloodMixSplashLayers(mix)`): sheets off / single / heavy and
+  their size, droplets on or off, mist strength, marks on or off. An event without the key is exactly what it was.
+- **Lab.** Mix is a MODE of the `splash` shape, not a third shape (the shape axis and its tests stay two-valued;
+  `mix` off is the old splash shape untouched). Panel: `mix (splash shape)` select (off, the four recipes, custom)
+  and rows for the burst (kind + size), the spray (kind + amount), the mist slider and the droplets / marks boxes.
+  API: `__bloodCompare.setMix(nameOrRecipe | 'off' | null)` and `mixState()` (also `state().mix`). One hit drives
+  every layer from the same origin, direction, seed and event time. The baked burst, droplets, mist and marks are
+  closed-form in the event's time. The particle spray is a stepped sim, so each change of the event time rebuilds
+  it from the hit: clear, reseed from the page seed, fire the one gout, whole 1/60 s steps and one last partial
+  step to the exact time. The floor shows both kinds of mark: each draw builds a separate list (the sim's own
+  splats, then the burst's landings; over the view's 256 the sim's oldest go), so neither wipes the other. With a
+  spray the frame is drawn as the Current shape draws it (goo surface over the fixture scene); without one, as the
+  splash shape does. A mix always uses the slug splash profile and the baked sheets, whatever the panel's preset
+  and sprite mode say; both come back when the mix is switched off.
+
+Look check (`mix-motion.mp4`, 1920 x 480, 12.7 s: real speed three times, quarter speed twice; `mix-motion.gif`,
+1280 x 320; `mix-sheet.png`, rows = recipes, columns 0.05 / 0.15 / 0.30 / 0.55 / 0.90 s; all local, not
+committed). Headless Chrome, three-quarter camera (yaw 0.70, pitch 0.18, distance 2.5), event time stepped at 240
+per second to 1.15 s, 400 x 300 goo source grid (the page default); frames read at 1/30 s spacing. No shader,
+pipeline or console errors or warnings in any recipe.
+
+Tuning made from the frames:
+
+- The mist first drifted 0.4 m out and hung up and to the side of the falling burst as a second object. Reach
+  0.42 -> 0.28 m, sink 0.55 -> 0.9, life 0.75 -> 0.62 s: it now stays round the burst and thins as the burst drops
+  out of it.
+- `slug` first used the slug gout. That gout is nearly stationary by design (0.2 to 0.5 m/s), so it sat on the
+  wound as a dark blocky clump over the burst's root, then died in the air and stamped a pile of splats exactly
+  where the burst's own marks land 0.3 s later: a doubled floor mark. The slug recipe now fires the PELLET gout
+  (14 fast drops): flecks that leave the burst and scatter their splats wide of it.
+- `pellet` first had no baked burst: a red ball of mist with a few specks. A small card (x0.45) gives it a centre.
+- `stump` spray 1.0 -> 0.6: at 1.0 the goo covered the burst and the mist for the first 0.1 s and left 233 splats.
+
+Reading of each recipe:
+
+- **pellet** reads as a light hit: a puff, a small knot, a few flecks. Its burst leaves no marks; the spray leaves
+  about a dozen.
+- **slug** reads as one event up to about 0.4 s: the mist frames the burst and hides its first frames.
+- **stump** is plainly the heaviest: twice the card, a haze behind it, a wide spray, a carpet of marks.
+- **sheets-only** is the baseline: no cloud, a hard-edged knot for the first 0.1 s.
+
+What is wrong:
+
+- **The spray and the burst are different materials.** The goo surface is drawn on the 400 x 300 grid: flat-red
+  pixel blocks with white single-pixel highlights. The baked burst is full resolution, smooth and shaded. Side by
+  side (stump, 0.05 to 0.15 s) they do not read as the same liquid. The goo is also always drawn over the sheets
+  and the mist, whatever is in front (the cards write no depth).
+- **The spray's splats appear too early.** Gout droplets live 0.35 to 1.0 s and stamp a splat on the floor under
+  them when they expire in the air. So spray marks appear from about 0.4 s, while the burst is still falling, and
+  nothing is seen to land there. The burst's own marks arrive at 0.73 to 0.87 s.
+- **Two kinds of floor mark.** The sim's splats are 0.10 to 0.30 m discs with bright speckle; the burst's marks
+  are smaller darker discs. On the stump they overlap into one carpet (141 + 39).
+- **The mist is round.** Eight puffs with wobbled rims still read as a soft ball, most of all on the pellet where
+  there is little in front of it. It has no texture and does not shear. On the stump it is mostly behind the
+  burst and adds little after 0.3 s.
+- **The front veil hides the first frames only in part** (opacity 0.4 x strength): on sheets-heavy recipes the
+  knot is still visible through it at 0.05 s.
+- Not done: a pixel comparison of `sheets-only` against the plain splash shape in sheets mode (same code path,
+  same options apart from the event's `layers`); cost of the mist (16 more alpha-blended quads per event at most)
+  and of re-simulating the spray per frame was not measured; the game is not wired to any of this.
+
