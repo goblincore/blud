@@ -42,7 +42,7 @@ export const WOUND_RELIEF = {
   shred: { depth: 0.013, across: 170, along: 8, chunk: 40, fibreMix: 0.9, sharp: [0.45, 0.55], dark: 0.8, fatDepth: 0, fatFreq: 70 },
   /** A chainsaw's slot: strands dragged along the cut with chunks torn out, deep and dark between (chosen per pixel
    *  on a sawn cut by wound-pom.wgsl.ts, whatever the page's preset; `?wpom=mulch` puts it on every wound). */
-  mulch: { depth: 0.014, across: 150, along: 9, chunk: 75, fibreMix: 0.55, sharp: [0.4, 0.6], dark: 0.85, fatDepth: 0, fatFreq: 70 },
+  mulch: { depth: 0.012, across: 110, along: 9, chunk: 60, fibreMix: 0.55, sharp: [0.3, 0.7], dark: 0.45, fatDepth: 0, fatFreq: 70 },
 } as const satisfies Record<string, WoundRelief>;
 
 export type WoundReliefName = keyof typeof WOUND_RELIEF;

@@ -71,14 +71,18 @@ describe('the mulch on a sawn cut', () => {
   });
   it('picks each relief term per pixel: the page preset, or the mulch on a sawn cut', () => {
     expect(on).toContain('let wpomSw = gSawCut > 0.5;');
-    expect(on).toContain('let wpomAc = select(100.0, 150.0, wpomSw);');
-    expect(on).toContain('let wpomAl = select(16.0, 9.0, wpomSw);');
-    expect(on).toContain('let wpomCh = select(55.0, 75.0, wpomSw);');
-    expect(on).toContain('let wpomFm = select(0.65, 0.55, wpomSw);');
-    expect(on).toContain('let wpomS0 = select(0.2, 0.4, wpomSw);');
-    expect(on).toContain('let wpomS1 = select(0.8, 0.6, wpomSw);');
-    expect(on).toContain('let wpomDp = select(0.009, 0.014, wpomSw);');
-    expect(on).toContain('let wpomDk = select(0.6, 0.85, wpomSw);');
+    // The numbers are the table's (wound-relief.ts): the page preset first, the mulch second.
+    const p = WOUND_RELIEF.layered, m = WOUND_RELIEF.mulch;
+    const lit = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+    const pick = (name: string, a: number, b: number) => expect(on).toContain(`let ${name} = select(${lit(a)}, ${lit(b)}, wpomSw);`);
+    pick('wpomAc', p.across, m.across);
+    pick('wpomAl', p.along, m.along);
+    pick('wpomCh', p.chunk, m.chunk);
+    pick('wpomFm', p.fibreMix, m.fibreMix);
+    pick('wpomS0', p.sharp[0], m.sharp[0]);
+    pick('wpomS1', p.sharp[1], m.sharp[1]);
+    pick('wpomDp', p.depth, m.depth);
+    pick('wpomDk', p.dark, m.dark);
   });
   it('runs the fibres along the cut and drops the fat layer there', () => {
     expect(on).toContain('if (wpomSw) { wpomA = normalize(qRot(wpomQ, gSawAlong)); }');
