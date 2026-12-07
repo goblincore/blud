@@ -619,6 +619,21 @@ describe('chainsaw harness: flesh off the cut', () => {
     for (let i = 0; i < 60; i++) h.saw.tick(1 / 60);
     expect(h.saw.debug().fleshThrown).toBe(0);
   });
+  it('setFlesh(false) stops the throws and nothing else; true puts them back', () => {
+    const flesh = vi.fn();
+    const h = fixture('chainsaw', flesh);
+    h.saw.setFlesh(false);
+    h.saw.press();
+    for (let i = 0; i < 120; i++) h.saw.tick(1 / 60);
+    expect(flesh).not.toHaveBeenCalled();
+    expect(h.saw.debug().fleshThrown).toBe(0);
+    expect(h.saw.debug().cut).not.toBeNull();
+    expect(h.bleed).toHaveBeenCalled();
+    h.saw.setFlesh(true);
+    for (let i = 0; i < 60; i++) h.saw.tick(1 / 60);
+    expect(flesh.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(flesh.mock.calls.length).toBeLessThanOrEqual(6);
+  });
   it('a body that takes no wound throws none', () => {
     const flesh = vi.fn();
     const h = fixture('chainsaw', flesh);

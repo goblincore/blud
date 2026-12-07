@@ -133,6 +133,8 @@ export interface ChainsawHarness {
   cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
   /** Gate and tuning seam: set the blood level (clamped to 0..1). */
   setBlood(level: number): void;
+  /** Measurement seam: false stops the flesh throws (the clock still runs); true, the default, as played. */
+  setFlesh(on: boolean): void;
   /** True for good once slot 9 has been asked for (the switch's first tick): the saw's meat pool is warmed from then
    *  on, not before (game-meat-gib.ts MeatGibDeps.sawEquipped). */
   everEquipped(): boolean;
@@ -381,6 +383,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
+  /** setFlesh: the flesh throws are on (a measurement seam turns them off). */
+  let fleshOn = true;
   /** The session's latch: slot 9 has been asked for at least once. */
   let everEquipped = false;
   const armed = () => ctx.weapon.slotState.live === 'chainsaw' && slotReady(ctx.weapon.slotState) && !loopBlocksInput(ctx)
@@ -505,7 +509,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (deps.flesh) {
       const due = fleshDue(sinceFlesh, dt);
       sinceFlesh = due.since;
-      for (let i = 0; i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
+      for (let i = 0; fleshOn && i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
     }
   }
 
@@ -576,6 +580,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       return 1;
     },
     setBlood(level) { setBloodLevel(blood, level); },
+    setFlesh(on) { fleshOn = on; },
     everEquipped: () => everEquipped,
     debug: () => {
       rig.updateMatrixWorld(true);
