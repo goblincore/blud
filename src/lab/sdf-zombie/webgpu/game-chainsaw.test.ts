@@ -354,6 +354,20 @@ describe('chainsaw harness: the growing cut', () => {
     expect(f.ring[1]!.local[1]).toBeCloseTo(1.6 + SAW_CUT.startLen + 0.1, 6);
   });
 
+  it('a body that leaves the world mid-bite still has its cut settled: the wound is not left live', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 6);
+    const open = f.ring[0]!;
+    expect(open.live).toBe(true);
+    const regrows = f.actor.regrowWound.mock.calls.length;
+    f.ctx.world.actors.length = 0;              // gone from the world, the trace still reports it
+    f.ticks(3);
+    expect(f.saw.debug().cut).toBeNull();
+    expect(open.live).toBe(false);
+    expect(f.actor.regrowWound.mock.calls.length).toBe(regrows);   // no ring to rewrite
+  });
+
   it('a contact on an actor that is not in the world wounds nothing', () => {
     const f = fixture();
     f.ctx.world.actors.length = 0;

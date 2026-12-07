@@ -247,9 +247,13 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
 
   const actorOf = (id: number): ZombieActor | undefined => ctx.world.actors.find(x => x.id === id);
 
-  /** The open cut is done growing: its wound is no longer live (the ring may evict it like any cut). */
+  /** The open cut is done growing: its wound is no longer live (the ring may evict it like any cut). The flag comes
+   *  off the wound object itself whether or not the body is still in the world (a body that left mid-bite would keep
+   *  a live wound, and its wall would flutter for good); the ring's copy is rewritten only when there is a ring. */
   function settleCut(a: ZombieActor | undefined): void {
-    if (a && cutWound && cutId >= 0) a.regrowWound?.(cutId, { ...cutWound, live: false });
+    const open = cutWound;
+    if (open) open.live = false;
+    if (a && open && cutId >= 0) a.regrowWound?.(cutId, { ...open, live: false });
     cutWound = null; cutId = -1; bleedKey = null;
   }
   function endBite(): void {
