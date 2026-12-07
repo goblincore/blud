@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/webgpu/march/saw-walls.test.ts
 //
 // THE SAW'S WALLS (saw-walls.ts). Text and arithmetic only; the GPU proof is scripts/chainsaw-gate.mjs.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
 import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
 import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
@@ -154,6 +154,8 @@ describe('the generated WGSL', () => {
     expect(t).toContain('(i32(wFlags.x) & 256) != 0');
     expect(t).toContain('d = smin(d, swW.x, swK);');
     expect(t).toContain('gWoundAmp[u32(owner)]');
+    // A SOFT near (cut-wound.ts CUT_NEAR), never a crater's 1.
+    expect(t).toContain('near = max(near, 0.75)');
   });
   it('the globals define the wall and its post-hit test over sawn cut rows only', () => {
     const g = sawGlobals(true);
@@ -200,5 +202,24 @@ describe('spliced into the march (the default build)', () => {
   it('the trace reads the walls at the hit', () => {
     expect(MARCH_TRACE_POST).toContain('sawAtHit(');
     expect(MARCH_TRACE_POST).toContain('if (crwHit)');
+  });
+});
+
+describe('a ?crown page without the walls keeps its old text', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  const OLD = '  // CROWN (crown-flag.ts): ngBody knows nothing of a crown; on one, the taps (mapBody, the real field) give the normal.\n  if (crwHit) { ngValid = false; }';
+  it('?saw=plain&crown: the shading normal\'s crown comment is the one it had before the walls', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?saw=plain&crown' });
+    const { SHADING_NORMAL_BLOCK } = await import('./body/blocks/post/shading-normal.wgsl');
+    expect(SHADING_NORMAL_BLOCK).toContain(OLD);
+    expect(SHADING_NORMAL_BLOCK).not.toContain('SAW WALLS');
+  });
+  it('?crown with the walls names both', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?crown' });
+    const { SHADING_NORMAL_BLOCK } = await import('./body/blocks/post/shading-normal.wgsl');
+    expect(SHADING_NORMAL_BLOCK).toContain('CROWN / SAW WALLS');
+    expect(SHADING_NORMAL_BLOCK).not.toContain(OLD);
   });
 });

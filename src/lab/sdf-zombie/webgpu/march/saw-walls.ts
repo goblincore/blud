@@ -12,6 +12,10 @@
 //                module existed (the march golden), the same contract as crown-flag.ts;
 //   ?sawage=<s>  stills only: pin every wall's age to s seconds (a frozen page does not age its wounds).
 //
+// The crown's dev flags act on the DEFAULT page now: with the walls on, WALL_SHADE_MODE is a non-off mode, so
+// `?crowndebug` (the post-hit test's verdict, unlit), `?crowndebug=n` (the shading normal) and `?crownwet=0` (no wet
+// boost on a wall hit) compile into the shared hooks without `?crown`, and read the saw's walls.
+//
 // Traces and hits ignore the walls, as they ignore a crown: `sawWallField` below mirrors the WGSL for the tests alone
 // (the early-out bound, the extent, the slope), nothing in the game calls it. The shading (two-sided normal, the
 // wound's deep colour, the stain) is the crown's, shared through WALL_SHADE_MODE.
@@ -238,8 +242,9 @@ export function sawTerm(on: boolean = SAW_WALLS): string {
         d = smin(d, swW.x, swK);
         // The re-fold pre-scan's own-amp bound: the walls can lower the field by up to their peak height.
         if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + wCut.w * ${f(amp)}; }
-        // The cut's SOFT near zone (cut-wound.ts CUT_NEAR), not a crater's 1: a wall only lowers the field, as a lip
-        // does, so the march steps plain there and mapBody's inside-flesh fold stays off.
+        // The cut's SOFT near zone (cut-wound.ts CUT_NEAR), not a crater's 1. The march reads both as near a wound
+        // (> 0.5: the wound zone's short step, no over-relaxation). The one reader that tells them apart is mapBody's
+        // inside-flesh fold, which a wall has no need of: it only lowers the field, as a lip does.
         if (swW.z > 0.5) { near = max(near, ${f(CUT_NEAR)}); }
       }`;
 }
