@@ -12,10 +12,13 @@
 //                module existed (the march golden), the same contract as crown-flag.ts;
 //   ?sawage=<s>  stills only: pin every wall's age to s seconds (a frozen page does not age its wounds).
 //
-// No CPU mirror of the field: traces and hits ignore the walls, as they ignore a crown. The shading (two-sided
-// normal, the wound's deep colour, the stain) is the crown's, shared through WALL_SHADE_MODE.
+// Traces and hits ignore the walls, as they ignore a crown: `sawWallField` below mirrors the WGSL for the tests alone
+// (the early-out bound, the extent, the slope), nothing in the game calls it. The shading (two-sided normal, the
+// wound's deep colour, the stain) is the crown's, shared through WALL_SHADE_MODE.
 import { MAX_WOUNDS } from '../../damage';
 import { CUT_NEAR } from '../../cut-wound';
+import { noise3 } from '../../validate';
+import type { Vec3 } from '../../types';
 import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_CUT, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
 import { CROWN_MODE, CROWN_STAIN, crownHitCapture, type CrownMode } from './crown-flag';
 
@@ -82,6 +85,65 @@ export function sawWallReach(halfLen: number, kerf: number): number {
   const out = kerf * (w.root + w.thickBase + 4 * w.blend) + h * (w.flare + w.curl);
   const up = h + kerf * (w.thickBase + w.otherPart);
   return Math.hypot(halfLen, out, up);
+}
+
+/** One sawn cut as its rows upload it (world): ROW_WOUND (mid, halfLen), ROW_WOUND_CAP.xyz (inward), ROW_WOUND_CUT
+ *  (along, kerf), ROW_WOUND_META.w (sag), and the seed sawWall is handed (ROW_WOUND_FLAGS.z). */
+export interface SawWallCut { mid: Vec3; halfLen: number; along: Vec3; inward: Vec3; kerf: number; sag: number; seed: number }
+
+/**
+ * THE WALL ON THE CPU: sawWall's arithmetic, term for term (the names are the WGSL's without the `sw`), with the
+ * early-out left out so both the bound and the distance come back. `dIn` is the pre-wound body field at `p`.
+ *   d      the wall's distance (sawWall's .x where it does not return early);
+ *   t      the share of its height at p (.y);
+ *   bound  the cheap lower bound (swLb): sawWall returns 1e9 when it is past dNow + 4 kB, so it must never exceed d;
+ *   hMax   the bound's height (swHMax0): 0 before the wall has risen.
+ */
+export function sawWallField(p: Vec3, dIn: number, cut: SawWallCut, age: number, live: number): { d: number; t: number; bound: number; hMax: number } {
+  const c = SAW_WALL;
+  const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
+  const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+  const smoothstep = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a: Vec3): Vec3 => { const l = Math.max(Math.hypot(a[0], a[1], a[2]), 1e-6); return [a[0] / l, a[1] / l, a[2] / l]; };
+  // The slot's frame.
+  const inn = unit(cut.inward);
+  const k0 = dot(cut.along, inn);
+  const al = unit([cut.along[0] - inn[0] * k0, cut.along[1] - inn[1] * k0, cut.along[2] - inn[2] * k0]);
+  const side: Vec3 = [al[1] * inn[2] - al[2] * inn[1], al[2] * inn[0] - al[0] * inn[2], al[0] * inn[1] - al[1] * inn[0]];
+  const rel: Vec3 = [p[0] - cut.mid[0], p[1] - cut.mid[1], p[2] - cut.mid[2]];
+  const a = dot(rel, al), u = dot(rel, side);
+  const kerf = Math.max(cut.kerf, 1e-4), half = Math.max(cut.halfLen, 1e-4);
+  // Height above the chord plane, and above the old skin.
+  const ax = cut.sag - dot(rel, inn);
+  const up = Math.max(dIn, ax - kerf * c.otherPart);
+  const grow = sawWallGrowth(Math.max(age, 0));
+  // The bound.
+  const hMax = kerf * c.height * grow * ((1 + c.throwBias) * (1 + c.flutter));
+  const tb = kerf * c.thickBase;
+  const end = Math.abs(a) - half;
+  const out = Math.abs(u);
+  const radOut = Math.max(out - (kerf * c.root + hMax * (c.flare + c.curl)), 0) / Math.sqrt(1 + (c.flare + 2 * c.curl) ** 2);
+  const bound = Math.max((Math.max(radOut, up - hMax) - tb) * c.lipschitz, end);
+  // The wall.
+  const tn = clamp(a / half, -1, 1);
+  const prof = 1 - tn * tn;
+  const sgn = u >= 0 ? 1 : -1;
+  const s0 = a / kerf;
+  const lobe = noise3([s0 * c.lobeFreq, sgn * 3.7, cut.seed * 7.31 + kerf * 977]) * 0.5 + 0.5;
+  const fing = 0.5 + 0.5 * Math.cos(s0 * c.fingerFreq + lobe * 3 + sgn * 1.3);
+  const flut = 1 + live * c.flutter * Math.sin(Math.max(age, 0) * (2 * Math.PI * c.flutterHz) + s0 * 2);
+  const h = kerf * c.height * grow * flut * prof * (1 + c.throwBias * tn) * mix(c.petalLo, 1, lobe) * mix(0.55, 1, fing);
+  const s = clamp(up, 0, h);
+  const t = s / Math.max(h, 1e-5);
+  const r0 = kerf * c.root * prof * prof;
+  const rt = r0 + s * c.flare + c.curl * s * t;
+  const slope = c.flare + 2 * c.curl * t;
+  const dh = (out - rt) / Math.sqrt(1 + slope * slope);
+  const thick = kerf * mix(c.thickBase, c.thickTip, t) * mix(1, fing, smoothstep(0.35, 0.9, t)) * Math.min(1, h / (kerf * 0.25));
+  const back = -(ax + kerf * c.entrySide);
+  const d = Math.max(Math.max((Math.hypot(dh, up - s) - thick) * c.lipschitz, back), end);
+  return { d, t, bound, hMax };
 }
 
 /** Re-exported so the splice sites need one import. */

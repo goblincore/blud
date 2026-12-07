@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
 import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
-import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture } from './saw-walls';
+import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
+import { smin } from '../../validate';
+import type { Vec3 } from '../../types';
 import { ROW_WOUND_CUT, ROW_WOUND_FLAGS } from './layout';
 import { crownHitCapture } from './crown-flag';
 import { APPLY_WOUNDS, MARCH_TRACE_POST } from '../march.wgsl';
@@ -46,6 +48,95 @@ describe('the reach', () => {
     for (let half = SAW_CUT.startLen / 2; half <= CUT.maxLen / 2 + 1e-9; half += 0.005) {
       const kerf = Math.min(SAW_CALIBRE.kerf, CUT_SHADE.kerfPerHalfLen * half);
       expect(sawWallReach(half, kerf), `half ${half.toFixed(3)}`).toBeLessThan(2 * half * 0.92);   // 8% margin
+    }
+  });
+});
+
+// THE FIELD ITSELF, through sawWallField (the WGSL's arithmetic on the CPU). The cut lies along x on skin whose outward
+// normal is +y at the anchor; a seeded sampler, so a failure repeats.
+describe('the wall\'s field', () => {
+  const KERF = SAW_CALIBRE.kerf;
+  const BODIES: Record<string, (p: Vec3) => number> = {
+    'flat skin': p => p[1],
+    'a limb along the cut (radius 0.06)': p => Math.hypot(p[1] + 0.06, p[2]) - 0.06,
+  };
+  // The still slot's half-length (the shortest a saw cut has) and a dragged one's.
+  const HALVES = [SAW_CUT.startLen / 2, 0.19];
+  // Near the rise's overshoot with the saw in it, and settled.
+  const AGES: [age: number, live: number][] = [[0.14, 1], [2, 0]];
+  const cases = Object.entries(BODIES).flatMap(([name, body]) => HALVES.flatMap(half => AGES.map(([age, live]) => ({ name, body, half, age, live }))));
+  const sampler = (seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const setup = (c: (typeof cases)[number]) => {
+    const cut: SawWallCut = { mid: [0, 0, 0], halfLen: c.half, along: [1, 0, 0], inward: [0, -1, 0], kerf: KERF, sag: 0, seed: 12 };
+    const k = KERF * SAW_WALL.blend;
+    const wall = (p: Vec3) => sawWallField(p, c.body(p), cut, c.age, c.live);
+    const field = (p: Vec3) => { const b = c.body(p); return smin(b, sawWallField(p, b, cut, c.age, c.live).d, k); };
+    return { wall, field };
+  };
+  const label = (c: (typeof cases)[number]) => `${c.name}, half ${c.half}, age ${c.age}`;
+
+  it('the cheap bound never exceeds the distance (the early-out cannot drop a wall the smin would have used)', () => {
+    for (const c of cases) {
+      const { wall } = setup(c), rnd = sampler(12345);
+      expect(wall([0, 0, 0]).hMax, label(c)).toBeGreaterThan(0);   // risen: the bound is not the trivial one
+      let seen = 0;
+      for (let i = 0; i < 12000; i++) {
+        // Half the samples close round the walls, half over the whole reach.
+        const wide = i % 2 === 1, r = wide ? c.half * 2.6 : 0;
+        const p: Vec3 = wide ? [(rnd() * 2 - 1) * r, (rnd() * 2 - 1) * r, (rnd() * 2 - 1) * r]
+          : [(rnd() * 2 - 1) * c.half * 1.1, rnd() * 0.12 - 0.02, (rnd() * 2 - 1) * 0.14];
+        const w = wall(p);
+        if (w.bound > w.d + 1e-9) throw new Error(`${label(c)}: bound ${w.bound} > d ${w.d} at ${p.join(', ')}`);
+        if (w.d < 0) seen++;
+      }
+      expect(seen, label(c)).toBeGreaterThan(20);   // the samples did find the wall
+    }
+  });
+
+  it('the wall\'s surface stays inside the cut\'s reach in the march, 2 half-lengths from the anchor', () => {
+    // "The wall" here is where it lowers the field to within 4 mm of a surface (the post-hit test's footprint floor).
+    // Far out in open air the scaled distance (x lipschitz) also reads below the body's; that is not a surface.
+    for (const c of cases) {
+      const { field } = setup(c), rnd = sampler(777);
+      let seen = 0, far = 0;
+      for (let i = 0; i < 12000; i++) {
+        const r = c.half * 2.6;
+        const p: Vec3 = [(rnd() * 2 - 1) * r, rnd() * 0.24 - 0.04, (rnd() * 2 - 1) * r];
+        const b = c.body(p);
+        if (b <= 0) continue;
+        const v = field(p);
+        if (!(v < b - 1e-7 && v < 0.004)) continue;
+        seen++;
+        far = Math.max(far, Math.hypot(p[0], p[1], p[2]));
+      }
+      expect(seen, label(c)).toBeGreaterThan(20);
+      expect(far, label(c)).toBeLessThan(2 * c.half);
+    }
+  });
+
+  it('where the wall is the nearer surface the field\'s slope is under 1.3 at the 99th percentile', () => {
+    // Central differences of the blended field (body smin wall). The few steeper samples sit on the wall's own seams
+    // (the centre line, where the two sides' noise differs, and the end clip): the lipschitz factor is a margin, not
+    // a derivation.
+    for (const c of cases) {
+      const { wall, field } = setup(c), rnd = sampler(4242);
+      const e = 1e-4, gs: number[] = [];
+      for (let i = 0; i < 12000; i++) {
+        const p: Vec3 = [(rnd() * 2 - 1) * c.half * 1.1, rnd() * 0.12 - 0.02, (rnd() * 2 - 1) * 0.14];
+        const b = c.body(p);
+        if (b < 0) continue;
+        const v = field(p);
+        if (!(wall(p).d < b) || v < 0 || v > 0.06) continue;
+        const g = ([0, 1, 2] as const).map(j => {
+          const q: [number, number, number] = [p[0], p[1], p[2]], r: [number, number, number] = [p[0], p[1], p[2]];
+          q[j] += e; r[j] -= e;
+          return (field(q) - field(r)) / (2 * e);
+        });
+        gs.push(Math.hypot(g[0]!, g[1]!, g[2]!));
+      }
+      gs.sort((x, y) => x - y);
+      expect(gs.length, label(c)).toBeGreaterThan(2000);
+      expect(gs[Math.floor(gs.length * 0.99)]!, label(c)).toBeLessThan(1.3);
     }
   });
 });
