@@ -663,10 +663,11 @@ export interface ZombieActor {
   sawHold?(): void;
   /** The chainsaw went through at prim `primIdx` (the open cut's owner), where the blade plane through `point` with
    *  normal `n` (world) crosses it. A limb comes off there, square across (plane-sever.ts); a head-cluster prim takes
-   *  the head off at the neck, whole. `vel` is the piece's launch (DetachedPiece.vel). The body is re-posed and
+   *  the head off at the neck, whole. `vel` is the piece's launch (DetachedPiece.vel). `cutEventId`: the saw's own open
+   *  cut; a limb's sever takes it off the ring whichever side of the cut it sat on. The body is re-posed and
    *  uploaded at once, so an actor that does not step shows the cut. Returns what came off, or null (the torso, a
    *  soldier or soft body, a melting body, a dead part). Optional: a fake without it is never cut through. */
-  sawThrough?(primIdx: number, point: Vec3, n: Vec3, vel: Vec3): 'limb' | 'head' | null;
+  sawThrough?(primIdx: number, point: Vec3, n: Vec3, vel: Vec3, cutEventId?: number): 'limb' | 'head' | null;
   /** Melee head damage (game-head-damage.ts): a pure map applied to the posed body after every applyRig (the per-frame step and each hit's re-pose). null removes it. */
   setHeadDeform(fn: ((posed: BuildResult) => BuildResult) | null): void;
   /** The head split (head-split.ts): after every applyRig and the head deform, `fn` gives the split for that pose in
@@ -2922,7 +2923,7 @@ export function createZombieActor(opts: {
     refreshWounds();
     return true;
   }
-  function sawThrough(primIdx: number, point: Vec3, n: Vec3, vel: Vec3): 'limb' | 'head' | null {
+  function sawThrough(primIdx: number, point: Vec3, n: Vec3, vel: Vec3, cutEventId?: number): 'limb' | 'head' | null {
     if (melt || soldierDamage || softTarget) return null;
     const live = posed.prims[primIdx], rest = current.prims[primIdx];
     if (!live || !rest || rest.dead || rest.limb === 'torso') return null;
@@ -2941,7 +2942,11 @@ export function createZombieActor(opts: {
     if (r.chunk.prims.length === 0) return null;
     // The wounds on the prim the cut shortened: the kept half's stay put, the far half's go with the flesh. Before
     // the detach, which stamps the stump on that prim. The objects pass through, so they keep their event ids.
-    if (r.body.prims[primIdx]?.stub) woundRing.set(woundsAfterPlane(woundRing.all(), before, r.body, primIdx, t));
+    // The saw's own open cut goes whichever side its centre fell: what is left of it on the stub would be a sawn slot
+    // beside the stump's crater.
+    const cutPrim = r.body.prims[primIdx];
+    const kept = cutPrim?.stub && !cutPrim.dead ? woundsAfterPlane(woundRing.all(), before, r.body, primIdx, t) : woundRing.all();
+    woundRing.set(cutEventId === undefined ? kept.slice() : kept.filter(w => w.eventId !== cutEventId));
     detach(limb, r, vel);
     // Re-posed here (not left to the next step): the cut prim's posed twin must be the stub's before anything reads
     // it again, a second cut on the same stub included (posedDetachedChunk reads the span off the posed prim).

@@ -160,6 +160,26 @@ describe('sawThrough', () => {
     const after = woundWorldPos(actor.posed().prims, onRing(near)!, actor.pose().yaw);
     expect(dist(after, before)).toBeLessThan(1e-3);
   });
+  it('given the saw\'s own open cut, takes it off the ring whichever side of the cut it sat on', () => {
+    for (const side of [0.3, 0.8]) {
+      const { actor } = makeActorWithSeverSpy();
+      const i = bar(actor.posed(), 'foreArm.l');
+      const p = actor.posed().prims[i]!;
+      const axis = normalize(sub(p.b, p.a));
+      const out = normalize(cross(axis, [0, 1, 0]));
+      const stamp = (t: number): Wound => {
+        const w = worldHitToWound(actor.posed().prims, add(lerp(p.a, p.b, t), scale(out, p.radius)), 0.03, 'pellet', actor.pose().yaw);
+        actor.stampBlast([w]);
+        expect(w.primIdx).toBe(i); expect(w.eventId).toBeDefined();
+        return w;
+      };
+      const other = stamp(0.2), open = stamp(side);
+      expect(actor.sawThrough!(i, lerp(p.a, p.b, 0.6), axis, [0, 0, 0], open.eventId)).toBe('limb');
+      expect(actor.wounds().find(x => x.eventId === open.eventId), `open cut at ${side}`).toBeUndefined();
+      expect(actor.wounds().find(x => x.eventId === other.eventId)).toBeDefined();
+      expect(actor.wounds().some(x => x.crown)).toBe(true);        // the stump is there
+    }
+  });
   // What the saw does next (game-chainsaw.ts goThrough): it settles its open cut by rewriting the ring's copy.
   it.each(['foreArm.l', 'neck'] as const)('the open cut on %s can be settled after the through, and the body steps on', bone => {
     const { actor } = makeActorWithSeverSpy();

@@ -651,7 +651,7 @@ describe('chainsaw harness: going through', () => {
   function harnessBitingAFakeLimb(o: { thickness: number; sawThrough?: () => 'limb' | 'head' | null }) {
     const thickness = vi.fn((..._a: Parameters<NonNullable<ChainsawDeps['thickness']>>) => o.thickness);
     const f = fixture('chainsaw', undefined, thickness);
-    const sawThrough = vi.fn((_primIdx: number, _point: Vec3, _n: Vec3, _vel: Vec3) => {
+    const sawThrough = vi.fn((_primIdx: number, _point: Vec3, _n: Vec3, _vel: Vec3, _cutEventId?: number) => {
       const r = o.sawThrough ? o.sawThrough() : 'limb';
       if (r) f.body.on = false;
       return r;
@@ -671,13 +671,17 @@ describe('chainsaw harness: going through', () => {
     h.runFor(SAW_THROUGH.minSec - 0.1);
     expect(h.actor.sawThrough).not.toHaveBeenCalled();
     expect(h.saw.debug().thick).toBe(0.08);
-    expect(h.saw.debug().near).toBe(1);                          // deep enough already: waiting on the bite's age
+    // Deep enough already, and waiting on the bite's age: the build follows that, part way up.
+    expect(h.saw.debug().near).toBeGreaterThan(0.2);
+    expect(h.saw.debug().near).toBeLessThan(0.8);
     const cut = h.saw.debug().cut!;
     const at = h.saw.debug().contact!;
     h.runFor(0.3);
     expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);
-    const [primIdx, point, n, vel] = h.actor.sawThrough.mock.calls[0]!;
+    const [primIdx, point, n, vel, cutEventId] = h.actor.sawThrough.mock.calls[0]!;
     expect(primIdx).toBe(0);                                     // the open cut's owner (the stubbed stampCut's)
+    expect(cut.eventId).toBeGreaterThanOrEqual(0);
+    expect(cutEventId).toBe(cut.eventId);                        // the saw's own cut, for the body to take off the stub
     expect(point).toEqual(at.point);
     expect(n).toEqual(cut.normal);
     // Along the chain, and up.
@@ -697,16 +701,23 @@ describe('chainsaw harness: going through', () => {
     expect(h.saw.debug().throughs).toBe(1);
   });
 
-  it('the next contact after a through is a new bite, with its own age', () => {
+  it('no bite opens while the saw is kicked back; the next contact after that is a new bite, with its own age', () => {
     const h = harnessBitingAFakeLimb({ thickness: 0.08 });
     h.runFor(0.6);
     expect(h.saw.debug().throughs).toBe(1);
-    const bites = h.saw.debug().bites;
+    const bites = h.saw.debug().bites, cuts = h.saw.debug().cutsTotal;
     h.body.on = true;                                            // the stub is still under the bar
-    h.runFor(0.2);
+    // Through at the 0.5 s beat: the kick has about a quarter second left.
+    h.runFor(0.15);
+    expect(h.saw.debug().phase).toBe('through');
+    expect(h.saw.debug().bites).toBe(bites);
+    expect(h.saw.debug().cut).toBeNull();
+    expect(h.saw.debug().cutsTotal).toBe(cuts);
+    h.runFor(SAW_POSE.throughSec);
+    expect(h.saw.debug().phase).not.toBe('through');
     expect(h.saw.debug().bites).toBe(bites + 1);
     expect(h.saw.debug().cut).not.toBeNull();
-    expect(h.saw.debug().biteSec).toBeLessThan(0.25);
+    expect(h.saw.debug().biteSec).toBeLessThan(SAW_POSE.throughSec);
     expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);         // not at once: the new bite has to last too
     h.runFor(0.5);
     expect(h.actor.sawThrough).toHaveBeenCalledTimes(2);

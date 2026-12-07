@@ -161,11 +161,13 @@ export function biteSeg(b: SawBite): SawSeg {
 
 /** Going through (spec section 5; milestone 3). `frac`: the share of the flesh the cut's depth must pass. `minSec`:
  *  the least time a bite grinds before it can go through (a forearm is thinner than a quarter second of depth).
- *  `lastFrac`: the last stretch before through, over which the judder and the spray build (`judderGain`, `sprayGain`
- *  at through). `step`/`maxThick`: the thickness march; a reading of `maxThick` means "not a limb" (a torso,
+ *  `lastFrac`: the last stretch of the way to the through (nearThrough's progress), over which the judder and the
+ *  spray build (`judderGain`, `sprayGain` at through). It was 0.15 of the depth alone: under 0.1 s of depth growth,
+ *  and on a thin limb over long before `minSec`, so the build was a step. 0.4 of the progress is 0.18 s on a limb
+ *  whose depth is not the limit. `step`/`maxThick`: the thickness march; a reading of `maxThick` means "not a limb" (a torso,
  *  milestone 4). `push`: the piece's launch along the chain, m/s, and `lift`, its upward part. */
 export const SAW_THROUGH = {
-  frac: 0.85, minSec: 0.45, lastFrac: 0.15, step: 0.004, maxThick: 0.3,
+  frac: 0.85, minSec: 0.45, lastFrac: 0.4, step: 0.004, maxThick: 0.3,
   push: 2.2, lift: 1.4, sprayGain: 2, judderGain: 1.8,
 } as const;
 
@@ -193,11 +195,12 @@ export function throughDue(depth: number, thick: number, biteSec: number): boole
   return thick > 0 && thick < SAW_THROUGH.maxThick && biteSec >= SAW_THROUGH.minSec && depth >= SAW_THROUGH.frac * thick;
 }
 
-/** 0 until the last stretch before through, 1 at through. */
-export function nearThrough(depth: number, thick: number): number {
+/** 0 until the last stretch before through, 1 at through. The way there is the slower of the two things throughDue
+ *  waits on: the cut's depth against the flesh, and the bite's age against `minSec`. */
+export function nearThrough(depth: number, thick: number, biteSec: number): number {
   if (!(thick > 0) || thick >= SAW_THROUGH.maxThick) return 0;
-  const u = depth / (SAW_THROUGH.frac * thick);
-  return Math.min(1, Math.max(0, (u - (1 - SAW_THROUGH.lastFrac)) / SAW_THROUGH.lastFrac));
+  const progress = Math.min(depth / (SAW_THROUGH.frac * thick), biteSec / SAW_THROUGH.minSec);
+  return Math.min(1, Math.max(0, (progress - (1 - SAW_THROUGH.lastFrac)) / SAW_THROUGH.lastFrac));
 }
 
 /** Where along a limb prim (0 at `a`, 1 at `b`) the blade plane through `point` with unit normal `n` crosses its

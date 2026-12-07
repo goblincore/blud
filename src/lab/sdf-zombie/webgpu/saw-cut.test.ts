@@ -209,12 +209,20 @@ describe('the through test', () => {
     expect(throughDue(0.15, 0, 9)).toBe(false);                            // no thickness measured
     expect(throughDue(0.15, SAW_THROUGH.maxThick, 9)).toBe(false);        // too thick to be a limb
   });
-  it('nearThrough ramps over the last stretch', () => {
-    expect(nearThrough(0, 0.1)).toBe(0);
-    expect(nearThrough(0.1 * SAW_THROUGH.frac, 0.1)).toBe(1);
-    expect(nearThrough(0.1 * SAW_THROUGH.frac * (1 - SAW_THROUGH.lastFrac / 2), 0.1)).toBeCloseTo(0.5, 5);
-    expect(nearThrough(0.15, 0)).toBe(0);
-    expect(nearThrough(0.15, SAW_THROUGH.maxThick)).toBe(0);
+  it('nearThrough follows the progress to the through, the slower of the depth and the bite\'s age', () => {
+    const T = SAW_THROUGH, deep = 0.1 * T.frac;
+    expect(nearThrough(0, 0.1, 9)).toBe(0);
+    expect(nearThrough(deep, 0.1, T.minSec)).toBe(1);
+    expect(nearThrough(deep * (1 - T.lastFrac / 2), 0.1, 9)).toBeCloseTo(0.5, 5);
+    // A thin limb is deep enough long before the bite has lasted: the build follows the bite's age, not a step.
+    expect(nearThrough(deep, 0.1, 0)).toBe(0);
+    expect(nearThrough(deep, 0.1, T.minSec * (1 - T.lastFrac))).toBeCloseTo(0, 9);
+    expect(nearThrough(deep, 0.1, T.minSec * (1 - T.lastFrac / 2))).toBeCloseTo(0.5, 5);
+    expect(nearThrough(9, 0.1, T.minSec * (1 - T.lastFrac / 4))).toBeCloseTo(0.75, 5);
+    // About a fifth of a second of build on a limb the depth is not the limit of.
+    expect(T.minSec * T.lastFrac).toBeGreaterThan(0.15);
+    expect(nearThrough(0.15, 0, 9)).toBe(0);
+    expect(nearThrough(0.15, T.maxThick, 9)).toBe(0);
   });
   it('cutAlong finds where the blade plane crosses the limb, or the nearest point when it runs along it', () => {
     const a: Vec3 = [0, 1, 0], b: Vec3 = [0, 0, 0];                       // a limb hanging down

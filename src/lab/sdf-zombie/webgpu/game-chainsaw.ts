@@ -512,12 +512,12 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
    *  Null, and the cut is not asked again, when the body refuses. */
   function goThrough(a: ZombieActor, c: SawContact): 'limb' | 'head' | null {
     const vel: Vec3 = [c.chain[0] * SAW_THROUGH.push, c.chain[1] * SAW_THROUGH.push + SAW_THROUGH.lift, c.chain[2] * SAW_THROUGH.push];
-    const result = a.sawThrough?.(cutWound!.primIdx, c.point, cutNormal, vel) ?? null;
+    const result = a.sawThrough?.(cutWound!.primIdx, c.point, cutNormal, vel, cutId) ?? null;
     if (!result) { refusedCut = cutId; thick = SAW_THROUGH.maxThick; near = 0; return null; }
     throughs++; lastThrough = result; wentThrough = true;
     ctx.telemetry.telemetry.event('saw-through', { actor: a.id, result });
-    // The cut is settled as the RING now holds it: the sever kept it on the stub (re-anchored, if the stub's near
-    // end moved) or sent it off with the flesh, and the wound as last written here knows neither.
+    // The cut is settled as the RING now holds it: a limb's sever took it off the ring (the stump is its wound now);
+    // a head's left it on the neck. The wound as last written here knows neither.
     const open = cutWound!;
     open.live = false;
     const kept = a.wounds().find(w => w.eventId === cutId);
@@ -536,7 +536,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     const open = cutWound !== null && cutId >= 0;
     // The flesh is measured on the beat; how near through the cut is follows its depth every tick.
     if (onBeat && open && cutId !== refusedCut) thick = measure(a, c);
-    near = open && bite ? nearThrough(bite.depth, thick) : 0;
+    near = open && bite ? nearThrough(bite.depth, thick, biteSec) : 0;
     if (onBeat) {
       // A tick that spans several beats is ONE blast with the credit of them all (not a beat a tick until caught up).
       const n = Math.floor(sinceBeat / SAW_CUT.beatSec);
@@ -589,7 +589,10 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       // longer than SAW.biteGrace. Until then the other body's contact is not ground (no stamp, no beat): a bar on
       // the seam between two bodies would otherwise end and open a bite, and stamp a cut, every tick.
       const mine = next !== null && (biteActor < 0 || next.actorId === biteActor);
-      const ground = next !== null && (mine || sinceContact + dt > SAW.biteGrace) ? next : null;
+      // Nothing is ground while the saw is kicked back from a cut that went through (saw-pose.ts throughSec): the bar
+      // is still on the stub, and a bite opened there at once would be through it again half a second later.
+      const kicked = state.through > 0;
+      const ground = !kicked && next !== null && (mine || sinceContact + dt > SAW.biteGrace) ? next : null;
       sinceContact = ground ? 0 : sinceContact + dt;
       if (ground && ground.actorId !== biteActor) {
         biteActor = ground.actorId;

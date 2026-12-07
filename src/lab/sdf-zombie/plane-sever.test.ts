@@ -235,6 +235,46 @@ describe('planeSever', () => {
     expect(twice.chunk.sourceIndices).toEqual([i]);
   });
 
+  it('does not slice a stub like salami: a prim too short to cut again comes off at its joint', () => {
+    let body = buildZombie(); const i = forearm(body);
+    const order = chain(body, 'armL'), prev = order[order.indexOf(i) - 1]!;
+    let cuts = 0;
+    for (; cuts < 12; cuts++) {
+      const before = body.prims[i]!, L = len(sub(before.b, before.a));
+      const r = planeSever(body, { limb: 'armL', primIdx: i, t: 0.5 });
+      expect(r.chunk.prims.length).toBeGreaterThan(0);
+      body = r.body;
+      const after = body.prims[i]!;
+      if (after.dead) {
+        // The joint, as severDistal takes it: the whole of what was left of the forearm, no span, the elbow's stump.
+        expect(L * 0.5 < PLANE_SEVER.minLen / 2 || L < PLANE_SEVER.minLen).toBe(true);
+        expect(r.chunk.sourceSpans).toBeUndefined();
+        expect(r.chunk.sourceIndices).toEqual([i]);
+        expect(r.stumpWound?.primIdx).toBe(prev);
+        break;
+      }
+      // A stub that was cut is never left shorter than half the least length (less its pull-back).
+      expect(L).toBeGreaterThanOrEqual(PLANE_SEVER.minLen);
+      expect(len(sub(after.b, after.a))).toBeGreaterThan(PLANE_SEVER.minLen / 2 * (1 - 0.5) - 1e-9);
+    }
+    expect(body.prims[i]!.dead).toBe(true);
+    expect(cuts).toBeLessThan(4);                                          // 3 slices at most off a forearm
+    expect(body.prims[prev]!.dead).toBeFalsy();
+    expect(body.clusters.find(c => c.limb === 'armL')!.alive).toBe(true);
+  });
+
+  it('a short kept half at the chain\'s first bar takes the whole limb', () => {
+    let body = buildZombie();
+    const thigh = bar(body, 'thigh.l');
+    expect(chain(body, 'legL')[0]).toBe(thigh);
+    for (let k = 0; k < 12 && body.clusters.find(c => c.limb === 'legL')!.alive; k++) {
+      const r = planeSever(body, { limb: 'legL', primIdx: thigh, t: 0.2 });
+      expect(r.chunk.prims.length).toBeGreaterThan(0);
+      body = r.body;
+    }
+    expect(body.clusters.find(c => c.limb === 'legL')!.alive).toBe(false);
+  });
+
   it('the stump wound is a capped, crowned crater at the cut, facing into the stub', () => {
     const body = buildZombie(); const i = forearm(body);
     const src = body.prims[i]!; const cut = lerp(src.a, src.b, 0.5);
