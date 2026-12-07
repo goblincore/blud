@@ -25,6 +25,9 @@
 //   well; C prints the still frame's median ms before and in the bite (timeDraws: drawn then fenced, no vsync).
 //   SAW_PLAIN=1 boots ?saw=plain instead (the shader text from before the walls): the timing and photo control. Its
 //   photos are written as <name>-plain.png, so the two runs' photos sit side by side.
+// THE SLOT'S INTERIOR (milestone 2c, plan docs/superpowers/plans/2026-12-07-chainsaw-m2c-mulch-blood-bits.md Task 5): C and D
+//   also photograph the dry slot from 0.4 m, looking into it (C-interior-dry, D-interior-dry): the mulch relief, and
+//   under SAW_PLAIN=1 the page's own relief, the control.
 //   GATE_QUERY="crown&pom=wound" (env) adds to the page's query (the flag-variant boots).
 // ONLY=R,B (env) runs just those scenarios.
 // MID=1 (env) adds two photos inside D's dry drag (D-dragged-bite-dry-mid5, -mid6).
@@ -176,13 +179,17 @@ async function depthGuard(name) {
 }
 /** Screenshots lag hand-stepped frames by one: lock the sim, re-render twice, then shoot. The lock keeps the sim
  *  still (renderLock), so a capture never advances a frame. */
-async function capture(name) {
-  await evaluate("__sdfGame.setRenderLock(true)");
-  await evaluate("__sdfGame.step(1, 1 / 60)");
-  await evaluate("__sdfGame.step(1, 1 / 60)");
+async function capture(name, { lock = true } = {}) {
+  // lock: false is the capture camera's (interiorShot): a locked tick draws from the player's eye, so the caller
+  // has stepped a still scene instead.
+  if (lock) {
+    await evaluate("__sdfGame.setRenderLock(true)");
+    await evaluate("__sdfGame.step(1, 1 / 60)");
+    await evaluate("__sdfGame.step(1, 1 / 60)");
+  }
   const s = await send("Page.captureScreenshot", { format: "png" });
   await depthGuard(name);
-  await evaluate("__sdfGame.setRenderLock(false)");
+  if (lock) await evaluate("__sdfGame.setRenderLock(false)");
   const buf = Buffer.from(s.result.data, "base64");
   if (name) { writeFileSync(`${OUT}/${name}${SUFFIX}.png`, buf); console.log(`  shot ${OUT}/${name}${SUFFIX}.png`); }
   return Object.assign(decodePng(buf), { buf });
@@ -227,11 +234,15 @@ async function boot(label) {
   spare = [...byRoom.entries()].filter((e) => e[0] !== ROOM).sort((a, b) => b[1].length - a[1].length).flatMap((e) => e[1]);
   const room = (await evaluate("__sdfGame.rooms")).find((r) => r.id === ROOM);
   centre = [(room.bounds.minX + room.bounds.maxX) / 2, 0, (room.bounds.minZ + room.bounds.maxZ) / 2];
-  // The background gib / crowd compiles would confound the draw timings: wait for the gib warm, as the head-burst gate
-  // does. The wait is as long as the wall clock makes it, so the frames it draws are steps of NO sim time.
+  // The background gib / crowd compiles would confound the draw timings AND the photos: wait for both (as
+  // scripts/cloth-cost-game.mjs does). Until the crowd's pipeline is ready the bodies are drawn down another path
+  // (game-main.ts crowdPath): measured 2026-12-07, the same still frame is 14.4 ms idle / 17.8 ms in the bite with the
+  // crowd compiling against 11.0 / 14.2 ms ready, and a sawn cut's walls are lit darker. Which of the two a run got
+  // was a race against the compile (the "first run after a server start reads 3 to 5 ms high" of the notes). The wait
+  // is as long as the wall clock makes it, so the frames it draws are steps of NO sim time.
   let wb = null;
-  for (let i = 0; i < 400; i++) { wb = await evaluate("__sdfGame.warmBackground()"); if (wb.gib === "ready" || wb.gib === "failed") break; await sleep(500); if (i % 10 === 0) await evaluate("__sdfGame.step(1, 0)"); }
-  if (wb?.gib !== "ready") die(`[${label}] the background gib warm is ${JSON.stringify(wb)}`);
+  for (let i = 0; i < 800; i++) { wb = await evaluate("__sdfGame.warmBackground()"); if ((wb.gib === "ready" && wb.crowd === "ready") || wb.gib === "failed" || wb.crowd === "failed") break; await sleep(500); if (i % 10 === 0) await evaluate("__sdfGame.step(1, 0)"); }
+  if (wb?.gib !== "ready" || wb?.crowd !== "ready") die(`[${label}] the background warm is ${JSON.stringify(wb)}`);
   // THE PINS, after everything whose length the wall clock sets (scripts/march-hash.mjs has the measurements behind
   // each; scripts/head-split-gate.mjs pins the same): the dynamic-light clock frozen and set to 0 (every sim step
   // advances it, and the lamps, the room fill and the body key read it), the room probes' afterglow a per-frame
@@ -362,6 +373,44 @@ async function sideShot(name, z, dist = BITE_D) {
   await look(cut.pos, dist, yawed(f, SIDE_DEG));
   await stepN(2);
   await capture(name);
+}
+
+/** THE SLOT'S INTERIOR (milestone 2c, plan docs/superpowers/plans/2026-12-07-chainsaw-m2c-mulch-blood-bits.md Task 5):
+ *  a dry bite's cut from close in, after the saw has let go: the camera INTERIOR_D m from the wound, out along the
+ *  cut's own outward normal (the carve's depth axis, reversed), tilted INTERIOR_TILT_DEG off it along the slot (toward
+ *  its upper end), so a wall and the floor are both in view. It is the page's CAPTURE camera (setCaptureView,
+ *  game-seams-capture-views.ts): the player cannot stand 0.4 m from a chest (its capsule is pushed out of the body
+ *  and onto the floor), and a capture camera away from the eye also leaves the saw's model out of the draw. The
+ *  scene is still (frozen zombies, the saw let go), so the frames stepped to settle the temporal accumulation on the
+ *  new camera change nothing. Under ?saw=plain the interior is the page's `layered` relief: the control. A photo
+ *  only; nothing is measured on it but the depth guard. */
+const INTERIOR_D = 0.4, INTERIOR_TILT_DEG = 20, INTERIOR_SETTLE = 20;
+async function interiorShot(name, z) {
+  const cut = (await woundsOf(z.id)).find((w) => w.shape === "cut");
+  if (!cut || !cut.inward) { note(`${name}: no cut with a depth axis on zombie ${z.id}: the interior photo is skipped`); return; }
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const outward = unit(mul(cut.inward, -1));
+  // Along the slot, with the part along the normal taken out; of its two ends, the upper.
+  let al = cut.dirWorld ?? [0, 1, 0];
+  al = sub(al, mul(outward, dot(al, outward)));
+  al = len(al) > 1e-3 ? unit(al) : [0, 1, 0];
+  if (al[1] < 0) al = mul(al, -1);
+  const a = INTERIOR_TILT_DEG * Math.PI / 180;
+  const off = add(mul(outward, Math.cos(a)), mul(al, Math.sin(a)));
+  const e = add(cut.pos, mul(off, INTERIOR_D));
+  const d = mul(off, -1);
+  await stepOne();
+  const pp = await evaluate("__sdfGame.pose()"), pe = await eye();
+  const rel = sub(e, pe), c = Math.cos(pp.yaw), sn = Math.sin(pp.yaw);
+  let dyaw = yawOf(d[0], d[2]) - pp.yaw;
+  dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  const view = { yaw: dyaw, pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) - pp.pitch, shift: [rel[0] * c + rel[2] * sn, rel[1], -rel[0] * sn + rel[2] * c] };
+  await evaluate(`__sdfGame.setCaptureView(${J(view)})`);
+  await stepN(INTERIOR_SETTLE);
+  note(`${name}: zombie ${z.id}, the capture camera ${INTERIOR_D} m from the wound at ${f2(e)}; outward ${f2(outward)}, along ${f2(al)}; carveDepth ${cut.carveDepth}, half-length ${cut.radius}, sawn ${cut.sawn}; view ${J(view)}`);
+  await capture(name, { lock: false });
+  await evaluate("__sdfGame.setCaptureView(null)");
+  await stepN(2);
 }
 
 const out = {};
@@ -600,6 +649,9 @@ try {
     const msBite = await timeDraws(60);
     out.c.frameMs = { idle: +msIdle.toFixed(2), bite: +msBite.toFixed(2) };
     console.log(`C: frame median ${msIdle.toFixed(2)} ms idle, ${msBite.toFixed(2)} ms in the bite (${SAW_PLAIN ? "?saw=plain" : "walls on"}; timeDraws(60) at ${W}x${H})`);
+    // What was still compiling in the background when the frames were timed: a number read beside a compile is not
+    // the settled frame's.
+    note(`C: the background warm at the timing: ${J(await evaluate("__sdfGame.warmBackground()"))}`);
     check(late[0]?.sawn === true, `C: the cut is marked sawn (${late[0]?.sawn})`);
     await capture("C-still-bite");
     await letGo();
@@ -608,7 +660,7 @@ try {
     // The slot itself: the same hold on another zombie, the bleed off from before the bite.
     const dry = await dryShot("C-still-bite-dry", { rise: CHEST_RISE }, () => stepN(57), st.dist);
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `C dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
-    if (dry) { check(dry.cuts[0]?.sawn === true, `C dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("C-walls-side-dry", dry.z); }
+    if (dry) { check(dry.cuts[0]?.sawn === true, `C dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("C-walls-side-dry", dry.z); await interiorShot("C-interior-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
@@ -647,7 +699,7 @@ try {
     const dragMid = async () => { for (let i = 1; i <= 8; i++) { await evaluate(`__sdfGame.setAimPoint(0, ${(D_AIM_Y0 + (D_AIM_Y1 - D_AIM_Y0) * i / 8).toFixed(3)})`); await stepN(3); if (i === 5 || i === 6) await capture(`D-dragged-bite-dry-mid${i}`); } };
     const dry = await dryShot("D-dragged-bite-dry", { aim: [0, D_AIM_Y0] }, async () => { await stepN(21); await (process.env.MID === "1" ? dragMid() : drag()); }, st.dist);
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `D dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
-    if (dry) { check(dry.cuts[0]?.sawn === true, `D dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("D-walls-side-dry", dry.z); }
+    if (dry) { check(dry.cuts[0]?.sawn === true, `D dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("D-walls-side-dry", dry.z); await interiorShot("D-interior-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
