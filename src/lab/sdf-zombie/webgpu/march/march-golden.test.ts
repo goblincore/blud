@@ -45,14 +45,25 @@ describe('march.wgsl split golden', () => {
   // (probe-lean-flag.ts) are on by default. The grid adds rows to a body's band (DATA_ROWS) and turns the baked
   // wound volume off, so nearly every block that reads a wound moved (the next test holds the text without the
   // three to the snapshot this one had before). The older flags' tests below take `woundgrid=0&ngwound=0&probelean=0`.
+  // Re-recorded again 2026-12-06 on the owner's call (chainsaw milestone 2b): the saw's walls (saw-walls.ts) are on
+  // by default, so APPLY_WOUNDS, the trace's post-hit capture, the wound masks, the shading normal block and what is
+  // built from them moved (the next test holds the text without them to the snapshot this one had before).
   it('keeps every string export byte-identical', () => {
     expect(digest(M)).toMatchSnapshot();
+  });
+  // THE MARCH WITHOUT THE SAW'S WALLS (`?saw=plain`, saw-walls.ts): the snapshot the test above held until the walls
+  // went on by default (2026-12-06, chainsaw milestone 2b), value for value.
+  it('keeps the ?saw=plain text byte-identical', async () => {
+    vi.resetModules();
+    vi.stubGlobal('location', { search: '?saw=plain' });
+    expect((await import('./saw-walls')).SAW_WALLS).toBe(false);
+    expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
   // THE MARCH WITHOUT THE CRATER GRID, THE ANALYTIC WOUND NORMAL OR THE LEAN PROBES (`?woundgrid=0&ngwound=0&probelean=0`):
   // the snapshot the test above held until the three went on by default, value for value.
   it('keeps the ?woundgrid=0&ngwound=0&probelean=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-grid-flag')).WOUND_GRID).toBe(false);
     expect((await import('./wound-volume-flag')).WOUND_VOL).toBe(true);
     expect((await import('./normal-wound-flag')).NG_WOUND_ANALYTIC).toBe(false);
@@ -63,7 +74,7 @@ describe('march.wgsl split golden', () => {
   // on by default, value for value.
   it('keeps the ?woundvol=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-volume-flag')).WOUND_VOL).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -71,7 +82,7 @@ describe('march.wgsl split golden', () => {
   // by default, value for value.
   it('keeps the ?woundfold=1 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./wound-fold-flag')).WOUND_FOLD).toBe(true);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -79,7 +90,7 @@ describe('march.wgsl split golden', () => {
   // went on by default, value for value.
   it('keeps the ?ngloose=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     expect((await import('./normal-loose-flag')).NORMAL_LOOSE).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
   });
@@ -87,7 +98,7 @@ describe('march.wgsl split golden', () => {
   // value for value. The flag's off side must stay the old text to the byte.
   it('keeps the ?tileref=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     const flag = await import('./tile-ref-flag');
     expect(flag.TILE_REF).toBe(false);
     expect(digest(await import('../march.wgsl'))).toMatchSnapshot();
@@ -96,7 +107,7 @@ describe('march.wgsl split golden', () => {
   // held until 2026-11-09, value for value. With both flags off the text must stay the old text to the byte.
   it('keeps the ?leanwalk=0&tileref=0 text byte-identical', async () => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?leanwalk=0&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
+    vi.stubGlobal('location', { search: '?saw=plain&leanwalk=0&tileref=0&ngloose=0&woundfold=1&woundvol=0&woundgrid=0&ngwound=0&probelean=0' });
     const flag = await import('./lean-walk-flag');
     expect(flag.LEAN_WALK).toBe(false);
     expect((await import('./tile-ref-flag')).TILE_REF).toBe(false);
