@@ -23,15 +23,20 @@ export const BLOOD_SHEET_SHADE = {
   /** Coverage (atlas A) cut: 0 below edge0, 1 above edge1. */
   edge0: 0.35,
   edge1: 0.6,
+  /** Epsilon of the safe normalize (v / max(length(v), eps)) and the offset that keeps the half vector defined. */
+  normalizeEps: 1e-5,
+  halfEps: 1e-5,
 };
 
 export interface BloodSheetShadeIn {
-  /** Decoded atlas normal, card space, x already mirrored with the card. */
-  nx: number;
-  ny: number;
-  thickness: number;
-  coverage: number;
-  /** The card's world axes. */
+  /** The raw atlas texel, each channel 0..1: RG the card-space normal (0.5 = 0), B thickness, A coverage. */
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  /** -1 for a mirrored card (flips the decoded normal's x), else 1. */
+  mirrorSign: number;
+  /** The card's unmirrored world axes. */
   right: Vec3;
   up: Vec3;
   /** Unit vectors toward the light and toward the eye, world space. */
@@ -46,20 +51,21 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const unit = (a: Vec3): Vec3 => { const l = Math.max(Math.hypot(a[0], a[1], a[2]), BLOOD_SHEET_SHADE.normalizeEps); return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export function bloodSheetShadeCpu(i: BloodSheetShadeIn): { rgb: [number, number, number]; alpha: number } {
   const S = BLOOD_SHEET_SHADE;
   const r = i.right, u = i.up;
+  const nx = (i.r * 2 - 1) * i.mirrorSign;
+  const ny = i.g * 2 - 1;
   const f: Vec3 = [r[1] * u[2] - r[2] * u[1], r[2] * u[0] - r[0] * u[2], r[0] * u[1] - r[1] * u[0]];
-  const nz = Math.sqrt(Math.max(0, 1 - i.nx * i.nx - i.ny * i.ny));
-  const n = unit([r[0] * i.nx + u[0] * i.ny + f[0] * nz, r[1] * i.nx + u[1] * i.ny + f[1] * nz, r[2] * i.nx + u[2] * i.ny + f[2] * nz]);
+  const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+  const n = unit([r[0] * nx + u[0] * ny + f[0] * nz, r[1] * nx + u[1] * ny + f[1] * nz, r[2] * nx + u[2] * ny + f[2] * nz]);
   const l = unit(i.lightDir), v = unit(i.viewDir);
-  // The tiny offset keeps the half vector defined when the light is exactly behind the eye line (WGSL's
-  // normalize of a zero vector is undefined); the WGSL adds the same.
-  const h = unit([l[0] + v[0], l[1] + v[1] + 1e-5, l[2] + v[2]]);
+  // The tiny offset keeps the half vector defined when the light is exactly behind the eye line; the WGSL adds the same.
+  const h = unit([l[0] + v[0], l[1] + v[1] + S.halfEps, l[2] + v[2]]);
   const ndl = Math.max(0, dot(n, l));
-  const k = smooth(S.thick0, S.thick1, i.thickness);
+  const k = smooth(S.thick0, S.thick1, i.b);
   const spec = Math.pow(Math.max(0, dot(n, h)), S.gloss) * S.spec;
   const rgb: [number, number, number] = [0, 0, 0];
   for (let c = 0; c < 3; c++) {
@@ -67,5 +73,5 @@ export function bloodSheetShadeCpu(i: BloodSheetShadeIn): { rgb: [number, number
     const lit = base * (S.ambient + i.keyStrength * ndl) * i.keyColor[c]!;
     rgb[c] = Math.max(lit, base * S.floor) + i.keyColor[c]! * spec;
   }
-  return { rgb, alpha: smooth(S.edge0, S.edge1, i.coverage) };
+  return { rgb, alpha: smooth(S.edge0, S.edge1, i.a) };
 }
