@@ -13,6 +13,9 @@ export interface ChunkGroup {
   prims: Primitive[];
   /** Source slots before severing; copied distal prims cannot use identity. */
   sourceIndices?: number[];
+  /** For each chunk prim, the part [t0, t1] of its source prim's a-to-b it covers; absent or null means all of it
+   *  (plane-sever.ts: the far half of the prim the saw crossed). */
+  sourceSpans?: ([number, number] | null)[];
   sourceBoneIndices?: number[];
   /** The severed limb's BONE prims (gore r3 refinement 6). Chunks shipped
    *  bone-free — the separate-array design's safe default — so a torn-off

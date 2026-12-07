@@ -1049,3 +1049,42 @@ describe('applyRig — the head SQUASH (goblin expressions Task 18, squash.ts)',
     });
   }
 });
+
+describe('a stub (a limb prim the saw cut short, plane-sever.ts)', () => {
+  const body = buildBody(compileBlob(parseBlob(zombieSrc)));
+  const distToSegment = (p: Vec3, a: Vec3, b: Vec3): number => {
+    const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / dot(ab, ab)));
+    return len(sub(p, add(a, vscale(ab, t))));
+  };
+  /** The body with prim `i` cut at its middle (b is the distal end of every zombie limb bar), marked or not. */
+  const cutAt = (i: number, stub: boolean): BuildResult => ({ ...body, prims: body.prims.map((q, k) => k !== i ? q
+    : { ...q, b: vscale(add(q.a, q.b), 0.5), ...(stub ? { stub: true as const } : {}) }) });
+  /** Pose `b` with the tail joint of `bone` swung `by`, and return the posed body and the bone's posed line. */
+  const swing = (b: BuildResult, boneName: string, by: Vec3) => {
+    const bound = bindRig(b), bone = b.bones.get(boneName)!;
+    const h = nearestRigPoint(bound, bone.head), t = nearestRigPoint(bound, bone.tail);
+    const moved = { ...bound, rig: { ...bound.rig,
+      points: bound.rig.points.map((p, k) => k === t ? { ...p, pos: add(p.pos, by) } : p) } };
+    return { posed: applyRig(b, moved, 0), head: moved.rig.points[h]!.pos, tail: moved.rig.points[t]!.pos };
+  };
+
+  it('a stub shin follows its bone when the knee bends', () => {
+    const i = body.prims.findIndex(p => p.bone === 'shin.l' && len(sub(p.b, p.a)) > 0.1);
+    const src = body.prims[i]!, bone = body.bones.get('shin.l')!;
+    // b is the distal end: nearer the ankle than a is.
+    expect(len(sub(src.b, bone.tail))).toBeLessThan(len(sub(src.a, bone.tail)));
+    const marked = swing(cutAt(i, true), 'shin.l', [0, 0, 0.2]);
+    // The stub's free end stays ON the bone's line.
+    expect(distToSegment(marked.posed.prims[i]!.b, marked.head, marked.tail)).toBeLessThan(0.01);
+    // Without the mark it stays hanging under the knee, turned by the body yaw alone.
+    const plain = swing(cutAt(i, false), 'shin.l', [0, 0, 0.2]);
+    expect(distToSegment(plain.posed.prims[i]!.b, plain.head, plain.tail)).toBeGreaterThan(0.03);
+  });
+
+  it('is the identity at rest', () => {
+    const i = body.prims.findIndex(p => p.bone === 'shin.l' && len(sub(p.b, p.a)) > 0.1);
+    const cut = cutAt(i, true), out = applyRig(cut, bindRig(cut));
+    expect(len(sub(out.prims[i]!.a, cut.prims[i]!.a))).toBeLessThan(1e-9);
+    expect(len(sub(out.prims[i]!.b, cut.prims[i]!.b))).toBeLessThan(1e-9);
+  });
+});
