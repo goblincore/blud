@@ -944,6 +944,8 @@ async function bootstrap(): Promise<void> {
   let splashEvent: ImpactSplashEvent | null = null;
   // The splash shape's big elements: the procedural sprite cards, or baked blood sheets.
   let splashSprites: ImpactSplashSpriteMode = 'procedural';
+  // benchSplash's baseline: the splash layer hidden for the length of one run (draw() reads it).
+  let benchHideSplash = false;
   function setSplashSprites(mode: ImpactSplashSpriteMode): void {
     splashSprites = mode === 'sheets' ? 'sheets' : 'procedural';
     splashLayer.setSpriteMode(splashSprites);
@@ -1450,7 +1452,7 @@ async function bootstrap(): Promise<void> {
       updateDiag();
       return;
     }
-    splashLayer.setVisible(shape === 'splash');
+    splashLayer.setVisible(shape === 'splash' && !benchHideSplash);
     if (shape === 'splash') {
       // The sim is empty here, so the mist fade does nothing, but the
       // splash layer's own cards/membranes/mist carry the fade.
@@ -2478,14 +2480,19 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  /** Fenced frame time of the splash shape with `events` live events, for the given sprite mode. The events
+  /** Frame time of the splash shape with `events` live events, for the given sprite mode. The events
    *  share the wound origin and fan their directions, so cards overlap as a firefight's would.
+   *
+   *  Two clocks per frame. `medianMs`/`p90Ms` are the fenced wall time (draw to timestamp resolve), which in
+   *  headless Chrome is mostly the resolve's own latency and does not move with the cards. `gpu` is the scene
+   *  pass's GPU timestamp pair (schedule to completion), which does; it is null without the timestamp feature.
+   *  `layer: false` hides the whole splash layer for the run: the baseline to subtract.
    *
    *  It times the SURFACE comparison's splash shape, paused, so it forces those for the run, and it puts the
    *  lab back as it found it (comparison mode, shape, scenario, sprite mode, transport, the panel's selects)
    *  whether it resolves or rejects. With sprites 'sheets' it waits for the atlases first (`loadTimeoutMs`,
    *  default 5000) and rejects if they failed or never arrived, rather than time zero cards. */
-  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number; loadTimeoutMs?: number } = {}): Promise<Record<string, unknown>> {
+  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number; loadTimeoutMs?: number; layer?: boolean } = {}): Promise<Record<string, unknown>> {
     const before = { compareMode, shape, scenario, sprites: splashSprites, playing };
     try {
       playing = false;
@@ -2505,25 +2512,35 @@ async function bootstrap(): Promise<void> {
         const ev = splashLayer.emit(SPLASH_ORIGIN, [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 1], seed + i * 101, { profile: impactSplashPresets[splashPreset] });
         ev.time = Math.min(ev.lifetime, t);
       }
-      const timed = async (count: number): Promise<number[]> => {
+      benchHideSplash = o.layer === false;
+      const gpuMs: number[] = [];
+      const timed = async (count: number, keep: boolean): Promise<number[]> => {
         const out: number[] = [];
         for (let i = 0; i < count; i++) {
+          beginPassFrame();
           const t0 = performance.now();
           handle.drawOnce();
-          await handle.resolveGpu();
+          // collect() is the fence (the same timestamp resolve) and hands back the frame's pass samples
+          const samples = await passTiming.collect();
           out.push(performance.now() - t0);
+          if (keep && samples.length > 0) gpuMs.push(samples.reduce((a, smp) => a + smp.ms, 0));
         }
         return out;
       };
-      await timed(8);
-      const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)))).sort((x, y) => x - y);
+      await passTiming.collect();
+      await timed(8, false);
+      const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)), true)).sort((x, y) => x - y);
       const median = ms[Math.floor(ms.length / 2)]!;
+      gpuMs.sort((x, y) => x - y);
+      const q = (p: number): number => +gpuMs[Math.min(gpuMs.length - 1, Math.floor(gpuMs.length * p))]!.toFixed(4);
+      const gpu = gpuMs.length > 0 ? { frames: gpuMs.length, medianMs: q(0.5), p25Ms: q(0.25), p75Ms: q(0.75), minMs: q(0) } : null;
       // the sheet mesh keeps its last count while hidden, so only sheets mode has sheet cards to report
       const sheetCards = sprites === 'sheets'
         ? (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0
         : 0;
-      return { sprites, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3) };
+      return { sprites, layer: !benchHideSplash, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3), gpu };
     } finally {
+      benchHideSplash = false;
       // Back to the one lab event, then every piece of state the run touched, in dependency order: the
       // sprite mode, the shape (which re-simulates Current and forces the burst scenario), the scenario it
       // forced, the comparison mode (shutter needs the Current shape, which `before` then had), the transport.
