@@ -4,7 +4,7 @@ exports[`march.wgsl split golden > keeps every string export byte-identical 1`] 
 {
   "APPLY_BONES": "4c611b8478789b59f3ae79fd4851043ac0a2e6cc",
   "APPLY_CARVES": "4ee8e1e5282e147cb54af65435046ea8b2567b9a",
-  "APPLY_WOUNDS": "68dd340ad2feda21b2b8e0dfb73d35516b7afa2d",
+  "APPLY_WOUNDS": "cd9972f3bc5fb467e2db3a226c7657debd0caa87",
   "CALC_NORMAL": "6de75ca1647c2337dc5bfe193bc0bf52f1aa90db",
   "CHAR_MASK": "fc267b96416b005f974a7dbfa79e00fec32c3f49",
   "CONE_BEND": "e4bfcddb53fef770a36476d55267346ea71bd90b",
@@ -117,7 +117,7 @@ exports[`march.wgsl split golden > keeps every string export byte-identical 1`] 
   "WOUND_SHADOW": "2151c7d3774353131f1165826832053b2aa4322b",
   "WOUND_STEP_MUL": "num:0.6",
   "__HELPERS_count": "50",
-  "__HELPERS_joined": "e7e317d17deb94a59802479c9d71cc5d2f7911d4",
+  "__HELPERS_joined": "5d1107fc70d9152a42d5518ebd49ace7f7477548",
   "__export_names": "c801b6e915d9cd7094b82d692e6a98e966e880c6",
 }
 `;

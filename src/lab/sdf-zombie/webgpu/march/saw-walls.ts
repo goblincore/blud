@@ -46,12 +46,12 @@ export const WALL_SHADE_MODE: CrownMode = CROWN_MODE !== 'off' ? CROWN_MODE : SA
 
 /** The wall's shape, in KERFS (the cut's half-width at the skin) unless said. */
 export const SAW_WALL = {
-  height: 1.2, petalLo: 0.35, lobeFreq: 0.9, fingerFreq: 2.4,
+  height: 1.2, petalLo: 0.25, lobeFreq: 1.4, fingerFreq: 4.2,
   flare: 0.55, curl: 0.45, root: 1.1,
-  thickBase: 0.30, thickTip: 0.12, blend: 0.06,
-  entrySide: 1.5, otherPart: 0.8,
+  thickBase: 0.20, thickTip: 0.07, blend: 0.06,
+  entrySide: 2.4, otherPart: 1.2,
   throwBias: 0.25, flutter: 0.10, flutterHz: 14,
-  lipschitz: 0.7,
+  lipschitz: 0.6,
 } as const;
 
 /** The rise and settle on the wound's age (the crown's CROWN_MOTION, slower: a saw chews, it does not splash). */
@@ -73,12 +73,14 @@ export function sawWallPeakHeight(kerf: number): number {
 }
 
 /** How far from the cut's anchor (m) a wall can reach: along to the slot's end, out to the tip's lean and curl plus
- *  thickness and blend, up to the peak height plus thickness. The march's per-wound reach for a cut is 2 half-lengths
- *  (fields/wounds.wgsl.ts); a test pins the margin. */
+ *  thickness and blend, up to the peak height plus thickness PLUS the `otherPart` slack (swUp is floored by
+ *  swAx - kerf x otherPart, so where the skin stands proud of the chord plane the wall's foot can sit that far above
+ *  the plane before the cut's own plane takes over). The march's per-wound reach for a cut is 2 half-lengths
+ *  (fields/wounds.wgsl.ts); a test pins the margin, and that margin is what caps `otherPart`. */
 export function sawWallReach(halfLen: number, kerf: number): number {
   const w = SAW_WALL, h = sawWallPeakHeight(kerf);
   const out = kerf * (w.root + w.thickBase + 4 * w.blend) + h * (w.flare + w.curl);
-  const up = h + kerf * w.thickBase;
+  const up = h + kerf * (w.thickBase + w.otherPart);
   return Math.hypot(halfLen, out, up);
 }
 
