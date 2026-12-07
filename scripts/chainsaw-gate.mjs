@@ -39,8 +39,9 @@ const CDP = Number(process.argv[3] ?? 9247);
 const OUT = process.env.OUT ?? "docs/dev-notes/2026-12-06-chainsaw/gate";
 const W = Number(process.env.W ?? 1280), H = Number(process.env.H ?? 800);
 const SAW_PLAIN = process.env.SAW_PLAIN === "1";
-/** Pinned wall age (s) for the stills: past the rise and most of the ring (saw-walls.ts SAW_WALL_MOTION). */
-const SAW_AGE = 0.6;
+/** Pinned wall age (s) for the stills: past the rise and most of the ring (saw-walls.ts SAW_WALL_MOTION). SAW_AGE=0.2
+ *  (env) is the overshoot's peak: the tallest wall, for a look at its silhouette. */
+const SAW_AGE = Number(process.env.SAW_AGE ?? 0.6);
 const QUERY = `seed=1&frozen=1&vhs=off&loader=0&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
 const SUFFIX = SAW_PLAIN ? "-plain" : "";
 const EYE_H = 1.62;
