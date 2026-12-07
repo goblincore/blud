@@ -12,7 +12,7 @@ connected torn piece where the other two looks are fragments, and that is all th
 A headless Blender script (`scripts/blood-sheet-bake.py`) simulates one burst of liquid and packs two views of it
 (side, front) into 32-frame atlases of normal, thickness and coverage (`public/assets/lab/blood-sheets/`). In the
 lab, a hit plays that flipbook on one large lit card (two for an explosion-style hit) in place of the impact
-splash's procedural sprite cards; the rest of the splash layer (crown, strands, droplets) still draws. It is a
+splash's procedural sprite cards; the rest of the splash layer (droplets and mist; the strand sheet and membranes were already hidden) still draws. It is a
 second sprite mode of the splash layer, built only when first asked for. Lab only: the game is untouched.
 
 To see it: `npx vite`, open `/sdf-blood-compare.html`, shape `Impact splash`, sprites `Baked sheets`.

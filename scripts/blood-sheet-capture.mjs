@@ -14,7 +14,7 @@
 //
 // COST. Also times the splash with eight live events: the splash layer hidden (the baseline), procedural sprites,
 // sheets, interleaved over several rounds. The clock that counts is the scene pass's GPU timestamp pair; the fenced
-// wall time is recorded beside it but in headless Chrome it is ~60 ms of timestamp-resolve latency whatever is drawn.
+// wall time is recorded beside it but in headless Chrome it is ~41 ms of timestamp-resolve latency whatever is drawn.
 // The spread between rounds of the SAME mode is the noise; a difference smaller than that is reported as not resolved.
 //
 //   node scripts/blood-sheet-capture.mjs [outDir] [--slowmo] [--shots-only]
