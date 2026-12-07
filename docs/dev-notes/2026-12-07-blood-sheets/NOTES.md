@@ -233,3 +233,71 @@ ropes in frames 9 to 18, beads and a few breaks from frame 18. What is still wro
 appearing; the root is a crowded pile of overlapping films late on; no single clear tail; the expansion is close
 to self-similar scaling; most tips are blunt caps; the front view shows some straight film edges. The numbers,
 gates and cost above were measured on the FLUID sheet and have not been re-run for this burst.
+
+## Update, same day: falling and landing
+
+The owner's read of the ropes in motion: good in general, but the burst hung at the wound and faded in the air.
+It now falls, reaches the floor and leaves blood there. Lab only; the game does not select sheets and is not wired.
+
+What was built:
+
+- **The card falls.** `sheetFallDrop(age)` in `blood-sheet-cards.ts`: 0 for the first `fallDelay` (0.06 s), then
+  free fall along world -Y at `fallGravity` (5.0 m/s2, the blood sim's droplet gravity). Side, front and second
+  cards alike; a heavy hit's second card falls by its own later age. About 5 cm at 0.2 s, 1.0 m at 0.7 s.
+- **It does not fade in the air.** An event with a `floorY` plays its flipbook, holds the last frame and keeps
+  falling for the event's whole lifetime (1.15 s); a card wholly under the floor is dropped; `landFadeFrom`
+  (0.88 of the lifetime) is a fade for a sheet that is still in the air then (a wound more than about 2.3 m above its floor).
+  With no `floorY` the old fade over the last 20% of the flipbook stays.
+- **Contact.** The shader fades the liquid out over the last 7 cm above the floor (`bloodSheetFloorFade` in
+  `blood-sheet.wgsl.ts`, twin `bloodSheetFloorFadeCpu`, `BLOOD_SHEET_SHADE.floorBand`), by world height against
+  the event's floor. Without it the depth test cut the card on a straight line and it read as a picture sinking
+  into the floor. The floor height rides in the w of the `sheetRight` instance attribute: a ninth vertex buffer is
+  over WebGPU's limit of eight (the first try failed pipeline creation on exactly that).
+- **Landings.** The bake writes `impact-shed.json`: 54 pieces (27 rope points: the tip and two points behind it on
+  each of nine ropes; the 22 largest drops that enter the frame; the 4 largest scraps; the wound lump), each with a
+  radius, a first frame and its position in every frame it exists in, in cells (1 = the card's edge) from the
+  wound. `--shed-only` writes it without rendering (about a second); the atlases and sidecars are untouched.
+  `buildBloodSheetLandings(event, shed, meta)` places each piece with a camera-free basis (spray axis, the other
+  two axes rolled by a seeded angle, the first card's size and mirroring), drops it by the same fall, and returns
+  the time and place it crosses `floorY`; after the last frame a piece holds its place and keeps falling. A piece
+  that is gone before it reaches the floor (16 of the 54 break up or leave the cell) leaves nothing. Marks are 10
+  times the piece's radius across, kept in 0.045 to 0.30 m, times a seeded 0.8 to 1.25.
+- **Layer.** `emit(..., { floorY })`; `sheetLandings()` (the marks every live event has made up to its own
+  clock, stateless, so right under stepping and scrubbing) and `sheetLandingsOf(event)` (all of one event's, for a
+  host that schedules stains at emit time). The shed file loads with the atlases on the first switch to
+  `'sheets'`; without it the sheets draw and the landings are empty. In sheets mode the layer's small droplets and
+  mist fall with the sheet and stop at the floor; before that they hung at the wound after the sheet had landed.
+- **Lab.** The splash event carries `floorY: 0`, and each draw copies `sheetLandings()` into the blood view's floor
+  splats, so scrubbing back removes them and they stay while the event sits at its end.
+
+Motion check (`fall-motion.mp4`, 1920 x 640, 13.3 s: real speed three times, quarter speed twice;
+`fall-motion.gif`, 1200 x 400, 6.1 s; both local, not committed). Headless Chrome, event time stepped at 240 per
+second to 1.2 s, side, three-quarter and front cameras framed to include the floor; frames read at 1/30 s spacing.
+No shader, pipeline or console errors in the final run.
+
+- The burst leaves the wound, opens while it drops, and is on the floor between 0.73 and 0.87 s (the wound is
+  1.35 m up). The flipbook is still changing shape until 0.8 s, so for all but the last few frames the fall is not
+  a still picture moving; from 0.8 s to the floor it is a held frame.
+- Marks start at about 0.73 s under the lowest ropes and fill in over the next 0.12 s as the rest arrives. The
+  patch is about as wide as the burst was and lies out along the spray.
+- Nothing is left in the air after 0.87 s.
+
+What is still wrong:
+
+- **The marks are round discs.** The existing splat is a soft dark disc, so thirty-eight of them read as a patch
+  of spots, not as ropes that hit a floor: no streaks along the direction of travel, no pooled mass. Their
+  smaller sizes (down to 4.5 cm) are below the blood sim's own 10 to 30 cm; at the sim's range they fused into
+  what looked like a bunch of grapes. They are also much darker than the liquid that made them.
+- **From the front the marks and the picture disagree.** The front card is flat at the wound's depth, but the
+  pieces land out along the spray, toward a camera on the axis. So marks appear on the floor nearer the camera
+  than (on screen, below) the falling picture.
+- **The side card turns to face the camera; the marks do not.** The marks use a fixed seeded roll about the spray
+  axis, so which side of the axis a given rope's mark lies on does not follow the picture.
+- **It all falls as one rigid picture** once the flipbook has ended, and every part lands at the height the card
+  says, not at its own speed. The baked sag (the bake's own weak gravity, along the spray axis toward the wound)
+  is still in the frames and for a horizontal spray points sideways.
+- `fallDelay` was judged on stills only; 0.06 s keeps the root within 5 cm of the wound until 0.2 s. In the lab the
+  wound is 23 cm in front of the capsule anyway, so "attached" could not really be judged there.
+- A heavy hit's second card leaves no marks of its own. About 38 marks a hit would churn the game's 256-splat cap
+  under pellets: the game wiring should cap or thin them.
+- Not re-measured: cost (one more smoothstep per fragment, and up to 54 landings solved once per event).
