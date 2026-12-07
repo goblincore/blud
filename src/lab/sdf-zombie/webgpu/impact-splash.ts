@@ -966,6 +966,12 @@ export interface ImpactSplashLayer {
    *  'sheets', never before. The small droplets and the mist are drawn in both modes. */
   readonly spriteMode: ImpactSplashSpriteMode;
   setSpriteMode(mode: ImpactSplashSpriteMode): void;
+  /** The baked sheets' atlases are loaded, so 'sheets' mode draws cards. False before the first switch to
+   *  'sheets' (no view yet), while loading, and after a failed load. */
+  readonly sheetsReady: boolean;
+  /** The atlas load failed (logged once by the view; not retried), so 'sheets' mode draws no big shapes.
+   *  False before the first switch to 'sheets' and while loading. */
+  readonly sheetsFailed: boolean;
   setVisible(v: boolean): void;
   dispose(): void;
 }
@@ -1314,6 +1320,8 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig; s
         group.add(sheets.object);
       }
     },
+    get sheetsReady() { return sheets?.ready ?? false; },
+    get sheetsFailed() { return sheets?.failed ?? false; },
     setVisible(v: boolean) { group.visible = v; },
     dispose() {
       sheets?.dispose();

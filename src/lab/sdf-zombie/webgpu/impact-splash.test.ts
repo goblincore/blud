@@ -18,7 +18,7 @@
 // explicit isolation requirement that using this module never mutates the
 // shipped IMPACT_GOUT/WOUND_BLEED tables the "Current" slug depends on.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import {
   IMPACT_SPLASH_DISSOLVE_POINTS, IMPACT_SPLASH_DROPLET_STRIDE, IMPACT_SPLASH_MAX_DROPLETS,
@@ -30,6 +30,7 @@ import {
   type ImpactSplashFrame,
 } from './impact-splash';
 import { IMPACT_GOUT, WOUND_BLEED } from '../blood-sim';
+import { loadBloodSheets } from './blood-sheet-view';
 
 const ORIGIN = [0, 1.35, 0.55] as const;
 const UP = [0, 1, 0] as const;
@@ -557,5 +558,117 @@ describe('impact splash layer — sprite mode', () => {
     const mix = mesh.geometry.getAttribute('sheetMix');
     expect(mix.getZ(0)).toBeCloseTo(0.5, 5);
     layer.dispose();
+  });
+
+  it('reports neither ready nor failed before the sheet view exists, and while it loads', () => {
+    const layer = createImpactSplashLayer({ sheetLoad: never });
+    expect(layer.sheetsReady).toBe(false);
+    expect(layer.sheetsFailed).toBe(false);
+    layer.setSpriteMode('sheets');
+    expect(layer.sheetsReady).toBe(false);
+    expect(layer.sheetsFailed).toBe(false);
+    layer.dispose();
+  });
+
+  it('reports ready once the atlases arrive', async () => {
+    const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
+    const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const layer = createImpactSplashLayer({
+      sheetLoad: async () => ({
+        side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
+        front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
+      }),
+    });
+    layer.setSpriteMode('sheets');
+    await Promise.resolve(); await Promise.resolve();
+    expect(layer.sheetsReady).toBe(true);
+    expect(layer.sheetsFailed).toBe(false);
+    layer.dispose();
+  });
+
+  it('a rejecting loader gives sheetsFailed, logs once, and draws nothing', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const layer = createImpactSplashLayer({ sheetLoad: () => Promise.reject(new Error('HTTP 404')) });
+      layer.emit([0, 1.35, 0.55], [0, 1, 0], 12345).time = 0.3;
+      expect(() => layer.setSpriteMode('sheets')).not.toThrow();
+      await Promise.resolve(); await Promise.resolve();
+      expect(layer.sheetsFailed).toBe(true);
+      expect(layer.sheetsReady).toBe(false);
+      layer.sync(cam());
+      // selecting the mode again does not start a second load or a second log
+      layer.setSpriteMode('procedural'); layer.setSpriteMode('sheets');
+      await Promise.resolve(); await Promise.resolve();
+      layer.sync(cam());
+      expect((layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh).count).toBe(0);
+      expect(spy).toHaveBeenCalledTimes(1);
+      layer.dispose();
+    } finally { spy.mockRestore(); }
+  });
+
+  it('a loader that throws synchronously is a failed load, not a throw out of setSpriteMode', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const layer = createImpactSplashLayer({ sheetLoad: () => { throw new Error('no loader here'); } });
+      expect(() => layer.setSpriteMode('sheets')).not.toThrow();
+      expect(layer.spriteMode).toBe('sheets');
+      await Promise.resolve(); await Promise.resolve();
+      expect(layer.sheetsFailed).toBe(true);
+      expect(layer.sheetsReady).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(1);
+      layer.dispose();
+    } finally { spy.mockRestore(); }
+  });
+});
+
+describe('blood sheets — the default atlas loader', () => {
+  const sidecar = (view: string) => ({
+    version: 1, burst: 'impact', view, cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9,
+    anchor: view === 'side' ? [0.5, 0.1] : [0.5, 0.5],
+  });
+  /** A fetch that serves both sidecars and both PNGs, except the URLs in `missing` (HTTP 404). */
+  const stubNetwork = (missing: string[] = []) => {
+    const bitmaps: { close: ReturnType<typeof vi.fn> }[] = [];
+    const bitmapOptions: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (missing.some((m) => url.endsWith(m))) return { ok: false, status: 404 };
+      if (url.endsWith('.json')) return { ok: true, status: 200, json: async () => sidecar(url.includes('-side') ? 'side' : 'front') };
+      return { ok: true, status: 200, blob: async () => ({ png: url }) };
+    });
+    vi.stubGlobal('createImageBitmap', async (_blob: unknown, options: unknown) => {
+      const b = { width: 2048, height: 1024, close: vi.fn() };
+      bitmaps.push(b); bitmapOptions.push(options);
+      return b;
+    });
+    return { bitmaps, bitmapOptions };
+  };
+
+  it('decodes the atlases as straight-alpha, unconverted bitmaps and uploads them as data', async () => {
+    const { bitmaps, bitmapOptions } = stubNetwork();
+    try {
+      const l = await loadBloodSheets();
+      expect(bitmaps).toHaveLength(2);
+      for (const o of bitmapOptions) expect(o).toMatchObject({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      for (const s of [l.side, l.front]) {
+        expect(s.tex.colorSpace).toBe(THREE.NoColorSpace);
+        expect(s.tex.premultiplyAlpha).toBe(false);
+        expect(s.tex.flipY).toBe(true);          // sheetCellUv's row order
+        expect(s.tex.generateMipmaps).toBe(false);
+      }
+      expect(l.side.meta.view).toBe('side');
+      expect(l.front.meta.view).toBe('front');
+      // disposing a texture releases its bitmap
+      l.side.tex.dispose(); l.front.tex.dispose();
+      for (const b of bitmaps) expect(b.close).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('disposes the atlas that loaded when its sibling fails', async () => {
+    const { bitmaps } = stubNetwork(['impact-front.png']);
+    try {
+      await expect(loadBloodSheets()).rejects.toThrow(/impact-front.*404/);
+      expect(bitmaps).toHaveLength(1);
+      expect(bitmaps[0]!.close).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

@@ -31,22 +31,39 @@ export function loadBloodSheets(burst = 'impact', base = '/assets/lab/blood-shee
     if (!res.ok) throw new Error(`blood sheet sidecar ${burst}-${view}: HTTP ${res.status}`);
     const meta = parseBloodSheetMeta(await res.json());
     if (meta.view !== view) throw new Error(`blood sheet sidecar ${burst}-${view}: is the ${meta.view} view`);
-    const tex = await new THREE.TextureLoader().loadAsync(`${base}/${burst}-${view}.png`);
-    // DATA, not colour: no sRGB decode (body-normal-load.ts does the same). flipY stays at its default
-    // (true), which sheetCellUv assumes. Not premultiplied: RGB must survive where coverage is low.
+    const png = await fetch(`${base}/${burst}-${view}.png`);
+    if (!png.ok) throw new Error(`blood sheet atlas ${burst}-${view}: HTTP ${png.status}`);
+    // DATA, not colour, and RGB must survive where coverage is low or zero (RG is the normal, 128 = 0, even
+    // where A is 0). So the decode is asked for straight alpha and no colour conversion explicitly: a
+    // premultiplied decode zeroes RG at A = 0 and quantises it at low A, which a bilinear sample at the
+    // sheet's rim turns into a false one-sided fringe. An <img> upload leaves that to the browser (Chrome
+    // 158 keeps the bytes, measured; nothing promises it).
+    const bitmap = await createImageBitmap(await png.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const tex = new THREE.Texture(bitmap);
+    // No sRGB decode (body-normal-load.ts does the same). flipY stays at its default (true), which
+    // sheetCellUv assumes: the WebGPU backend flips an ImageBitmap on upload exactly as it flips an <img>
+    // (the bitmap itself is decoded unflipped; three's "flipY is ignored for bitmaps" note is the WebGL one).
     tex.colorSpace = THREE.NoColorSpace;
     tex.premultiplyAlpha = false;
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
     tex.generateMipmaps = false; tex.needsUpdate = true;
+    tex.addEventListener('dispose', () => bitmap.close());
     return { tex, meta };
   };
-  return Promise.all([one('side'), one('front')]).then(([side, front]) => ({ side, front }));
+  // Settle both before deciding, so an atlas that loaded is disposed when its sibling failed.
+  return Promise.allSettled([one('side'), one('front')]).then(([side, front]) => {
+    if (side.status === 'fulfilled' && front.status === 'fulfilled') return { side: side.value, front: front.value };
+    for (const r of [side, front]) if (r.status === 'fulfilled') r.value.tex.dispose();
+    throw (side.status === 'rejected' ? side : front as PromiseRejectedResult).reason;
+  });
 }
 
 export interface BloodSheetView {
   readonly object: THREE.Object3D;
   /** True once the atlases are in; false while loading or if loading failed. */
   readonly ready: boolean;
+  /** True once the load has failed (logged once). It is not retried: the view then draws nothing for good. */
+  readonly failed: boolean;
   /** Cards drawn by the last sync. */
   readonly cardCount: number;
   sync(events: readonly BloodSheetEventIn[], camera: THREE.Camera): void;
@@ -122,13 +139,20 @@ export function createBloodSheetView(
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   let disposed = false;
-  load().then((l) => {
+  let failed = false;
+  // A loader that throws before returning its promise is a failed load like any other.
+  let loading: Promise<LoadedBloodSheets>;
+  try { loading = Promise.resolve(load()); } catch (err) { loading = Promise.reject(err); }
+  loading.then((l) => {
     if (disposed) { l.side.tex.dispose(); l.front.tex.dispose(); return; }
     loaded = l;
     sideTex0.value = l.side.tex; sideTex1.value = l.side.tex;
     frontTex0.value = l.front.tex; frontTex1.value = l.front.tex;
     material.needsUpdate = true;
-  }).catch((err: unknown) => { console.error('blood sheets: atlases failed to load; drawing none', err); });
+  }).catch((err: unknown) => {
+    failed = true;
+    console.error('blood sheets: atlases failed to load; drawing none', err);
+  });
 
   const m = new THREE.Matrix4();
   const vr = new THREE.Vector3(), vu = new THREE.Vector3(), vf = new THREE.Vector3();
@@ -139,6 +163,7 @@ export function createBloodSheetView(
   return {
     object: mesh,
     get ready() { return loaded !== null; },
+    get failed() { return failed; },
     get cardCount() { return count; },
     sync(events, camera) {
       if (!loaded) { mesh.count = 0; count = 0; return; }

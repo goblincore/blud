@@ -948,6 +948,26 @@ async function bootstrap(): Promise<void> {
     splashSprites = mode === 'sheets' ? 'sheets' : 'procedural';
     splashLayer.setSpriteMode(splashSprites);
     if (splashSpritesSelect) splashSpritesSelect.value = splashSprites;
+    watchSheetLoad();
+  }
+  // The atlases load in the background and the layer has no load event, so a PAUSED page would keep showing
+  // the frame drawn before they arrived. One redraw the first time they are seen loaded fixes that; the
+  // watch below polls for it, and anything that reads readiness calls noteSheetsLoaded itself.
+  let sheetsShown = false;
+  let sheetWatch: ReturnType<typeof setInterval> | null = null;
+  function noteSheetsLoaded(): boolean {
+    if (splashLayer.sheetsReady && !sheetsShown) {
+      sheetsShown = true;
+      if (!playing) handle.drawOnce();
+    }
+    return splashLayer.sheetsReady;
+  }
+  function watchSheetLoad(): void {
+    if (sheetWatch !== null || sheetsShown || splashSprites !== 'sheets') return;
+    sheetWatch = setInterval(() => {
+      if (!noteSheetsLoaded() && !splashLayer.sheetsFailed) return;
+      clearInterval(sheetWatch!); sheetWatch = null;
+    }, 100);
   }
 
   /** (Re)build the splash event and pose it at the shared event time. */
@@ -978,6 +998,7 @@ async function bootstrap(): Promise<void> {
 
   function setShape(next: ShapeId): void {
     shape = next;
+    if (shapeSelect) shapeSelect.value = shape;
     if (shape === 'splash') {
       // The splash is its own event, not a re-render of the sim: clear the
       // sim so the current slug's droplets, mist and floor splats cannot be
@@ -1764,6 +1785,8 @@ async function bootstrap(): Promise<void> {
   let filterSelect: HTMLSelectElement | null = null;
   let scenarioSelect: HTMLSelectElement | null = null;
   let splashSpritesSelect: HTMLSelectElement | null = null;
+  let shapeSelect: HTMLSelectElement | null = null;
+  let modeSelect: HTMLSelectElement | null = null;
 
   // --- comparison MODE: surface/shape (existing) vs shutter (task 1) ------
   let shutterRefSelect: HTMLSelectElement | null = null;
@@ -1784,19 +1807,22 @@ async function bootstrap(): Promise<void> {
     if (fpsRow) fpsRow.style.display = exposureMode === 'angle' ? '' : 'none';
   }
 
-  row('mode', select(
+  /** Switch the comparison axis (state, labels and the panel's select; the caller redraws). */
+  function setCompareMode(m: CompareMode): void {
+    compareMode = m === 'shutter' ? 'shutter' : 'surface';
+    // The shutter reference resolves the CURRENT sim; the splash is a
+    // separate shape, so entering shutter mode selects Current.
+    if (compareMode === 'shutter' && shape === 'splash') setShape('current');
+    if (modeSelect) modeSelect.value = compareMode;
+    refreshShutterLabels();
+    updateDiag();
+  }
+  modeSelect = select(
     [{ id: 'surface', label: 'Surface / shape (existing)' }, { id: 'shutter', label: 'Shutter (exposure)' }],
     compareMode,
-    (m) => {
-      compareMode = m as CompareMode;
-      // The shutter reference resolves the CURRENT sim; the splash is a
-      // separate shape, so entering shutter mode selects Current.
-      if (compareMode === 'shutter' && shape === 'splash') setShape('current');
-      refreshShutterLabels();
-      updateDiag();
-      if (!playing) handle.drawOnce();
-    },
-  ));
+    (m) => { setCompareMode(m as CompareMode); if (!playing) handle.drawOnce(); },
+  );
+  row('mode', modeSelect);
 
   // SHUTTER AXIS — independent of surface/shape/filter. Sharp, the sampled
   // oracle and the efficient candidate are all selectable; selection is never
@@ -1912,9 +1938,10 @@ async function bootstrap(): Promise<void> {
   // SHAPE first: Current slug vs the procedural Impact splash. This is a shape
   // choice, not a filter choice, and it is independent of the reconstruction
   // variants below it.
-  row('shape', select(SHAPES, shape, (s) => {
+  shapeSelect = select(SHAPES, shape, (s) => {
     setShape(s); if (!playing) handle.drawOnce();
-  }));
+  });
+  row('shape', shapeSelect);
   // The splash shape's big elements: the procedural sprite cards, or baked blood sheets
   // (spec 2026-12-07-blood-sheet-flipbooks). Applies to shape 'splash' only.
   splashSpritesSelect = select(
@@ -2439,39 +2466,81 @@ async function bootstrap(): Promise<void> {
     };
   }
 
-  /** Fenced frame time of the splash shape with `events` live events, for the given sprite mode. The events
-   *  share the wound origin and fan their directions, so cards overlap as a firefight's would. */
-  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number } = {}): Promise<Record<string, unknown>> {
-    if (shape !== 'splash') setShape('splash');
-    if (o.sprites) setSplashSprites(o.sprites);
-    playing = false;
-    handle.setLoopRunning(false);
-    const n = Math.max(1, Math.min(8, Math.floor(o.events ?? 8)));
-    const t = Math.max(0, o.eventTime ?? SPLASH_CROWN_SEC);
-    // draw() re-syncs the layer from its own event list and never re-emits, so these stay posed at `t`.
-    splashLayer.clear();
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const ev = splashLayer.emit(SPLASH_ORIGIN, [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 1], seed + i * 101, { profile: impactSplashPresets[splashPreset] });
-      ev.time = Math.min(ev.lifetime, t);
+  /** Resolves once the baked sheets' atlases are loaded. Rejects at once if the load failed, or after
+   *  `timeoutMs` if it has not finished. Only meaningful after a switch to 'sheets' (which starts the load). */
+  async function whenSheetsLoaded(timeoutMs: number): Promise<void> {
+    const t0 = performance.now();
+    for (;;) {
+      if (splashLayer.sheetsFailed) throw new Error('blood sheets: the atlases failed to load (see the console error)');
+      if (noteSheetsLoaded()) return;
+      if (performance.now() - t0 > timeoutMs) throw new Error(`blood sheets: the atlases did not load within ${timeoutMs} ms`);
+      await new Promise((r) => setTimeout(r, 50));
     }
-    const timed = async (count: number): Promise<number[]> => {
-      const out: number[] = [];
-      for (let i = 0; i < count; i++) {
-        const t0 = performance.now();
-        handle.drawOnce();
-        await handle.resolveGpu();
-        out.push(performance.now() - t0);
+  }
+
+  /** Fenced frame time of the splash shape with `events` live events, for the given sprite mode. The events
+   *  share the wound origin and fan their directions, so cards overlap as a firefight's would.
+   *
+   *  It times the SURFACE comparison's splash shape, paused, so it forces those for the run, and it puts the
+   *  lab back as it found it (comparison mode, shape, scenario, sprite mode, transport, the panel's selects)
+   *  whether it resolves or rejects. With sprites 'sheets' it waits for the atlases first (`loadTimeoutMs`,
+   *  default 5000) and rejects if they failed or never arrived, rather than time zero cards. */
+  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number; loadTimeoutMs?: number } = {}): Promise<Record<string, unknown>> {
+    const before = { compareMode, shape, scenario, sprites: splashSprites, playing };
+    try {
+      playing = false;
+      handle.setLoopRunning(false);
+      // Shutter mode draws the Current sim's exposure references and hides the splash layer entirely.
+      if (compareMode !== 'surface') setCompareMode('surface');
+      if (shape !== 'splash') setShape('splash');
+      if (o.sprites) setSplashSprites(o.sprites);
+      const sprites = splashSprites;
+      if (sprites === 'sheets') await whenSheetsLoaded(Math.max(0, o.loadTimeoutMs ?? 5000));
+      const n = Math.max(1, Math.min(8, Math.floor(o.events ?? 8)));
+      const t = Math.max(0, o.eventTime ?? SPLASH_CROWN_SEC);
+      // draw() re-syncs the layer from its own event list and never re-emits, so these stay posed at `t`.
+      splashLayer.clear();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const ev = splashLayer.emit(SPLASH_ORIGIN, [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 1], seed + i * 101, { profile: impactSplashPresets[splashPreset] });
+        ev.time = Math.min(ev.lifetime, t);
       }
-      return out;
-    };
-    await timed(8);
-    const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)))).sort((x, y) => x - y);
-    const median = ms[Math.floor(ms.length / 2)]!;
-    const sheetCards = (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0;
-    resetSplash();
-    handle.drawOnce();
-    return { sprites: splashSprites, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3) };
+      const timed = async (count: number): Promise<number[]> => {
+        const out: number[] = [];
+        for (let i = 0; i < count; i++) {
+          const t0 = performance.now();
+          handle.drawOnce();
+          await handle.resolveGpu();
+          out.push(performance.now() - t0);
+        }
+        return out;
+      };
+      await timed(8);
+      const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)))).sort((x, y) => x - y);
+      const median = ms[Math.floor(ms.length / 2)]!;
+      // the sheet mesh keeps its last count while hidden, so only sheets mode has sheet cards to report
+      const sheetCards = sprites === 'sheets'
+        ? (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0
+        : 0;
+      return { sprites, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3) };
+    } finally {
+      // Back to the one lab event, then every piece of state the run touched, in dependency order: the
+      // sprite mode, the shape (which re-simulates Current and forces the burst scenario), the scenario it
+      // forced, the comparison mode (shutter needs the Current shape, which `before` then had), the transport.
+      resetSplash();
+      setSplashSprites(before.sprites);
+      if (shape !== before.shape) setShape(before.shape);
+      if (scenario !== before.scenario) {
+        scenario = before.scenario;
+        if (scenarioSelect) scenarioSelect.value = scenario;
+        if (shape === 'current') simulateCurrentTo(eventTime); else clearSim();
+      }
+      if (compareMode !== before.compareMode) setCompareMode(before.compareMode);
+      playing = before.playing;
+      handle.setLoopRunning(playing);
+      updateDiag();
+      if (!playing) handle.drawOnce();
+    }
   }
 
   // --- global API --------------------------------------------------------
@@ -2490,15 +2559,14 @@ async function bootstrap(): Promise<void> {
     },
     setShape: (s: ShapeId) => { setShape(s); if (!playing) handle.drawOnce(); },
     /** The splash shape's sprite mode: 'procedural' cards or baked 'sheets'. The atlases load on the first
-     *  switch to 'sheets'; poll `splashSheetsReady()` before capturing. */
+     *  switch to 'sheets'; poll `splashSheetsReady()` (and `splashSheetsFailed()`) before capturing. */
     setSplashSprites: (m: ImpactSplashSpriteMode) => { setSplashSprites(m); if (!playing) handle.drawOnce(); },
-    /** True once a draw has put at least one sheet card on screen (needs a live event; it re-draws while
-     *  paused so a poll picks up the atlases arriving). */
-    splashSheetsReady: () => {
-      const sheetCount = () => (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0;
-      if (sheetCount() === 0 && splashSprites === 'sheets' && shape === 'splash' && !playing) handle.drawOnce();
-      return sheetCount() > 0;
-    },
+    /** True once the baked sheets' atlases are loaded (false before the first switch to 'sheets'). It says
+     *  nothing about whether a card is on screen: that also needs the splash shape, the surface comparison
+     *  mode and an event inside the flipbook's run. A paused page is redrawn once when the atlases arrive. */
+    splashSheetsReady: () => noteSheetsLoaded(),
+    /** True once the atlas load has failed (404, bad sidecar; the error is in the console). Not retried. */
+    splashSheetsFailed: () => splashLayer.sheetsFailed,
     benchSplash,
     setSplashTime: (t: number) => {
       if (!Number.isFinite(t)) return;
@@ -2621,9 +2689,7 @@ async function bootstrap(): Promise<void> {
     },
     /** Switch the comparison axis. 'shutter' resolves the Current sim. */
     setMode: (m: CompareMode) => {
-      compareMode = m;
-      if (compareMode === 'shutter' && shape === 'splash') setShape('current');
-      refreshShutterLabels(); updateDiag();
+      setCompareMode(m);
       if (!playing) handle.drawOnce();
     },
     /**
@@ -2715,6 +2781,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pagehide', () => {
     bloodView.dispose();
     gooLayer.dispose();
+    if (sheetWatch !== null) { clearInterval(sheetWatch); sheetWatch = null; }
     splashLayer.dispose();
     rtA.dispose(); rtB.dispose();
     refAccum.dispose(); refScene.dispose();
