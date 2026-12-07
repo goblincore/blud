@@ -32,6 +32,7 @@ import {
 import { IMPACT_GOUT, WOUND_BLEED } from '../blood-sim';
 import { loadBloodSheets, loadBloodSheetShed } from './blood-sheet-view';
 import { BLOOD_SHEET_TUNING } from '../blood-sheet-cards';
+import { IMPACT_MIST } from '../impact-mist';
 
 const ORIGIN = [0, 1.35, 0.55] as const;
 const UP = [0, 1, 0] as const;
@@ -753,6 +754,117 @@ describe('impact splash layer — sheet landings', () => {
     };
     expect(await count()).toMatchObject({ n: 0 });
     expect(await count(0.5)).toEqual({ n: 1, floor: 0.5 });
+  });
+});
+
+describe('impact splash layer — an event\'s mix layers', () => {
+  const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const sheetLoad = async () => ({
+    side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
+    front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
+  });
+  const still = (z: number) => ({ kind: 'drop' as const, r: 0.02, first: 0, path: Array.from({ length: 32 }, () => [0, 0, z]).flat() });
+  const shed = { version: 1 as const, burst: 'impact', frames: 32, fps: 40, pieces: [still(0), still(0.4)] };
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const cam = () => { const c = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); c.position.set(3, 1.35, 0.55); c.updateMatrixWorld(); return c; };   // square on to the spray: side cards only
+  const all = { sheets: 'single' as const, sheetScale: 1, droplets: true, mist: 0, marks: true };
+  const sheetsOf = (layer: ReturnType<typeof createImpactSplashLayer>) => layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh;
+
+  it('an event has no layers key unless it was emitted with one, and keeps a copy of what it was given', () => {
+    expect('layers' in createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1, { floorY: 0 })).toBe(false);
+    const given = { ...all, mist: 1 };
+    const ev = createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1, { floorY: 0, layers: given });
+    expect(ev.layers).toEqual(given);
+    expect(ev.layers).not.toBe(given);
+    expect(ev.floorY).toBe(0);
+  });
+
+  it('sheets off draws no card, single one, heavy two, and the size multiplier scales the card', async () => {
+    const run = async (layers: typeof all | { sheets: 'off' | 'single' | 'heavy'; sheetScale: number; droplets: boolean; mist: number; marks: boolean }) => {
+      const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345, { floorY: 0, layers }).time = 0.3;
+      layer.setSpriteMode('sheets');
+      await settle();
+      layer.sync(cam());
+      const mesh = sheetsOf(layer);
+      const out = { n: mesh.count, edge: Math.hypot(mesh.instanceMatrix.array[0]!, mesh.instanceMatrix.array[1]!, mesh.instanceMatrix.array[2]!) };
+      layer.dispose();
+      return out;
+    };
+    expect((await run({ ...all, sheets: 'off' })).n).toBe(0);
+    const one = await run(all);
+    expect(one.n).toBe(1);
+    expect((await run({ ...all, sheets: 'heavy' })).n).toBe(2);
+    const big = await run({ ...all, sheetScale: 2 });
+    expect(big.edge).toBeCloseTo(one.edge * 2, 5);
+  });
+
+  it('a heavy card comes from the layers, not from the profile, when an event has them', async () => {
+    const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+    layer.emit([0, 1.35, 0.55], [0, 0, 1], 1, { floorY: 0, layers: all, profile: { style: 'explosion' } }).time = 0.3;
+    layer.setSpriteMode('sheets');
+    await settle();
+    layer.sync(cam());
+    expect(sheetsOf(layer).count).toBe(1);
+    layer.dispose();
+  });
+
+  it('marks off, or no baked burst, leaves no landings; marks on leaves them, spread by the size', async () => {
+    const landings = async (layers: typeof all | { sheets: 'off'; sheetScale: number; droplets: boolean; mist: number; marks: boolean }) => {
+      const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      const ev = layer.emit([0, 0.5, 0], [0, 1, 0], 12345, { floorY: 0, layers });
+      layer.setSpriteMode('sheets');
+      await settle();
+      ev.time = ev.lifetime;
+      const out = layer.sheetLandings().slice();
+      layer.dispose();
+      return out;
+    };
+    expect(await landings(all)).toHaveLength(2);
+    expect(await landings({ ...all, marks: false })).toEqual([]);
+    expect(await landings({ ...all, sheets: 'off' })).toEqual([]);
+    // the piece 0.4 cells up the spray starts higher on a larger card, so it lands later
+    expect((await landings({ ...all, sheetScale: 2 }))[1]!.time).toBeGreaterThan((await landings(all))[1]!.time);
+  });
+
+  it('droplets off draws no small droplets (and none of their faint mist)', () => {
+    const count = (droplets: boolean) => {
+      const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345, { layers: { ...all, droplets } }).time = 0.3;
+      layer.sync(cam());
+      const mistQuads = layer.object.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).geometry.type === 'PlaneGeometry' && o.renderOrder === 3) as THREE.InstancedMesh[];
+      const out = { droplets: layer.dropletCount, mist: mistQuads.reduce((a, q) => a + q.count, 0) };
+      layer.dispose();
+      return out;
+    };
+    expect(count(true).droplets).toBeGreaterThan(0);
+    expect(count(false)).toEqual({ droplets: 0, mist: 0 });
+  });
+
+  it('builds the mist cloud only for an event that asks for one, and draws its puffs behind and in front', () => {
+    const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+    const plain = layer.emit([0, 1.35, 0.55], [0, 0, 1], 1); plain.time = 0.05;
+    layer.sync(cam());
+    expect(layer.object.getObjectByName('impact-mist')).toBeUndefined();
+    expect(layer.mistPuffCount).toBe(0);
+    const misty = layer.emit([0, 1.35, 0.55], [0, 0, 1], 2, { layers: { ...all, mist: 1 } }); misty.time = 0.05;
+    layer.sync(cam());
+    const back = layer.object.getObjectByName('impact-mist-back') as THREE.InstancedMesh;
+    const front = layer.object.getObjectByName('impact-mist-front') as THREE.InstancedMesh;
+    expect(back.count).toBe(IMPACT_MIST.back);
+    expect(front.count).toBe(IMPACT_MIST.front);
+    expect(layer.mistPuffCount).toBe(IMPACT_MIST.back + IMPACT_MIST.front);
+    // the order is the look: the cloud frames the baked sheets (order 2), the veil is over them
+    expect(back.renderOrder).toBeLessThan(2);
+    expect(front.renderOrder).toBeGreaterThan(2);
+    expect((back.material as THREE.Material).depthWrite).toBe(false);
+    expect((back.material as THREE.Material).transparent).toBe(true);
+    // scrubbed past the cloud's life: nothing left to draw
+    misty.time = 1.0;
+    layer.sync(cam());
+    expect(layer.mistPuffCount).toBe(0);
+    layer.dispose();
   });
 });
 
