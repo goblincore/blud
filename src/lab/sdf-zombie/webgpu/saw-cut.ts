@@ -1,0 +1,156 @@
+// src/lab/sdf-zombie/webgpu/saw-cut.ts
+//
+// THE CHAINSAW'S GROWING CUT (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 4; milestone 2a).
+// Pure. A bite owns ONE open cut on a body. Each tick in contact the bar's contact point (in the BODY's frame, so a
+// body that turns under the bar does not smear it) extends the cut along the drag and deepens it; the blade plane
+// holds the drag and the bar, and is level while the saw is held still. The drag's direction is LATCHED the first time
+// the drag reaches SAW_CUT.minDrag, and the cut only ever grows along it (dragging out and back keeps the long cut).
+// Past CUT.maxLen the cut closes and the next opens where it ended, at most SAW_CUT.cutsPerBite a bite; a bar that
+// leaves the open cut has STRAYED, and the bite is over. game-chainsaw.ts stamps and rewrites the wound.
+import { CUT, type CutCalibre } from '../cut-wound';
+import type { Vec3 } from '../types';
+import { levelNormal } from './saw-contact';
+
+export const SAW_CALIBRE: Omit<CutCalibre, 'depth'> = { kerf: 0.035, lip: 1.1 };
+
+/** `pullStop` (eye to the contact, m) was 0.45, which no bite on a chest reaches: the player's step stops at a body's
+ *  box with the contact 0.50 m off, and crowd separation holds a staggered body 0.76 m off (root to root), the contact
+ *  0.62 to 0.71 m off. Below those the pull never let go and walked the held body backwards at the pull's pace (the
+ *  gate's scenario H: 0.92 m in 0.6 s). 0.75 stops the player short of both (scripts/chainsaw-gate.mjs, H and P). */
+/** `startLen` was 0.10: cut-wound.ts stampCut clamps the kerf to CUT_SHADE.kerfPerHalfLen (0.3) x the half-length and
+ *  the depth to maxDepthPerHalfLen (1.4) x the half-length, so a 0.10 m slot got a 0.015 m kerf (narrower than the
+ *  axe's) and 0.07 m of depth. 0.24 gives the saw's full 0.035 kerf and CUT.maxDepth. `goutSec` was 0.2. */
+export const SAW_CUT = {
+  depthRate: 0.25, startDepth: 0.02, startLen: 0.24, minDrag: 0.02, cutsPerBite: 3,
+  regrowSec: 1 / 30,
+  beatSec: 0.1, judderM: 0.012, meterPerSec: 0.5, heavySec: 0.5, heavyGain: 0.5, goutSec: 0.5,
+  pull: 0.35, pullStop: 0.75,
+} as const;
+
+/** FLESH OFF THE SAW (chainsaw milestone 2c): small torn chunks thrown from the cut while the chain is in it
+ *  (game-bleed.ts throwSawFlesh, the meat meshes of game-meat-gib.ts in their own pool). */
+export const SAW_FLESH = {
+  /** One throw this often (s), the first this soon after the cut opens. */
+  everySec: 0.22, firstSec: 0.12,
+  /** Chunks per throw. */
+  count: 1,
+  /** flesh-bits.ts fleshBits `scale`: a radius of 1.2 to 2 cm, drawn 6 to 8 cm across (game-meat-gib meatSize). */
+  scale: 0.4,
+  /** The most throws one tick may owe (a hitch must not empty the pool in one frame). */
+  maxPerTick: 2,
+} as const;
+
+/** The flesh clock: `since` seconds since the last throw, stepped by `dt`. `n` throws are due. */
+export function fleshDue(since: number, dt: number): { n: number; since: number } {
+  if (!(dt > 0) || !Number.isFinite(dt)) return { n: 0, since };
+  const t = since + dt;
+  const owed = Math.floor(t / SAW_FLESH.everySec);
+  if (owed <= 0) return { n: 0, since: t };
+  return { n: Math.min(owed, SAW_FLESH.maxPerTick), since: owed > SAW_FLESH.maxPerTick ? 0 : t - owed * SAW_FLESH.everySec };
+}
+
+/** One tick's contact, in the body's frame: where the bar meets the flesh and the way the bar points (unit). */
+export interface SawSample { point: Vec3; bar: Vec3 }
+
+export interface SawBite {
+  actorId: number;
+  /** The open cut's first and latest contact points (body frame). */
+  first: Vec3; last: Vec3;
+  /** The bar's direction at the latest sample (body frame, unit). */
+  bar: Vec3;
+  /** The open cut's depth (m). */
+  depth: number;
+  /** Cuts this bite has closed. */
+  closed: number;
+  /** The drag direction across the bar (body frame, unit): latched the first time the drag across the bar reaches
+   *  SAW_CUT.minDrag, and never changed afterwards within this cut. Null until then (the level slot). */
+  along: Vec3 | null;
+  /** The least and greatest of the contact's projections on `along`, from `first` (m; lo <= 0 <= hi). They never
+   *  come back in: the cut's length is hi - lo + SAW_CUT.startLen. */
+  lo: number; hi: number;
+}
+
+/** The open cut as cut-wound.ts takes it (body frame): the slot's ends, the way it is seen from (along the bar), the
+ *  blade plane's normal, and the depth. */
+export interface SawSeg { a: Vec3; b: Vec3; view: Vec3; normal: Vec3; depth: number }
+
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+
+/** `v` with the part along the bar removed (pushing in is depth, not length). */
+const acrossBar = (v: Vec3, bar: Vec3): Vec3 => sub(v, mul(bar, dot(v, bar)));
+/** The drag one cut has room for: CUT.maxLen less the slot it starts as. */
+const room = (): number => CUT.maxLen - SAW_CUT.startLen;
+const NO_ZERO_SIGN = (v: Vec3): Vec3 => [v[0] + 0, v[1] + 0, v[2] + 0];
+
+/** The blade plane's normal for a latched cut: holds the drag and the bar, on the level normal's side, so dragging
+ *  one way and the other give the same normal (the chain's direction is taken from it). A plane that stands
+ *  vertical has no such side: its largest component is made positive. */
+function planeNormal(along: Vec3, bar: Vec3): Vec3 {
+  const level = levelNormal(bar);
+  const n = cross(along, bar), nl = norm(n);
+  if (nl <= 1e-9) return level;
+  const u = mul(n, 1 / nl), side = dot(u, level);
+  let flip = side < 0;
+  if (Math.abs(side) < 1e-6) {
+    const k = Math.abs(u[0]) >= Math.abs(u[1]) && Math.abs(u[0]) >= Math.abs(u[2]) ? 0 : Math.abs(u[1]) >= Math.abs(u[2]) ? 1 : 2;
+    flip = u[k]! < 0;
+  }
+  return NO_ZERO_SIGN(flip ? mul(u, -1) : u);
+}
+
+export function openBite(actorId: number, s: SawSample): SawBite {
+  return { actorId, first: s.point, last: s.point, bar: s.bar, depth: SAW_CUT.startDepth, closed: 0, along: null, lo: 0, hi: 0 };
+}
+
+/** One tick in contact.
+ *  `closed`: the open cut reached CUT.maxLen and the returned bite holds a fresh one starting at this sample (the
+ *  caller settles the old wound and stamps the new); it keeps the drag's direction, which is what closed the old one.
+ *  The last cut a bite may open does not close: its extent stops growing and it keeps deepening.
+ *  `strayed`: the bar has left the open cut: off its line by more than a start length (across both the drag and the
+ *  bar), or, on the last cut, more than a start length past either end. The bite is returned unchanged (a strayed
+ *  tick does not deepen); the caller ends it, and the next contact opens a new bite where the bar is. */
+export function growBite(b: SawBite, s: SawSample, dt: number): { bite: SawBite; closed: boolean; strayed: boolean } {
+  const depth = Math.min(CUT.maxDepth, b.depth + SAW_CUT.depthRate * Math.max(0, dt));
+  const rel = sub(s.point, b.first);
+  let along = b.along;
+  if (!along) {
+    const d = acrossBar(rel, s.bar), l = norm(d);
+    if (l < SAW_CUT.minDrag) return { bite: { ...b, last: s.point, bar: s.bar, depth }, closed: false, strayed: false };
+    along = NO_ZERO_SIGN(mul(d, 1 / l));
+  }
+  const t = dot(rel, along);
+  const off = cross(along, s.bar), offL = norm(off);
+  if (offL > 1e-9 && Math.abs(dot(rel, off)) / offL > SAW_CUT.startLen) return { bite: b, closed: false, strayed: true };
+  let lo = Math.min(b.lo, t), hi = Math.max(b.hi, t);
+  if (hi - lo > room()) {
+    if (b.closed < SAW_CUT.cutsPerBite - 1) {
+      return { bite: { ...openBite(b.actorId, s), closed: b.closed + 1, along }, closed: true, strayed: false };
+    }
+    // The bite's last cut: its extent is frozen at its room, grown toward the bar as far as that goes.
+    if (t > b.hi) { lo = b.lo; hi = b.lo + room(); } else { hi = b.hi; lo = b.hi - room(); }
+    if (t < lo - SAW_CUT.startLen || t > hi + SAW_CUT.startLen) return { bite: b, closed: false, strayed: true };
+  }
+  return { bite: { ...b, last: s.point, bar: s.bar, depth, along, lo, hi }, closed: false, strayed: false };
+}
+
+export function biteSeg(b: SawBite): SawSeg {
+  if (!b.along) {
+    // Held still: the level plane through the bar; the slot runs across the bar in it, centred on the latest contact.
+    const normal = levelNormal(b.bar);
+    const c = cross(normal, b.bar), cl = norm(c);
+    const along: Vec3 = cl > 1e-9 ? mul(c, 1 / cl) : [1, 0, 0];
+    const h = mul(along, SAW_CUT.startLen / 2);
+    return { a: sub(b.last, h), b: add(b.last, h), view: b.bar, normal, depth: b.depth };
+  }
+  // From half a start length before the least contact to half past the greatest, on the first contact's line.
+  return {
+    a: add(b.first, mul(b.along, b.lo - SAW_CUT.startLen / 2)),
+    b: add(b.first, mul(b.along, b.hi + SAW_CUT.startLen / 2)),
+    view: b.bar, normal: planeNormal(b.along, b.bar), depth: b.depth,
+  };
+}

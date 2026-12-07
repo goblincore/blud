@@ -13,6 +13,7 @@ import { MARCH_TRACE_POST } from './body/trace.wgsl';
 import { SHADING_NORMAL_BLOCK } from './body/blocks/post/shading-normal.wgsl';
 import { WOUND_MASKS_BLOCK } from './body/blocks/post/wound-masks.wgsl';
 import { WOUND_FLAG, crownGridFloors, woundFlagBits, woundReachBound } from '../zombie-gpu';
+import { wallHitCapture } from './saw-walls';
 
 describe('crown flag', () => {
   it('is the splash round by default (since 2026-12-06), off on ?crown=off, blast or every crater by value', () => {
@@ -31,6 +32,18 @@ describe('crown flag', () => {
     expect(MARCH_TRACE_POST).toContain('crwHit');
     expect(SHADING_NORMAL_BLOCK).toContain('crwHit');
     expect(WOUND_MASKS_BLOCK).toContain('crwHit');
+    // The saw's walls (saw-walls.ts, on by default) share the crown's shading hooks through WALL_SHADE_MODE, and the
+    // hit capture is the nearer wall of the two (wallHitCapture): the crown's test and the saw's, both.
+    expect(MARCH_TRACE_POST).toContain(wallHitCapture());
+    expect(MARCH_TRACE_POST).toContain('let crwAtC = crownAtHit(');
+    expect(MARCH_TRACE_POST).toContain('let crwAtS = sawAtHit(');
+    expect(SHADING_NORMAL_BLOCK).toContain('if (crwHit) { ngValid = false; }');
+    expect(WOUND_MASKS_BLOCK).toContain('if (crwHit && dot(n, rd) > 0.0) { n = -n; }');
+    // Under ?crown=off the capture is the saw's alone (the crown's own test of the hit is absent), and with
+    // ?saw=plain as well it is nothing.
+    expect(wallHitCapture('off', true)).toContain('let crwAt = sawAtHit(');
+    expect(wallHitCapture('off', true)).not.toContain('crownAtHit');
+    expect(wallHitCapture('off', false)).toBe('');
     for (const s of [crownTerm('off'), crownGlobals('off'), crownHitCapture('off'), crownMask('off'), crownColour('off')]) {
       expect(s).toBe('');
     }

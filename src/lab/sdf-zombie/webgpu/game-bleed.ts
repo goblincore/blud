@@ -23,6 +23,7 @@ import { woundStreamId } from './game-wound-streams'
 import { seatBloodSpawn } from './game-hit-trace'
 import { impactSplashProfiles } from './impact-splash-profiles'
 import { rngStreams } from './rng'
+import { SAW_FLESH } from './saw-cut'
 import { actorSpawnCentre } from './game-hit-trace'
 
 
@@ -205,6 +206,25 @@ export function throwGunFlesh(ctx: GameContext, a: ZombieActor, wound: Wound, ki
     return;
   }
   ctx.boot.onGoreDispatch?.(a, pieces);
+}
+
+/** FLESH OFF THE CHAINSAW (saw-cut.ts SAW_FLESH): torn meat chunks off the open cut `wound` at the bar's contact
+ *  `point`, thrown the way the chain runs and out of the skin (flesh-bits.ts fleshBits: the same cone, sizes and
+ *  speeds as a crater's, at the saw's scale), into the saw's own pool (game-mesh-gibs 'saw-meat'). Mesh chunks only:
+ *  until meat-chunks.glb has loaded the saw throws nothing (the SDF bits read as round blobs and cost a march each).
+ *  Each actor has its own stream, salted apart from the flail's and the gun's. Returns the chunks thrown. */
+const sawFleshStreams = new WeakMap<ZombieActor, () => number>();
+export function throwSawFlesh(ctx: GameContext, a: ZombieActor, wound: Wound, point: Vec3, chain: Vec3): number {
+  const meat = ctx.boot.meatGib;
+  if (!meat?.ready()) return 0;
+  let rand = sawFleshStreams.get(a);
+  if (!rand) { rand = fleshRand((a.id * 2 + 1) ^ 0x5a770000); sawFleshStreams.set(a, rand); }
+  const { normal } = woundEmitAnchorAndNormal(a.posed().prims, wound, a.pose().yaw, a.posed().split);
+  const pieces = fleshBits(point, chain, normal, SAW_FLESH.count, rand, SAW_FLESH.scale);
+  const from = actorSpawnCentre(ctx, a);
+  let n = 0;
+  for (const p of pieces) if (meat.throw(p.origin, p.vel, p.angVel, p.prims[0]?.radius ?? 0.016, from, 'saw-meat')) n++;
+  return n;
 }
 
 /** CUT GORE (2026-10-04 look pass, "more excessive"): a cut bleeds as registerBleed does (the trickle and the gout at its

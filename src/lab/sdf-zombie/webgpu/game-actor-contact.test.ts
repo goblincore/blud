@@ -14,6 +14,7 @@ import { createZombieActor } from './game-actor';
 import { CORPSE_CONTACT, type BodyObstacle } from '../corpse-contact';
 import { ZOMBIE_PROFILE } from '../motion-profile';
 import type { Vec3 } from '../types';
+import type { Wound } from '../damage';
 
 const stubView = () => ({ setRootShift: () => {}, update: () => {}, setHeadRotation: () => {}, setTime: () => {} });
 const doc = parseBlob(zombieBlobSrc);
@@ -240,3 +241,18 @@ describe('a ragdoll corpse comes to rest', () => {
     setDeathFall({ on: true });
   });
 });
+
+describe('regrowWound', () => {
+  it('rewrites a ring wound in place and marks the body damaged', () => {
+    const a = mk(1, [0, 0, 0], 3);
+    const first: Wound = { primIdx: 0, local: [0, 0, 0], radius: 0.05, type: 'pellet', ageSec: 0, shape: 'cut', cutDir: [1, 0, 0], carveDepth: 0.02, severRadius: 0 };
+    a.blast({ wounds: [first], meterCredit: 0, impulse: null, reaction: 'none' });
+    const n = a.wounds().length, rev = a.damageRevision();
+    expect(a.regrowWound!(first.eventId!, { ...first, carveDepth: 0.09 })).toBe(true);
+    expect(a.wounds()).toHaveLength(n);
+    expect(a.wounds().find(w => w.eventId === first.eventId)?.carveDepth).toBe(0.09);
+    expect(a.damageRevision()).toBeGreaterThan(rev);
+    expect(a.regrowWound!(9999, first)).toBe(false);
+  });
+});
+

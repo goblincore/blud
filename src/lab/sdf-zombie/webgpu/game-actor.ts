@@ -650,6 +650,13 @@ export interface ZombieActor {
    * `effect.reaction` narrows the reaction for melee: 'flinch' or 'none'.
    */
   blast(effect: ActorBlastEffect): void;
+  /** Rewrite the ring wound with this event id in place (the chainsaw's growing cut, saw-cut.ts): no reaction, no
+   *  meter, no sever check; the wound rows are uploaded. False when that wound is no longer on the ring (or the body
+   *  is melting): the caller stamps a new one. Optional: a fake without it always stamps anew. */
+  regrowWound?(eventId: number, wound: Wound): boolean;
+  /** The body on the bar: the mind's stagger hold, renewed (the saw calls it every beat, so the body neither walks
+   *  nor swings while it is being cut). Optional: a fake without it is not held. */
+  sawHold?(): void;
   /** Melee head damage (game-head-damage.ts): a pure map applied to the posed body after every applyRig (the per-frame step and each hit's re-pose). null removes it. */
   setHeadDeform(fn: ((posed: BuildResult) => BuildResult) | null): void;
   /** The head split (head-split.ts): after every applyRig and the head deform, `fn` gives the split for that pose in
@@ -2897,6 +2904,19 @@ export function createZombieActor(opts: {
     if (blastWounds.length > 0) runSeverChecks();
   }
 
+  function regrowWound(eventId: number, wound: Wound): boolean {
+    if (melt || !woundRing.update(eventId, wound)) return false;
+    damageRevision++; bakePaused = false;
+    torsoWounds?.replace(eventId, wound);
+    refreshWounds();
+    return true;
+  }
+  /** Only a body still on its feet: a dying or collapsed one has no walk to stop. */
+  function sawHold(): void {
+    if (melt || doomed || softKilled || dyingT > 0 || state.collapse.phase !== 'standing') return;
+    mind.stagger(soldierDamage ? soldierStaggerDuration('medium') : undefined);
+  }
+
   /** World-space centre of the body's live flesh — the reaction anchor when a
    *  blast arrives with no impulse (e.g. an impulse-free resolver call). */
   function bodyCentreWorld(): Vec3 {
@@ -3419,5 +3439,6 @@ export function createZombieActor(opts: {
       return true;
     },
     blast,
+    regrowWound, sawHold,
   };
 }

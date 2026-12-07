@@ -16,7 +16,7 @@ import { WOUND_VOL } from '../../../wound-volume-flag';
 import { NORMAL_LOOSE } from '../../../normal-loose-flag';
 import { NG_WOUND_ANALYTIC, NG_WOUND_DIFF, NG_WOUND_RIM, NG_WOUND_TAP_RULE } from '../../../normal-wound-flag';
 import { afterHitStop } from '../../../after-hit-flag';
-import { CROWN_MODE } from '../../../crown-flag';
+import { SAW_WALLS, WALL_SHADE_MODE } from '../../../saw-walls';
 
 /** The region test the normal reads: split-hit's, or in an ablation build its own (analytic normals forced). */
 const SPLIT_IN = ablWgsl(`(splitIn && (splitAbl & ${SPLIT_ABL.analyticNormal}) == 0)`) || 'splitIn';
@@ -87,7 +87,8 @@ ${WOUND_VOL ? `  // THE BAKED WOUND VOLUME (wound-volume-flag.ts): ngBody differ
   // stamped crater. Inside one's footprint the taps below (which read the volume through mapBody) give the normal.
   let wvHit = wvColour(p, data, gBand, segVolumeAtlas).x > 0.0;
   if (wvHit) { ngValid = false; }
-` : ''}${CROWN_MODE !== 'off' ? `  // CROWN (crown-flag.ts): ngBody knows nothing of a crown; on one, the taps (mapBody, the real field) give the normal.
+` : ''}${WALL_SHADE_MODE !== 'off' ? `${SAW_WALLS ? `  // CROWN / SAW WALLS (crown-flag.ts, saw-walls.ts): ngBody knows nothing of either; on one, the taps (mapBody, the
+  // real field) give the normal.` : '  // CROWN (crown-flag.ts): ngBody knows nothing of a crown; on one, the taps (mapBody, the real field) give the normal.'}
   if (crwHit) { ngValid = false; }
 ` : ''}  // ONE calcNormal call site for the fallback and the debug-12 compare
   // (cold-compile 2026-09-21): each call site inlines four more field taps.

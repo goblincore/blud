@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTorsoWounds } from './torso';
 import { PRESETS } from './presets';
-import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
+import { buildBody, DEFAULT_BUILD_OPTS, type BuildResult } from '../build-body';
 import { makeZombie } from '../body';
 import { MAX_WOUNDS, worldHitToWound, woundWorldPos, type Wound } from '../damage';
 import { rotateYaw } from '../gait';
@@ -122,3 +122,22 @@ describe('bounded torso visual state', () => {
     expect(createTorsoWounds().visual(body)).toEqual([]);
   });
 });
+
+describe('createTorsoWounds.replace', () => {
+  // A prim that is not the torso: the wound goes to the fallback list.
+  const rest = { prims: [{ limb: 'armL' }], clusters: [] } as unknown as BuildResult;
+  const w = (radius: number, eventId: number): Wound => ({ primIdx: 0, local: [0, 0, 0], radius, type: 'pellet', ageSec: 0, eventId });
+
+  it('swaps the fallback copy with that event id and leaves the rest', () => {
+    const t = createTorsoWounds(8);
+    t.record(w(0.01, 1), rest, false);
+    t.record(w(0.02, 2), rest, false);
+    expect(t.replace(2, w(0.09, 2))).toBe(true);
+    expect(t.replace(5, w(0.5, 5))).toBe(false);
+    const radii = t.visual(rest).map(v => v.radius);
+    expect(radii).toContain(0.09);
+    expect(radii).not.toContain(0.02);
+    expect(radii).toContain(0.01);
+  });
+});
+

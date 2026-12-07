@@ -349,6 +349,49 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
   - Gameplay unchanged: same gib decision, damage, AOE radius 3.84 m, piece counts. `explosion-vfx.ts` untouched
     (next pass: the fire never reaches the body, the fireball peaks 0.5–1.2 s).
 
+## The chainsaw — designed 2026-12-06
+
+- [~] **The chainsaw (slot 9).** Hold to grind, the drag steers the cut plane, and the saw cuts through limbs, the neck
+  and the torso where the bar is. Four milestones. **M1, the saw in hand, built 2026-12-06:** the low-poly model on both
+  goblin hands, rev, push-out, bite shake, the bar's contact reported; it wounds nothing yet. Not yet seen by the owner.
+  M2a, M2b and M2c below. Open: M3 limb and neck cut-through, M4 the torso.
+  [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
+  [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
+  checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
+  - [x] **M2a, the growing cut (2026-12-06).** A bite stamps ONE cut at the saw's calibre and rewrites it in place at
+    30 Hz (deeper with time, longer and tilted with the drag); the body is held in beats, bleeds from one emitter and
+    takes meter; a slight pull. No shader change. [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md) ·
+    gate 59 checks · spec section 10.
+  - [~] **M2b, the sawn walls (2026-12-06).** A saw cut wears splayed lips: the crown's wall along the cut
+    (`march/saw-walls.ts`), the `sawn` and `live` flag bits, on by default, `?saw=plain` the old shader text to the
+    byte. About +0.4 ms in a bite, idle not measurable. Partly done by the photos: a still chest cut has its walls,
+    but a dragged cut's upper third is bare (the walls stand on the cut's chord plane, not the skin: a design
+    change), the fingers slide along a growing cut, and the motion has not been watched. Not yet seen by the owner.
+    [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2b-sawn-walls.md) · gate 64 checks, with the walls and
+    under `SAW_PLAIN=1` · spec section 11.
+  - [~] **M2c, the mulched interior, blood on the bar, flesh off the cut (2026-12-07).** After a merge of `main`
+    (crowns and the relief on by default). A sawn cut's interior takes its own relief preset (`WOUND_RELIEF.mulch`),
+    fibres along the slot, and loses the wet lip's calm; the bar and chain wear one blood level that soaks in a cut
+    and dries (`saw-blood.ts`); torn mesh chunks fly off the cut from a pool of their own (cap 10, warmed from the
+    saw's first equip). Costs are in the noise (mulch: 14.1 against 14.0 ms in a bite; flesh: about 0.2 ms). Built
+    and gated, the look only partly there: the walls are brown-orange, not wet red; the blood was judged on the dim
+    ring page only and shows no glint; the chunks are near-black in the air and hidden by the gouts with the bleed
+    on. Not watched in motion. Not yet seen by the owner.
+    [Plan](../../docs/superpowers/plans/2026-12-07-chainsaw-m2c-mulch-blood-bits.md) · gate 78 checks, with the walls
+    and under `SAW_PLAIN=1` · spec section 12.
+  - [ ] **The sawn walls' two faults (from M2b; a design change, their own plan).** A dragged cut's upper third is
+    bare, because the walls' frame is the cut's chord plane and not the skin; and the fingers slide along a growing
+    cut, because the wound record has no bit for which end of the slot stays put.
+  - [ ] **Demo replay with the saw.** `throwSawFlesh` throws nothing until `meat-chunks.glb` is ready and flying
+    chunks' blood trails draw from `rngStreams.bleed`, so a recording can diverge on whether the mesh had loaded at
+    the first bite. `main` has the same hole for gun-crater meat. Fix for both: hold demo record and replay start
+    until the meat is ready.
+  - [ ] **Still open from 2a to 2c:** the bar is not seen entering a still bite; the blood pools over the cut and
+    hides the walls and the chunks in wet shots; the pull's 0.13 m of travel (`pullStop` 0.75) wants the owner's
+    call; arm cuts, soldiers and cultists are ungated; the chunks want a near fill light; the pool helpers in
+    `game-meat-gib.ts` and `game-mesh-gibs.ts` should move to a renderer-free module before the Rust port.
+  - [ ] **M3** limbs and the neck (plane sever); **M4** the torso.
+
 ## Cut wounds and the head split — designed 2026-10-03
 
 - [~] **The axe (slot 7) and the head split — built 2026-10-05; owner playtested; PR goblincore/blud#31 (branch

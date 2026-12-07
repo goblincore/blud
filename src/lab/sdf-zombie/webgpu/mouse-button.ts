@@ -33,6 +33,8 @@ export function applyMouseButton(ctx: GameContext, ev: string): 0 | 1 | 2 {
     if (ctx.weapon.rod?.onMouseDown(button)) return 0;
     // SLOT 7 (the axe): a click starts the combo's next chop.
     if (ctx.weapon.axe?.onMouseDown(button)) return 0;
+    // SLOT 9 (the chainsaw): held to rev and cut.
+    if (ctx.weapon.chainsaw?.onMouseDown(button)) return 0;
     // SLOT 4 (opt-in launcher prototype): acts only while it is the live slot.
     if (ctx.weapon.launcher?.onMouseDown(button)) return 0;
     // GRAPESHOT. Left = both barrels (owner, 2026-10-25), right = one.
@@ -42,10 +44,11 @@ export function applyMouseButton(ctx: GameContext, ev: string): 0 | 1 | 2 {
     // The release half of the cook — only a release WITH the pointer locked
     // throws, as before (an unlocked release used to be ignored outright).
     if (kind === 'u' && button === 0 && ctx.weapon.slotState.live === 'dynamite') ctx.dynamite.release = true;
-    // Flail, rod and axe let go anywhere, locked or not.
+    // Flail, rod, axe and chainsaw let go anywhere, locked or not.
     ctx.weapon.flail?.onMouseUp(button);
     ctx.weapon.rod?.onMouseUp(button);
     ctx.weapon.axe?.onMouseUp(button);
+    ctx.weapon.chainsaw?.onMouseUp(button);
   }
   return 0;
 }

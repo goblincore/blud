@@ -109,6 +109,12 @@ export interface Wound {
    *  LENGTH (the shader's reach and the threat box are supersets; plain `radius` consumers are not, see cut-wound.ts), `carveN`/`carveDepth` its inward direction and depth, `cutDir` its
    *  along-segment unit (prim-local, same frame as `local`), `kerf` its half-width at the skin. Absent = a crater. */
   shape?: 'cut';
+  /** A weapon is still rewriting this wound in place (the chainsaw's open cut, saw-cut.ts; WoundRing.update): the
+   *  ring never picks it as the overflow's victim. Cleared when the bite ends. */
+  live?: boolean;
+  /** A chainsaw's cut (saw-cut.ts): uploads flags bit 7, and under the saw walls (march/saw-walls.ts) wears splayed
+   *  lips along the slot. Only meaningful with `shape: 'cut'`. */
+  sawn?: boolean;
   cutDir?: Vec3;
   kerf?: number;
   /** CUT: the chord midpoint's depth below the anchor (`local`) along the inward direction (>= 0): the skin's fall-off over the cut; 0 for a straight cut.
@@ -855,7 +861,8 @@ function mergeVictim(next: Wound[], victim: number, maxRadius: number = MERGE.ma
  *  same-prim crater when one is in reach (MERGE; head-tagged wounds, cuts and decals never merge), and only
  *  evicted when none is (`mergeMaxRadius`, default MERGE.maxRadius, caps the merged crater: a body whose gun craters
  *  are scaled up, gore-tuning.ts craterScale, scales it with them). When that oldest wound is a CUT, the oldest crater that can merge is folded instead,
- *  and the cut is evicted only when no crater can. A merged survivor is a NEW Wound object. */
+ *  and the cut is evicted only when no crater can. A merged survivor is a NEW Wound object.
+ *  A live wound (Wound.live) is never the victim. */
 export function pushWound(ring: Wound[], wound: Wound, cap: number, mergeMaxRadius: number = MERGE.maxRadius): Wound[] {
   if (wound.headRegion !== undefined) {
     const prev = ring.findIndex(x => x.headRegion === wound.headRegion);
@@ -875,7 +882,7 @@ export function pushWound(ring: Wound[], wound: Wound, cap: number, mergeMaxRadi
   }
   let out = next;
   while (out.length > cap) {
-    const i = out.findIndex(x => x.headSlot !== 'keep');
+    const i = out.findIndex(x => x.headSlot !== 'keep' && !x.live);
     const victim = i < 0 ? 0 : i;
     let merged = mergeVictim(out, victim, mergeMaxRadius);
     // A CUT never merges, so as the victim it would simply be evicted: a rod release stamps up to 3, and ~11 sweeps fill

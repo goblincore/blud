@@ -224,7 +224,7 @@ export function createWorldSeams(ctx: GameContext) {
         headRegion: w.headRegion ?? null, headSlot: w.headSlot ?? null,
         // The carve's depth slab: how deep below the anchor it cuts and the inward unit it is measured along (world);
         // null for a wound with no slab (the whole sphere is carved).
-        carveDepth: w.carveDepth ?? null, inward: woundCarveNormal(posed.prims, w, yaw), tear: w.tear ?? 0,
+        carveDepth: w.carveDepth ?? null, live: !!w.live, sawn: !!w.sawn, inward: woundCarveNormal(posed.prims, w, yaw), tear: w.tear ?? 0,
       }));
     },
     /** P3 capture: every actor's head circle and wound circles, projected through the live camera to

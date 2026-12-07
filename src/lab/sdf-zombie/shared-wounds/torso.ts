@@ -68,6 +68,15 @@ export function createTorsoWounds(cap: number = MAX_WOUNDS) {
       }
       hitRegion(region.state, timeMs);
     },
+    /** The fallback copy of the wound with this event id, swapped for `w` (the chainsaw's growing cut:
+     *  WoundRing.update). False when it is not on the fallback list (a torso wound feeding a region preset, or one
+     *  that has fallen off the list): nothing drawn changes. */
+    replace(eventId: number, w: Wound): boolean {
+      const i = fallback.findIndex(x => x.eventId === eventId);
+      if (i < 0) return false;
+      fallback = fallback.map((x, j) => (j === i ? { ...w, eventId } : x));
+      return true;
+    },
     advance(dt: number): boolean {
       if (!Number.isFinite(dt) || dt < 0) throw new Error('dt must be finite and nonnegative');
       let moving = false;

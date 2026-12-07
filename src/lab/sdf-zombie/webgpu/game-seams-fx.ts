@@ -73,6 +73,9 @@ export function createFxSeams(ctx: GameContext) {
         emitters: ctx.vfx.bleed.live(ctx.vfx.bleedClock).length,
         droplets: ctx.vfx.bloodSim.droplets.length,
         splats: ctx.vfx.bloodSim.splats.length,
+        /** The ids of the flying pieces that dripped a trail on the last bleed step (blood-sim emitTrails' clocks:
+         *  a chunk's id, a sprite piece's + SPRITE_TRAIL_ID_BASE, a mesh gib's + MESH_TRAIL_ID_BASE 0x20000000). */
+        trailIds: Object.keys(ctx.vfx.bloodSim.clocks).map(Number),
       };
     },
     /** Per-room probe grids (P3 step 2): weight 0 = bit-identical P1; gain -1

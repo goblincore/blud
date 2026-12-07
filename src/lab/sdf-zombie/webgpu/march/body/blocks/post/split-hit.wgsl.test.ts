@@ -6,13 +6,14 @@
 // a hand twin of the WGSL against head-split.ts unwarpPoint / unwarpDir / warpDir.
 
 import { describe, it, expect } from 'vitest';
-import { CROWN_MODE, crownHitCapture, crownMask } from '../../../crown-flag';
 import {
   MARCH_BODY, REFINE_BODY, REFINE_LOOP, MARCH_TRACE_LOOP, MARCH_TRACE_POST, MARCH_BODY_SURFACE_PREP, MARCH_BODY_LIGHT,
   FACE_LAYER_WGSL, Q_ROT, Q_MUL, SPLIT_MOVE_BACK,
 } from '../../../../march.wgsl';
 import { MARCH_SURFACE } from '../../../../deferred-sdf';
 import { SPLIT_HIT_BLOCK } from './split-hit.wgsl';
+import { crownMask } from '../../../crown-flag';
+import { WALL_SHADE_MODE, wallHitCapture } from '../../../saw-walls';
 import { SHADING_NORMAL_BLOCK } from './shading-normal.wgsl';
 import { WOUND_MASKS_BLOCK } from './wound-masks.wgsl';
 import { TISSUE_BLOCK } from './tissue.wgsl';
@@ -71,8 +72,9 @@ describe('the hit keeps its own copy of the winning piece', () => {
 
 describe('the un-warped pair (split-hit.wgsl.ts)', () => {
   it('sits right after the world hit point, in every entry that shades', () => {
-    // The crown's post-hit test (crown-flag.ts, on by default) takes the world point first.
-    expect(MARCH_TRACE_POST).toContain(`  let p = camPos + rd * t;${crownHitCapture(CROWN_MODE)}\n${SPLIT_HIT_BLOCK}\n`);
+    // The crown's post-hit test (crown-flag.ts, on by default) takes the world point first; with the saw's walls on
+    // it is the merged crown-and-saw capture (saw-walls.ts wallHitCapture: '' only under ?saw=plain&crown=off).
+    expect(MARCH_TRACE_POST).toContain(`  let p = camPos + rd * t;${wallHitCapture()}\n${SPLIT_HIT_BLOCK}\n`);
     for (const src of [MARCH_BODY, REFINE_BODY, MARCH_SURFACE]) expect(src.split(SPLIT_HIT_BLOCK)).toHaveLength(2);
   });
   it('a hit off a turned half takes the world point and the identity turn: no rotation runs on a closed body or on piece 0', () => {
@@ -188,8 +190,10 @@ describe('cut faces shade as wound interior', () => {
     // share keeps its one sink (entrails-gates.test.ts counts every mention of it in the march).
     const cut = code.slice(code.indexOf('if (cutFace > 0.0) {'), code.indexOf('let wm = wmBoth.x;'));
     expect(code).toContain('var wmBoth = woundMask(pS, nSmoothS, data, woundCfg, woundCfg2);');
-    // ...then the crown's two-sided normal and wet mask (crown-flag.ts crownMask, on by default).
-    expect(cut.replace(/\s+/g, ' ').trim()).toBe(`if (cutFace > 0.0) { wmBoth = vec3<f32>(max(wmBoth.xy, vec2<f32>(cutFace)), wmBoth.z * (1.0 - cutFace)); } ${noComments(crownMask(CROWN_MODE))}`.replace(/\s+/g, ' ').trim());
+    // ...then the crown's two-sided normal and wet mask (crown-flag.ts crownMask, on by default; the saw's walls share
+    // it through WALL_SHADE_MODE, '' only under ?saw=plain&crown=off): still before the masks are taken apart.
+    const walls = noComments(crownMask(WALL_SHADE_MODE));
+    expect(cut.replace(/\s+/g, ' ').trim()).toBe(`if (cutFace > 0.0) { wmBoth = vec3<f32>(max(wmBoth.xy, vec2<f32>(cutFace)), wmBoth.z * (1.0 - cutFace)); } ${walls}`.replace(/\s+/g, ' ').trim());
     for (const one of ['let wm = wmBoth.x;', 'let wmRim = wmBoth.y;', 'let wmCav = wmBoth.z;']) expect(code).toContain(one);
     expect(code.indexOf('let wmCav = wmBoth.z;')).toBeLessThan(code.indexOf('let detailAmp'));
     expect(WOUND_MASKS_BLOCK.match(/wmCav/g)).toHaveLength(1);

@@ -141,7 +141,7 @@ export interface ZombieGpuView {
     /** Per-wound WET-LIP flags (damage.ts Wound.wetLip, the gun): bit 4, shading only. Omitted = none. */
     wetLips?: readonly boolean[],
     /** Per-wound cut data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf), flags bit 5. Omitted = craters. */
-    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+    cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
     /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6. Omitted = none. */
     crowns?: readonly boolean[]): void;
   /** Wound union-reach cull gate (close-up wound-cull task, 2026-09-05).
@@ -2297,15 +2297,17 @@ export interface WriteWoundsLayout {
 }
 
 /** ROW_WOUND_FLAGS.x integer-part bits (the WGSL readers test `i32(flags.x) & bit`). */
-export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64 } as const;
+export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256 } as const;
 
 /** The integer part of ROW_WOUND_FLAGS.x for one wound. The threat mask rides the
- *  fraction (see writeWounds), so this stays an integer <= 127. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
- *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. */
-export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean }): number {
+ *  fraction (see writeWounds), so this stays an integer <= 511. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
+ *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. Bits 7 and 8 (sawn, live) are the
+ *  chainsaw cut's (march/saw-walls.ts). */
+export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean; sawn?: boolean; live?: boolean }): number {
   return (f.cavity ? WOUND_FLAG.cavity : 0) + (f.hole ? WOUND_FLAG.hole : 0)
     + (f.decal ? WOUND_FLAG.decal : 0) + (f.tear ? WOUND_FLAG.tear : 0)
-    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0);
+    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0)
+    + (f.sawn ? WOUND_FLAG.sawn : 0) + (f.live ? WOUND_FLAG.live : 0);
 }
 
 export function writeWounds(
@@ -2349,7 +2351,7 @@ export function writeWounds(
   /** Per-wound CUT data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf) and flags bit 5 (value 32).
    *  Omitted or null per wound = a crater. Rows for non-cut slots are left at whatever they held,
    *  so readers MUST gate on flags bit 32 before reading ROW_WOUND_CUT or META.w as a sag. */
-  cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+  cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
   /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6 (value 64). Omitted = none. */
   crowns?: readonly boolean[],
 ): number {
@@ -2395,10 +2397,11 @@ export function writeWounds(
       texels[cutBase + i * 4 + 3] = cut.kerf;
     }
     // Integer part is a BITFIELD (woundFlagBits): bit 0 cavity, bit 1 cloth
-    // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut;
+    // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut,
+    // bit 6 crown, bits 7 and 8 the cut record's sawn and live;
     // the fraction is the threat mask / 1024 (< 0.5).
     texels[flagBase + i * 4] = woundFlagBits({
-      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i],
+      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i], sawn: !!cut?.sawn, live: !!cut?.live,
     }) + ((threats?.[i] ?? 0) & 511) / 1024;
     const owner = owners?.[i];
     texels[flagBase + i * 4 + 1] = owner ? owner.cluster + 1 : 0;
@@ -2747,7 +2750,7 @@ export function createZombieGpuView(
     owners?: readonly ({ cluster: number; start: number; count: number } | null)[];
     /** For a cut row (cuts[i] non-null: flag 32) offsetScales[i] is its sag; cuts[i] = (world along unit, kerf). */
     offsetScales?: number[];
-    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[];
+    cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[];
   } | null = null;
   let lastThreatMasks: number[] = [];
   let lastThreatMargin = 0;

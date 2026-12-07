@@ -266,6 +266,7 @@ export function stepWeaponSlots(ctx: GameContext, dt: number): void {
   ctx.weapon.melter?.updateRig();
   ctx.weapon.rod?.updateRig();
   ctx.weapon.axe?.updateRig();
+  ctx.weapon.chainsaw?.updateRig();
   // Slot 1: the flail's holster travel (game-flail.ts).
   ctx.weapon.flail?.updateRig();
   // Slot 4: the opt-in launcher prototype (game-launcher-view.ts).

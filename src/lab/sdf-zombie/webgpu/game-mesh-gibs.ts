@@ -6,7 +6,8 @@
 // position, rotation and the landing squash (squashFactors, world axes after the rotation, the chunkPoint
 // transform). Used by the modelled brain and anatomical skull fragments.
 //
-// The list lives on ctx.gibs.meshGibs, with separate bounded pools for skull plates, torn meat chunks and other meshes.
+// The list lives on ctx.gibs.meshGibs, with separate bounded pools for skull plates, torn meat chunks, the chainsaw's
+// meat and other meshes.
 // rebuildCast clears them all. Brain meshes share their owner's geometry/material; skull fragments own
 // their geometry (including light rows) and dispose it on removal, while retaining the shared material.
 import * as THREE from 'three/webgpu';
@@ -20,8 +21,21 @@ import { chunkCollidersAt, seatChunkSpawn } from './game-hit-trace';
 export const MESH_GIB_CAP = 8;
 /** Torn meat chunks (game-meat-gib.ts) keep their own pool, so a slug's burst never evicts a brain. */
 export const MEAT_GIB_CAP = 16;
+/** The chainsaw's torn chunks (game-bleed.ts throwSawFlesh) keep their own pool too: a long grind evicts its own
+ *  oldest chunks, never a gun crater's. */
+export const SAW_MEAT_GIB_CAP = 10;
 /** A complete skull has fourteen plates; keep its pool separate from brains. */
 export const SKULL_GIB_CAP = 32;
+
+/** The bounded pool a mesh gib's tag puts it in, and that pool's cap. */
+export type MeshGibPool = 'mesh' | 'meat' | 'saw-meat' | 'skull';
+export function meshGibPool(tag: string): MeshGibPool {
+  return tag === 'skull' || tag === 'meat' || tag === 'saw-meat' ? tag : 'mesh';
+}
+export function meshGibCap(tag: string): number {
+  const pool = meshGibPool(tag);
+  return pool === 'skull' ? SKULL_GIB_CAP : pool === 'meat' ? MEAT_GIB_CAP : pool === 'saw-meat' ? SAW_MEAT_GIB_CAP : MESH_GIB_CAP;
+}
 
 /** Mesh gib ids (MeshGib.id): the blood-trail clocks key on them. */
 let nextMeshGibId = 0;
@@ -67,10 +81,9 @@ export function spawnMeshGib(
   const g: MeshGib = { state, object, tag: opts?.tag ?? 'mesh', id: ++nextMeshGibId, onRemove: opts?.onRemove };
   pose(g);
   ctx.gibs.meshGibs.push(g);
-  const poolOf = (t: string) => (t === 'skull' || t === 'meat' ? t : 'mesh');
-  const pool = poolOf(g.tag);
-  const cap = pool === 'skull' ? SKULL_GIB_CAP : pool === 'meat' ? MEAT_GIB_CAP : MESH_GIB_CAP;
-  const samePool = (q: MeshGib) => poolOf(q.tag) === pool;
+  const pool = meshGibPool(g.tag);
+  const cap = meshGibCap(g.tag);
+  const samePool = (q: MeshGib) => meshGibPool(q.tag) === pool;
   while (ctx.gibs.meshGibs.filter(samePool).length > cap) {
     const index = ctx.gibs.meshGibs.findIndex(samePool);
     remove(ctx,ctx.gibs.meshGibs.splice(index,1)[0]!);

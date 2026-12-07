@@ -36,7 +36,9 @@ export function updateHud(ctx: GameContext) {
                 ? '7 AXE (click to chop)'
                 : S.live === 'melter'
                   ? '8 MELTER (click to melt)'
-                  : '2 GRAPESHOT';
+                  : S.live === 'chainsaw'
+                    ? '9 CHAINSAW (hold to cut)'
+                    : '2 GRAPESHOT';
   ctx.boot.hudEl.textContent =
     `${ctx.boot.frameEma.toFixed(1)} ms · bodies ${bodiesOnScreen(ctx)}/${ctx.world.actors.length}` +
     ` · ${where} · probe ${ctx.probes.weight.toFixed(2)}` +

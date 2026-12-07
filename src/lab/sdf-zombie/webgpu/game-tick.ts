@@ -275,6 +275,12 @@ export function tick(ctx: GameContext, dt: number) {
     // From the body's feet (its floor; 0 on room levels, so 0 .. 1.8 exactly as before).
     return { min: [p[0] - 0.35, p[1], p[2] - 0.35] as Vec3, max: [p[0] + 0.35, p[1] + 1.8, p[2] + 0.35] as Vec3 };
   });
+  // THE CHAINSAW'S PULL (game-chainsaw.ts pull(), saw-cut.ts SAW_CUT.pull): a biting saw draws the player in, as
+  // forward MOVE INTENT, so the step below collides it like a walk (walls, the body's own box). From last tick's bite.
+  // Before the two things that zero the input, so they zero the pull too: a held player pose (the seams' stance:
+  // `input` starts at zero for it above) and the loop's block below.
+  const sawPull = ctx.player.holdPlayerPose ? 0 : ctx.weapon.chainsaw?.pull() ?? 0;
+  if (sawPull > 0) input = { ...input, z: Math.min(1, input.z + sawPull) };
   if (loopBlocksInput(ctx)) input = { x: 0, z: 0, jump: false };   // dead or done
   const preStep = [...ctx.player.player.pos] as Vec3;
   // Bullet time's shootdodge hang: the jump eases from the walk's pace into the apex hang (BULLET_TIME.airScale)
@@ -627,6 +633,7 @@ export function tick(ctx: GameContext, dt: number) {
   ctx.weapon.melter?.tickCooldown(fireDt);
   ctx.weapon.rod?.tick(fireDt);
   ctx.weapon.axe?.tick(fireDt);
+  ctx.weapon.chainsaw?.tick(fireDt);
   ctx.weapon.launcher?.tick(reloadDt);   // its cycle is mostly the reload (bullet time reloadScale)
   ctx.weapon.recoilPitch *= Math.exp(-9 * fireDt);
   // ——— FREE AIM ————————————————————————————————————————————————————
@@ -1536,8 +1543,8 @@ export function tick(ctx: GameContext, dt: number) {
             stream: trailStreamId(ctx, SPRITE_TRAIL_ID_BASE + p.id),
           })),
           // TORN MEAT (game-meat-gib.ts, owner 2026-10-24: "they should have blood trails"): a flying meat chunk is a
-          // mesh gib, in neither list above. Flying only: a settled one would stack drops on one spot.
-          ...ctx.gibs.meshGibs.filter(g => g.tag === 'meat' && g.id !== undefined && !chunkSettled(g.state)).map(g => ({
+          // mesh gib, in neither list above. The chainsaw's ('saw-meat') leave them too. Flying only: a settled one would stack drops on one spot.
+          ...ctx.gibs.meshGibs.filter(g => (g.tag === 'meat' || g.tag === 'saw-meat') && g.id !== undefined && !chunkSettled(g.state)).map(g => ({
             id: MESH_TRAIL_ID_BASE + g.id!, pos: g.state.pos, vel: g.state.vel,
             stream: trailStreamId(ctx, MESH_TRAIL_ID_BASE + g.id!),
           })),

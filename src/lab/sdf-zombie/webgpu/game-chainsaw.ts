@@ -1,0 +1,605 @@
+// src/lab/sdf-zombie/webgpu/game-chainsaw.ts
+//
+// WEAPON SLOT 9: THE CHAINSAW (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3; milestone 1, the
+// saw in hand). The renderer half: the saw model (public/assets/lab/chainsaw.glb, scripts/model_chainsaw.py; a
+// primitive stand-in until it loads, and for good without a renderer) on the aim rig, held in both goblin hands,
+// posed from saw-pose.ts. Hold fire to rev and push the bar out along the aim; saw-contact.ts says what the bar
+// touches.
+// MILESTONE 2a, THE GROWING CUT (saw-cut.ts): a bite stamps ONE cut wound at the saw's calibre (cut-wound.ts stampCut)
+// and rewrites it in place at SAW_CUT.regrowSec (ZombieActor.regrowWound) as the bar drags and sinks: a held saw costs
+// one wound, not one a tick. The bite's samples are kept in the BODY's frame. The cut wears the existing cut look; the
+// sawn look is milestone 2b. Each open cut bleeds as ONE wound object (`bleedKey`): the bleed registry and the blood
+// streams know a wound by its object, and the ring's object is a new one at every rewrite.
+// Its press and release are recorded input (mouse-button.ts applyMouseButton), so a release the DOM never reports (a
+// blur, a lost pointer lock) is queued as an 'x0' event too, never applied behind the recording's back.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  clamp, dot, float, floor, materialColor, materialEmissive, materialMetalness, materialRoughness, max, mix, mod,
+  mx_noise_float, normalView, normalize, positionGeometry, positionView, pow, smoothstep, uniform, uv, vec3,
+} from 'three/tsl';
+import type { GameContext } from './game-context';
+import type { Vec3 } from '../types';
+import { slotLowerAmount, slotReady } from './game-weapon-slots';
+import { loopBlocksInput } from './game-loop';
+import { BEND_L_VIEW, BEND_R_VIEW, SHOULDER_L_VIEW, SHOULDER_R_VIEW } from './game-weapon-rig';
+import { GOBLIN_ARM_GLB, aimArm, loadGoblinArms, seatOnBar } from './game-arms';
+import { createViewmodelLights } from './viewmodel-lights';
+import { chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawPhase, type SawState } from './saw-pose';
+import { SAW, sawContact, type SawContact, type SawTrace } from './saw-contact';
+import { rotateYaw } from '../gait';
+import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
+import type { Wound } from '../damage';
+import type { ZombieActor } from './game-actor';
+import { SAW_CALIBRE, SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import { chainBloodScroll, makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
+import { FLAIL_BLOOD_LOOK } from './game-flail';
+
+const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
+
+export const SAW_LOOK = {
+  handScale: 1.3,
+  /** The torch FILL's share of the torch on the saw and its hands (viewmodel-lights.ts; the axe's value). */
+  flashFill: 0.018,
+  /** Metres of chain per repeat of its texture (scripts/model_chainsaw.py PITCH). */
+  chainPitch: 0.02,
+  /** The stand-in's and the fallback's node positions, saw-local (three space: -z forward), as the model script lays them out. */
+  gripTop: new THREE.Vector3(0, 0.135, -0.16),
+  barTip: new THREE.Vector3(0, -0.005, -0.67),
+} as const;
+
+/** BLOOD ON THE SAW (saw-blood.ts): the flail's recipe (game-flail.ts FLAIL_BLOOD_LOOK, same colour and glint) with
+ *  the saw's masks. The bar wears it from the tip back; the chain link by link, riding the chain. */
+export const SAW_BLOOD_LOOK = {
+  /** Saw-local z (three space, -z forward) where the bar's blood starts and of its tip, in the GLB's joined `Saw`
+   *  mesh. Measured from chainsaw.glb: the bar plate runs z -0.25 to -0.67, and the engine's body reaches -0.27 over
+   *  it, so the blood starts just past the engine's front face (at -0.25 that face took the bar's mask whole). */
+  barRootZ: -0.275, barTipZ: -0.67,
+  /** The stand-in's bar box, in its own geometry's z. */
+  boxRootZ: 0.21, boxTipZ: -0.21,
+  /** The mask at the bar's root, what the tip adds, and the streaks' share. */
+  barBase: 0.3, barTip: 0.45, barStreak: 0.6,
+  /** The chain: every link's floor and what its own roll adds. */
+  chainBase: 0.45, chainLink: 0.6,
+  /** Spatter back on the engine's front (a mask ceiling: it shows only near a full soak), and the saw-local z it
+   *  has faded out by going back (the handles and the rear of the body stay clean). */
+  spatter: 0.5, spatterBackZ: -0.17,
+  /** The film's roughness, and the share of the indirect light (the room's env map above all) a covered texel keeps.
+   *  The saw's own, not the flail's 0.08 and 1: the bar is a flat plate seen at a grazing angle, and a film that
+   *  smooth mirrored the env map's lamps over all of it (a white bar, no red). `envKeep` is an occlusion, so it dims
+   *  the ambient light on the red as well as the reflection over it: at 0.1 the bar came out the engine paint's own
+   *  dark maroon. The bar's face is edge-on to the torch, so nearly all its light IS the env map's: the grey over the
+   *  red goes with `envKeep`, the red with `envKeep` x `albedo`, and the pair is tuned together (0.2 and 0.9 put
+   *  about RGB 92,70,70 on screen, a maroon near the paint's; 0.12 and 3.0 about 107,55,55, 2026-12-07). Dimming the
+   *  env map alone (an `envNode` in place of the `aoNode`) measured the same as the occlusion: not kept. */
+  roughness: 0.3, envKeep: 0.12,
+  /** The albedo scale on FLAIL_BLOOD_LOOK.color (the flail's is 0.5: under the saw's lights that read brown). Over 1
+   *  on purpose: that colour is a dark linear 0.2 red, and 3.0 makes it 0.59, 0.012, 0.015, still an albedo. */
+  albedo: 3.0,
+} as const;
+
+export interface ChainsawDeps {
+  eye(): Vec3;
+  /** The aim ray's direction (world, unit): through the free-aim reticle (game-weapon-rig aimDir). */
+  aimDir(): Vec3;
+  /** A straight ray capped at `reach` (game-hit-trace traceMeleeHitFrom). */
+  traceMelee: SawTrace;
+  /** Blood for a saw cut at the bar's contact: `incoming` is the way the chain runs there (game-bleed registerCutBleed). */
+  bleed(a: ZombieActor, wound: Wound, point: Vec3, incoming: Vec3): void;
+  /** One throw of flesh off the open cut `wound` at the bar's contact; `chain` is the way the chain runs there
+   *  (game-bleed throwSawFlesh). Absent: none. */
+  flesh?(a: ZombieActor, wound: Wound, point: Vec3, chain: Vec3): void;
+}
+
+export interface ChainsawDebug {
+  phase: SawPhase; rev: number; bite: number; held: boolean;
+  /** This tick's contact, null when the bar is in nothing. */
+  contact: SawContact | null;
+  /** Bites started (a new bite: contact after none, or on another actor). */
+  bites: number;
+  /** The chain texture's U offset (repeats run since boot). */
+  chainU: number;
+  /** The bite's open cut: whose, the ring wound's event id (-1: none on the ring), its depth and length (m), the
+   *  blade plane's normal (world) and the cuts this bite has stamped. Null with no bite on a body in the world. */
+  cut: { actorId: number; eventId: number; depth: number; len: number; normal: Vec3; cuts: number } | null;
+  /** Cut wounds the saw has stamped since boot. */
+  cutsTotal: number;
+  /** Seconds the bite in progress has been on its body (0 with none). */
+  biteSec: number;
+  /** Blood on the bar and chain, 0 clean to 1 soaked (saw-blood.ts). */
+  blood: number;
+  /** Flesh throws asked of the dep since boot. */
+  fleshThrown: number;
+  /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
+  rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
+}
+
+export interface ChainsawHarness {
+  onMouseDown(button: number): boolean;
+  onMouseUp(button: number): void;
+  tick(dt: number): void;
+  updateRig(): void;
+  syncFill(): void;
+  refreshLights(): void;
+  /** Seams (gates): hold and let go without pointer lock. `press` returns whether it took. */
+  press(): boolean;
+  release(): void;
+  /** The forward move intent the bite adds to the player's (0..1 of walk speed; game-tick): SAW_CUT.pull times how
+   *  far the bar is in the flesh, while a body further than SAW_CUT.pullStop is being cut. */
+  pull(): number;
+  /** Seam (gates, tuning): one settled saw cut on `actorId` along a→b (world), seen along `view`, `depth` m deep
+   *  (default 0.08). Returns the wounds stamped (0: no such actor). */
+  cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
+  /** Gate and tuning seam: set the blood level (clamped to 0..1). */
+  setBlood(level: number): void;
+  /** Measurement seam: false stops the flesh throws (the clock still runs); true, the default, as played. */
+  setFlesh(on: boolean): void;
+  /** True for good once slot 9 has been asked for (the switch's first tick): the saw's meat pool is warmed from then
+   *  on, not before (game-meat-gib.ts MeatGibDeps.sawEquipped). */
+  everEquipped(): boolean;
+  debug(): ChainsawDebug;
+  dispose(): void;
+}
+
+/** The chain's texture: dark links with a bright tooth every repeat. A DataTexture, so it needs no canvas. */
+function makeChainTexture(): THREE.DataTexture {
+  const W = 16, H = 4, data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const tooth = x >= 2 && x < 7, rivet = x >= 10 && x < 12 && (y === 1 || y === 2);
+    const v = tooth ? 150 : rivet ? 90 : 34;
+    data.set([v, v, Math.min(255, v + 6), 255], (y * W + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): ChainsawHarness {
+  const rig = new THREE.Group(); rig.name = 'chainsaw-rig';
+  ctx.weapon.aimRig!.add(rig);
+  const saw = new THREE.Group(); saw.name = 'chainsaw-saw';
+  rig.add(saw);
+
+  // The stub ctx (tests) has no renderer: no env, so no GLB and no hands; the primitive stays.
+  let env: THREE.Texture | null = null;
+  const renderer = ctx.boot.handle?.renderer;
+  if (renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    env = pmrem.fromScene(room, 0.04).texture;
+    pmrem.dispose();
+    room.dispose();
+  }
+
+  // THE STAND-IN: an engine box and a bar box, in the model's layout. Replaced when the GLB loads.
+  const standIn = new THREE.Group(); standIn.name = 'chainsaw-stand-in';
+  const paint = new THREE.MeshStandardMaterial({ color: 0x29090a, roughness: 0.55, metalness: 0.1 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x333336, roughness: 0.38, metalness: 0.9, envMap: env, envMapIntensity: 0.8 });
+  const engine = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.20), paint);
+  engine.position.set(0, 0.02, -0.17);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.075, 0.42), steel);
+  bar.position.set(0, -0.005, -0.46);
+  standIn.add(engine, bar);
+  saw.add(standIn);
+
+  const gripRear = new THREE.Object3D(); gripRear.name = 'saw-grip-rear';
+  const gripTop = new THREE.Object3D(); gripTop.name = 'saw-grip-top'; gripTop.position.copy(SAW_LOOK.gripTop);
+  const barTip = new THREE.Object3D(); barTip.name = 'saw-bar-tip'; barTip.position.copy(SAW_LOOK.barTip);
+  saw.add(gripRear, gripTop, barTip);
+
+  if (ctx.boot.deferredApi) ctx.boot.deferredApi.router.register(rig, 'mesh', 'level-only');
+  const vlights = renderer ? createViewmodelLights(ctx, { name: 'saw-flash-fill', fillScale: SAW_LOOK.flashFill }) : null;
+  vlights?.relist();
+  vlights?.ownLights(rig);
+
+  // ---- BLOOD ON THE SAW (saw-blood.ts holds the level) ---------------------------------------------------------
+  // A copy of the flail's recipe (game-flail.ts "BLOOD ON THE FLAIL": bloodMask, bloodify): one uniform, a mask per
+  // part from the geometry's own coordinates, coverage that GROWS with the level. The masks are the saw's: the bar
+  // from the tip back, streaked along its length; the chain one roll a LINK, the link being the chain texture's cell
+  // under the point, so the blood rides round the bar with the links. Material nodes are set once per material.
+  const bloodU = uniform(0);
+  /** 1 while the torch (and so the fill) is on, FLAIL_BLOOD_LOOK.glintDark while it is off (syncFill). */
+  const sheenU = uniform(1);
+  /** The chain's scroll in texture repeats, wrapped to the loop, and the loop's length in repeats (set on load). */
+  const chainScrollU = uniform(0);
+  let chainLoop = 1;
+  const chainLoopU = uniform(1);
+  const bloodRgb = new THREE.Color(FLAIL_BLOOD_LOOK.color);   // linear, from the sRGB hex
+  type SawBloodPart = 'saw' | 'chain' | 'box';
+  const bloodMask = (part: SawBloodPart) => {
+    const p = positionGeometry;
+    if (part === 'chain') {
+      // One roll per link, riding the chain: the texture's own cell under this point, wrapped to the loop.
+      const cell = mod(floor(uv().x.add(chainScrollU)), chainLoopU);
+      const roll = mx_noise_float(vec3(cell.mul(1.618), 0.5, 0.25)).mul(0.5).add(0.5);
+      return float(SAW_BLOOD_LOOK.chainBase).add(roll.mul(SAW_BLOOD_LOOK.chainLink));
+    }
+    const z0 = part === 'saw' ? SAW_BLOOD_LOOK.barRootZ : SAW_BLOOD_LOOK.boxRootZ;
+    const z1 = part === 'saw' ? SAW_BLOOD_LOOK.barTipZ : SAW_BLOOD_LOOK.boxTipZ;
+    const along = clamp(p.z.sub(z0).div(z1 - z0), 0, 1);          // 0 at the root, 1 at the tip
+    const onBar = smoothstep(0, 0.05, along);                     // nothing behind the bar's root
+    const streak = mx_noise_float(vec3(p.x.mul(40), p.y.mul(120), p.z.mul(9))).mul(0.5).add(0.5);
+    const bar = onBar.mul(float(SAW_BLOOD_LOOK.barBase).add(along.mul(SAW_BLOOD_LOOK.barTip)).add(streak.mul(SAW_BLOOD_LOOK.barStreak)));
+    if (part === 'box') return bar;
+    const dots = smoothstep(0.55, 0.8, mx_noise_float(p.mul(55)).mul(0.5).add(0.5));
+    // Edges low to high (WGSL leaves smoothstep with low > high undefined): 1 at the bar's root, 0 by spatterBackZ.
+    const front = float(1).sub(smoothstep(SAW_BLOOD_LOOK.barRootZ, SAW_BLOOD_LOOK.spatterBackZ, p.z));
+    return bar.add(float(1).sub(onBar).mul(dots).mul(front).mul(SAW_BLOOD_LOOK.spatter));
+  };
+  const bloodParts = new Map<SawBloodPart, Map<THREE.Material, THREE.Material>>();
+  /** Give every mesh under `root` this part's blood-aware clone of its (already lit) material. A mesh that has one
+   *  is skipped (`userData.sawBlood`): the chain hangs under the saw's node and is given its own first. */
+  function bloodify(root: THREE.Object3D, part: SawBloodPart): void {
+    if (!vlights || ctx.boot.deferredMode) return;
+    let cache = bloodParts.get(part);
+    if (!cache) bloodParts.set(part, cache = new Map());
+    const conv = (m: THREE.Material): THREE.Material => {
+      let nm = cache!.get(m);
+      if (nm) return nm;
+      if (!(m as THREE.NodeMaterial).isNodeMaterial) return m;
+      const node = (m as THREE.NodeMaterial).clone() as THREE.MeshStandardNodeMaterial;
+      node.lightsNode = vlights.list;
+      const mask = bloodMask(part);
+      const t = mix(float(FLAIL_BLOOD_LOOK.threshold0), float(FLAIL_BLOOD_LOOK.threshold1), bloodU.sqrt());
+      const w = smoothstep(t, t.add(FLAIL_BLOOD_LOOK.edge), mask).mul(smoothstep(0, 0.02, bloodU));
+      const tone = mx_noise_float(positionGeometry.mul(60)).mul(0.5).add(0.5);
+      const red = vec3(bloodRgb.r, bloodRgb.g, bloodRgb.b).mul(SAW_BLOOD_LOOK.albedo);
+      const wet = mix(red.mul(FLAIL_BLOOD_LOOK.darkMul), red, tone);
+      node.colorNode = mix(materialColor.rgb, wet, w);
+      node.roughnessNode = mix(materialRoughness, float(SAW_BLOOD_LOOK.roughness), w);
+      node.aoNode = mix(float(1), float(SAW_BLOOD_LOOK.envKeep), w);
+      node.metalnessNode = mix(materialMetalness, float(FLAIL_BLOOD_LOOK.metalness), w);
+      const gd = FLAIL_BLOOD_LOOK.glintDir;
+      const half = normalize(normalize(positionView.negate()).add(normalize(vec3(gd[0], gd[1], gd[2]))));
+      const glint = pow(max(dot(normalView, half), 0), FLAIL_BLOOD_LOOK.glintPow).mul(FLAIL_BLOOD_LOOK.glintGain).mul(w).mul(sheenU);
+      node.emissiveNode = materialEmissive.add(vec3(1, 0.85, 0.8).mul(glint));
+      node.needsUpdate = true;
+      cache!.set(m, node);
+      cache!.set(node, node);
+      vlights.track(node);
+      return node;
+    };
+    // The goblin hands hang under the saw's group: never bloodied (skip their subtrees, whichever loaded first).
+    const walk = (o: THREE.Object3D): void => {
+      if (o === right || o === left) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !mesh.userData.sawBlood) {
+        // Marked only when a material was converted: one conv handed back as it came (not a node material) has no
+        // blood, and the mark would say it had.
+        const was = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const now = was.map(conv);
+        if (now.some((m, i) => m !== was[i])) {
+          mesh.material = Array.isArray(mesh.material) ? now : now[0]!;
+          mesh.userData.sawBlood = true;
+        }
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(root);
+  }
+  // BOTH HANDS (loaded below): declared here because bloodify's walk steps round them.
+  let right: THREE.Object3D | null = null, left: THREE.Object3D | null = null;
+  bloodify(bar, 'box');                      // the stand-in's bar; its engine box stays clean
+
+  const chainTex = makeChainTexture();
+  let glb = false;
+  if (env) {
+    void (async () => {
+      try {
+        const gltf = await new GLTFLoader().loadAsync(CHAINSAW_GLB);
+        const root = gltf.scene;
+        root.updateMatrixWorld(true);
+        const need = (n: string): THREE.Object3D => {
+          const o = root.getObjectByName(n);
+          if (!o) throw new Error(`chainsaw.glb is missing the ${n} node`);
+          return o;
+        };
+        const sawNode = need('Saw'), chainNode = need('Chain');
+        const local = (n: string) => sawNode.worldToLocal(need(n).getWorldPosition(new THREE.Vector3()));
+        gripRear.position.copy(local('GripRear'));
+        gripTop.position.copy(local('GripTop'));
+        barTip.position.copy(local('BarTip'));
+        root.traverse((o) => {
+          const m = (o as THREE.Mesh).material;
+          for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
+            const std = mat as THREE.MeshStandardMaterial;
+            if (std.isMeshStandardMaterial && std.metalness > 0.5) { std.envMap = env; std.envMapIntensity = 0.8; std.needsUpdate = true; }
+          }
+        });
+        chainNode.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const std = mesh.material as THREE.MeshStandardMaterial;
+          std.map = chainTex; std.color.set(0xffffff); std.needsUpdate = true;
+        });
+        sawNode.removeFromParent(); sawNode.position.set(0, 0, 0); sawNode.quaternion.identity();
+        saw.add(sawNode);
+        standIn.visible = false;
+        vlights?.ownLights(saw);
+        // The chain's loop in texture repeats: its UVs run 0..N round the loop (model_chainsaw.py), N whole.
+        chainNode.traverse((o) => {
+          const uvs = (o as THREE.Mesh).geometry?.getAttribute('uv');
+          if (uvs) for (let i = 0; i < uvs.count; i++) chainLoop = Math.max(chainLoop, Math.round(uvs.getX(i)));
+        });
+        chainLoopU.value = chainLoop;
+        bloodify(chainNode, 'chain');
+        bloodify(sawNode, 'saw');            // walks past the chain: it has its own already
+        glb = true;
+      } catch (e) {
+        console.warn('[sdf-game] chainsaw.glb absent or unreadable: using the stand-in', e);
+      }
+    })();
+  }
+
+  // BOTH HANDS: the right fist on the rear grip, the left on the top handle; both grips run along the saw's X.
+  if (env) {
+    void loadGoblinArms(GOBLIN_ARM_GLB, { env, envMapIntensity: 1.1 }).then((arms) => {
+      right = arms.right; right.name = 'saw-hand-rear';
+      left = arms.left; left.name = 'saw-hand-top';
+      for (const h of [right, left]) { h.scale.setScalar(SAW_LOOK.handScale); vlights?.ownLights(h); saw.add(h); }
+    }).catch((e) => console.warn('[sdf-game] chainsaw hands: goblin-arm.glb failed', e));
+  }
+  const _sh = new THREE.Vector3(), _bend = new THREE.Vector3(), _shHand = new THREE.Vector3();
+  const BAR_X = new THREE.Vector3(1, 0, 0);
+  function seatHand(h: THREE.Object3D, grip: THREE.Object3D, shoulder: THREE.Vector3, bendView: THREE.Vector3, thumb: 1 | -1): void {
+    const view = ctx.weapon.viewModelAnchor;
+    saw.updateWorldMatrix(true, false);
+    view.localToWorld(_sh.copy(shoulder));
+    view.localToWorld(_bend.copy(shoulder).add(bendView));
+    saw.worldToLocal(_sh); saw.worldToLocal(_bend);
+    _bend.sub(_sh).normalize();
+    // aimArm solves with the arm's unscaled bone lengths: solve against the shoulder offset / handScale (game-axe.ts).
+    seatOnBar(h, grip.position, BAR_X, thumb, (dorsal) => {
+      _shHand.copy(_sh).sub(h.position).divideScalar(SAW_LOOK.handScale).add(h.position);
+      aimArm(h, _shHand, _bend, null, dorsal);
+    });
+  }
+
+  let state: SawState = makeSaw();
+  /** Blood on the bar and chain (saw-blood.ts): soaks while a cut is on the ring (beat), dries every tick. */
+  const blood = makeSawBlood();
+  let held = false, bites = 0, chainU = 0;
+  let contact: SawContact | null = null;
+  let bite: SawBite | null = null;
+  /** The open cut's wound as last written, and its event id on the ring (-1: not stamped, or lost). */
+  let cutWound: Wound | null = null, cutId = -1;
+  /** The open cut's identity for blood: the wound object it was stamped as, handed to deps.bleed for every gout of
+   *  that cut. bleed-registry.ts keeps one emitter a wound OBJECT (and game-bleed's stream ids are keyed by it), so
+   *  the wound as rewritten, a new object each time, would add an emitter a gout and evict the body's other wounds'. */
+  let bleedKey: Wound | null = null;
+  let biteCuts = 0, cutsTotal = 0, sinceRegrow = 0;
+  let cutNormal: Vec3 = [0, 1, 0];
+  /** The bite's end order (writeCut): true when the segment's ends are swapped so +along is the chain's way; null
+   *  until the bite's first write. `swapLatched`: whether it was decided for the latched drag or the level slot. */
+  let swapEnds: boolean | null = null, swapLatched = false;
+  /** The body on the bar: the bite's age, the time since its last beat and gout, the next shake's sign, the heavy beat spent. */
+  let biteSec = 0, sinceBeat = 0, sinceGout = 0, beatSign = 1, heavyDone = false;
+  /** The flesh clock (saw-cut.ts fleshDue): seconds since the open cut's last throw, and the throws asked since boot. */
+  let sinceFlesh = 0, fleshThrown = 0;
+  /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
+  let biteActor = -1, sinceContact = Infinity;
+  /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
+  /** setFlesh: the flesh throws are on (a measurement seam turns them off). */
+  let fleshOn = true;
+  /** The session's latch: slot 9 has been asked for at least once. */
+  let everEquipped = false;
+  const armed = () => ctx.weapon.slotState.live === 'chainsaw' && slotReady(ctx.weapon.slotState) && !loopBlocksInput(ctx)
+    && !ctx.world.sequence?.started;
+  const release = () => { held = false; };
+  /** A release the canvas listeners never see. Queued as the recorded release event, so a replay lets go where the
+   *  live run did; a replay itself is not the player's to interrupt. (No queue: a stub ctx; let go at once.) */
+  const lostRelease = () => {
+    if (!held || ctx.demo?.replayActive) return;
+    const q = ctx.weapon.pendingMouse as string[] | undefined;
+    if (q) q.push('x0'); else release();
+  };
+  const onBlur = () => lostRelease();
+  const onLock = () => { if (document.pointerLockElement !== ctx.boot.canvas) lostRelease(); };
+  window.addEventListener('blur', onBlur);
+  document.addEventListener('pointerlockchange', onLock);
+
+  const actorOf = (id: number): ZombieActor | undefined => ctx.world.actors.find(x => x.id === id);
+
+  /** The open cut is done growing: its wound is no longer live (the ring may evict it like any cut). The flag comes
+   *  off the wound object itself whether or not the body is still in the world (a body that left mid-bite would keep
+   *  a live wound, and its wall would flutter for good); the ring's copy is rewritten only when there is a ring. */
+  function settleCut(a: ZombieActor | undefined): void {
+    const open = cutWound;
+    if (open) open.live = false;
+    if (a && open && cutId >= 0) a.regrowWound?.(cutId, { ...open, live: false });
+    cutWound = null; cutId = -1; bleedKey = null;
+  }
+  function endBite(): void {
+    if (bite) settleCut(actorOf(bite.actorId));
+    bite = null; biteCuts = 0; sinceRegrow = 0; swapEnds = null; swapLatched = false;
+    biteSec = 0; sinceBeat = 0; sinceGout = 0; beatSign = 1; heavyDone = false;
+  }
+  /** Stamp the open cut from the bite, or rewrite it in place. World space at the body's CURRENT pose. */
+  function writeCut(a: ZombieActor, c: SawContact): void {
+    const { pos, yaw } = a.pose();
+    const s = biteSeg(bite!);
+    const toWorld = (p: Vec3): Vec3 => { const r = rotateYaw(p, yaw); return [pos[0] + r[0], pos[1] + r[1], pos[2] + r[2]]; };
+    const seg: CutSeg = { a: toWorld(s.a), b: toWorld(s.b), view: rotateYaw(s.view, yaw) };
+    cutNormal = rotateYaw(s.normal, yaw);
+    const posed = a.posed();
+    // The walls' taller end is the +along end (march/saw-walls.ts throwBias): make that the end the chain runs to.
+    // Decided ONCE for the bite's level slot and once more when its drag latches, then kept. The chain is taken from
+    // THIS segment's plane (across the bar in it: what the next tick's contact will report), not from c.chain: the
+    // contact was traced with the plane of the previous write, so on the write that latches a drag across the level
+    // slot c.chain is square to the new segment and the dot's sign is noise (one write with the ends swapped: the
+    // throw end and the cut's jag mirrored for a thirtieth of a second). Kept afterwards because the plane's normal
+    // can change side as the bar wanders (saw-cut.ts planeNormal on a near-vertical plane), and a wall must not.
+    const latched = bite!.along !== null;
+    if (swapEnds === null || latched !== swapLatched) {
+      const along: Vec3 = [seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]];
+      const v = seg.view, n = cutNormal;
+      const chain: Vec3 = [v[1] * n[2] - v[2] * n[1], v[2] * n[0] - v[0] * n[2], v[0] * n[1] - v[1] * n[0]];
+      swapEnds = along[0] * chain[0] + along[1] * chain[1] + along[2] * chain[2] < 0;
+      swapLatched = latched;
+    }
+    const ordered: CutSeg = swapEnds ? { a: seg.b, b: seg.a, view: seg.view } : seg;
+    const u = unwarpCutSeg(posed, ordered);
+    const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth: s.depth }, yaw, u.field);
+    w.live = true;
+    w.sawn = true;
+    if (cutId >= 0 && a.regrowWound?.(cutId, w)) { cutWound = w; return; }
+    // Not on the ring (a fresh cut, or the ring lost it): stamp, inside the bite's cap.
+    cutWound = null; cutId = -1; bleedKey = null;
+    if (biteCuts >= SAW_CUT.cutsPerBite) return;
+    a.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'none' });
+    if (w.eventId === undefined) return;   // the body took nothing (it is melting): no cut to count, bleed or report
+    cutWound = w; cutId = w.eventId; bleedKey = w;
+    biteCuts++; cutsTotal++; sinceGout = 0;
+    sinceFlesh = SAW_FLESH.everySec - SAW_FLESH.firstSec;
+    deps.bleed(a, w, c.point, c.chain);
+    ctx.telemetry.telemetry.event('saw-cut', { actor: a.id, cuts: biteCuts });
+  }
+  /** False when the bar strayed off the open cut: the bite is over, and the next tick's contact opens a new one. */
+  function grind(a: ZombieActor, c: SawContact, dt: number): boolean {
+    const { pos, yaw } = a.pose();
+    const sample: SawSample = {
+      point: rotateYaw([c.point[0] - pos[0], c.point[1] - pos[1], c.point[2] - pos[2]], -yaw),
+      bar: rotateYaw(c.bar, -yaw),
+    };
+    let fresh = false;
+    if (!bite || bite.actorId !== a.id) { endBite(); bite = openBite(a.id, sample); fresh = true; }
+    else {
+      const g = growBite(bite, sample, dt);
+      if (g.strayed) { endBite(); return false; }
+      if (g.closed) { settleCut(a); fresh = true; }
+      bite = g.bite;
+    }
+    sinceRegrow += dt;
+    if (fresh || sinceRegrow >= SAW_CUT.regrowSec) { sinceRegrow = 0; writeCut(a, c); }
+    return true;
+  }
+  /** The body on the bar (SAW_CUT.beatSec): flinch, shake, hold, meter; and the open cut's bleed (SAW_CUT.goutSec). */
+  function beat(a: ZombieActor, c: SawContact, dt: number): void {
+    biteSec += dt; sinceBeat += dt;
+    if (sinceBeat >= SAW_CUT.beatSec) {
+      // A tick that spans several beats is ONE blast with the credit of them all (not a beat a tick until caught up).
+      const n = Math.floor(sinceBeat / SAW_CUT.beatSec);
+      sinceBeat -= n * SAW_CUT.beatSec;
+      const heavy = !heavyDone && biteSec >= SAW_CUT.heavySec;
+      if (heavy) heavyDone = true;
+      a.blast({
+        wounds: [], meterCredit: n * SAW_CUT.meterPerSec * SAW_CUT.beatSec,
+        impulse: { at: c.point, vel: c.chain },
+        reaction: heavy ? 'blast' : 'flinch',
+        ...(heavy ? { gain: SAW_CUT.heavyGain } : {}),
+      });
+      const k = SAW_CUT.judderM * beatSign;
+      a.rigImpulse(c.point, [c.chain[0] * k, c.chain[1] * k, c.chain[2] * k]);
+      beatSign = -beatSign;
+      a.sawHold?.();
+    }
+    // The gout's clock runs only while a cut is on the ring.
+    if (!bleedKey || cutId < 0) return;
+    soakBlood(blood, dt);
+    sinceGout += dt;
+    if (sinceGout >= SAW_CUT.goutSec) {
+      sinceGout %= SAW_CUT.goutSec;
+      deps.bleed(a, bleedKey, c.point, c.chain);
+    }
+    // Flesh off the cut, on its own clock (armed in writeCut when the cut is stamped).
+    if (deps.flesh) {
+      const due = fleshDue(sinceFlesh, dt);
+      sinceFlesh = due.since;
+      for (let i = 0; fleshOn && i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
+    }
+  }
+
+  return {
+    onMouseDown(button) {
+      if (ctx.weapon.slotState.live !== 'chainsaw') return false;
+      if (button === 0 && armed()) held = true;
+      return true;
+    },
+    onMouseUp(button) { if (button === 0) held = false; },
+    tick(dt) {
+      if (ctx.weapon.slotState.target === 'chainsaw' || ctx.weapon.slotState.live === 'chainsaw') everEquipped = true;
+      if (!armed()) release();
+      const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee, bite ? cutNormal : undefined) : null;
+      // The contact the bite grinds: its own body's, or ANOTHER body's only once its own has been out of contact for
+      // longer than SAW.biteGrace. Until then the other body's contact is not ground (no stamp, no beat): a bar on
+      // the seam between two bodies would otherwise end and open a bite, and stamp a cut, every tick.
+      const mine = next !== null && (biteActor < 0 || next.actorId === biteActor);
+      const ground = next !== null && (mine || sinceContact + dt > SAW.biteGrace) ? next : null;
+      sinceContact = ground ? 0 : sinceContact + dt;
+      if (ground && ground.actorId !== biteActor) {
+        biteActor = ground.actorId;
+        bites++;
+        ctx.telemetry.telemetry.event('saw-bite', { actor: ground.actorId });
+      } else if (!next && sinceContact > SAW.biteGrace) {
+        biteActor = -1;
+      }
+      contact = next;
+      const a = ground ? actorOf(ground.actorId) : undefined;
+      if (a && ground) { if (grind(a, ground, dt)) beat(a, ground, dt); }
+      else if (bite && (ground || sinceContact > SAW.biteGrace)) endBite();   // another body's contact with no actor, or the grace ran out
+      state = stepSaw(state, { held, biting: contact !== null }, dt);
+      stepBlood(blood, dt);
+      chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
+    },
+    updateRig() {
+      const lower = slotLowerAmount(ctx.weapon.slotState, 'chainsaw');
+      rig.position.set(0, -0.42 * lower, 0.06 * lower);
+      rig.rotation.set(THREE.MathUtils.degToRad(38) * lower, 0, 0);
+      rig.visible = lower < 0.999 && !ctx.world.sequence?.started;
+      const p = sawPose(state);
+      saw.position.set(p.grip[0], p.grip[1], p.grip[2]);
+      saw.rotation.set(p.rot[0], p.rot[1], p.rot[2], 'XYZ');
+      // Scrolling -U runs the top of the chain away from the player.
+      chainTex.offset.x = -(chainU % 1);
+      // The same scroll for the chain's blood, wrapped to the loop and kept positive (the mask takes floor and mod).
+      chainScrollU.value = chainBloodScroll(chainU, chainLoop);
+      bloodU.value = blood.level;
+      if (!rig.visible) return;   // a hidden saw skips the arm IK
+      if (right) seatHand(right, gripRear, SHOULDER_R_VIEW, BEND_R_VIEW, 1);
+      if (left) seatHand(left, gripTop, SHOULDER_L_VIEW, BEND_L_VIEW, -1);
+    },
+    syncFill() { const on = vlights?.syncFill(); sheenU.value = on ? 1 : FLAIL_BLOOD_LOOK.glintDark; },
+    refreshLights() { vlights?.relist(); },
+    press() { if (!armed()) return false; held = true; return true; },
+    release,
+    pull: () => (bite && contact && contact.actorId === bite.actorId && contact.dist > SAW_CUT.pullStop ? SAW_CUT.pull * state.bite : 0),
+    cut(actorId, a, b, view, depth = 0.08) {
+      const actor = actorOf(actorId);
+      if (!actor) return 0;
+      const posed = actor.posed();
+      const u = unwarpCutSeg(posed, { a, b, view });
+      const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth }, actor.pose().yaw, u.field);
+      w.sawn = true;
+      actor.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'flinch' });
+      cutsTotal++;
+      deps.bleed(actor, w, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], view);
+      return 1;
+    },
+    setBlood(level) { setBloodLevel(blood, level); },
+    setFlesh(on) { fleshOn = on; },
+    everEquipped: () => everEquipped,
+    debug: () => {
+      rig.updateMatrixWorld(true);
+      const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;
+      return {
+        phase: sawPhase(state), rev: state.rev, bite: state.bite, held, contact, bites, chainU,
+        rig: { grip: w(gripRear), tip: w(barTip), visible: rig.visible, glb, hands: (right ? 1 : 0) + (left ? 1 : 0) },
+        cut: bite ? (() => { const s = biteSeg(bite!); return {
+          actorId: bite!.actorId, eventId: cutId, depth: s.depth,
+          len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
+        }; })() : null,
+        cutsTotal, biteSec, blood: blood.level, fleshThrown,
+      };
+    },
+    dispose() {
+      endBite();
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onLock);
+      chainTex.dispose();
+    },
+  };
+}
