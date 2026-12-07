@@ -265,9 +265,13 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     const seg: CutSeg = { a: toWorld(s.a), b: toWorld(s.b), view: rotateYaw(s.view, yaw) };
     cutNormal = rotateYaw(s.normal, yaw);
     const posed = a.posed();
-    const u = unwarpCutSeg(posed, seg);
+    // The walls' taller end is the +along end (march/saw-walls.ts throwBias): make that the end the chain runs to.
+    const along: Vec3 = [seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]];
+    const ordered: CutSeg = along[0] * c.chain[0] + along[1] * c.chain[1] + along[2] * c.chain[2] >= 0 ? seg : { a: seg.b, b: seg.a, view: seg.view };
+    const u = unwarpCutSeg(posed, ordered);
     const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth: s.depth }, yaw, u.field);
     w.live = true;
+    w.sawn = true;
     if (cutId >= 0 && a.regrowWound?.(cutId, w)) { cutWound = w; return; }
     // Not on the ring (a fresh cut, or the ring lost it): stamp, inside the bite's cap.
     cutWound = null; cutId = -1; bleedKey = null;
@@ -382,6 +386,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       const posed = actor.posed();
       const u = unwarpCutSeg(posed, { a, b, view });
       const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth }, actor.pose().yaw, u.field);
+      w.sawn = true;
       actor.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'flinch' });
       cutsTotal++;
       deps.bleed(actor, w, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], view);

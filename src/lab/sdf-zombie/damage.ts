@@ -112,6 +112,9 @@ export interface Wound {
   /** A weapon is still rewriting this wound in place (the chainsaw's open cut, saw-cut.ts; WoundRing.update): the
    *  ring never picks it as the overflow's victim. Cleared when the bite ends. */
   live?: boolean;
+  /** A chainsaw's cut (saw-cut.ts): uploads flags bit 7, and under the saw walls (march/saw-walls.ts) wears splayed
+   *  lips along the slot. Only meaningful with `shape: 'cut'`. */
+  sawn?: boolean;
   cutDir?: Vec3;
   kerf?: number;
   /** CUT: the chord midpoint's depth below the anchor (`local`) along the inward direction (>= 0): the skin's fall-off over the cut; 0 for a straight cut.

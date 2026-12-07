@@ -568,7 +568,7 @@ export function createWoundRing(): WoundRing {
         rows.map(w => wetLipUpload(w)),
         // CUT WOUNDS (cut-wound.ts): the along unit rides the same transform as the cap normal.
         rows.map((w, i) => (isCut[i]
-          ? { dir: map(woundDirToWorld(posed.prims, w, w.cutDir!, bodyYaw), w, true), kerf: w.kerf ?? CUT.defaultKerf }
+          ? { dir: map(woundDirToWorld(posed.prims, w, w.cutDir!, bodyYaw), w, true), kerf: w.kerf ?? CUT.defaultKerf, sawn: !!w.sawn, live: !!w.live }
           : null)),
         // CROWN wounds (the crown spike, march/crown-flag.ts: the ?crown page's splash round): flags bit 6.
         rows.map(w => !!w.crown && !w.decal),

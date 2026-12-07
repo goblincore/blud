@@ -24,6 +24,7 @@ vi.mock('../cut-wound', async (importOriginal) => ({
     primIdx: 0, local: [(seg.a[0] + seg.b[0]) / 2, (seg.a[1] + seg.b[1]) / 2, (seg.a[2] + seg.b[2]) / 2],
     radius: Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]) / 2,
     type: 'pellet', ageSec: 0, shape: 'cut', carveDepth: calibre.depth, kerf: calibre.kerf, severRadius: 0,
+    cutDir: [seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]],
   }),
 }));
 
@@ -360,6 +361,28 @@ describe('chainsaw harness: the growing cut', () => {
     f.ticks(REV + 10);
     expect(f.saw.debug().contact?.actorId).toBe(7);
     expect(f.saw.debug().cut).toBeNull();
+  });
+});
+
+describe('chainsaw harness: the sawn mark', () => {
+  it('marks the bite\'s wound sawn, and the seam\'s too', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    expect(f.ring[0]!.sawn).toBe(true);
+    f.saw.release();
+    f.ticks(30);
+    expect(f.ring[0]).toMatchObject({ sawn: true, live: false });
+    f.saw.cut(7, [-0.1, 1.2, -0.4], [0.1, 1.2, -0.4], [0, 0, -1]);
+    expect(f.ring.at(-1)!.sawn).toBe(true);
+  });
+
+  it('orders the cut\'s ends along the chain, so the wall\'s throw end is the chain\'s', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    const dir = f.ring[0]!.cutDir!, chain = f.saw.debug().contact!.chain;
+    expect(dir[0] * chain[0] + dir[1] * chain[1] + dir[2] * chain[2]).toBeGreaterThan(0);
   });
 });
 
