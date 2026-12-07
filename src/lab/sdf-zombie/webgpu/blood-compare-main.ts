@@ -73,7 +73,7 @@ import { getCurlVolumeData } from './curl-volume-node';
 import type { CurlFlow } from '../curl-sample';
 import {
   createImpactSplashLayer, IMPACT_SPLASH_TUNING,
-  type ImpactSplashEvent, type ImpactSplashLayer,
+  type ImpactSplashEvent, type ImpactSplashLayer, type ImpactSplashSpriteMode,
 } from './impact-splash';
 import {
   SHUTTER_PRESETS, DEFAULT_REFERENCE_FPS, exposureMs, shutterPreset,
@@ -942,6 +942,13 @@ async function bootstrap(): Promise<void> {
   let splashPreset: keyof typeof impactSplashPresets = 'spurt';
   let splashFrozen = true;
   let splashEvent: ImpactSplashEvent | null = null;
+  // The splash shape's big elements: the procedural sprite cards, or baked blood sheets.
+  let splashSprites: ImpactSplashSpriteMode = 'procedural';
+  function setSplashSprites(mode: ImpactSplashSpriteMode): void {
+    splashSprites = mode === 'sheets' ? 'sheets' : 'procedural';
+    splashLayer.setSpriteMode(splashSprites);
+    if (splashSpritesSelect) splashSpritesSelect.value = splashSprites;
+  }
 
   /** (Re)build the splash event and pose it at the shared event time. */
   function syncSplashTo(seconds: number): void {
@@ -1538,6 +1545,7 @@ async function bootstrap(): Promise<void> {
       events: splashLayer.eventCount,
       vertices: splashLayer.vertexCount,
       droplets: splashLayer.dropletCount,
+      sprites: splashSprites,
     };
   }
 
@@ -1755,6 +1763,7 @@ async function bootstrap(): Promise<void> {
   let wipeBSelect: HTMLSelectElement | null = null;
   let filterSelect: HTMLSelectElement | null = null;
   let scenarioSelect: HTMLSelectElement | null = null;
+  let splashSpritesSelect: HTMLSelectElement | null = null;
 
   // --- comparison MODE: surface/shape (existing) vs shutter (task 1) ------
   let shutterRefSelect: HTMLSelectElement | null = null;
@@ -1906,6 +1915,14 @@ async function bootstrap(): Promise<void> {
   row('shape', select(SHAPES, shape, (s) => {
     setShape(s); if (!playing) handle.drawOnce();
   }));
+  // The splash shape's big elements: the procedural sprite cards, or baked blood sheets
+  // (spec 2026-12-07-blood-sheet-flipbooks). Applies to shape 'splash' only.
+  splashSpritesSelect = select(
+    [{ id: 'procedural' as const, label: 'Procedural sprites' }, { id: 'sheets' as const, label: 'Baked sheets (flipbook)' }],
+    splashSprites,
+    (s) => { setSplashSprites(s); if (!playing) handle.drawOnce(); },
+  );
+  row('sprites', splashSpritesSelect);
   // The reconstruction/filter variants apply to the Current slug render only.
   // The label and the disabled state make that explicit rather than leaving a
   // control that silently does nothing in splash mode.
@@ -2422,6 +2439,41 @@ async function bootstrap(): Promise<void> {
     };
   }
 
+  /** Fenced frame time of the splash shape with `events` live events, for the given sprite mode. The events
+   *  share the wound origin and fan their directions, so cards overlap as a firefight's would. */
+  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number } = {}): Promise<Record<string, unknown>> {
+    if (shape !== 'splash') setShape('splash');
+    if (o.sprites) setSplashSprites(o.sprites);
+    playing = false;
+    handle.setLoopRunning(false);
+    const n = Math.max(1, Math.min(8, Math.floor(o.events ?? 8)));
+    const t = Math.max(0, o.eventTime ?? SPLASH_CROWN_SEC);
+    // draw() re-syncs the layer from its own event list and never re-emits, so these stay posed at `t`.
+    splashLayer.clear();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const ev = splashLayer.emit(SPLASH_ORIGIN, [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 1], seed + i * 101, { profile: impactSplashPresets[splashPreset] });
+      ev.time = Math.min(ev.lifetime, t);
+    }
+    const timed = async (count: number): Promise<number[]> => {
+      const out: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const t0 = performance.now();
+        handle.drawOnce();
+        await handle.resolveGpu();
+        out.push(performance.now() - t0);
+      }
+      return out;
+    };
+    await timed(8);
+    const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)))).sort((x, y) => x - y);
+    const median = ms[Math.floor(ms.length / 2)]!;
+    const sheetCards = (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0;
+    resetSplash();
+    handle.drawOnce();
+    return { sprites: splashSprites, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3) };
+  }
+
   // --- global API --------------------------------------------------------
   const api = {
     state: candidateState,
@@ -2437,6 +2489,17 @@ async function bootstrap(): Promise<void> {
       if (!playing) handle.drawOnce();
     },
     setShape: (s: ShapeId) => { setShape(s); if (!playing) handle.drawOnce(); },
+    /** The splash shape's sprite mode: 'procedural' cards or baked 'sheets'. The atlases load on the first
+     *  switch to 'sheets'; poll `splashSheetsReady()` before capturing. */
+    setSplashSprites: (m: ImpactSplashSpriteMode) => { setSplashSprites(m); if (!playing) handle.drawOnce(); },
+    /** True once a draw has put at least one sheet card on screen (needs a live event; it re-draws while
+     *  paused so a poll picks up the atlases arriving). */
+    splashSheetsReady: () => {
+      const sheetCount = () => (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0;
+      if (sheetCount() === 0 && splashSprites === 'sheets' && shape === 'splash' && !playing) handle.drawOnce();
+      return sheetCount() > 0;
+    },
+    benchSplash,
     setSplashTime: (t: number) => {
       if (!Number.isFinite(t)) return;
       eventTime = Math.max(0, Math.min(IMPACT_SPLASH_TUNING.lifetimeSec, t));
