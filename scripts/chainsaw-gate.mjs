@@ -37,7 +37,7 @@
 // FLESH OFF THE CUT (milestone 2c, the same plan's Task 9), scenario F, after D and before the pull:
 //   F. With meat-chunks.glb in and the meat pool's warm run out, a 3 s bite on a spare zombie (another room's, as K's)
 //      throws torn chunks on SAW_FLESH's clock into the 'saw-meat' pool: the throws asked, the live chunks (inside the
-//      pool's cap, each finite and on or above its floor), the crater pool untouched, and no mesh built in the bite
+//      pool's cap, this bite's having pushed the earlier scenarios' out, each finite and on or above its floor), the crater pool untouched, and no mesh built in the bite
 //      (the pool's `missed`). Photos mid-bite and half a second after letting go, from the player's own eye
 //      (F-flesh-mid, F-flesh-after). The bleed is off for it, as booted (FLESH_WET=1 turns it on: the cut's own gouts
 //      then cover the chunks); the saw's blood level is put back after.
@@ -811,7 +811,9 @@ try {
       else {
         // 2. Before the bite.
         const tags0 = await byTag(), pool0 = (await meatSeam()).pool, thrown0 = (await evaluate("__sdfGame.saw()")).fleshThrown;
-        check((tags0["saw-meat"] ?? 0) === 0, `F: no saw meat before the bite (${J(tags0)})`);
+        // The bites before this one (K, C, D and their dry twins) threw theirs: the pool may be full already, never over.
+        const frame0 = (await evaluate("__sdfGame.meatChunks()")).simFrame;
+        check((tags0["saw-meat"] ?? 0) <= 10, `F: before the bite the saw's pool is inside its cap (${J(tags0)}; the earlier scenarios' bites threw theirs)`);
         // 3. Three simulated seconds of bite, the photo half way.
         await evaluate("__sdfGame.sawPress()");
         // FLESH_TRACE=1 (env): where each flying chunk is on screen (NDC, null behind the eye) every 6 steps.
@@ -850,7 +852,8 @@ try {
         note(`F: ${J(out.f)}`);
         check(thrown >= 10 && thrown <= 16, `F: three seconds of bite throw on the flesh clock (${thrown} throws in 10..16; ${s.biteSec.toFixed(2)} s on the body)`);
         const n = tags1["saw-meat"] ?? 0;
-        check(n > 0 && n <= 10, `F: the chunks are in the saw's own pool, inside its cap (${n} live of ${thrown} thrown, cap 10)`);
+        const mine = (await evaluate("__sdfGame.meatChunks().saw")).filter((g) => g.frame >= frame0).length;
+        check(n > 0 && n <= 10 && mine === Math.min(thrown, 10), `F: the chunks are in the saw's own pool, inside its cap, the oldest out first (${n} live, ${mine} of them this bite's ${thrown}, cap 10)`);
         check((tags1.meat ?? 0) === (tags0.meat ?? 0), `F: the saw evicted none of the crater pool (${tags0.meat ?? 0} -> ${tags1.meat ?? 0} 'meat' chunks)`);
         const bad = gibs.filter((g) => !g.pos.every(Number.isFinite) || g.pos[1] < g.floorY - 0.05);
         check(bad.length === 0, `F: every chunk is finite and on or above its floor (${bad.length} bad of ${gibs.length}${bad.length ? ": " + J(bad[0]) : ""})`);
