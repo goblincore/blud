@@ -33,7 +33,7 @@ import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
 import { SAW_CALIBRE, SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
-import { makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
+import { chainBloodScroll, makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
 import { FLAIL_BLOOD_LOOK } from './game-flail';
 
 const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
@@ -542,7 +542,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       // Scrolling -U runs the top of the chain away from the player.
       chainTex.offset.x = -(chainU % 1);
       // The same scroll for the chain's blood, wrapped to the loop and kept positive (the mask takes floor and mod).
-      chainScrollU.value = chainLoop - (chainU % chainLoop);
+      chainScrollU.value = chainBloodScroll(chainU, chainLoop);
       bloodU.value = blood.level;
       if (!rig.visible) return;   // a hidden saw skips the arm IK
       if (right) seatHand(right, gripRear, SHOULDER_R_VIEW, BEND_R_VIEW, 1);

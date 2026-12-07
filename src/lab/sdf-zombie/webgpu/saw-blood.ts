@@ -19,4 +19,12 @@ export function soakBlood(b: SawBlood, dt: number): void {
   b.level = Math.min(1, b.level + SAW_BLOOD.perSec * dt);
 }
 
+/** The chain's scroll as its blood mask wants it (game-chainsaw.ts bloodMask): the chain has run `chainU` texture
+ *  repeats (links) round a loop `loop` repeats long, and the texture's offset is -chainU, so the link drawn at mesh
+ *  u is link floor(u - chainU) of the loop. Returned as the offset to ADD to the cell, wrapped to the loop and kept
+ *  positive, in (0, loop]: the mask takes floor and mod, and a negative sum would floor the wrong way. */
+export function chainBloodScroll(chainU: number, loop: number): number {
+  return loop - (chainU % loop);
+}
+
 export { setBloodLevel, stepBlood };
