@@ -4,12 +4,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
 import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
-import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
+import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
 import { smin } from '../../validate';
 import type { Vec3 } from '../../types';
 import { ROW_WOUND_CUT, ROW_WOUND_FLAGS } from './layout';
 import { crownHitCapture } from './crown-flag';
 import { APPLY_WOUNDS, MARCH_TRACE_POST } from '../march.wgsl';
+import { WOUND_MASK } from './fields/wounds.wgsl';
 
 describe('the saw walls flag', () => {
   it('is on unless ?saw=plain', () => {
@@ -221,5 +222,30 @@ describe('a ?crown page without the walls keeps its old text', () => {
     const { SHADING_NORMAL_BLOCK } = await import('./body/blocks/post/shading-normal.wgsl');
     expect(SHADING_NORMAL_BLOCK).toContain('CROWN / SAW WALLS');
     expect(SHADING_NORMAL_BLOCK).not.toContain(OLD);
+  });
+});
+
+describe('the sawn cut at the shaded pixel', () => {
+  it('off: nothing', () => {
+    expect(sawMaskGlobals(false)).toBe('');
+    expect(sawMaskReset(false)).toBe('');
+    expect(sawMaskWrite(false)).toBe('');
+  });
+  it('declares, resets and writes the two globals', () => {
+    expect(sawMaskGlobals(true)).toContain('var<private> gSawCut: f32 = 0.0;');
+    expect(sawMaskGlobals(true)).toContain('var<private> gSawAlong: vec3<f32>');
+    expect(sawMaskReset(true)).toContain('gSawCut = 0.0;');
+    // Sawn only (bit 7), and the strongest cut at the pixel wins the axis.
+    expect(sawMaskWrite(true)).toContain('(fBits & 128) != 0 && cC > gSawCut');
+    expect(sawMaskWrite(true)).toContain('gSawAlong = cAlong;');
+  });
+  it('sits in woundMask: reset with the tear globals, written in the cut branch before its continue', () => {
+    const src = WOUND_MASK;
+    expect(src.indexOf('gSawCut = 0.0;')).toBeGreaterThan(src.indexOf('gWoundWetOnly = 0.0;'));
+    expect(src.indexOf('gSawCut = 0.0;')).toBeLessThan(src.indexOf('gClothMark = 0.0;'));
+    const write = src.indexOf('gSawAlong = cAlong;');
+    expect(write).toBeGreaterThan(src.indexOf('if ((fBits & 24) == 16) { gWoundWetOnly = max(gWoundWetOnly, cC); }'));
+    expect(src.slice(write, write + 60)).toContain('continue;');
+    expect(src).toContain('var<private> gWoundWetOnly: f32 = 0.0;\nvar<private> gSawCut: f32 = 0.0;');
   });
 });

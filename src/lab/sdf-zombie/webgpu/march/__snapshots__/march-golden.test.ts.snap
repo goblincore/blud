@@ -113,11 +113,11 @@ exports[`march.wgsl split golden > keeps every string export byte-identical 1`] 
   "STRAND_LIPSCHITZ": "ac8531277cbf93884c066ce8763db112a879b95b",
   "TEXEL": "62d67105143abe3c6225bdb844fe5b50854821e9",
   "TISSUE_RAMP": "971217ca855e038b882bb78fa990fc2bda83eca8",
-  "WOUND_MASK": "d6617b4f3e12f3fbcf004b7ddd3d6b7ed353ec5a",
+  "WOUND_MASK": "5d9464c1c9f88690e66ca0c0d4c64db608ed2c63",
   "WOUND_SHADOW": "2151c7d3774353131f1165826832053b2aa4322b",
   "WOUND_STEP_MUL": "num:0.6",
   "__HELPERS_count": "50",
-  "__HELPERS_joined": "13e72f68a28aefa3782ae8e6ba8c566dff6aa16b",
+  "__HELPERS_joined": "a007038d5592b98c0af5188895cea7784e92c114",
   "__export_names": "c801b6e915d9cd7094b82d692e6a98e966e880c6",
 }
 `;

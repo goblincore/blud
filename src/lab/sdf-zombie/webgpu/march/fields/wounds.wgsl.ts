@@ -14,7 +14,7 @@ import { WG_CELL_MAX } from '../../../wound-grid';
 import { WG_FUNCTIONS, WG_LOOKUP, wgLoopHead, wgNext } from './wound-grid.wgsl';
 import { SPLIT_ABL, ablWgsl } from '../../split-ablate';
 import { CROWN_MODE, crownGlobals, crownTerm, woundReachFactorWgsl } from '../crown-flag';
-import { sawGlobals, sawTerm } from '../saw-walls';
+import { sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm } from '../saw-walls';
 
 // TORN LIPS (flail, spec §14.2, 2026-09-29). A wound whose flags.x integer part has
 // bit 3 (value 8, zombie-gpu.ts WOUND_FLAG.tear) is TORN: its ragged outline gains
@@ -367,7 +367,7 @@ export const WOUND_MASK = /* wgsl */ `fn woundMask(p: vec3<f32>, nrm: vec3<f32>,
   var cav = 0.0;
   gWoundHole = 0.0;
   gWoundTear = 0.0;
-  gWoundWetOnly = 0.0;
+  gWoundWetOnly = 0.0;${sawMaskReset()}
   gClothMark = 0.0;
   gClothStain = 0.0;
   // Per-instance wound count: the slot loop's loadInstance set this before
@@ -431,7 +431,7 @@ export const WOUND_MASK = /* wgsl */ `fn woundMask(p: vec3<f32>, nrm: vec3<f32>,
       m = max(m, cC);
       if ((fBits & 1) != 0) { cav = max(cav, cC); }
       if ((fBits & 24) != 0) { gWoundTear = max(gWoundTear, cC); }
-      if ((fBits & 24) == 16) { gWoundWetOnly = max(gWoundWetOnly, cC); }
+      if ((fBits & 24) == 16) { gWoundWetOnly = max(gWoundWetOnly, cC); }${sawMaskWrite()}
       continue;
     }
     var rM = length(p - w.xyz);
@@ -488,7 +488,7 @@ export const WOUND_MASK = /* wgsl */ `fn woundMask(p: vec3<f32>, nrm: vec3<f32>,
   return vec3<f32>(m, m, cav);
 }
 var<private> gWoundTear: f32 = 0.0;
-var<private> gWoundWetOnly: f32 = 0.0;
+var<private> gWoundWetOnly: f32 = 0.0;${sawMaskGlobals()}
 var<private> gWoundHole: f32 = 0.0;
 var<private> gClothMark: f32 = 0.0;
 var<private> gClothStain: f32 = 0.0;`

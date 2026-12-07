@@ -276,6 +276,22 @@ fn sawAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f3
 }`;
 }
 
+/** Module scope: THE SAWN CUT AT THE SHADED PIXEL, written by woundMask's cut branch (fields/wounds.wgsl.ts) and read
+ *  by the relief (wound-pom.wgsl.ts) and the meat colour (soldier-meat.wgsl.ts). gSawCut is the cut's footprint there
+ *  (0 off every sawn cut), gSawAlong the along axis (world, unit) of the strongest sawn cut at the pixel. */
+export function sawMaskGlobals(on: boolean = SAW_WALLS): string {
+  if (!on) return '';
+  return `\nvar<private> gSawCut: f32 = 0.0;\nvar<private> gSawAlong: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);`;
+}
+/** Beside woundMask's reset of gWoundTear. */
+export function sawMaskReset(on: boolean = SAW_WALLS): string {
+  return on ? '\n  gSawCut = 0.0;' : '';
+}
+/** In woundMask's cut branch, after its gWoundWetOnly write (cC, cAlong and fBits are that branch's own). */
+export function sawMaskWrite(on: boolean = SAW_WALLS): string {
+  return on ? '\n      if ((fBits & 128) != 0 && cC > gSawCut) { gSawCut = cC; gSawAlong = cAlong; }' : '';
+}
+
 /** Right after the hit (trace.wgsl.ts, where crownHitCapture was): `crwAt` and `crwHit` for the shared wall shading.
  *  The crown's own text when the saw's walls are off; the saw's alone; or the nearer wall of the two. */
 export function wallHitCapture(crown: CrownMode = CROWN_MODE, saw: boolean = SAW_WALLS): string {
