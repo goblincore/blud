@@ -2,6 +2,24 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Blood sheets: baked fluid flipbooks — 2026-12-07
+
+Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gears of War series). Spec
+[`2026-12-07-blood-sheet-flipbooks-design.md`](../superpowers/specs/2026-12-07-blood-sheet-flipbooks-design.md), plan
+[`2026-12-07-blood-sheet-flipbooks.md`](../superpowers/plans/2026-12-07-blood-sheet-flipbooks.md),
+[notes and sheet](../dev-notes/2026-12-07-blood-sheets/NOTES.md).
+
+- [x] First slice, lab only: one baked `impact` burst played on a lit card, a sprite mode of the impact splash layer
+  (`/sdf-blood-compare.html`, sprites `Baked sheets`). Measured at 0.30 s: one connected piece (99 to 100% of the
+  blood, against 22 to 46% for the procedural sprites) with a torn outline, but small (0.66 to 0.83% of the frame; the
+  1.5% gate fails) and 0.43 ms dearer on the GPU than the procedural sprites at eight hits (1.39 against 0.96 ms; that
+  gate fails too). No strings or ropes, an even bright red, and a doubled pair at three-quarter view.
+- [ ] **Owner's call on the look.** Then, each on his word: the game switch
+  (`__sdfGame.setImpactSplash({ sprites: 'sheets' })`), a `fountain` burst for stumps, a `fling` burst.
+- [ ] Open before the game switch: card size (`BLOOD_SHEET_TUNING.sizeMul`), the bake's missing fingers and tail, the
+  side/front cross-fade at three-quarter view, the shader's four samples where two would do, no mips.
+- [ ] Later specs: arcing ropes; stains where a sheet lands.
+
 ## Melt death in the game — 2026-11-14
 
 Branch `claude/melting-dying-animation-6cffdd`. The lab's zombie melt (X5.melt, 2026-09-03) checked, repaired and brought

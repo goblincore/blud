@@ -49,7 +49,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: feature modules](#game-feature-modules) | 94 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
-| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 9 | Blood views, the goo layer, impact splashes. |
+| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 11 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
@@ -64,7 +64,7 @@ Each line is the first sentence of the module's header comment.
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 11 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
-| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 9 | Blood simulation, probe grids, ambient. |
+| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 11 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 32 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## webgpu/march/
@@ -503,6 +503,8 @@ Gib assets, baked chunks, gib sprites.
 Blood views, the goo layer, impact splashes.
 
 - `webgpu/blood-connections.ts` — OPTIONAL connected blood for the goo layer (blood-surface comparison task, 2026-09-13).
+- `webgpu/blood-sheet-view.ts` — Draws baked blood sheets: loads the flipbook atlases and renders blood-sheet-cards.ts's card list as lit instanced quads.
+- `webgpu/blood-sheet.wgsl.ts` — The baked blood sheet's shading in WGSL: bloodSheetShade, built from blood-sheet-shade.ts's constants.
 - `webgpu/blood-view-gpu.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
 - `webgpu/goo-layer-test-support.ts` — Recording stub renderer and fixtures for the behavioural goo-layer tests: the real createGooLayer runs its real sync()/render() against this stub…
 - `webgpu/goo-layer.ts` — Screen-space metaball blood (gobs-and-goo spec §3): the viscous goo the billboard droplets could never sell.
@@ -925,6 +927,8 @@ First-person mode, dynamite flight, explosions, rockets, bile, tracers.
 Blood simulation, probe grids, ambient.
 
 - `ambient.ts` — Analytic chromatic ambient — the CPU mirror of `AMBIENT_AT` in `webgpu/ambient.wgsl.ts`.
+- `blood-sheet-cards.ts` — Blood sheet cards: which flipbook frame each baked blood sheet shows, and where its card stands for a camera, renderer-free.
+- `blood-sheet-shade.ts` — Blood sheet shading: the constants of the baked-sheet look and the CPU twin of webgpu/blood-sheet.wgsl.ts, renderer-free.
 - `blood-sim.ts` — Pure droplet simulation for the lab's gib blood: FX_13-style burst at the gib instant, FX_27-style trails behind flying chunks, splat stamps on…
 - `blood-surface.ts` — Renderer-free collision, projection and stain state.
 - `blood-view.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
