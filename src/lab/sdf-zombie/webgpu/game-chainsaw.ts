@@ -217,7 +217,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     const bar = onBar.mul(float(SAW_BLOOD_LOOK.barBase).add(along.mul(SAW_BLOOD_LOOK.barTip)).add(streak.mul(SAW_BLOOD_LOOK.barStreak)));
     if (part === 'box') return bar;
     const dots = smoothstep(0.55, 0.8, mx_noise_float(p.mul(55)).mul(0.5).add(0.5));
-    const front = smoothstep(SAW_BLOOD_LOOK.spatterBackZ, SAW_BLOOD_LOOK.barRootZ, p.z);
+    // Edges low to high (WGSL leaves smoothstep with low > high undefined): 1 at the bar's root, 0 by spatterBackZ.
+    const front = float(1).sub(smoothstep(SAW_BLOOD_LOOK.barRootZ, SAW_BLOOD_LOOK.spatterBackZ, p.z));
     return bar.add(float(1).sub(onBar).mul(dots).mul(front).mul(SAW_BLOOD_LOOK.spatter));
   };
   const bloodParts = new Map<SawBloodPart, Map<THREE.Material, THREE.Material>>();
