@@ -157,3 +157,45 @@ describe('blood comparison page — baked sheets fall onto the fixture floor', (
     expect(src).toMatch(/sim\.splats\.length = 0;\n\s+for \(const l of splashLayer\.sheetLandings\(\)\)/);
   });
 });
+
+describe('blood comparison page — mix: layered looks on one hit', () => {
+  it('is a mode of the splash shape: the shape axis still has exactly two values', () => {
+    expect(SHAPES.map(s => s.id)).toEqual(['current', 'splash']);
+    expect(src).toContain('let mix: BloodMix | null = null;');
+    expect(src).toContain("if (shape === 'splash' && mix) {");
+  });
+
+  it('emits the one event with the recipe\'s layers and the floor, from the shared origin, direction and seed', () => {
+    expect(src).toContain('splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: MIX_SPLASH_PROFILE, floorY: SPLASH_FLOOR_Y, layers: bloodMixSplashLayers(mix) })');
+    // the unmixed splash shape emits exactly what it always did
+    expect(src).toContain('splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: impactSplashPresets[splashPreset], floorY: SPLASH_FLOOR_Y })');
+  });
+
+  it('fires the spray from the same wound, out along the splash direction, reseeded from the page seed', () => {
+    const fn = src.slice(src.indexOf('function simulateMixTo('), src.indexOf('function restSplashSim('));
+    expect(fn).toContain('clearSim();');
+    expect(fn).toContain('makeSeededRng(seed)');
+    expect(fn).toContain('spawnImpactGout(sim, mix.spray.kind, SPLASH_ORIGIN, [-SPLASH_DIRECTION[0], -SPLASH_DIRECTION[1], -SPLASH_DIRECTION[2]]');
+    // whole fixed steps, then one partial step to the exact scrubbed time
+    expect(fn).toMatch(/for \(let i = 0; i < whole; i\+\+\) stepBlood\(sim, 1 \/ 60, r\);/);
+    expect(fn).toContain('stepBlood(sim, rest, r)');
+  });
+
+  it('re-simulates the spray wherever the splash event\'s time is set', () => {
+    expect(src.match(/if \(mix\) simulateMixTo\(/g)!.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('draws the sim\'s own splats and the baked burst\'s marks together, without writing the sim\'s list', () => {
+    const block = src.slice(src.indexOf("if (shape === 'splash' && mix) {"), src.indexOf('// The sim is empty here, so the mist fade does nothing'));
+    expect(block).toContain('for (const sp of own) mixDrawSim.splats.push(sp);');
+    expect(block).toContain('for (const l of marks) mixDrawSim.splats.push(');
+    expect(block).not.toMatch(/sim\.splats\.length = 0/);
+    expect(block).not.toMatch(/[^w]sim\.splats\.push/);
+    expect(block).toContain('renderVariant(variantById(variant), null, mixDrawSim, softFadeM, SHIPPED_GOO);');
+  });
+
+  it('exposes setMix and mixState on the lab API', () => {
+    expect(src).toMatch(/setMix: \(m: BloodMixName \| BloodMixInput \| string \| null\) =>/);
+    expect(src).toContain('    mixState,');
+  });
+});
