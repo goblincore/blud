@@ -5,8 +5,14 @@
 // A SHEET is a fluid burst baked offline (scripts/blood-sheet-bake.py) into a flipbook, seen from the SIDE
 // (across the spray axis, axis up the frame) and from the FRONT (down the axis). One splash event shows one
 // card: the side card stands on the spray axis and turns about it to face the camera; as the camera comes
-// onto the axis it fades into the front card, which faces the camera. The liquid's travel is in the
-// flipbook, so a card is anchored at the wound and does not fly.
+// onto the axis it fades into the front card, which faces the camera. The liquid's travel out of the wound
+// is in the flipbook, so a card does not fly; but the whole burst is in FREE FALL (sheetFallDrop), so the
+// card drops under gravity, and with a floor under it (floorY) it plays to its last frame, holds it and
+// keeps falling until it is under the floor.
+//
+// LANDINGS: the bake also writes the 3D path of a few dozen of the burst's pieces (impact-shed.json, a
+// BloodSheetShed). buildBloodSheetLandings drops each through the same fall and says when and where it
+// meets the floor, so a host can leave a mark there. Camera-independent, a pure function of the event.
 import type { Vec3 } from './types';
 import { basisFromAxis } from './vec';
 
@@ -42,6 +48,10 @@ export interface BloodSheetEventIn {
   opacity: number;
   /** A heavy hit shows a second, lagging card. */
   heavy: boolean;
+  /** World height of the floor under the burst. With one, the sheet does not fade in the air: it holds its
+   *  last frame and falls until it is under this height (or its lifetime ends), and its pieces land
+   *  (buildBloodSheetLandings). Absent: no floor is known, and the sheet fades as its flipbook runs out. */
+  floorY?: number;
 }
 
 export interface BloodSheetCamera { position: Vec3; right: Vec3; up: Vec3 }
@@ -62,6 +72,40 @@ export interface BloodSheetCard {
   opacity: number;
   /** Distance from the camera, for the far-to-near sort. */
   depth: number;
+  /** The event's floor height, if it has one: the shader fades the liquid out as it reaches it. */
+  floorY?: number;
+}
+
+/** One piece of the burst whose path the bake recorded. Lengths are in CELLS: 1 = the card's edge. */
+export interface BloodSheetShedPiece {
+  kind: 'drop' | 'rope' | 'scrap' | 'lump';
+  /** The piece's radius. */
+  r: number;
+  /** The first flipbook frame the piece exists in. */
+  first: number;
+  /** x, y, z per frame from `first` on, relative to the wound: x lateral (the atlas's right), y depth (away
+   *  from the side camera), z along the spray axis. A path that ends before the last flipbook frame is a
+   *  piece that broke up or left the cell: it is gone after its last frame. */
+  path: readonly number[];
+}
+
+/** The shed file written beside the atlases: public/assets/lab/blood-sheets/<burst>-shed.json. */
+export interface BloodSheetShed {
+  version: 1;
+  burst: string;
+  frames: number;
+  fps: number;
+  pieces: readonly BloodSheetShedPiece[];
+}
+
+/** Where and when a piece of the burst meets the floor, and the mark it leaves (a blood-sim Splat plus a time). */
+export interface BloodSheetLanding {
+  /** Seconds after the hit. */
+  time: number;
+  pos: Vec3;
+  /** The mark's edge length in metres, in the range the blood sim's own splats use. */
+  size: number;
+  yaw: number;
 }
 
 export const BLOOD_SHEET_MAX_EVENTS = 8;
@@ -83,7 +127,28 @@ export const BLOOD_SHEET_TUNING = {
   frontPush: 0.05,
   /** A heavy hit's second side card is turned this far about the spray axis, in radians. */
   secondTurn: 0.6,
+  /** The burst falls at this many m/s2 along world -Y. The blood sim's droplets use the same number
+   *  (BLOOD_TRAIL.gravity in src/game/gibs/tuning.ts); copied, not imported, so this module stays free of the
+   *  retired game. */
+  fallGravity: 5.0,
+  /** Seconds after the hit before the fall starts, so the root is not seen sliding off the wound at once. */
+  fallDelay: 0.06,
+  /** With a floor: the last part of the event's LIFETIME over which a sheet still in the air fades (a safety
+   *  net; a sheet over a floor is normally under it before then). */
+  landFadeFrom: 0.88,
+  /** A landed piece's mark is this many times the piece's radius across, kept inside markSize (metres),
+   *  times a seeded 0.8 to 1.25. The blood sim's own splats are 0.10 to 0.30 m; the floor here is lower
+   *  because most of a small hit's pieces are a few millimetres of liquid, and forty marks of one size
+   *  read as a bunch of grapes, not as what fell. */
+  markPerRadius: 10,
+  markSize: [0.045, 0.30] as readonly [number, number],
 };
+
+/** Metres the burst has fallen `age` seconds after it left the wound. A closed form, so time can be scrubbed. */
+export function sheetFallDrop(age: number): number {
+  const t = age - BLOOD_SHEET_TUNING.fallDelay;
+  return t > 0 ? 0.5 * BLOOD_SHEET_TUNING.fallGravity * t * t : 0;
+}
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isCount = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v > 0;
@@ -110,6 +175,33 @@ export function parseBloodSheetMeta(json: unknown): BloodSheetMeta {
     frames: j.frames as number, fps: j.fps as number, worldSize: j.worldSize as number,
     anchor: [anchor[0]!, anchor[1]!],
   };
+}
+
+const SHED_KINDS = ['drop', 'rope', 'scrap', 'lump'];
+
+/** Validate a parsed shed file. Throws naming the first field that is wrong. */
+export function parseBloodSheetShed(json: unknown): BloodSheetShed {
+  const j = json as Record<string, unknown>;
+  const bad = (field: string): never => { throw new Error(`blood sheet shed: bad ${field}`); };
+  if (!j || typeof j !== 'object') bad('object');
+  if (j.version !== 1) bad('version');
+  if (typeof j.burst !== 'string' || !j.burst) bad('burst');
+  if (!isCount(j.frames)) bad('frames');
+  if (!isNum(j.fps) || j.fps <= 0) bad('fps');
+  if (!Array.isArray(j.pieces)) bad('pieces');
+  const pieces = (j.pieces as unknown[]).map((raw, i): BloodSheetShedPiece => {
+    const p = raw as Record<string, unknown>;
+    const at = `pieces[${i}]`;
+    if (!p || typeof p !== 'object') bad(at);
+    if (typeof p.kind !== 'string' || !SHED_KINDS.includes(p.kind)) bad(`${at}.kind`);
+    if (!isNum(p.r) || p.r <= 0) bad(`${at}.r`);
+    if (!isNum(p.first) || !Number.isInteger(p.first) || p.first < 0) bad(`${at}.first`);
+    const path = p.path;
+    if (!Array.isArray(path) || path.length < 3 || path.length % 3 !== 0 || !path.every(isNum)) bad(`${at}.path`);
+    if ((p.first as number) + (path as number[]).length / 3 > (j.frames as number)) bad(`${at}.path`);
+    return { kind: p.kind as BloodSheetShedPiece['kind'], r: p.r as number, first: p.first as number, path: (path as number[]).slice() };
+  });
+  return { version: 1, burst: j.burst as string, frames: j.frames as number, fps: j.fps as number, pieces };
 }
 
 /** The two frames to blend at `age` seconds. The last frame is held; `done` once the flipbook has run out. */
@@ -152,6 +244,12 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0
 const len = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mad = (a: Vec3, b: Vec3, s: number): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const hasFloor = (ev: BloodSheetEventIn): ev is BloodSheetEventIn & { floorY: number } => isNum(ev.floorY);
+/** The edge length and mirroring of an event's first card: the landings use the same. */
+const firstCard = (ev: BloodSheetEventIn, side: BloodSheetMeta): { size: number; mirror: boolean } => ({
+  size: side.worldSize * ev.scale * BLOOD_SHEET_TUNING.sizeMul * (0.85 + 0.3 * hash01(ev.seed, 1)),
+  mirror: hash01(ev.seed, 2) < 0.5,
+});
 
 /**
  * The cards for the live events, sorted far to near, at most BLOOD_SHEET_MAX_CARDS.
@@ -168,7 +266,9 @@ export function buildBloodSheetCards(
   const duration = side.frames / side.fps;
   const live: { ev: BloodSheetEventIn; life: number }[] = [];
   for (const ev of events) {
-    const life = Math.min(ev.lifetime, duration);
+    // Over a floor the sheet lives its whole lifetime (it holds its last frame and falls); without one it
+    // goes with its flipbook.
+    const life = hasFloor(ev) ? ev.lifetime : Math.min(ev.lifetime, duration);
     if (!(life > 0) || !(ev.time > 0) || ev.time >= life) continue;
     if (!(len(ev.direction) > 1e-9)) continue;
     live.push({ ev, life });
@@ -181,9 +281,15 @@ export function buildBloodSheetCards(
     const toCam = onOrigin ? w : unit(sub(cam.position, ev.origin));
     const frontW = onOrigin ? 1 : smooth(T.frontFrom, T.frontFull, Math.abs(dot(w, toCam)));
     const sideW = 1 - frontW;
-    const fade = 1 - smooth(T.fadeFrom, 1, ev.time / life);
-    const size0 = side.worldSize * ev.scale * T.sizeMul * (0.85 + 0.3 * hash01(ev.seed, 1));
-    const mirror0 = hash01(ev.seed, 2) < 0.5;
+    const floorY = hasFloor(ev) ? ev.floorY : undefined;
+    const fade = 1 - smooth(floorY === undefined ? T.fadeFrom : T.landFadeFrom, 1, ev.time / life);
+    const { size: size0, mirror: mirror0 } = firstCard(ev, side);
+    const push = (card: BloodSheetCard): void => {
+      // wholly under the floor: nothing of it is left to draw
+      if (floorY !== undefined && card.center[1] + (Math.abs(card.right[1]) + Math.abs(card.up[1])) * card.size / 2 <= floorY) return;
+      if (floorY !== undefined) card.floorY = floorY;
+      cards.push(card);
+    };
     const layers = ev.heavy ? 2 : 1;
     for (let layer = 0; layer < layers; layer++) {
       const age = ev.time - layer * T.secondLag;
@@ -191,6 +297,7 @@ export function buildBloodSheetCards(
       const mirror = layer === 0 ? mirror0 : !mirror0;
       const size = layer === 0 ? size0 : size0 * T.secondSize;
       const sx = mirror ? -1 : 1;
+      const drop = sheetFallDrop(age);
       if (sideW > 0.01) {
         const right0 = unit(cross(w, toCam));
         // the second layer is turned about the axis; right stays unit and up stays on the axis
@@ -199,7 +306,8 @@ export function buildBloodSheetCards(
         const f = sheetFrameAt(age, side);
         let center = mad(ev.origin, w, (0.5 - side.anchor[1]) * size);
         center = mad(center, right, (0.5 - side.anchor[0]) * size * sx);
-        cards.push({
+        center = [center[0], center[1] - drop, center[2]];
+        push({
           center, right, up: w, size, frame0: f.frame0, frame1: f.frame1, blend: f.blend,
           view: 0, mirror, opacity: ev.opacity * fade * sideW, depth: len(sub(cam.position, center)),
         });
@@ -213,7 +321,8 @@ export function buildBloodSheetCards(
         let center = mad(ev.origin, w, dot(w, toCam) < 0 ? -T.frontPush : T.frontPush);
         center = mad(center, right, (0.5 - front.anchor[0]) * size * sx);
         center = mad(center, up, (0.5 - front.anchor[1]) * size);
-        cards.push({
+        center = [center[0], center[1] - drop, center[2]];
+        push({
           center, right, up, size, frame0: f.frame0, frame1: f.frame1, blend: f.blend,
           view: 1, mirror, opacity: ev.opacity * fade * frontW, depth: len(sub(cam.position, center)),
         });
@@ -222,4 +331,65 @@ export function buildBloodSheetCards(
   }
   cards.sort((a, b) => b.depth - a.depth);
   return cards.length > BLOOD_SHEET_MAX_CARDS ? cards.slice(cards.length - BLOOD_SHEET_MAX_CARDS) : cards;
+}
+
+/**
+ * Every landing of one event over a floor, earliest first: for each shed piece, when and where it meets
+ * `ev.floorY` and the mark it leaves. All of them, whatever `ev.time` is (a host filters by its own clock).
+ *
+ * A piece is placed by a basis that does NOT depend on the camera (the spray axis, and the other two axes
+ * of basisFromAxis rolled by a seeded angle), at the size and mirroring of the event's first card, and
+ * falls exactly as the card does. After the last flipbook frame it holds its last baked place and keeps
+ * falling. No landings without a floor, for a piece that is gone before it gets there, or for one that
+ * would land after the event's lifetime. A heavy hit's second card adds none.
+ */
+export function buildBloodSheetLandings(ev: BloodSheetEventIn, shed: BloodSheetShed, meta: BloodSheetMeta): BloodSheetLanding[] {
+  const T = BLOOD_SHEET_TUNING;
+  if (!hasFloor(ev) || !(ev.lifetime > 0) || !(len(ev.direction) > 1e-9)) return [];
+  const floorY = ev.floorY;
+  const { size, mirror } = firstCard(ev, meta);
+  const { u, v, w } = basisFromAxis(ev.direction);
+  const roll = hash01(ev.seed, 4) * Math.PI * 2;
+  const c = Math.cos(roll), s = Math.sin(roll);
+  const lat = mad([u[0] * c, u[1] * c, u[2] * c], v, s);        // the atlas's x
+  const dep = cross(w, lat);                                    // its depth
+  const sx = mirror ? -size : size;
+  const out: BloodSheetLanding[] = [];
+  shed.pieces.forEach((piece, i) => {
+    const n = piece.path.length / 3;
+    const at = (k: number): Vec3 => {
+      const o = k * 3;
+      return mad(mad(mad(ev.origin, lat, piece.path[o]! * sx), dep, piece.path[o + 1]! * size), w, piece.path[o + 2]! * size);
+    };
+    // the piece's place at `t` seconds, before the fall: between its frames, then held at its last
+    const placeAt = (t: number): Vec3 => {
+      const f = Math.max(0, Math.min(n - 1, t * shed.fps - piece.first));
+      const k = Math.min(n - 2, Math.floor(f));
+      if (k < 0) return at(0);
+      const a = at(k), b = at(k + 1), m = f - k;
+      return [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m];
+    };
+    const above = (t: number): number => placeAt(t)[1] - sheetFallDrop(t) - floorY;
+    const tFirst = piece.first / shed.fps, tLast = (piece.first + n - 1) / shed.fps;
+    let time = -1;
+    if (above(tFirst) <= 0) time = tFirst;
+    for (let k = 1; k < n && time < 0; k++) {
+      let t0 = (piece.first + k - 1) / shed.fps, t1 = (piece.first + k) / shed.fps;
+      if (above(t1) > 0) continue;
+      for (let it = 0; it < 24; it++) { const tm = (t0 + t1) / 2; if (above(tm) > 0) t0 = tm; else t1 = tm; }
+      time = t1;
+    }
+    if (time < 0) {
+      if (piece.first + n < shed.frames) return;                // gone before it reached the floor
+      time = T.fallDelay + Math.sqrt(2 * above(tLast) / T.fallGravity + (tLast > T.fallDelay ? (tLast - T.fallDelay) ** 2 : 0));
+    }
+    if (!(time <= ev.lifetime)) return;
+    const p = placeAt(time);
+    out.push({
+      time, pos: [p[0], floorY, p[2]],
+      size: Math.max(T.markSize[0], Math.min(T.markSize[1], piece.r * size * T.markPerRadius)) * (0.8 + 0.45 * hash01(ev.seed, 200 + i)),
+      yaw: hash01(ev.seed, 400 + i) * Math.PI * 2,
+    });
+  });
+  return out.sort((a, b) => a.time - b.time);
 }

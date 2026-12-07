@@ -26,6 +26,9 @@ export const BLOOD_SHEET_SHADE = {
   /** Epsilon of the safe normalize (v / max(length(v), eps)) and the offset that keeps the half vector defined. */
   normalizeEps: 1e-5,
   halfEps: 1e-5,
+  /** A falling sheet over a floor: metres above the floor over which its liquid fades out, so it ends at the
+   *  floor in a gradient (where its marks appear) instead of a card sinking through a hard line. */
+  floorBand: 0.07,
 };
 
 export interface BloodSheetShadeIn {
@@ -74,4 +77,13 @@ export function bloodSheetShadeCpu(i: BloodSheetShadeIn): { rgb: [number, number
     rgb[c] = Math.max(lit, base * S.floor) + i.keyColor[c]! * spec;
   }
   return { rgb, alpha: smooth(S.edge0, S.edge1, i.a) };
+}
+
+/** No floor: a height so far down that the fade is 1 everywhere (a finite f32, so the shader's subtraction is safe). */
+export const BLOOD_SHEET_NO_FLOOR = -1e9;
+
+/** The coverage multiplier of a fragment at world height `worldY` on a sheet whose floor is at `floorY`:
+ *  0 at and under the floor, 1 from floorBand above it. The CPU twin of bloodSheetFloorFade. */
+export function bloodSheetFloorFadeCpu(worldY: number, floorY: number): number {
+  return smooth(0, BLOOD_SHEET_SHADE.floorBand, worldY - floorY);
 }

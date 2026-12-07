@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/blood-sheet.wgsl.ts
 //
-// The baked blood sheet's shading in WGSL: bloodSheetShade, built from blood-sheet-shade.ts's constants.
+// The baked blood sheet's shading in WGSL: bloodSheetShade and bloodSheetFloorFade, built from blood-sheet-shade.ts's constants.
 //
 // texel is the atlas sample: RG the card-space normal's x and y (0.5 = 0), B thickness, A coverage.
 // mirrorSign is -1 for a mirrored card, else 1. Returns the shaded colour and the coverage alpha.
@@ -11,7 +11,10 @@
 // red by design, even under a dark or coloured key.
 // Vectors are normalized as v / max(length(v), normalizeEps) (inline, identical in the CPU twin), so a
 // zero vector gives zero rather than undefined.
-// wgslFn rules: the string begins with `fn` and holds this one function.
+// wgslFn rules: each string begins with `fn` and holds one function.
+//
+// bloodSheetFloorFade is the coverage multiplier of a sheet falling onto a floor: 0 at and under floorY, 1
+// from floorBand above it (twin: bloodSheetFloorFadeCpu). A sheet with no floor passes BLOOD_SHEET_NO_FLOOR.
 import { BLOOD_SHEET_SHADE as S } from '../blood-sheet-shade';
 
 /** The one float-literal formatter for the shader and its tests: full precision, always a float literal. */
@@ -38,4 +41,8 @@ export const BLOOD_SHEET_SHADE_WGSL = /* wgsl */ `fn bloodSheetShade(texel: vec4
   let spec = pow(max(dot(n, h), 0.0), ${f(S.gloss)}) * ${f(S.spec)};
   let rgb = max(lit, base * ${f(S.floor)}) + keyColor * spec;
   return vec4<f32>(rgb, smoothstep(${f(S.edge0)}, ${f(S.edge1)}, texel.a));
+}`;
+
+export const BLOOD_SHEET_FLOOR_FADE_WGSL = /* wgsl */ `fn bloodSheetFloorFade(worldY: f32, floorY: f32) -> f32 {
+  return smoothstep(0.0, ${f(S.floorBand)}, worldY - floorY);
 }`;

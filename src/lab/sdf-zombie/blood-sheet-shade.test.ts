@@ -2,8 +2,8 @@
 //
 // Tests for the blood sheet shading rules (CPU twin) and that the WGSL carries the same constants.
 import { describe, expect, it } from 'vitest';
-import { BLOOD_SHEET_SHADE, bloodSheetShadeCpu, type BloodSheetShadeIn } from './blood-sheet-shade';
-import { BLOOD_SHEET_SHADE_WGSL, wgslFloat as f } from './webgpu/blood-sheet.wgsl';
+import { BLOOD_SHEET_NO_FLOOR, BLOOD_SHEET_SHADE, bloodSheetFloorFadeCpu, bloodSheetShadeCpu, type BloodSheetShadeIn } from './blood-sheet-shade';
+import { BLOOD_SHEET_FLOOR_FADE_WGSL, BLOOD_SHEET_SHADE_WGSL, wgslFloat as f } from './webgpu/blood-sheet.wgsl';
 
 const base: BloodSheetShadeIn = {
   r: 0.5, g: 0.5, b: 0.3, a: 1, mirrorSign: 1,
@@ -91,5 +91,25 @@ describe('BLOOD_SHEET_SHADE_WGSL', () => {
     expect(f(1e-5)).toBe('0.000010');
     expect(Number(f(S.normalizeEps))).toBeCloseTo(S.normalizeEps, 9);
     expect(Number(f(S.halfEps))).toBeCloseTo(S.halfEps, 9);
+  });
+});
+
+describe('the floor fade', () => {
+  const B = BLOOD_SHEET_SHADE.floorBand;
+  it('is 0 at and under the floor, 1 from the band up, and smooth between', () => {
+    expect(bloodSheetFloorFadeCpu(2, 2)).toBe(0);
+    expect(bloodSheetFloorFadeCpu(1.5, 2)).toBe(0);
+    expect(bloodSheetFloorFadeCpu(2 + B, 2)).toBe(1);
+    expect(bloodSheetFloorFadeCpu(9, 2)).toBe(1);
+    expect(bloodSheetFloorFadeCpu(2 + B / 2, 2)).toBeCloseTo(0.5, 6);
+  });
+  it('does nothing to a sheet with no floor, even far underground, and the sentinel is an exact f32', () => {
+    expect(bloodSheetFloorFadeCpu(-5000, BLOOD_SHEET_NO_FLOOR)).toBe(1);
+    expect(Math.fround(BLOOD_SHEET_NO_FLOOR)).toBe(BLOOD_SHEET_NO_FLOOR);
+  });
+  it('is one wgslFn-ready function carrying the same band', () => {
+    expect(BLOOD_SHEET_FLOOR_FADE_WGSL.startsWith('fn bloodSheetFloorFade(')).toBe(true);
+    expect(BLOOD_SHEET_FLOOR_FADE_WGSL.match(/\bfn /g)).toHaveLength(1);
+    expect(BLOOD_SHEET_FLOOR_FADE_WGSL).toContain(`  return smoothstep(0.0, ${f(B)}, worldY - floorY);`);
   });
 });
