@@ -160,17 +160,14 @@ describe('buildBloodSheetCards', () => {
     const cards = buildBloodSheetCards([near, far], sideCam, metas);
     expect(cards[0]!.depth).toBeGreaterThan(cards[1]!.depth);
   });
-  it('caps events at the first live ones, after dropping the dead', () => {
-    // 5 dead events at the head, then 12 live ones with distinct x origins 0..11
+  it('caps events at the newest live ones, after dropping the dead', () => {
+    // 5 dead events at the head, then 12 live ones; the list is oldest first, so the last MAX survive
     const dead = Array.from({ length: 5 }, () => ev({ time: 0 }));
     const live = Array.from({ length: 12 }, (_, i) => ev({ seed: i, origin: [i * 0.01, 1, 0] }));
     const cards = buildBloodSheetCards([...dead, ...live], sideCam, metas);
     expect(cards).toHaveLength(BLOOD_SHEET_MAX_EVENTS);
-    // the surviving events are the first MAX live ones (origins x < MAX * 0.01 + card offsets)
-    const xs = cards.map(c => c.center[0]).sort((a, b) => a - b);
-    expect(xs[xs.length - 1]!).toBeLessThan(BLOOD_SHEET_MAX_EVENTS * 0.01 + 0.5 * 0.9 * 2.2 * 1.15);
     const sizes = cards.map(c => c.size).sort();
-    const expected = live.slice(0, BLOOD_SHEET_MAX_EVENTS).map(e => buildBloodSheetCards([e], sideCam, metas)[0]!.size).sort();
+    const expected = live.slice(-BLOOD_SHEET_MAX_EVENTS).map(e => buildBloodSheetCards([e], sideCam, metas)[0]!.size).sort();
     expect(sizes).toEqual(expected);
     const many = Array.from({ length: 40 }, (_, i) => ev({ seed: i, heavy: true }));
     expect(buildBloodSheetCards(many, sideCam, metas).length).toBeLessThanOrEqual(BLOOD_SHEET_MAX_CARDS);

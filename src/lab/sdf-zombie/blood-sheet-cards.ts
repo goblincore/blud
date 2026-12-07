@@ -172,9 +172,9 @@ export function buildBloodSheetCards(
     if (!(life > 0) || !(ev.time > 0) || ev.time >= life) continue;
     if (!(len(ev.direction) > 1e-9)) continue;
     live.push({ ev, life });
-    if (live.length >= BLOOD_SHEET_MAX_EVENTS) break;
   }
-  for (const { ev, life } of live) {
+  // The list is oldest first (the layer appends), so over the cap the NEWEST hits win.
+  for (const { ev, life } of live.slice(-BLOOD_SHEET_MAX_EVENTS)) {
     const w = basisFromAxis(ev.direction).w;
     const camDist = len(sub(cam.position, ev.origin));
     const onOrigin = !(camDist > 1e-6);
