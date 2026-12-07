@@ -67,10 +67,21 @@ export function sawMeatSizes(): number[] {
   for (let s = lo; s <= hi + 1e-9; s += SIZE_STEP) out.add(meatSize(s / MEAT_LOOK.sizePerRadius));
   return [...out];
 }
-/** Every bucket to warm for a body: its own craters' and the saw's (a plain zombie asks for none of its own, and the
- *  saw's first chunk off it would build its mesh in the gore frame). */
-export function warmSizesFor(gore: GoreTuning | null | undefined): number[] {
-  return [...new Set([...meatSizesFor(gore), ...sawMeatSizes()])];
+/** Every bucket to warm for a body, its own craters' FIRST: and, once the chainsaw has been equipped (`saw`), the
+ *  saw's after them (a plain zombie asks for none of its own, and the saw's first chunk off it would build its mesh
+ *  in the gore frame). Before that no body warms the saw's: most sessions never select slot 9. */
+export function warmSizesFor(gore: GoreTuning | null | undefined, saw: boolean): number[] {
+  return [...new Set([...meatSizesFor(gore), ...(saw ? sawMeatSizes() : [])])];
+}
+/** One pass of the pool's warm: the buckets it covers on a body and the meshes it wants of each key. */
+export interface MeatWarmPass { sizes: number[]; perKey: number }
+/** The warm's passes for a body, in order. EVERY body's first pass is done before any body's second (warmPoolStep):
+ *  the craters' keys, one mesh each, never wait behind the saw's. The saw's pass exists only once the chainsaw has
+ *  been equipped (`saw`), and tops a bucket the craters share up to the saw's count. */
+export function meatWarmPasses(gore: GoreTuning | null | undefined, saw: boolean, variants: number): MeatWarmPass[] {
+  const out: MeatWarmPass[] = [{ sizes: meatSizesFor(gore), perKey: MEAT_WARM_PER_KEY }];
+  if (saw) out.push({ sizes: sawMeatSizes(), perKey: sawWarmPerKey(variants) });
+  return out;
 }
 /** Meshes the pre-warm makes for each of the SAW's keys, of `variants` chunk shapes. A grind is a steady stream, not
  *  a volley: with the saw's pool full (SAW_MEAT_GIB_CAP live, and the next taken before the oldest is evicted) the
@@ -98,6 +109,9 @@ export interface MeatGibLeaf {
 export interface MeatGibDeps {
   /** The level's light list for the room at `pos` (forward path), or null (deferred / no level lists). */
   lightsAt(pos: Vec3): THREE.LightsNode | null;
+  /** The chainsaw has been equipped at least once this session (game-chainsaw.ts everEquipped): a latch, false until
+   *  then. The saw's buckets are warmed only after it; absent, never. */
+  sawEquipped?(): boolean;
 }
 
 export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf {
@@ -108,8 +122,8 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
   /** The saw's own round-robin ('saw-meat' throws): a gun's volley in between must not bunch its variants
    *  (sawWarmPerKey counts on at most two live chunks a variant). */
   let nextSaw = 0;
-  const sawSizes = new Set(sawMeatSizes().map(s => s.toFixed(3)));
-  const warmPerKey = (size: number): number => (sawSizes.has(size.toFixed(3)) ? sawWarmPerKey(variants.length) : MEAT_WARM_PER_KEY);
+  /** The latch as the warm last saw it: when it flips, every body is warmed again (its saw keys are now wanted). */
+  let sawWarm = false;
   void (async () => {
     try {
       const gltf = await new GLTFLoader().loadAsync(MEAT_GLB);
@@ -165,7 +179,8 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
 
   // THE MESH POOL (meat pool pass, 2026-10-29; meat-pool.ts): a chunk mesh is kept for good and handed back out by
   // (variant, size bucket, material), so its render object (three keys it by object + material) is built once. The
-  // pre-warm makes and draws MEAT_WARM_PER_KEY of each key the live bodies can throw. `?meatpool=0`: a new mesh a
+  // pre-warm makes and draws MEAT_WARM_PER_KEY of each key the live bodies' craters can throw, and, from the
+  // chainsaw's first equip on, sawWarmPerKey of each of the saw's (meatWarmPasses). `?meatpool=0`: a new mesh a
   // chunk, as before.
   const pool = createKeyedPool<THREE.Mesh>();
   let missed = 0, reused = 0;
@@ -175,8 +190,9 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
   const giveBack = (o: THREE.Object3D): void => { pool.give(o as THREE.Mesh); };
   /** A warm mesh drawn this step that goes on the free list next step (it was made for the pool). */
   let warmPooled = false;
-  /** The light list each actor's keys were last all warmed for (an actor that changes room is warmed again). */
-  const warmedFor = new WeakMap<object, THREE.LightsNode | null>();
+  /** The light list each actor's keys were last all warmed for (an actor that changes room is warmed again). Thrown
+   *  away when the saw's latch flips: the bodies that were done before it then want their saw keys. */
+  let warmedFor = new WeakMap<object, THREE.LightsNode | null>();
   /** `make`: the warm's, a new mesh whether or not a free one of the key is in the pool. */
   const meshFor = (v: number, size: number, mat: THREE.Material, make = false): { mesh: THREE.Mesh; key: string; fresh: boolean } => {
     const key = meatPoolKey(v, size, matId(mat));
@@ -199,27 +215,32 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
     if (actors.length === 0) return false;
     const d2 = (a: (typeof actors)[number]) => { const p = a.pose().pos; return (p[0] - eye.x) ** 2 + (p[2] - eye.z) ** 2; };
     actors.sort((a, b) => d2(a) - d2(b));
-    for (const a of actors) {
-      const pos = a.pose().pos;
-      const mat = materialFor(pos);
-      for (const size of warmSizesFor(a.gore)) {
-        for (let v = 0; v < variants.length; v++) {
-          if (pool.made(meatPoolKey(v, size, matId(mat))) >= warmPerKey(size)) continue;
-          const { mesh } = meshFor(v, size, mat, true);
-          mesh.name = 'meat-warm';
-          mesh.matrixAutoUpdate = true;
-          mesh.position.set(0, -1000, 0);
-          mesh.scale.setScalar(1e-6);
-          mesh.frustumCulled = false;
-          ctx.boot.handle.scene.add(mesh);
-          ctx.boot.deferredApi?.router.register(mesh, 'mesh', 'level-only');
-          warmMesh = mesh;
-          warmPooled = true;
-          return true;
+    // Pass by pass over ALL the bodies (meatWarmPasses): a far body's crater keys are not behind a near one's saw keys.
+    const passes = sawWarm ? 2 : 1;
+    for (let k = 0; k < passes; k++) {
+      for (const a of actors) {
+        const pass = meatWarmPasses(a.gore, sawWarm, variants.length)[k]!;
+        const pos = a.pose().pos;
+        const mat = materialFor(pos);
+        for (const size of pass.sizes) {
+          for (let v = 0; v < variants.length; v++) {
+            if (pool.made(meatPoolKey(v, size, matId(mat))) >= pass.perKey) continue;
+            const { mesh } = meshFor(v, size, mat, true);
+            mesh.name = 'meat-warm';
+            mesh.matrixAutoUpdate = true;
+            mesh.position.set(0, -1000, 0);
+            mesh.scale.setScalar(1e-6);
+            mesh.frustumCulled = false;
+            ctx.boot.handle.scene.add(mesh);
+            ctx.boot.deferredApi?.router.register(mesh, 'mesh', 'level-only');
+            warmMesh = mesh;
+            warmPooled = true;
+            return true;
+          }
         }
       }
-      warmedFor.set(a, ctx.boot.deferredMode ? null : deps.lightsAt(pos));
     }
+    for (const a of actors) warmedFor.set(a, ctx.boot.deferredMode ? null : deps.lightsAt(a.pose().pos));
     return false;
   }
 
@@ -242,6 +263,9 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
         warmMesh = null;
       }
       if (variants.length === 0 || !base) return;
+      // The saw's latch (deps.sawEquipped): on the step it flips, every body's warm starts over for its saw keys.
+      const saw = deps.sawEquipped?.() ?? false;
+      if (saw !== sawWarm) { sawWarm = saw; warmedFor = new WeakMap(); }
       // THE SCALED COPIES TOO (shot frame pass, 2026-10-29): each new size bucket cloned and scaled its variant's
       // geometry and uploaded the buffers in the frame of the hit (~1.7 ms for one E1M1 soldier volley). Once every
       // room list is warm, one missing copy a step is built and drawn here (below). `?shotfix=0` leaves them to the hit.
@@ -264,7 +288,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
       if (meatPoolEnabled()) { warmPoolStep(); return; }
       if (!shotFixEnabled()) return;
       for (const a of ctx.world.actors) {
-        for (const size of warmSizesFor(a.gore)) {
+        for (const size of warmSizesFor(a.gore, sawWarm)) {
           for (let v = 0; v < variants.length; v++) {
             if (scaledCache.has(`${v}:${size.toFixed(3)}`)) continue;
             const pos = a.pose().pos;

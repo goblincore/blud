@@ -5700,7 +5700,11 @@ async function main() {
   ctx.boot.spawnMeshGib = (object, pos, vel, angVel, radius, opts) => spawnMeshGib(ctx, object, pos, vel, angVel, radius, opts);
   // Torn meat chunks off gun craters (game-meat-gib.ts; MotionProfile.gore.chunks), lit like the brain: the level's
   // light list for the room they are thrown in.
-  ctx.boot.meatGib = createMeatGib(ctx, { lightsAt: p => ctx.world.levelLightLists.get(roomIdAt(p[0], p[2])) ?? null });
+  ctx.boot.meatGib = createMeatGib(ctx, {
+    lightsAt: p => ctx.world.levelLightLists.get(roomIdAt(p[0], p[2])) ?? null,
+    // The saw's buckets are warmed once slot 9 has been selected, not before (game-chainsaw.ts everEquipped).
+    sawEquipped: () => ctx.weapon.chainsaw?.everEquipped() ?? false,
+  });
   // The popping kit eye (game-kit-eye.ts): the teratoma's eyeball hangs out on a stalk, then snaps off.
   ctx.boot.kitEye = createKitEye(ctx, { lightsAt: p => ctx.world.levelLightLists.get(roomIdAt(p[0], p[2])) ?? null });
   // Every cast kit mesh drawn once, one a step, before the player first sees it (game-kit-prewarm.ts).

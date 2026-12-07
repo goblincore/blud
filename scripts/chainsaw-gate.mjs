@@ -363,6 +363,14 @@ function profile(img, c, u, v, half, avg) {
 }
 /** Write a crop of the image (centred, w x h) for the notes. */
 function cropOut(img, c, w, h, name) { writeFileSync(`${OUT}/${name}.png`, encodePng(w, h, cropRgb(img, c[0], c[1], w, h))); console.log(`  crop ${OUT}/${name}.png`); }
+const meatPoolSeam = () => evaluate("(() => { const m = __sdfGame.meatChunks(); return { pool: m.pool, ready: m.ready, craters: m.chunks.length }; })()");
+/** The meat pool's warm makes one mesh a step (game-meat-gib.ts warmPoolStep): step until it has made none for
+ *  `quietN`. Returns the meshes made so far and the steps up to the last one made. */
+async function warmQuiet(quietN = 40) {
+  let steps = 0, quiet = 0, made = (await meatPoolSeam()).pool.made;
+  for (; steps < 1500 && quiet < quietN; steps++) { await stepOne(); const q = (await meatPoolSeam()).pool.made; if (q === made) quiet++; else { quiet = 0; made = q; } }
+  return { made, steps: steps - quiet };
+}
 const timeDraws = (n = 120) => evaluate(`__sdfGame.timeDraws(${n})`, 300000);
 /** Every error so far: the console's, uncaught exceptions, the browser log's, and the device's uncaptured errors
  *  (lab-renderer.ts __gpuDiagnostics: validation errors no error scope claimed, which reach no console). */
@@ -555,10 +563,24 @@ try {
   out.renderMode = await evaluate("__sdfGame.renderMode");
   out.torch = await evaluate(`__sdfGame.findObjects("flash|torch", 6)`);
   note(`render mode ${out.renderMode}; torch-ish objects ${J(out.torch)}`);
+  // THE SAW'S MEAT IS WARMED FROM ITS FIRST EQUIP (game-meat-gib.ts MeatGibDeps.sawEquipped), not at boot: with the
+  // meat mesh in and the boot slot's warm run out, the pool is counted, slot 9 selected, and the warm's steps counted.
+  let warm0 = null;
+  {
+    let m = null;
+    for (let i = 0; i < 100; i++) { m = await meatPoolSeam(); if (m.pool !== null && m.ready) break; await sleep(100); await stepOne(); }
+    if (m?.pool && m.ready) warm0 = await warmQuiet();
+    else note(`boot: meat-chunks.glb is not in after 10 s (${J(m)}): the warm after the equip is not measured (F fails on it)`);
+  }
   // An empty stance: far from every zombie, so nothing is in the saw's reach.
   const sel = await evaluate(`__sdfGame.selectSlot("chainsaw")`);
   check(sel?.ok, `slot 9 selectable (${J(sel)})`);
   await stepN(40);
+  if (warm0) {
+    const warm1 = await warmQuiet();
+    out.sawWarm = { before: warm0.made, after: warm1.made, steps: 40 + warm1.steps };
+    check(warm1.made > warm0.made, `the saw's meat pool is warmed from the first equip: ${warm0.made} meshes before slot 9 (the boot slot's warm, quiet after ${warm0.steps} steps), ${warm1.made} after, the last made at most ${40 + warm1.steps} steps after the switch (40 of them stepped blind)`);
+  }
   check(await sawLoaded(), "the saw's GLB and both hands load");
   { const b = (await evaluate("__sdfGame.saw()")).blood; check(b === 0, `the saw boots clean (blood ${b})`); }
 
@@ -789,7 +811,7 @@ try {
 
   // -------- F. flesh off the cut.
   if (run("F")) {
-    const meatSeam = () => evaluate("(() => { const m = __sdfGame.meatChunks(); return { pool: m.pool, ready: m.ready, craters: m.chunks.length }; })()");
+    const meatSeam = meatPoolSeam;
     const byTag = async () => { const t = {}; for (const g of (await evaluate("__sdfGame.debris()")).meshGibs) t[g.tag] = (t[g.tag] ?? 0) + 1; return t; };
     // 1. The meat mesh is in (until it is the saw throws nothing).
     let m = null;
@@ -797,9 +819,10 @@ try {
     if (!(m?.pool && m.ready)) fail(`F: meat-chunks.glb is not in after 10 s (${J(m)}): the saw throws nothing, and nothing below is measured`);
     else {
       // The pool's warm makes one mesh a step (game-meat-gib.ts warmPoolStep): step until it has made none for 40.
-      let warmSteps = 0, quiet = 0, made = m.pool.made;
-      for (; warmSteps < 1500 && quiet < 40; warmSteps++) { await stepOne(); const q = (await meatSeam()).pool.made; if (q === made) quiet++; else { quiet = 0; made = q; } }
-      note(`F: the meat pool's warm: ${made} meshes made, quiet after ${warmSteps - quiet} more steps (boot's steps came first)`);
+      // The saw's keys are wanted from the equip at boot, so this is normally quiet at once; a body that changed room
+      // since is warmed again here.
+      const { made, steps: warmSteps } = await warmQuiet();
+      note(`F: the meat pool's warm: ${made} meshes made, quiet after ${warmSteps} more steps (boot's steps came first)`);
       const was = (await evaluate("__sdfGame.bleed")).enabled;
       const blood0 = (await evaluate("__sdfGame.saw()")).blood;
       // The bleed is OFF for the photos (as booted): with it on the cut's own gouts cover the view and the chunks

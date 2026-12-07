@@ -129,6 +129,9 @@ export interface ChainsawHarness {
   cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
   /** Gate and tuning seam: set the blood level (clamped to 0..1). */
   setBlood(level: number): void;
+  /** True for good once slot 9 has been asked for (the switch's first tick): the saw's meat pool is warmed from then
+   *  on, not before (game-meat-gib.ts MeatGibDeps.sawEquipped). */
+  everEquipped(): boolean;
   debug(): ChainsawDebug;
   dispose(): void;
 }
@@ -368,6 +371,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
+  /** The session's latch: slot 9 has been asked for at least once. */
+  let everEquipped = false;
   const armed = () => ctx.weapon.slotState.live === 'chainsaw' && slotReady(ctx.weapon.slotState) && !loopBlocksInput(ctx)
     && !ctx.world.sequence?.started;
   const release = () => { held = false; };
@@ -502,6 +507,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     },
     onMouseUp(button) { if (button === 0) held = false; },
     tick(dt) {
+      if (ctx.weapon.slotState.target === 'chainsaw' || ctx.weapon.slotState.live === 'chainsaw') everEquipped = true;
       if (!armed()) release();
       const next = held ? sawContact(deps.eye(), deps.aimDir(), state.rev, deps.traceMelee, bite ? cutNormal : undefined) : null;
       // The contact the bite grinds: its own body's, or ANOTHER body's only once its own has been out of contact for
@@ -560,6 +566,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       return 1;
     },
     setBlood(level) { setBloodLevel(blood, level); },
+    everEquipped: () => everEquipped,
     debug: () => {
       rig.updateMatrixWorld(true);
       const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;

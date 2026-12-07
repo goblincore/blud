@@ -112,6 +112,19 @@ describe('chainsaw harness: input', () => {
     f.ctx.world.sequence = { started: true, active: true };
     expect(f.saw.press()).toBe(false);
   });
+
+  it('everEquipped latches on the tick slot 9 is asked for, and stays after switching away', () => {
+    const f = fixture('shotgun');
+    f.ticks(10);
+    expect(f.saw.everEquipped()).toBe(false);
+    f.ctx.weapon.slotState = requestSlot(f.ctx.weapon.slotState, 'chainsaw');
+    expect(f.ctx.weapon.slotState.live).toBe('shotgun');   // still lowering the shotgun
+    f.ticks(1);
+    expect(f.saw.everEquipped()).toBe(true);
+    f.ctx.weapon.slotState = requestSlot(f.ctx.weapon.slotState, 'shotgun');
+    f.ticks(120);
+    expect(f.saw.everEquipped()).toBe(true);
+  });
 });
 
 describe('chainsaw harness: rev and bite', () => {
