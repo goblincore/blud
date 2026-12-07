@@ -91,6 +91,10 @@ ROPES = {
     'film_span': 1.6,          # sim metres a film can bridge at the start; it shrinks to under half
     'film_r': (0.026, 0.018),  # film half-thickness, first frame and last
     'rim_r': 0.048, 'rim_w': 0.04,
+    # debris (see DEBRIS below): drop clusters and loners thrown by the burst, break sites per rope that shed beads,
+    # and the half-size (sim m) of each torn scrap of film
+    'burst_clusters': 7, 'burst_loners': 8, 'break_sites': 2,
+    'scraps': (0.30, 0.16, 0.24, 0.13, 0.20, 0.34, 0.15),
 }
 RECIPES = {
     'impact': ROPES,
@@ -246,6 +250,7 @@ def film_at(R, strands, fl, t):
     span = R['film_span'] * (1 - 0.45 * smoothstep(0.1, 0.8, tl)) * (1 + 0.3 * wave(fl['span'], q))
     ragged = wave(fl['hole'], hy + 5.0, hx - 3.0)                              # so no film edge runs straight across
     inside = hole_ok & (gap[:, None] * (1 + 0.35 * ragged) < span[:, None]) & (Q + 0.15 * ragged > 0.03 + 0.3 * smoothstep(0.0, 0.8, tl))
+    inside &= Q - 0.15 * ragged < 1.05 - 0.5 * smoothstep(0.3, 0.85, tl)       # late on the root drains too: no pile of films on the wound
     mid = 0.5 * (pi + pj)
     cq = np.linalg.norm(np.gradient(mid, axis=0), axis=1)[:, None]            # metres per row
     cw = (gap / (NW - 1))[:, None]                                            # metres per column
@@ -278,10 +283,178 @@ def ropes_points(R, strands, films, t):
         P.append(p); Rr.append(r)
     lump = 0.21 * (1 - smoothstep(0.02, 0.30, t))                              # the mass on the wound, drained by the strands
     if lump > 0.02:                                                            # an uneven clump, lifting off as it drains
-        P.append(LUMP[:, :3] * (0.6 + 6 * t) + np.array([0.0, 0.0, 0.02 + 1.2 * t])); Rr.append(lump * LUMP[:, 3])
+        P.append(LUMP[:, :3] * (1.3 + 6 * t) + np.array([0.0, 0.0, 0.02 + 1.2 * t])); Rr.append(0.62 * lump * LUMP[:, 3])
+    for p, r in (drops_at(R, DEBRIS[0], t), scraps_at(R, DEBRIS[1], t)):
+        P.append(p); Rr.append(r)
     P = np.concatenate(P); Rr = np.concatenate(Rr)
     keep = P[:, 2] - Rr > -0.33                                               # liquid that has dropped out of the cell
     return P[keep], Rr[keep]
+
+# DEBRIS: what the burst sheds. Free liquid is ballistic under the same drag law as the strands (a strand IS the locus
+# of such points), so a bead let go of a rope with the rope's own velocity and drag would ride along inside it: what
+# separates debris from the mass is a different drag and a small kick. Everything here draws from its own random
+# streams (seed + 2 drops, seed + 3 scraps), so tuning debris does not reshuffle the ropes and films.
+#   DROPS  three sources. The BURST throws clusters of fast small drops at t = 0, each cluster a ray with a spread of
+#       speeds, so it strings out into a trail. TIPS shed a few drops forward of each rope. BREAKS: where a rope's
+#       radius falls under the cut (found by scanning the strand over time), beads come off at that place and moment.
+#       Radii are log-normal (many tiny, a few fat) with a floor of 0.022 sim m, about 2.5 px across in a 256 px cell.
+#       A drop is a short teardrop along its velocity that relaxes to a ball.
+#   SCRAPS  pieces of film left behind where a film's front has just retreated: an irregular outline (a few angular
+#       harmonics) with a thick rim, some holed, some trailing a string; they tumble, shrink and gather into a blob,
+#       and some let go of a drop or two.
+BOUND_XY, BOUND_TOP = 2.02, 3.78       # debris is slowed at setup until it stays inside these (sim m; the cell is 2.25, 4.05)
+
+def ballistic(p0, v0, k, g, dt):
+    """Position and velocity after `dt` seconds of free flight with linear drag `k` and gravity `g`."""
+    e = np.exp(-k * dt)
+    D = (1 - e) / k
+    p = p0 + v0 * D[..., None]; p[..., 2] -= g / k * (dt - D)
+    v = v0 * e[..., None]; v[..., 2] -= g / k * (1 - e)
+    return p, v
+
+def strand_pv(R, st, t, q):
+    """Position and velocity of the liquid at phase `q` of a strand at time `t`."""
+    q = float(q) + np.array([-2e-3, 0.0, 2e-3]); h = 2e-3                     # strand_at differentiates along q
+    a, b = strand_at(R, st, t, q)[0], strand_at(R, st, t + h, q)[0]
+    return a[1], (b[1] - a[1]) / h
+
+def debris_setup(R, strands, films):
+    rng = np.random.default_rng(R['seed'] + 2)
+    g = R['gravity']
+    D = {k: [] for k in ('p0', 'v0', 'k', 't0', 'r', 'el')}
+    def radius(scale=1.0):
+        return float(np.clip(0.028 * scale * math.exp(rng.normal(0, 0.6)), 0.022, 0.09))
+    def add(p0, v0, k, t0, r, el):
+        tt = np.linspace(t0 + 1e-3, 0.82, 24) - t0
+        for _ in range(40):                                # slow it until its whole flight stays in the cell
+            p, _v = ballistic(np.asarray(p0, float)[None, :], np.asarray(v0, float)[None, :], k, g, tt)
+            if np.abs(p[:, :2]).max() + r < BOUND_XY and p[:, 2].max() + r < BOUND_TOP:
+                break
+            v0 = np.asarray(v0) * 0.93
+        for key, val in zip(('p0', 'v0', 'k', 't0', 'r', 'el'), (p0, v0, k, t0, r, el)):
+            D[key].append(val)
+    # the burst: clusters of fast drops, each a ray strung out by a spread of speeds, plus a few loners
+    for c in range(R['burst_clusters'] + 1):
+        loners = c == R['burst_clusters']
+        th, ph = math.radians(rng.uniform(12, 78)), rng.uniform(0, 2 * math.pi)
+        Vc = rng.uniform(6.0, 11.0)
+        for _ in range(R['burst_loners'] if loners else rng.integers(3, 9)):
+            if loners:
+                th, ph, Vc = math.radians(rng.uniform(5, 75)), rng.uniform(0, 2 * math.pi), rng.uniform(4.5, 10)
+            d = np.array([math.sin(th) * math.cos(ph) + 0.12, math.sin(th) * math.sin(ph), math.cos(th)]) + rng.normal(0, 0.07, 3)
+            d /= np.linalg.norm(d)
+            add(rng.normal(0, 0.04, 3), d * Vc * rng.uniform(0.5, 1.1), rng.uniform(1.3, 2.3), rng.uniform(-0.04, 0.01),
+                radius(0.95), rng.uniform(3.0, 6.5))      # some are already out when the first frame is taken
+    n_burst = len(D['r'])
+    # rope tips shed a few drops forward
+    for st in strands:
+        for _ in range(2 + int(st['R'] * 28)):
+            q, tr = rng.uniform(0, 0.08), st['t0'] + rng.uniform(0.08, 0.45)
+            p, v = strand_pv(R, st, tr, q)
+            add(p, v * (1 + rng.uniform(0.04, 0.3)) + rng.normal(0, 0.35, 3), st['k'] * rng.uniform(0.7, 1.1), tr,
+                radius(1.15), rng.uniform(2.5, 5.0))
+    n_tip = len(D['r']) - n_burst
+    # where a rope pinches through, beads come off: scan each strand for the places and moments it breaks
+    q = np.linspace(0, 1, 700); tg = np.linspace(0.12, 0.76, 33)
+    for st in strands:
+        first = np.full(len(q), 9.0)
+        for t in tg[::-1]:
+            _p, r, e = strand_at(R, st, t, q)
+            first[e & (r <= 0.013 + 0.012 * smoothstep(0.3, 0.8, t))] = t
+        broken = first < 9
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], broken.astype(int), [0]])))
+        runs = [(a, b) for a, b in zip(edges[::2], edges[1::2]) if a > 20]          # not the nose
+        for a, b in [runs[i] for i in sorted(rng.permutation(len(runs))[:R['break_sites']])]:
+            for _ in range(rng.integers(2, 6)):
+                qq = float(np.clip(q[(a + b) // 2] + rng.normal(0, 0.012 + 0.5 * (q[b - 1] - q[a])), 0, 1))
+                tr = float(first[a:b].min() + rng.uniform(0.0, 0.14))
+                p, v = strand_pv(R, st, tr, qq)
+                add(p, v + rng.normal(0, 0.3, 3), st['k'] * rng.uniform(0.7, 1.4), tr, radius(0.85), rng.uniform(2.0, 4.0))
+    n_break = len(D['r']) - n_burst - n_tip
+    # scraps of film
+    rs = np.random.default_rng(R['seed'] + 3)
+    scraps = []
+    for n, size in enumerate(R['scraps']):
+        fl = films[rs.integers(len(films))]
+        tb = rs.uniform(0.14, 0.40)
+        qq = 0.06 + 0.3 * float(smoothstep(0.0, 0.8, tb)) + rs.uniform(0.0, 0.12); w = rs.uniform(0.2, 0.8)
+        pi, vi = strand_pv(R, strands[fl['i']], tb, qq); pj, vj = strand_pv(R, strands[fl['j']], tb, qq)
+        p0, v0 = pi * (1 - w) + pj * w, vi * (1 - w) + vj * w
+        out = p0 * (1, 1, 0.3); out /= max(np.linalg.norm(out), 1e-6)
+        v0 = v0 * (1 + rs.uniform(0.05, 0.25)) + out * rs.uniform(0.6, 1.6) + rs.normal(0, 0.4, 3)
+        k = rs.uniform(1.2, 2.1)
+        tt = np.linspace(1e-3, 0.82 - tb, 24)
+        for _ in range(40):
+            p, _v = ballistic(p0[None, :], v0[None, :], k, g, tt)
+            if np.abs(p[:, :2]).max() + 1.3 * size < BOUND_XY and p[:, 2].max() + 1.3 * size < BOUND_TOP:
+                break
+            v0 = v0 * 0.93
+        ax = rs.normal(0, 1, 3); ax /= np.linalg.norm(ax)
+        fr = np.linalg.qr(rs.normal(0, 1, (3, 3)))[0]
+        sc_ = {'p0': p0, 'v0': v0, 'k': k, 't0': tb, 'size': size, 'axis': ax, 'omega': rs.uniform(1.5, 5.0), 'frame': fr,
+               'amp': rs.uniform(0.08, 0.2, 4), 'ph': rs.uniform(0, 2 * math.pi, 4), 'bend': rs.uniform(-0.5, 0.5),
+               'hole': (rs.uniform(-0.3, 0.3, 2), rs.uniform(0.28, 0.42)) if n % 3 == 0 else None,
+               'string': rs.uniform(1.5, 3.0) if n % 3 == 1 else 0.0, 'gather': rs.uniform(0.45, 0.75),
+               'bead': rs.uniform(0, 2 * math.pi)}
+        scraps.append(sc_)
+        for _ in range(rs.integers(0, 3)):                 # late on some let go of a drop or two
+            ts = tb + rs.uniform(0.18, 0.34)
+            p, v = ballistic(p0[None, :], v0[None, :], k, g, np.array([ts - tb]))
+            add(p[0] + rs.normal(0, 0.3 * size, 3), v[0] + rs.normal(0, 0.45, 3), k * rs.uniform(0.8, 1.2), ts,
+                float(rs.uniform(0.026, 0.045)), rs.uniform(2.0, 3.5))
+    print('debris: drops', len(D['r']), '(burst', n_burst, 'tips', n_tip, 'breaks', n_break, ') scraps', len(scraps), flush=True)
+    return {k: np.array(v, float) for k, v in D.items()}, scraps
+
+def drops_at(R, D, t):
+    age = t - D['t0']
+    on = age > 0
+    if not on.any():
+        return np.zeros((0, 3)), np.zeros(0)
+    age = age[on]
+    p, v = ballistic(D['p0'][on], D['v0'][on], D['k'][on], R['gravity'], age)
+    r = D['r'][on]
+    d = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6)
+    el = D['el'][on] * (0.22 + 0.78 * np.exp(-age / 0.3))                     # syrup: a teardrop that relaxes, never quite to a ball
+    head = r / np.sqrt(1 + 0.25 * el)
+    s = np.linspace(0, 1, 7)[None, :]
+    P = p[:, None, :] - d[:, None, :] * (r * el)[:, None, None] * s[..., None]
+    Rr = head[:, None] * (1 - 0.55 * s)
+    return P.reshape(-1, 3), Rr.reshape(-1)
+
+def scraps_at(R, scraps, t):
+    P, Rr = [np.zeros((0, 3))], [np.zeros(0)]
+    u, v = np.meshgrid(np.linspace(-1.4, 1.4, 40), np.linspace(-1.4, 1.4, 40))
+    rho, ang = np.hypot(u, v), np.arctan2(v, u)
+    for s in scraps:
+        age = t - s['t0']
+        if age <= 0:
+            continue
+        c, vel = ballistic(s['p0'][None, :], s['v0'][None, :], s['k'], R['gravity'], np.array([age]))
+        ga = float(smoothstep(0.06, s['gather'], age))                         # 0 a membrane, 1 gathered into a blob
+        size = s['size'] * float(smoothstep(-0.04, 0.05, age))
+        edge = (1 + (1 - 0.8 * ga) * sum(s['amp'][m] * np.sin((m + 2) * ang + s['ph'][m]) for m in range(4))) * (1 - 0.78 * ga)
+        inside = rho < edge
+        dist = (edge - rho) * size
+        if s['hole'] is not None and ga < 0.8:
+            hd = np.hypot(u - s['hole'][0][0], v - s['hole'][0][1]) - s['hole'][1] * (1 + 0.5 * ga) * (1 - 0.78 * ga)
+            inside &= hd > 0; dist = np.minimum(dist, hd * size)
+        rim = 0.036 * (1 + 0.5 * ga) * min(1.0, 0.55 + 2.5 * s['size'])
+        rf = 0.018 + (rim - 0.018) * ga * ga                                  # gathered, it is one smooth blob
+        r = rf + (rim - rf) * np.exp(-(dist / 0.032) ** 2)
+        local = np.stack([u, v, s['bend'] * (u * u - v * v)], -1)[inside] * size
+        a = s['omega'] * age; ax = s['axis']                                   # a slow tumble (Rodrigues)
+        w = local @ s['frame'].T
+        w = w * math.cos(a) + np.cross(ax, w) * math.sin(a) + ax[None, :] * (w @ ax)[:, None] * (1 - math.cos(a))
+        P.append(c + w); Rr.append(r[inside])
+        if ga > 0.3:                                                           # the gathered mass
+            P.append(c); Rr.append(np.array([min(0.085, (ga - 0.3) * (0.5 * s['size'] + 0.03))]))
+        if s['string'] > 0:                                                    # a string trailing behind, drawn thin
+            n = 40; x = np.linspace(0, 1, n)
+            L = s['size'] * s['string'] * float(smoothstep(0.0, 0.15, age)) * (1 - 0.7 * ga)
+            dv = vel[0] / max(np.linalg.norm(vel[0]), 1e-6)
+            P.append(c - dv[None, :] * (0.6 * size * (1 - 0.78 * ga) + L * x)[:, None] + np.array([0, 0, -0.25 * L])[None, :] * (x * x)[:, None])
+            Rr.append((0.026 - 0.011 * x) * (1 + 0.3 * np.sin(14 * x + s['bead'])) * (1 + 0.8 * np.exp(-((x - 0.92) / 0.08) ** 2)))
+    return np.concatenate(P), np.concatenate(Rr)
 
 def ropes_object(R):
     """An object whose vertices (with a 'rad' attribute) Geometry Nodes fuses into one smooth liquid surface."""
@@ -321,6 +494,7 @@ def ropes_frame(fi):
 if AUTHORED and not SPHERE:
     ROPE_STATE = ropes_setup(R)
     LUMP = ROPE_STATE[2]
+    DEBRIS = debris_setup(R, *ROPE_STATE[:2])
     dom = ropes_object(R)
 
 def show(fi):
