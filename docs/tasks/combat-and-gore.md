@@ -354,8 +354,7 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
 - [~] **The chainsaw (slot 9).** Hold to grind, the drag steers the cut plane, and the saw cuts through limbs, the neck
   and the torso where the bar is. Four milestones. **M1, the saw in hand, built 2026-12-06:** the low-poly model on both
   goblin hands, rev, push-out, bite shake, the bar's contact reported; it wounds nothing yet. Not yet seen by the owner.
-  Open: M2 the growing saw wound (splayed lips from the crown spike) and the pull-in, M3 limb and neck cut-through, M4
-  the torso.
+  M2a and M2b below. Open: M2c, M3 limb and neck cut-through, M4 the torso.
   [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
   [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
   checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
@@ -363,9 +362,16 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
     30 Hz (deeper with time, longer and tilted with the drag); the body is held in beats, bleeds from one emitter and
     takes meter; a slight pull. No shader change. [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md) ·
     gate 59 checks · spec section 10.
-  - [ ] **M2b, the sawn look:** the `sawn` flag, splayed lips (the crown's wall along the cut), the relief interior,
-    `?saw=plain`, flesh bits, blood on the bar. Also open from 2a: the bar is not seen entering a still bite, the
-    blood pools over the cut, and the pull's 0.13 m of travel wants the owner's call.
+  - [~] **M2b, the sawn walls (2026-12-06).** A saw cut wears splayed lips: the crown's wall along the cut
+    (`march/saw-walls.ts`), the `sawn` and `live` flag bits, on by default, `?saw=plain` the old shader text to the
+    byte. About +0.4 ms in a bite, idle not measurable. Partly done by the photos: a still chest cut has its walls,
+    but a dragged cut's upper third is bare (the walls stand on the cut's chord plane, not the skin: a design
+    change), the fingers slide along a growing cut, and the motion has not been watched. Not yet seen by the owner.
+    [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2b-sawn-walls.md) · gate 64 checks, with the walls and
+    under `SAW_PLAIN=1` · spec section 11.
+  - [ ] **M2c:** the mulched interior (the wound relief on sawn cuts), blood on the bar, flesh bits. Also open from
+    2a: the bar is not seen entering a still bite, the blood pools over the cut (and hides the walls in wet shots),
+    and the pull's 0.13 m of travel wants the owner's call.
   - [ ] **M3** limbs and the neck (plane sever); **M4** the torso.
 
 ## Cut wounds and the head split — designed 2026-10-03

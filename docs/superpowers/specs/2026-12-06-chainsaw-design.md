@@ -238,3 +238,69 @@ no WGSL: the cut wears the existing cut look at the saw's calibre. What differs 
   swinging limb it can drift or re-land on what is behind. Each beat re-poses and re-uploads the body (10 Hz) on top
   of the 30 Hz wound rewrite; unmeasured. A long frame's beats are credited in one. Soldiers and cultists were not
   gated, only the zombie.
+
+## 11. As built (milestone 2b, 2026-12-06)
+
+2b was cut down to **the sawn walls**: the splayed lips, their colour and the stain round them. Inside the cut the
+look is still the plain cut's. What differs from section 4:
+[plan](../plans/2026-12-06-chainsaw-m2b-sawn-walls.md) · [notes](../../dev-notes/2026-12-06-chainsaw/NOTES.md).
+
+- **Moved to 2c, and why.** The mulched interior: `wound-pom.wgsl.ts` skips cut faces on purpose and compiles only
+  under `?pom=wound`, and the cut's carve cannot be roughened because it is mirrored term for term on the CPU
+  (`cut-wound.ts cutCarve`) for every trace. Blood on the bar: the flail's is a material mask built into its own
+  model, not a call to reuse. Flesh bits: their own spawn path.
+- **The walls are the crown's profile along the cut** (`march/saw-walls.ts`): the same 2-D profile in (out from the
+  kerf, up from the old skin), with the cut's along coordinate in place of the angle. `sawWall` is generated WGSL,
+  blended into the cut branch of `applyWounds` (`sawTerm`); `sawAtHit` reads the walls at the hit for the shading
+  (`wallHitCapture`). It is spliced at five files: `fields/wounds.wgsl.ts`, `body/trace.wgsl.ts`, and the post blocks
+  `wound-masks`, `shading-normal` and `wound-pom`.
+- **Two flag bits ride the cut's record**: `sawn` (128) and `live` (256) in `ROW_WOUND_FLAGS.x`, from `Wound.sawn`
+  and `Wound.live`. The harness marks its wounds `sawn` (the `sawCut` seam's too).
+- **Open question 4, answered.** The saw has its own wall function and shares the crown's SHADING hooks (the
+  two-sided normal, the wound's deep colour, the stain, the finite-difference normal on wall pixels) through
+  `WALL_SHADE_MODE`. `?saw=plain` returns the shader text from before the walls, and `?saw=plain&crown` the old
+  `?crown` text, to the byte. A side effect: the crown's dev flags (`?crowndebug`, `?crowndebug=n`, `?crownwet=0`)
+  now act on the default page, on the saw's walls.
+- **The throw end is the `+along` end.** The harness orders the segment's ends so `+along` is the way the chain runs.
+  The order is decided once for a bite's level slot and once more when its drag latches, from the segment's own
+  plane, and then kept (deciding it every write from the contact's chain swapped the ends for one write at the latch).
+- **Rise, flutter, settle.** The rise and its damped ring run on the wound's age (`SAW_WALL_MOTION`: rise 0.12 s,
+  peak 1.3, settle 0.25 s, wobble 0.28 s); a rewrite keeps the age, so they play once. The flutter (10 % of height at
+  14 Hz) is multiplied by the `live` bit and stops when the bite settles: a small snap, no settle animation, because
+  the wound has no settle time. `?sawage=<s>` pins every wall's age for stills (a frozen page does not age wounds).
+- **The fingers' noise is seeded by the owning part's primitive span and the kerf**, not the half-length as the cut
+  branch's noise is: a dragged cut is rewritten 30 times a second with a longer half-length, which dealt new fingers
+  on every rewrite. No wound row carries a per-wound constant, so two saw cuts on one part share a seed. The along
+  coordinate still runs from the slot's midpoint, so on a growing cut the fingers slide at half the drag's speed;
+  holding them needs one more bit on the record (which end of the slot stays put).
+- **The walls' near value is the cut's soft 0.75 (`CUT_NEAR`), not the plan's 1.** Both read as near a wound to the
+  march (the short wound step, no over-relaxation). A 1 would also turn on mapBody's inside-flesh fold (organs,
+  packed bones) there, which a wall does not need since it only lowers the field, and `wounds.wgsl.test.ts` pins that
+  the cut branch never reports a crater's 1.
+- **`SAW_WALL` as shipped** (kerfs unless said): height 1.2, petalLo 0.25, lobeFreq 1.4, fingerFreq 4.2, flare 0.55,
+  curl 0.45, root 1.1, thickBase 0.20, thickTip 0.07, blend 0.06, entrySide 2.4, otherPart 1.2, throwBias 0.25,
+  flutter 0.10 at 14 Hz, lipschitz 0.6. Moved from the plan after the first GPU look: thickBase / thickTip from
+  0.30 / 0.12, fingerFreq from 2.4, lobeFreq from 0.9, petalLo from 0.35, lipschitz from 0.7, entrySide from 1.5,
+  otherPart from 0.8. `otherPart` is capped by the reach test: `sawWallReach` counts its slack, and the wall must
+  stay inside the cut's 2 half-lengths.
+- **It compiled on the first GPU boot.** The gate is 64 of 64 with the walls and 64 of 64 under `?saw=plain`. Boots
+  with `?crown`, `?pom=wound`, both, `?saw=plain` and the normal-gradient probe page were clean.
+- **Cost** (`timeDraws(60)` medians at 1280 x 800, the chest filling the view): idle 10.8 to 11.0 ms with the walls
+  against 10.9 to 11.3 ms plain, which is not measurable; in a bite 14.1 to 14.2 ms against 13.6 to 13.9 ms, about
+  +0.4 ms. Taken one tuning constant before the final values. A sawn wound in view with no bite in progress was not
+  measured.
+- **Known limits.**
+  - The wall's frame is the cut's chord plane, not the skin. On a dragged cut with the bar pitched, the walls are
+    buried where the skin stands proud of the plane: the upper third of the dragged slot is bare in the photos.
+    Raising `otherPart` bends the wall onto neighbouring parts and is capped by the reach. Fixing it is a design
+    change (follow the skin along the slot), not tuning.
+  - The chest cut's upper wall still reaches toward the chin's shadow.
+  - Settled walls stand about 2 to 4 cm; the 7 cm is the transient peak. The flaps are a few broad points a side, not
+    many thin fingers.
+  - `entrySide` 2.4 is 8.4 cm, near an arm's thickness: a cut on an arm may grow a wall on the far skin. Untested.
+  - Wet shots still hide the wound under 2a's blood mass.
+  - The rise, the settle and the flutter are unit-tested only; nobody has watched them move.
+  - The field is not a distance bound. A CPU mirror (`sawWallField`, tests only) pins the early-out bound, the extent
+    and a slope under 1.3 at the 99th percentile; single samples on the wall's seams are far steeper.
+  - Soldiers and cultists were not gated.
+- **Still to come (2c):** the mulched interior, blood on the bar, flesh bits.

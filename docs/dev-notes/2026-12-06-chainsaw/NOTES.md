@@ -103,3 +103,81 @@ bodies, the last cut deepening away from the bar, phantom cuts on a melting body
 - The blood still pools as a blob over the cut instead of throwing along the chain.
 - The pull has 0.13 m of travel at `pullStop` 0.75 (spec section 10): the owner's call.
 - No frame-time number under a bite; soldiers and cultists unchecked.
+
+## Milestone 2b: the sawn walls (2026-12-06)
+
+A saw cut wears splayed lips (`march/saw-walls.ts`). Spec section 11 has what differs from the design and the final
+`SAW_WALL` values; [plan](../../superpowers/plans/2026-12-06-chainsaw-m2b-sawn-walls.md).
+
+**The gate.** `64 checks, 0 failed` with the walls (`sawage=0.6`), and `64 checks, 0 failed` under `SAW_PLAIN=1`
+(`?saw=plain`, photos written as `<name>-plain.png`). Run again after the review fixes below; both runs boot with zero
+console or device errors. The WGSL compiled on its first GPU boot. Boots with `?crown`, `?pom=wound`, both,
+`?saw=plain` and the normal-gradient probe page were clean.
+
+```bash
+export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
+node scripts/chainsaw-gate.mjs 5247 9247              # the walls
+SAW_PLAIN=1 node scripts/chainsaw-gate.mjs 5247 9247  # the control
+```
+
+`SAW_AGE=<s>` pins another wall age for the stills; `MID=1` adds two photos inside D's dry drag; `ONLY=C,D` runs just
+those scenarios.
+
+**Frame time** (`timeDraws(60)` medians at 1280 x 800, scenario C, the chest filling the view):
+
+| | Walls | `?saw=plain` |
+| --- | --- | --- |
+| Idle | 10.8 to 11.0 ms | 10.9 to 11.3 ms |
+| In a bite | 14.1 to 14.2 ms | 13.6 to 13.9 ms |
+
+Idle is not measurable; a bite costs about +0.4 ms. Taken one tuning constant before the final values, by alternating
+`ONLY=C` runs in one Chrome: the first run after the servers start reads 3 to 5 ms high (the rerun after the review
+fixes printed 16.7 / 20.5 ms for the walls, run first, and 12.5 / 14.6 ms plain, run second; those are not a
+comparison). A sawn wound in view with no bite in progress was not measured.
+
+**Photos** (`gate/`, git-ignored), as rerun after the review fixes:
+
+- `C-still-bite-dry`: the level gash across the upper chest now has a dark red scalloped wall along both lips, a few
+  broad points a side, with wet glints; the pale pink shape inside is still there. The upper wall runs up into
+  the shadow under the chin.
+- `C-walls-side-dry`: from 60 degrees round, the walls stand proud of the chest as a ragged dark red collar round the
+  slot, a few centimetres high.
+- `D-dragged-bite-dry`: the vertical slot down the belly has ragged dark walls along its lower two thirds, the bar
+  entering at the bottom. **The upper third of the slot is bare**: the walls stand on the cut's chord plane, and with
+  the bar pitched down the skin there is proud of the plane and buries them.
+- Wet shots: the blood mass from 2a still sits over the wound and hides slot and walls.
+
+**Tuning after the first GPU look.** The plan's walls were thick and few-fingered. thickBase / thickTip 0.30 / 0.12 →
+0.20 / 0.07, fingerFreq 2.4 → 4.2, lobeFreq 0.9 → 1.4, petalLo 0.35 → 0.25, lipschitz 0.7 → 0.6, entrySide 1.5 → 2.4,
+otherPart 0.8 → 1.2. `otherPart` was raised to lift the dragged cut's buried walls and is capped there: past it the
+wall climbs neighbouring parts (the chin, on a chest cut), and `sawWallReach` now counts its slack against the cut's
+2 half-lengths of reach.
+
+**What the review found, and what was done**
+
+- **The fingers were re-dealt on every rewrite of a dragged cut.** Their noise was seeded with the half-length, which
+  grows 30 times a second. Now seeded by the owning part's primitive span and the kerf. With `MID=1`, the three dry
+  drag frames (after the fifth, sixth and last aim step) show the same large pointed flap on the left wall and the
+  same pair of glints under it; the same three frames with the old seed line put back show a different set of flaps
+  in each. The view moves between the frames (the aim is the drag), so this is by eye. The along coordinate still
+  runs from the slot's midpoint: on a growing cut the fingers slide at half the drag's speed. Not measured.
+- **The field was not pinned.** `sawWallField` mirrors `sawWall` on the CPU for the tests: over flat skin and a 6 cm
+  limb, at the still and a dragged half-length, risen and settled, the early-out bound never exceeds the distance, the
+  wall's surface stays inside 2 half-lengths, and the blended field's slope is under 1.3 at the 99th percentile where
+  the wall is the nearer surface (a probe over the same cases read about 1.0 to 1.2). Single samples on the wall's seams (the centre line, the end
+  clip) read far steeper.
+- **`live` could stick** when a body left the world mid-bite. The flag now comes off the wound object first.
+- **The throw end swapped for one write at the drag's latch**: the ends were ordered by the contact's chain, which is
+  traced with the previous write's plane and is square to the new segment on that write. The order is now decided
+  from the segment's own plane, once for the level slot and once at the latch, and kept for the bite.
+- **`?saw=plain&crown` was not the old `?crown` text** (a reworded comment). It is again, to the byte.
+
+**Open after 2b**
+
+- The walls follow the chord plane, not the skin (the dragged cut's bare upper third). A design change, not tuning.
+- The fingers slide along a growing cut; the record has no bit for which end holds still.
+- Settled walls stand about 2 to 4 cm (7 cm is the transient peak), and read as a few broad flaps a side.
+- `entrySide` 2.4 (8.4 cm) is near an arm's thickness: a cut on an arm may grow a wall on the far skin. Untested.
+- The rise, settle and flutter have never been watched in motion; only their arithmetic is tested.
+- Soldiers and cultists unchecked. Everything listed open after 2a still is.
+- 2c: the mulched interior, blood on the bar, flesh bits.
