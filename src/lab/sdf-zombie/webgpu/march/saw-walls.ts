@@ -292,6 +292,15 @@ export function sawMaskWrite(on: boolean = SAW_WALLS): string {
   return on ? '\n      if ((fBits & 128) != 0 && cC > gSawCut) { gSawCut = cC; gSawAlong = cAlong; }' : '';
 }
 
+/** THE MULCH's colour (the relief is wound-relief.ts `mulch`). raw: the share of a cut's wet-lip calm (soldier-meat's
+ *  wetOnly: the smooth arterial wall, the calmed glints) a sawn cut loses, so its walls take the torn wound's rough
+ *  red, clots and shattered glints. */
+export const SAW_MULCH = { raw: 0.85 } as const;
+/** A factor on soldier-meat's `wetOnly`. */
+export function sawWetCalm(on: boolean = SAW_WALLS): string {
+  return on ? ` * (1.0 - ${f(SAW_MULCH.raw)} * smoothstep(0.1, 0.5, gSawCut))` : '';
+}
+
 /** Right after the hit (trace.wgsl.ts, where crownHitCapture was): `crwAt` and `crwHit` for the shared wall shading.
  *  The crown's own text when the saw's walls are off; the saw's alone; or the nearer wall of the two. */
 export function wallHitCapture(crown: CrownMode = CROWN_MODE, saw: boolean = SAW_WALLS): string {

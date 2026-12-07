@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
 import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
-import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
+import { SAW_MULCH, SAW_WALL, SAW_WALL_MOTION, sawWetCalm, sawAgeOverride, sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
 import { smin } from '../../validate';
 import type { Vec3 } from '../../types';
 import { ROW_WOUND_CUT, ROW_WOUND_FLAGS } from './layout';
@@ -247,5 +247,17 @@ describe('the sawn cut at the shaded pixel', () => {
     expect(write).toBeGreaterThan(src.indexOf('if ((fBits & 24) == 16) { gWoundWetOnly = max(gWoundWetOnly, cC); }'));
     expect(src.slice(write, write + 60)).toContain('continue;');
     expect(src).toContain('var<private> gWoundWetOnly: f32 = 0.0;\nvar<private> gSawCut: f32 = 0.0;');
+  });
+});
+
+describe('a sawn cut is not a calm wet lip', () => {
+  it('off: nothing', () => expect(sawWetCalm(false)).toBe(''));
+  it('takes most of the wet-lip share off a sawn pixel', () => {
+    expect(SAW_MULCH.raw).toBeGreaterThan(0.5);
+    expect(SAW_MULCH.raw).toBeLessThanOrEqual(1);
+    expect(sawWetCalm(true)).toBe(` * (1.0 - ${SAW_MULCH.raw} * smoothstep(0.1, 0.5, gSawCut))`);
+  });
+  it('sits on wetOnly in the meat block', () => {
+    expect(MARCH_TRACE_POST).toContain(`let wetOnly = clamp(gWoundWetOnly / max(gWoundTear, 1e-4), 0.0, 1.0)${sawWetCalm(true)};`);
   });
 });
