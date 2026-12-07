@@ -81,6 +81,8 @@ export const BLOOD_SHEET_TUNING = {
   secondSize: 0.8,
   /** The front card stands this far out of the wound, in metres. */
   frontPush: 0.05,
+  /** A heavy hit's second side card is turned this far about the spray axis, in radians. */
+  secondTurn: 0.6,
 };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -112,7 +114,7 @@ export function parseBloodSheetMeta(json: unknown): BloodSheetMeta {
 
 /** The two frames to blend at `age` seconds. The last frame is held; `done` once the flipbook has run out. */
 export function sheetFrameAt(age: number, meta: BloodSheetMeta): { frame0: number; frame1: number; blend: number; done: boolean } {
-  const f = Math.max(0, age) * meta.fps;
+  const f = (age > 0 ? age : 0) * meta.fps; // a NaN age is the start
   const last = meta.frames - 1;
   if (f >= last) return { frame0: last, frame1: last, blend: 0, done: f >= meta.frames };
   const frame0 = Math.floor(f);
@@ -121,6 +123,7 @@ export function sheetFrameAt(age: number, meta: BloodSheetMeta): { frame0: numbe
 
 /** A frame's UV rectangle inside its gutter, for a texture uploaded with flipY (v = 1 is the image's top). */
 export function sheetCellUv(frame: number, meta: BloodSheetMeta): { u0: number; v0: number; u1: number; v1: number } {
+  frame = Math.max(0, Math.min(meta.frames - 1, Math.floor(frame)));
   const col = frame % meta.cols, row = Math.floor(frame / meta.cols);
   const w = meta.cols * meta.cell, h = meta.rows * meta.cell;
   return {
@@ -131,9 +134,13 @@ export function sheetCellUv(frame: number, meta: BloodSheetMeta): { u0: number; 
   };
 }
 
+/** Integer hash of a seed and a salt, in [0, 1). Imul and shifts only, so a port reproduces it bit for bit. */
 const hash01 = (seed: number, i: number): number => {
-  const x = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
-  return x - Math.floor(x);
+  let h = (seed | 0) ^ Math.imul(i | 0, 374761393);
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 };
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -159,12 +166,20 @@ export function buildBloodSheetCards(
   const { side, front } = metas;
   const cards: BloodSheetCard[] = [];
   const duration = side.frames / side.fps;
-  for (const ev of events.slice(-BLOOD_SHEET_MAX_EVENTS)) {
+  const live: { ev: BloodSheetEventIn; life: number }[] = [];
+  for (const ev of events) {
     const life = Math.min(ev.lifetime, duration);
-    if (!(ev.time > 0) || ev.time >= life) continue;
+    if (!(life > 0) || !(ev.time > 0) || ev.time >= life) continue;
+    if (!(len(ev.direction) > 1e-9)) continue;
+    live.push({ ev, life });
+    if (live.length >= BLOOD_SHEET_MAX_EVENTS) break;
+  }
+  for (const { ev, life } of live) {
     const w = basisFromAxis(ev.direction).w;
-    const toCam = unit(sub(cam.position, ev.origin));
-    const frontW = smooth(T.frontFrom, T.frontFull, Math.abs(dot(w, toCam)));
+    const camDist = len(sub(cam.position, ev.origin));
+    const onOrigin = !(camDist > 1e-6);
+    const toCam = onOrigin ? w : unit(sub(cam.position, ev.origin));
+    const frontW = onOrigin ? 1 : smooth(T.frontFrom, T.frontFull, Math.abs(dot(w, toCam)));
     const sideW = 1 - frontW;
     const fade = 1 - smooth(T.fadeFrom, 1, ev.time / life);
     const size0 = side.worldSize * ev.scale * T.sizeMul * (0.85 + 0.3 * hash01(ev.seed, 1));
@@ -177,7 +192,10 @@ export function buildBloodSheetCards(
       const size = layer === 0 ? size0 : size0 * T.secondSize;
       const sx = mirror ? -1 : 1;
       if (sideW > 0.01) {
-        const right = unit(cross(w, toCam));
+        const right0 = unit(cross(w, toCam));
+        // the second layer is turned about the axis; right stays unit and up stays on the axis
+        const turn = layer === 0 ? 0 : T.secondTurn;
+        const right = turn === 0 ? right0 : unit(mad([right0[0] * Math.cos(turn), right0[1] * Math.cos(turn), right0[2] * Math.cos(turn)], cross(w, right0), Math.sin(turn)));
         const f = sheetFrameAt(age, side);
         let center = mad(ev.origin, w, (0.5 - side.anchor[1]) * size);
         center = mad(center, right, (0.5 - side.anchor[0]) * size * sx);
@@ -192,7 +210,7 @@ export function buildBloodSheetCards(
         const right = unit(mad([cam.right[0] * c, cam.right[1] * c, cam.right[2] * c], cam.up, s));
         const up = unit(mad([-cam.right[0] * s, -cam.right[1] * s, -cam.right[2] * s], cam.up, c));
         const f = sheetFrameAt(age, front);
-        let center = mad(ev.origin, w, T.frontPush);
+        let center = mad(ev.origin, w, dot(w, toCam) < 0 ? -T.frontPush : T.frontPush);
         center = mad(center, right, (0.5 - front.anchor[0]) * size * sx);
         center = mad(center, up, (0.5 - front.anchor[1]) * size);
         cards.push({

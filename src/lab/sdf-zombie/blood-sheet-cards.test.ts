@@ -3,7 +3,7 @@
 // Tests for the blood sheet card logic: sidecar parsing, frame choice, cell UVs and the card list.
 import { describe, expect, it } from 'vitest';
 import {
-  BLOOD_SHEET_MAX_CARDS, buildBloodSheetCards, parseBloodSheetMeta, sheetCellUv, sheetFrameAt,
+  BLOOD_SHEET_MAX_CARDS, BLOOD_SHEET_MAX_EVENTS, BLOOD_SHEET_TUNING, buildBloodSheetCards, parseBloodSheetMeta, sheetCellUv, sheetFrameAt,
   type BloodSheetEventIn, type BloodSheetMeta,
 } from './blood-sheet-cards';
 
@@ -45,6 +45,9 @@ describe('sheetFrameAt', () => {
     expect(sheetFrameAt(0.81, side).done).toBe(true);
     expect(sheetFrameAt(-1, side).frame0).toBe(0);
   });
+  it('treats a NaN age as the start', () => {
+    expect(sheetFrameAt(NaN, side)).toEqual({ frame0: 0, frame1: 1, blend: 0, done: false });
+  });
 });
 
 describe('sheetCellUv', () => {
@@ -52,6 +55,10 @@ describe('sheetCellUv', () => {
     const c = sheetCellUv(0, side);
     expect(c.u0).toBeCloseTo(2 / 2048, 9); expect(c.u1).toBeCloseTo(254 / 2048, 9);
     expect(c.v1).toBeCloseTo(1 - 2 / 1024, 9); expect(c.v0).toBeCloseTo(1 - 254 / 1024, 9);
+  });
+  it('clamps an out-of-range frame into the flipbook', () => {
+    expect(sheetCellUv(-3, side)).toEqual(sheetCellUv(0, side));
+    expect(sheetCellUv(99, side)).toEqual(sheetCellUv(31, side));
   });
   it('walks rows downward', () => {
     const c = sheetCellUv(9, side); // column 1, row 1
@@ -90,12 +97,31 @@ describe('buildBloodSheetCards', () => {
     expect(buildBloodSheetCards([ev()], sideCam, metas)).toEqual(a);
     const sizes = new Set([1, 2, 3, 4, 5, 6].map(s => buildBloodSheetCards([ev({ seed: s })], sideCam, metas)[0]!.size));
     expect(sizes.size).toBeGreaterThan(3);
+    const mirrors = new Set(Array.from({ length: 32 }, (_, s) => buildBloodSheetCards([ev({ seed: s })], sideCam, metas)[0]!.mirror));
+    expect(mirrors.size).toBe(2);
   });
-  it('gives a heavy hit a second, lagging, mirrored card', () => {
+  it('gives a heavy hit a second, lagging, mirrored, turned card', () => {
+    const T = BLOOD_SHEET_TUNING;
     const cards = buildBloodSheetCards([ev({ heavy: true })], sideCam, metas);
     expect(cards).toHaveLength(2);
     expect(cards[0]!.mirror).not.toBe(cards[1]!.mirror);
     expect(Math.min(cards[0]!.frame0, cards[1]!.frame0)).toBeLessThan(12);
+    const [lag, lead] = cards[0]!.frame0 < cards[1]!.frame0 ? [cards[0]!, cards[1]!] : [cards[1]!, cards[0]!];
+    expect(lag.size / lead.size).toBeCloseTo(T.secondSize, 6);
+    for (const c of cards) {
+      expect(Math.hypot(...c.right)).toBeCloseTo(1, 6);
+      expect(Math.hypot(...c.up)).toBeCloseTo(1, 6);
+      expect(c.up).toEqual([0, 1, 0]);
+    }
+    // turned about the axis: the card normals differ, by secondTurn
+    const n = (c: typeof lag) => [c.right[1] * c.up[2] - c.right[2] * c.up[1], c.right[2] * c.up[0] - c.right[0] * c.up[2], c.right[0] * c.up[1] - c.right[1] * c.up[0]];
+    const n0 = n(lead), n1 = n(lag);
+    const cosAng = n0[0]! * n1[0]! + n0[1]! * n1[1]! + n0[2]! * n1[2]!;
+    expect(cosAng).toBeLessThan(0.9999);
+    expect(Math.acos(Math.min(1, cosAng))).toBeCloseTo(T.secondTurn, 6);
+  });
+  it('shows only one card of a heavy hit until the second lag has passed', () => {
+    expect(buildBloodSheetCards([ev({ heavy: true, time: BLOOD_SHEET_TUNING.secondLag * 0.5 })], sideCam, metas)).toHaveLength(1);
   });
   it('fades out toward the end and drops dead or unborn events', () => {
     const late = buildBloodSheetCards([ev({ time: 0.78 })], sideCam, metas)[0]!;
@@ -104,10 +130,48 @@ describe('buildBloodSheetCards', () => {
     expect(buildBloodSheetCards([ev({ time: 0.9 })], sideCam, metas)).toHaveLength(0);
     expect(buildBloodSheetCards([ev({ time: 0.3, lifetime: 0.2 })], sideCam, metas)).toHaveLength(0);
   });
-  it('sorts far to near and never exceeds the cap', () => {
+  it('skips events with a zero-length direction or a NaN or non-positive lifetime', () => {
+    expect(buildBloodSheetCards([ev({ direction: [0, 0, 0] })], sideCam, metas)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: NaN })], sideCam, metas)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: 0 })], sideCam, metas)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: -1 })], sideCam, metas)).toHaveLength(0);
+  });
+  it('falls back to the front card alone when the camera is at the event origin', () => {
+    const cam = { position: [0, 1, 0] as const, right: [1, 0, 0] as const, up: [0, 0, -1] as const };
+    const cards = buildBloodSheetCards([ev()], cam, metas);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.view).toBe(1);
+    expect(cards[0]!.opacity).toBeCloseTo(1, 6);
+    for (const v of [...cards[0]!.center, ...cards[0]!.right, ...cards[0]!.up]) expect(Number.isFinite(v)).toBe(true);
+  });
+  it('builds a front card that is unit, faces the camera and stands out of the wound toward it', () => {
+    const c = buildBloodSheetCards([ev()], axisCam, metas)[0]!;
+    expect(Math.hypot(...c.right)).toBeCloseTo(1, 6);
+    expect(Math.hypot(...c.up)).toBeCloseTo(1, 6);
+    const view = [0, 1, 0]; // origin (0,1,0) to camera (0,4,0)
+    const d = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    expect(Math.abs(d(c.right, view))).toBeLessThan(1e-6);
+    expect(Math.abs(d(c.up, view))).toBeLessThan(1e-6);
+    const off = [c.center[0], c.center[1] - 1, c.center[2]];
+    expect(d(off, view)).toBeCloseTo(BLOOD_SHEET_TUNING.frontPush, 6);
+  });
+  it('sorts far to near', () => {
     const near = ev({ origin: [0, 1, 2] }); const far = ev({ origin: [0, 1, -2] });
     const cards = buildBloodSheetCards([near, far], sideCam, metas);
     expect(cards[0]!.depth).toBeGreaterThan(cards[1]!.depth);
+  });
+  it('caps events at the first live ones, after dropping the dead', () => {
+    // 5 dead events at the head, then 12 live ones with distinct x origins 0..11
+    const dead = Array.from({ length: 5 }, () => ev({ time: 0 }));
+    const live = Array.from({ length: 12 }, (_, i) => ev({ seed: i, origin: [i * 0.01, 1, 0] }));
+    const cards = buildBloodSheetCards([...dead, ...live], sideCam, metas);
+    expect(cards).toHaveLength(BLOOD_SHEET_MAX_EVENTS);
+    // the surviving events are the first MAX live ones (origins x < MAX * 0.01 + card offsets)
+    const xs = cards.map(c => c.center[0]).sort((a, b) => a - b);
+    expect(xs[xs.length - 1]!).toBeLessThan(BLOOD_SHEET_MAX_EVENTS * 0.01 + 0.5 * 0.9 * 2.2 * 1.15);
+    const sizes = cards.map(c => c.size).sort();
+    const expected = live.slice(0, BLOOD_SHEET_MAX_EVENTS).map(e => buildBloodSheetCards([e], sideCam, metas)[0]!.size).sort();
+    expect(sizes).toEqual(expected);
     const many = Array.from({ length: 40 }, (_, i) => ev({ seed: i, heavy: true }));
     expect(buildBloodSheetCards(many, sideCam, metas).length).toBeLessThanOrEqual(BLOOD_SHEET_MAX_CARDS);
   });
