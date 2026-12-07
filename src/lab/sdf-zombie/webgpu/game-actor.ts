@@ -56,6 +56,8 @@ import type { SplitWarp } from '../head-split';
 import { burstTuning } from '../head-burst';
 import { GUN_WET_LIP, gunWetLipFor } from '../torn-lips';
 import { severLimb, severDistal, type SeverResult } from '../sever';
+import { planeSever, woundsAfterPlane } from '../plane-sever';
+import { cutAlong } from './saw-cut';
 import { soldierInjury, soldierArmCutAllowed, injuryPoints, SOLDIER_INJURY_TUNING } from '../soldier-damage';
 import { blastPlates, freshPlates, hitPlate, isShed, restHitPoint, shedPlates, type PlateState } from '../plate-armor';
 import { posedDetachedChunk } from '../detached-pose';
@@ -208,6 +210,8 @@ export interface DetachedPiece {
   /** The piece's BONE prims (gore r3 refinement 6). Empty for sub-limb
    *  fragments, where a bone would have to be split across the cut. */
   bones: Primitive[];
+  /** The launch a weapon asked for (world, m/s; the chainsaw's push along the chain). Absent: the spawner's own. */
+  vel?: Vec3;
 }
 
 /** How far outside a furniture AABB a wanderer's centre must stay. */
@@ -657,6 +661,12 @@ export interface ZombieActor {
   /** The body on the bar: the mind's stagger hold, renewed (the saw calls it every beat, so the body neither walks
    *  nor swings while it is being cut). Optional: a fake without it is not held. */
   sawHold?(): void;
+  /** The chainsaw went through at prim `primIdx` (the open cut's owner), where the blade plane through `point` with
+   *  normal `n` (world) crosses it. A limb comes off there, square across (plane-sever.ts); a head-cluster prim takes
+   *  the head off at the neck, whole. `vel` is the piece's launch (DetachedPiece.vel). The body is re-posed and
+   *  uploaded at once, so an actor that does not step shows the cut. Returns what came off, or null (the torso, a
+   *  soldier or soft body, a melting body, a dead part). Optional: a fake without it is never cut through. */
+  sawThrough?(primIdx: number, point: Vec3, n: Vec3, vel: Vec3): 'limb' | 'head' | null;
   /** Melee head damage (game-head-damage.ts): a pure map applied to the posed body after every applyRig (the per-frame step and each hit's re-pose). null removes it. */
   setHeadDeform(fn: ((posed: BuildResult) => BuildResult) | null): void;
   /** The head split (head-split.ts): after every applyRig and the head deform, `fn` gives the split for that pose in
@@ -1409,7 +1419,7 @@ export function createZombieActor(opts: {
     bound = next;
   }
 
-  function detach(limb: LimbId, r: SeverResult) {
+  function detach(limb: LimbId, r: SeverResult, vel?: Vec3) {
     if (r.chunk.prims.length === 0) return;
     const piece = posedDetachedChunk(current, posed, r.chunk, bodyYaw, !soldierDamage);
     current = r.body;
@@ -1430,6 +1440,7 @@ export function createZombieActor(opts: {
     opts.onSever?.({
       limb,
       origin: piece.origin, prims: piece.prims, bones: piece.bones, tornAt: piece.tornAt,
+      ...(vel ? { vel } : {}),
     }, r.stumpWound);
   }
 
@@ -2911,6 +2922,32 @@ export function createZombieActor(opts: {
     refreshWounds();
     return true;
   }
+  function sawThrough(primIdx: number, point: Vec3, n: Vec3, vel: Vec3): 'limb' | 'head' | null {
+    if (melt || soldierDamage || softTarget) return null;
+    const live = posed.prims[primIdx], rest = current.prims[primIdx];
+    if (!live || !rest || rest.dead || rest.limb === 'torso') return null;
+    const limb = rest.limb;
+    if (!current.clusters.find(c => c.limb === limb)?.alive) return null;
+    if (limb === 'head') {
+      if (pop) return null;                        // a swelling head is the pop's to burst
+      detach('head', severLimb(current, 'head'), vel);
+      showPose();
+      return 'head';
+    }
+    // The cut's place is read off the POSED prim (where the bar is) and made on the rest body, like every sever.
+    const t = cutAlong(live.a, live.b, point, n);
+    const before = current;
+    const r = planeSever(before, { limb, primIdx, t });
+    if (r.chunk.prims.length === 0) return null;
+    // The wounds on the prim the cut shortened: the kept half's stay put, the far half's go with the flesh. Before
+    // the detach, which stamps the stump on that prim. The objects pass through, so they keep their event ids.
+    if (r.body.prims[primIdx]?.stub) woundRing.set(woundsAfterPlane(woundRing.all(), before, r.body, primIdx, t));
+    detach(limb, r, vel);
+    // Re-posed here (not left to the next step): the cut prim's posed twin must be the stub's before anything reads
+    // it again, a second cut on the same stub included (posedDetachedChunk reads the span off the posed prim).
+    showPose();
+    return 'limb';
+  }
   /** Only a body still on its feet: a dying or collapsed one has no walk to stop. */
   function sawHold(): void {
     if (melt || doomed || softKilled || dyingT > 0 || state.collapse.phase !== 'standing') return;
@@ -3439,6 +3476,6 @@ export function createZombieActor(opts: {
       return true;
     },
     blast,
-    regrowWound, sawHold,
+    regrowWound, sawHold, sawThrough,
   };
 }
