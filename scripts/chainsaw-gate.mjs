@@ -27,6 +27,7 @@
 //   photos are written as <name>-plain.png, so the two runs' photos sit side by side.
 //   GATE_QUERY="crown&pom=wound" (env) adds to the page's query (the flag-variant boots).
 // ONLY=R,B (env) runs just those scenarios.
+// MID=1 (env) adds two photos inside D's dry drag (D-dragged-bite-dry-mid5, -mid6).
 // Usage (bash, not zsh):
 //   export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
 //   node scripts/chainsaw-gate.mjs 5247 9247
@@ -641,7 +642,10 @@ try {
     await capture("D-dragged-bite");
     await letGo();
     // The slot itself: the same drag on another zombie, the bleed off from before the bite.
-    const dry = await dryShot("D-dragged-bite-dry", { aim: [0, D_AIM_Y0] }, async () => { await stepN(21); await drag(); }, st.dist);
+    // MID=1 (env; photos only, no check): the dry drag is also shot after its fifth and sixth aim steps, three ticks
+    // (one or two rewrites of the cut) apart, to see whether the walls' fingers hold from one rewrite to the next.
+    const dragMid = async () => { for (let i = 1; i <= 8; i++) { await evaluate(`__sdfGame.setAimPoint(0, ${(D_AIM_Y0 + (D_AIM_Y1 - D_AIM_Y0) * i / 8).toFixed(3)})`); await stepN(3); if (i === 5 || i === 6) await capture(`D-dragged-bite-dry-mid${i}`); } };
+    const dry = await dryShot("D-dragged-bite-dry", { aim: [0, D_AIM_Y0] }, async () => { await stepN(21); await (process.env.MID === "1" ? dragMid() : drag()); }, st.dist);
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `D dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
     if (dry) { check(dry.cuts[0]?.sawn === true, `D dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("D-walls-side-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
