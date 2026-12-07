@@ -12,6 +12,8 @@
 import * as THREE from 'three/webgpu';
 import { impactSplashProfiles, resolveImpactSplashProfile, type ImpactSplashProfile } from './impact-splash-profiles';
 import { createImpactSplashSprites } from './impact-splash-sprites';
+import { createBloodSheetView, type BloodSheetLoader, type BloodSheetView } from './blood-sheet-view';
+import type { BloodSheetEventIn } from '../blood-sheet-cards';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, cos, dot, faceDirection, float, linearDepth, max,
@@ -931,6 +933,8 @@ function buildWetShade(
   return { rgb, alpha };
 }
 
+export type ImpactSplashSpriteMode = 'procedural' | 'sheets';
+
 export interface ImpactSplashLayer {
   /** Add to the scene. A Group holding the burst geometry and the droplets. */
   readonly object: THREE.Object3D;
@@ -957,6 +961,11 @@ export interface ImpactSplashLayer {
    *  meeting the floor/body ends in a gradient instead of a straight cut.
    *  0 (the default) is fully inert, i.e. today's look. */
   setSoftFade(metres: number): void;
+  /** Which big shapes an event draws: the procedural sprite cards (the default), or baked blood sheets
+   *  (blood-sheet-view.ts). The sheet view, its material and its atlases are created on the first switch to
+   *  'sheets', never before. The small droplets and the mist are drawn in both modes. */
+  readonly spriteMode: ImpactSplashSpriteMode;
+  setSpriteMode(mode: ImpactSplashSpriteMode): void;
   setVisible(v: boolean): void;
   dispose(): void;
 }
@@ -976,7 +985,7 @@ function defaultRig(): ImpactSplashLightRig {
  * (`IMPACT_SPLASH_MAX_EVENTS` x `impactSplashMaxVerticesPerEvent()`) and only
  * the drawn range changes, so emitting cannot grow memory.
  */
-export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } = {}): ImpactSplashLayer {
+export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig; sheetLoad?: BloodSheetLoader } = {}): ImpactSplashLayer {
   const rig = options.rig ?? defaultRig();
 
   // SOFT-PARTICLE DEPTH FADE (soft-fade.ts). One uniform for every translucent
@@ -1127,8 +1136,13 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
   mist.renderOrder = 3;
 
   const sprites = createImpactSplashSprites(rig, depthFade);
+  sprites.object.name = 'splash-sprites';
   const group = new THREE.Group();
   group.add(sprites.object);
+  let spriteMode: ImpactSplashSpriteMode = 'procedural';
+  let sheets: BloodSheetView | null = null;
+  const sheetEvents: BloodSheetEventIn[] = [];
+  const NO_EVENTS: readonly ImpactSplashEvent[] = [];
   sheet.visible = false;
   membranes.visible = false;
   group.add(sheet);
@@ -1162,7 +1176,24 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
   function clear(): void { events.length = 0; }
 
   function sync(_camera: THREE.Camera): void {
-    sprites.sync(events, _camera);
+    sprites.object.visible = spriteMode === 'procedural';
+    sprites.sync(spriteMode === 'procedural' ? events : NO_EVENTS, _camera);
+    if (sheets) {
+      sheets.object.visible = spriteMode === 'sheets';
+      if (spriteMode === 'sheets') {
+        // `events` is oldest first (emit appends, the cap shifts the front, step splices in place), which
+        // is the order buildBloodSheetCards assumes when it keeps the newest over its cap.
+        sheetEvents.length = 0;
+        for (const ev of events) {
+          sheetEvents.push({
+            origin: ev.origin, direction: ev.direction, seed: ev.seed, time: ev.time, lifetime: ev.lifetime,
+            scale: ev.profile?.scale ?? 1, opacity: ev.profile?.opacity ?? 1,
+            heavy: ev.profile?.style === 'explosion',
+          });
+        }
+        sheets.sync(sheetEvents, _camera);
+      }
+    }
     const pos = posAttr.array as Float32Array;
     const nrm = nrmAttr.array as Float32Array;
     const tan = tanAttr.array as Float32Array;
@@ -1274,8 +1305,18 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
       // divide-by-zero, and a huge one would erase the burst.
       uSoftFade.value = Number.isFinite(metres) ? Math.max(0, Math.min(4, metres)) : 0;
     },
+    get spriteMode() { return spriteMode; },
+    setSpriteMode(mode: ImpactSplashSpriteMode) {
+      spriteMode = mode === 'sheets' ? 'sheets' : 'procedural';
+      if (spriteMode === 'sheets' && !sheets) {
+        sheets = createBloodSheetView(rig, depthFade, options.sheetLoad);
+        sheets.object.name = 'blood-sheets';
+        group.add(sheets.object);
+      }
+    },
     setVisible(v: boolean) { group.visible = v; },
     dispose() {
+      sheets?.dispose();
       sprites.dispose();
       geometry.dispose();
       membraneGeometry.dispose();

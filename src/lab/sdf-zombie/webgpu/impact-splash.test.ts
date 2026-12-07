@@ -482,3 +482,80 @@ describe('impact splash — layer event API and independent baseline', () => {
     expect(WOUND_BLEED).toEqual(bleedBefore);
   });
 });
+
+describe('impact splash layer — sprite mode', () => {
+  const never = () => new Promise<never>(() => {});
+  const cam = () => { const c = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); c.position.set(0, 1.3, 3); c.updateMatrixWorld(); return c; };
+
+  it('defaults to the procedural sprites and builds no sheet view', () => {
+    const layer = createImpactSplashLayer({ sheetLoad: never });
+    expect(layer.spriteMode).toBe('procedural');
+    layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
+    layer.sync(cam());
+    expect(layer.object.getObjectByName('blood-sheets')).toBeUndefined();
+    expect(layer.object.getObjectByName('splash-sprites')!.visible).toBe(true);
+    layer.dispose();
+  });
+
+  it('switching to sheets hides the procedural cards and shows the sheet mesh', () => {
+    const layer = createImpactSplashLayer({ sheetLoad: never });
+    layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
+    layer.setSpriteMode('sheets');
+    layer.sync(cam());
+    const sheets = layer.object.getObjectByName('blood-sheets')!;
+    const cards = layer.object.getObjectByName('splash-sprites')!;
+    expect(sheets.visible).toBe(true);
+    expect(cards.visible).toBe(false);
+    expect((cards as THREE.InstancedMesh).count).toBe(0);
+    // the small droplets stay in both modes
+    expect(layer.dropletCount).toBeGreaterThan(0);
+    layer.dispose();
+  });
+
+  it('switching back restores the procedural cards', () => {
+    const layer = createImpactSplashLayer({ sheetLoad: never });
+    layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
+    layer.setSpriteMode('sheets'); layer.sync(cam());
+    layer.setSpriteMode('procedural'); layer.sync(cam());
+    expect(layer.object.getObjectByName('blood-sheets')!.visible).toBe(false);
+    expect((layer.object.getObjectByName('splash-sprites') as THREE.InstancedMesh).count).toBeGreaterThan(0);
+    layer.dispose();
+  });
+
+  it('draws sheet cards once the atlases arrive', async () => {
+    const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
+    const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const layer = createImpactSplashLayer({
+      sheetLoad: async () => ({
+        side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
+        front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
+      }),
+    });
+    layer.emit([0, 1.35, 0.55], [0, 1, 0], 12345).time = 0.3;
+    layer.setSpriteMode('sheets');
+    await Promise.resolve(); await Promise.resolve();
+    layer.sync(cam());
+    expect((layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh).count).toBe(1);
+    layer.dispose();
+  });
+
+  it('a heavy (explosion) hit draws its second card, at the profile opacity', async () => {
+    const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
+    const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const layer = createImpactSplashLayer({
+      sheetLoad: async () => ({
+        side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
+        front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
+      }),
+    });
+    layer.emit([0, 1.35, 0.55], [0, 1, 0], 12345, { profile: { style: 'explosion', opacity: 0.5 } }).time = 0.3;
+    layer.setSpriteMode('sheets');
+    await Promise.resolve(); await Promise.resolve();
+    layer.sync(cam());
+    const mesh = layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh;
+    expect(mesh.count).toBe(2);
+    const mix = mesh.geometry.getAttribute('sheetMix');
+    expect(mix.getZ(0)).toBeCloseTo(0.5, 5);
+    layer.dispose();
+  });
+});
