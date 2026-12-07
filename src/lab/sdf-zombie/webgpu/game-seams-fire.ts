@@ -46,6 +46,8 @@ export function createFireSeams(ctx: GameContext) {
     sawRelease: () => ctx.weapon.chainsaw?.release(),
     /** One settled saw cut on actor `id` along a→b (world), seen along `view`, `depth` m deep (default 0.08). */
     sawCut: (id: number, a: Vec3, b: Vec3, view: Vec3, depth?: number) => ctx.weapon.chainsaw?.cut(id, a, b, view, depth) ?? 0,
+    /** Gate and tuning seam: blood on the saw's bar and chain, 0 clean to 1 soaked (saw-blood.ts). */
+    sawSetBlood: (level: number) => ctx.weapon.chainsaw?.setBlood(level),
     /** THE HEAD SPLIT (game-head-split.ts): actor `id`'s split state (preset, side, plane offset, the spring's angle,
      *  rate and target), null while it has none; and the tuning / gate seam: set it by hand, at `angleFrac` of the
      *  preset's max at once (`offset` in head-local metres along the plane normal; `angleFrac` 0 closes it). */

@@ -29,6 +29,7 @@ import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
 import { SAW_CALIBRE, SAW_CUT, biteSeg, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import { makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
 
 const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
 
@@ -68,6 +69,8 @@ export interface ChainsawDebug {
   cutsTotal: number;
   /** Seconds the bite in progress has been on its body (0 with none). */
   biteSec: number;
+  /** Blood on the bar and chain, 0 clean to 1 soaked (saw-blood.ts). */
+  blood: number;
   /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
   rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
 }
@@ -88,6 +91,8 @@ export interface ChainsawHarness {
   /** Seam (gates, tuning): one settled saw cut on `actorId` along a→b (world), seen along `view`, `depth` m deep
    *  (default 0.08). Returns the wounds stamped (0: no such actor). */
   cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
+  /** Gate and tuning seam: set the blood level (clamped to 0..1). */
+  setBlood(level: number): void;
   debug(): ChainsawDebug;
   dispose(): void;
 }
@@ -214,6 +219,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   }
 
   let state: SawState = makeSaw();
+  /** Blood on the bar and chain (saw-blood.ts): soaks while a cut is on the ring (beat), dries every tick. */
+  const blood = makeSawBlood();
   let held = false, bites = 0, chainU = 0;
   let contact: SawContact | null = null;
   let bite: SawBite | null = null;
@@ -344,6 +351,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     }
     // The gout's clock runs only while a cut is on the ring.
     if (!bleedKey || cutId < 0) return;
+    soakBlood(blood, dt);
     sinceGout += dt;
     if (sinceGout >= SAW_CUT.goutSec) {
       sinceGout %= SAW_CUT.goutSec;
@@ -379,6 +387,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       if (a && ground) { if (grind(a, ground, dt)) beat(a, ground, dt); }
       else if (bite && (ground || sinceContact > SAW.biteGrace)) endBite();   // another body's contact with no actor, or the grace ran out
       state = stepSaw(state, { held, biting: contact !== null }, dt);
+      stepBlood(blood, dt);
       chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
     },
     updateRig() {
@@ -412,6 +421,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       deps.bleed(actor, w, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], view);
       return 1;
     },
+    setBlood(level) { setBloodLevel(blood, level); },
     debug: () => {
       rig.updateMatrixWorld(true);
       const w = (o: THREE.Object3D): Vec3 => o.getWorldPosition(new THREE.Vector3()).toArray() as Vec3;
@@ -422,7 +432,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
           actorId: bite!.actorId, eventId: cutId, depth: s.depth,
           len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
         }; })() : null,
-        cutsTotal, biteSec,
+        cutsTotal, biteSec, blood: blood.level,
       };
     },
     dispose() {

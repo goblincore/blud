@@ -549,3 +549,32 @@ describe('chainsaw harness: the sawCut seam', () => {
     expect(f.saw.cut(99, [0, 0, 0], [1, 0, 0], [0, 0, -1])).toBe(0);
   });
 });
+
+describe('chainsaw harness: blood on the saw', () => {
+  it('is clean until the chain is in a cut, soaks while it grinds, and keeps the blood after', () => {
+    const f = fixture();
+    expect(f.saw.debug().blood).toBe(0);
+    f.ticks(30);                                              // idling, nothing held: still clean
+    expect(f.saw.debug().blood).toBe(0);
+    f.saw.press();
+    f.ticks(120);                                             // two seconds on the body
+    const wet = f.saw.debug().blood;
+    expect(wet).toBeGreaterThan(0.4);
+    f.saw.release();
+    f.ticks(60);
+    expect(f.saw.debug().blood).toBeGreaterThan(wet * 0.98);  // it dries over minutes
+    expect(f.saw.debug().blood).toBeLessThan(wet);
+  });
+  it('a body that takes no wound puts no blood on the bar', () => {
+    const f = fixture();
+    f.actor.takes = false;
+    f.saw.press();
+    f.ticks(120);
+    expect(f.saw.debug().blood).toBe(0);
+  });
+  it('the seam sets the level, clamped', () => {
+    const f = fixture();
+    f.saw.setBlood(2); expect(f.saw.debug().blood).toBe(1);
+    f.saw.setBlood(-1); expect(f.saw.debug().blood).toBe(0);
+  });
+});
