@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
-import { clearMeshGibs, MESH_GIB_CAP, SKULL_GIB_CAP, spawnMeshGib } from './game-mesh-gibs';
+import { clearMeshGibs, MEAT_GIB_CAP, MESH_GIB_CAP, SAW_MEAT_GIB_CAP, SKULL_GIB_CAP, meshGibCap, meshGibPool, spawnMeshGib } from './game-mesh-gibs';
 
 function fixture() {
   const scene = new THREE.Scene();
@@ -55,5 +55,26 @@ describe('anatomical skull gib ownership', () => {
     expect(lastSkull.disposed).toHaveBeenCalledOnce();
     expect(lastSkull.materialDisposed).not.toHaveBeenCalled();
     expect(router.unregister).toHaveBeenCalledWith(lastSkull.root);
+  });
+});
+
+describe('mesh gib pools', () => {
+  it('the saw has its own', () => {
+    expect(meshGibPool('saw-meat')).toBe('saw-meat');
+    expect(meshGibPool('meat')).toBe('meat');
+    expect(meshGibPool('skull')).toBe('skull');
+    expect(meshGibPool('anything')).toBe('mesh');
+    expect(meshGibCap('saw-meat')).toBe(SAW_MEAT_GIB_CAP);
+    expect(meshGibCap('meat')).toBe(MEAT_GIB_CAP);
+  });
+  it('a long grind evicts its own chunks, never a crater\'s', () => {
+    const { ctx, add, scene } = fixture();
+    const crater = add('meat');
+    const firstSaw = add('saw-meat');
+    for (let i = 0; i < SAW_MEAT_GIB_CAP; i++) add('saw-meat');
+    expect(crater.root.parent).toBe(scene);
+    expect(firstSaw.root.parent).toBeNull();
+    expect(ctx.gibs.meshGibs.filter(g => g.tag === 'saw-meat')).toHaveLength(SAW_MEAT_GIB_CAP);
+    expect(ctx.gibs.meshGibs.filter(g => g.tag === 'meat')).toHaveLength(1);
   });
 });

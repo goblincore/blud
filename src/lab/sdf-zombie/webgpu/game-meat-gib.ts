@@ -5,7 +5,7 @@
 // only ever be a globule; these are sculpted torn chunks (public/assets/lab/meat-chunks.glb, made by
 // assets-source/meat-chunks/make_meat_chunks.py: lobed slabs with flat torn faces, fibre grain, frayed rims, a skin
 // side, raw undersides with fat, limp strands), riding the gib physics as mesh gibs (game-mesh-gibs.ts through
-// ctx.boot.spawnMeshGib, the 'meat' pool).
+// ctx.boot.spawnMeshGib, the 'meat' pool; the chainsaw's go in 'saw-meat').
 //
 // The brain mesh (game-brain-gib.ts) is the template: the GLB loads ONCE at boot; each throw is a new Mesh sharing a
 // variant's geometry and one wet material per light list (the level's list for the room it is thrown in, in the
@@ -21,6 +21,7 @@ import type { Vec3 } from '../types';
 import type { GoreTuning } from '../gore-tuning';
 import { FLESH_BITS } from '../flesh-bits';
 import { shotFixEnabled } from '../body-field';
+import { SAW_FLESH } from './saw-cut';
 import { createKeyedPool, meatPoolEnabled, meatPoolKey, MEAT_WARM_PER_KEY } from '../meat-pool';
 
 export const MEAT_GLB = '/assets/lab/meat-chunks.glb';
@@ -58,12 +59,25 @@ export function meatSizesFor(gore: GoreTuning | null | undefined): number[] {
   }
   return [...out];
 }
+/** The size buckets the chainsaw throws on any body (saw-cut.ts SAW_FLESH.scale). */
+export function sawMeatSizes(): number[] {
+  const out = new Set<number>();
+  const lo = meatSize(FLESH_BITS.size[0] * SAW_FLESH.scale), hi = meatSize(FLESH_BITS.size[1] * SAW_FLESH.scale);
+  for (let s = lo; s <= hi + 1e-9; s += SIZE_STEP) out.add(meatSize(s / MEAT_LOOK.sizePerRadius));
+  return [...out];
+}
+/** Every bucket to warm for a body: its own craters' and the saw's (a plain zombie asks for none of its own, and the
+ *  saw's first chunk off it would build its mesh in the gore frame). */
+export function warmSizesFor(gore: GoreTuning | null | undefined): number[] {
+  return [...new Set([...meatSizesFor(gore), ...sawMeatSizes()])];
+}
 
 export interface MeatGibLeaf {
   /** Throw one torn chunk from `pos` with `vel` and `angVel`, `r` the size an SDF bit would have had. False: the GLB
    *  is not ready. */
   /** `from`: SECTOR levels (plan 3b), the body centre the spawn is clamped inside the level from. */
-  throw(pos: Vec3, vel: Vec3, angVel: Vec3, r: number, from?: Vec3 | null): boolean;
+  /** `tag`: the mesh-gib pool it joins (game-mesh-gibs.ts): 'meat' (crater chunks), or 'saw-meat' (the chainsaw's). */
+  throw(pos: Vec3, vel: Vec3, angVel: Vec3, r: number, from?: Vec3 | null, tag?: 'meat' | 'saw-meat'): boolean;
   ready(): boolean;
   /** The mesh pool (meat-pool.ts): meshes made, made in a throw (a pool miss: a new render object in the gore
    *  frame), handed back out. */
@@ -174,7 +188,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
     for (const a of actors) {
       const pos = a.pose().pos;
       const mat = materialFor(pos);
-      for (const size of meatSizesFor(a.gore)) {
+      for (const size of warmSizesFor(a.gore)) {
         for (let v = 0; v < variants.length; v++) {
           if (pool.made(meatPoolKey(v, size, matId(mat))) >= MEAT_WARM_PER_KEY) continue;
           const { mesh } = meshFor(v, size, mat);
@@ -236,7 +250,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
       if (meatPoolEnabled()) { warmPoolStep(); return; }
       if (!shotFixEnabled()) return;
       for (const a of ctx.world.actors) {
-        for (const size of meatSizesFor(a.gore)) {
+        for (const size of warmSizesFor(a.gore)) {
           for (let v = 0; v < variants.length; v++) {
             if (scaledCache.has(`${v}:${size.toFixed(3)}`)) continue;
             const pos = a.pose().pos;
@@ -254,7 +268,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
         }
       }
     },
-    throw(pos, vel, angVel, r, from) {
+    throw(pos, vel, angVel, r, from, tag) {
       if (variants.length === 0 || !base || !ctx.boot.spawnMeshGib) return false;
       // Round-robin through the variants, so a burst of chunks never repeats one shape side by side.
       const v = next++ % variants.length;
@@ -281,7 +295,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
       mesh.userData.thrownFrom = [pos[0], pos[1], pos[2]];
       mesh.userData.thrownFrame = ctx.demo.simFrame;
       ctx.boot.spawnMeshGib(mesh, pos, vel, angVel, size * MEAT_LOOK.physicsRadius,
-        { longAxis: [1, 0, 0], restitution: MEAT_LOOK.restitution, tag: 'meat', from, onRemove: pooled ? giveBack : undefined });
+        { longAxis: [1, 0, 0], restitution: MEAT_LOOK.restitution, tag: tag ?? 'meat', from, onRemove: pooled ? giveBack : undefined });
       return true;
     },
   };

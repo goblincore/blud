@@ -27,6 +27,28 @@ export const SAW_CUT = {
   pull: 0.35, pullStop: 0.75,
 } as const;
 
+/** FLESH OFF THE SAW (chainsaw milestone 2c): small torn chunks thrown from the cut while the chain is in it
+ *  (game-bleed.ts throwSawFlesh, the meat meshes of game-meat-gib.ts in their own pool). */
+export const SAW_FLESH = {
+  /** One throw this often (s), the first this soon after the cut opens. */
+  everySec: 0.22, firstSec: 0.12,
+  /** Chunks per throw. */
+  count: 1,
+  /** flesh-bits.ts fleshBits `scale`: a radius of 1.2 to 2 cm, drawn 6 to 8 cm across (game-meat-gib meatSize). */
+  scale: 0.4,
+  /** The most throws one tick may owe (a hitch must not empty the pool in one frame). */
+  maxPerTick: 2,
+} as const;
+
+/** The flesh clock: `since` seconds since the last throw, stepped by `dt`. `n` throws are due. */
+export function fleshDue(since: number, dt: number): { n: number; since: number } {
+  if (!(dt > 0) || !Number.isFinite(dt)) return { n: 0, since };
+  const t = since + dt;
+  const owed = Math.floor(t / SAW_FLESH.everySec);
+  if (owed <= 0) return { n: 0, since: t };
+  return { n: Math.min(owed, SAW_FLESH.maxPerTick), since: owed > SAW_FLESH.maxPerTick ? 0 : t - owed * SAW_FLESH.everySec };
+}
+
 /** One tick's contact, in the body's frame: where the bar meets the flesh and the way the bar points (unit). */
 export interface SawSample { point: Vec3; bar: Vec3 }
 

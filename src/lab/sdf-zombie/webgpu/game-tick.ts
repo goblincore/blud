@@ -1543,8 +1543,8 @@ export function tick(ctx: GameContext, dt: number) {
             stream: trailStreamId(ctx, SPRITE_TRAIL_ID_BASE + p.id),
           })),
           // TORN MEAT (game-meat-gib.ts, owner 2026-10-24: "they should have blood trails"): a flying meat chunk is a
-          // mesh gib, in neither list above. Flying only: a settled one would stack drops on one spot.
-          ...ctx.gibs.meshGibs.filter(g => g.tag === 'meat' && g.id !== undefined && !chunkSettled(g.state)).map(g => ({
+          // mesh gib, in neither list above. The chainsaw's ('saw-meat') leave them too. Flying only: a settled one would stack drops on one spot.
+          ...ctx.gibs.meshGibs.filter(g => (g.tag === 'meat' || g.tag === 'saw-meat') && g.id !== undefined && !chunkSettled(g.state)).map(g => ({
             id: MESH_TRAIL_ID_BASE + g.id!, pos: g.state.pos, vel: g.state.vel,
             stream: trailStreamId(ctx, MESH_TRAIL_ID_BASE + g.id!),
           })),

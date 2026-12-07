@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { CUT } from '../cut-wound';
 import type { Vec3 } from '../types';
-import { SAW_CUT, biteSeg, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import { SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
 
 const BAR: Vec3 = [0, 0, -1];
 const at = (x: number, y = 1.2): SawSample => ({ point: [x, y, 0], bar: BAR });
@@ -166,5 +166,23 @@ describe('a bar that leaves the cut', () => {
     const g = growBite(b, at(2), 1 / 60);
     expect(g.closed).toBe(true);
     expect(g.strayed).toBe(false);
+  });
+});
+
+describe('flesh off the saw', () => {
+  it('throws on its own clock, the first bit early', () => {
+    let since = SAW_FLESH.everySec - SAW_FLESH.firstSec, thrown = 0;
+    for (let i = 0; i < 120; i++) { const r = fleshDue(since, 1 / 60); since = r.since; thrown += r.n; }
+    // two seconds: the first at firstSec, then one every everySec
+    expect(thrown).toBe(1 + Math.floor((2 - SAW_FLESH.firstSec) / SAW_FLESH.everySec));
+  });
+  it('a long tick throws what it owes, capped at one beat of bits', () => {
+    const r = fleshDue(0, 5);
+    expect(r.n).toBe(SAW_FLESH.maxPerTick);
+    expect(r.since).toBeLessThan(SAW_FLESH.everySec);
+  });
+  it('a bad step throws nothing', () => {
+    expect(fleshDue(0.1, NaN)).toEqual({ n: 0, since: 0.1 });
+    expect(fleshDue(0.1, -1)).toEqual({ n: 0, since: 0.1 });
   });
 });
