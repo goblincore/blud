@@ -22,6 +22,7 @@ import type { GoreTuning } from '../gore-tuning';
 import { FLESH_BITS } from '../flesh-bits';
 import { shotFixEnabled } from '../body-field';
 import { SAW_FLESH } from './saw-cut';
+import { SAW_MEAT_GIB_CAP } from './game-mesh-gibs';
 import { createKeyedPool, meatPoolEnabled, meatPoolKey, MEAT_WARM_PER_KEY } from '../meat-pool';
 
 export const MEAT_GLB = '/assets/lab/meat-chunks.glb';
@@ -71,6 +72,13 @@ export function sawMeatSizes(): number[] {
 export function warmSizesFor(gore: GoreTuning | null | undefined): number[] {
   return [...new Set([...meatSizesFor(gore), ...sawMeatSizes()])];
 }
+/** Meshes the pre-warm makes for each of the SAW's keys, of `variants` chunk shapes. A grind is a steady stream, not
+ *  a volley: with the saw's pool full (SAW_MEAT_GIB_CAP live, and the next taken before the oldest is evicted) the
+ *  saw's own round-robin has been round the variants more than once, and two live chunks of one variant land in one
+ *  size bucket half the time. One mesh a key built three meshes in a 3 s bite (the gate's scenario F, 2026-12-07). */
+export function sawWarmPerKey(variants: number): number {
+  return Math.max(MEAT_WARM_PER_KEY, Math.ceil((SAW_MEAT_GIB_CAP + 1) / Math.max(1, variants)));
+}
 
 export interface MeatGibLeaf {
   /** Throw one torn chunk from `pos` with `vel` and `angVel`, `r` the size an SDF bit would have had. False: the GLB
@@ -97,6 +105,11 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
   let base: THREE.MeshPhysicalNodeMaterial | null = null;
   const perList = new Map<THREE.LightsNode | null, THREE.MeshPhysicalNodeMaterial>();
   let next = 0;
+  /** The saw's own round-robin ('saw-meat' throws): a gun's volley in between must not bunch its variants
+   *  (sawWarmPerKey counts on at most two live chunks a variant). */
+  let nextSaw = 0;
+  const sawSizes = new Set(sawMeatSizes().map(s => s.toFixed(3)));
+  const warmPerKey = (size: number): number => (sawSizes.has(size.toFixed(3)) ? sawWarmPerKey(variants.length) : MEAT_WARM_PER_KEY);
   void (async () => {
     try {
       const gltf = await new GLTFLoader().loadAsync(MEAT_GLB);
@@ -164,9 +177,10 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
   let warmPooled = false;
   /** The light list each actor's keys were last all warmed for (an actor that changes room is warmed again). */
   const warmedFor = new WeakMap<object, THREE.LightsNode | null>();
-  const meshFor = (v: number, size: number, mat: THREE.Material): { mesh: THREE.Mesh; key: string; fresh: boolean } => {
+  /** `make`: the warm's, a new mesh whether or not a free one of the key is in the pool. */
+  const meshFor = (v: number, size: number, mat: THREE.Material, make = false): { mesh: THREE.Mesh; key: string; fresh: boolean } => {
     const key = meatPoolKey(v, size, matId(mat));
-    const old = pool.take(key);
+    const old = make ? undefined : pool.take(key);
     if (old) return { mesh: old, key, fresh: false };
     const mesh = new THREE.Mesh(scaled(v, size), mat);
     mesh.name = 'meat-gib';
@@ -190,8 +204,8 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
       const mat = materialFor(pos);
       for (const size of warmSizesFor(a.gore)) {
         for (let v = 0; v < variants.length; v++) {
-          if (pool.made(meatPoolKey(v, size, matId(mat))) >= MEAT_WARM_PER_KEY) continue;
-          const { mesh } = meshFor(v, size, mat);
+          if (pool.made(meatPoolKey(v, size, matId(mat))) >= warmPerKey(size)) continue;
+          const { mesh } = meshFor(v, size, mat, true);
           mesh.name = 'meat-warm';
           mesh.matrixAutoUpdate = true;
           mesh.position.set(0, -1000, 0);
@@ -271,7 +285,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
     throw(pos, vel, angVel, r, from, tag) {
       if (variants.length === 0 || !base || !ctx.boot.spawnMeshGib) return false;
       // Round-robin through the variants, so a burst of chunks never repeats one shape side by side.
-      const v = next++ % variants.length;
+      const v = (tag === 'saw-meat' ? nextSaw++ : next++) % variants.length;
       // The SIZE is baked into the geometry: spawnMeshGib writes the object's whole matrix (position, squash,
       // rotation; no scale) and the deferred router registers the object itself as a mesh, so neither a scaled mesh
       // nor a scaling parent survives. Sizes snap to SIZE_STEP buckets so the scaled copies stay few and shared.

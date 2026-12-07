@@ -34,6 +34,15 @@
 //      only shows revved); a 2 s bite with the level reset soaks it to SAW_BLOOD.perSec's share; 10 s let go dries it by
 //      exp(-10/120). The level is put back to 0 at the end, so the scenarios after start as they would without K
 //      (their own bites then bloody the saw, as in play).
+// FLESH OFF THE CUT (milestone 2c, the same plan's Task 9), scenario F, after D and before the pull:
+//   F. With meat-chunks.glb in and the meat pool's warm run out, a 3 s bite on a spare zombie (another room's, as K's)
+//      throws torn chunks on SAW_FLESH's clock into the 'saw-meat' pool: the throws asked, the live chunks (inside the
+//      pool's cap, each finite and on or above its floor), the crater pool untouched, and no mesh built in the bite
+//      (the pool's `missed`). Photos mid-bite and half a second after letting go, from the player's own eye
+//      (F-flesh-mid, F-flesh-after). The bleed is off for it, as booted (FLESH_WET=1 turns it on: the cut's own gouts
+//      then cover the chunks); the saw's blood level is put back after.
+//      FLESH_TRACE=1 (env) prints each flying chunk's screen position every 6 steps and photographs the 2, 4 and 6
+//      steps after the mid photo (F-flesh-mid+2 ...).
 // ONLY=R,B (env) runs just those scenarios.
 // MID=1 (env) adds two photos inside D's dry drag (D-dragged-bite-dry-mid5, -mid6).
 // Usage (bash, not zsh):
@@ -776,6 +785,100 @@ try {
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `D dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
     if (dry) { check(dry.cuts[0]?.sawn === true, `D dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("D-walls-side-dry", dry.z); await interiorShot("D-interior-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
+  }
+
+  // -------- F. flesh off the cut.
+  if (run("F")) {
+    const meatSeam = () => evaluate("(() => { const m = __sdfGame.meatChunks(); return { pool: m.pool, ready: m.ready, craters: m.chunks.length }; })()");
+    const byTag = async () => { const t = {}; for (const g of (await evaluate("__sdfGame.debris()")).meshGibs) t[g.tag] = (t[g.tag] ?? 0) + 1; return t; };
+    // 1. The meat mesh is in (until it is the saw throws nothing).
+    let m = null;
+    for (let i = 0; i < 100; i++) { m = await meatSeam(); if (m.pool !== null && m.ready) break; await sleep(100); await stepOne(); }
+    if (!(m?.pool && m.ready)) fail(`F: meat-chunks.glb is not in after 10 s (${J(m)}): the saw throws nothing, and nothing below is measured`);
+    else {
+      // The pool's warm makes one mesh a step (game-meat-gib.ts warmPoolStep): step until it has made none for 40.
+      let warmSteps = 0, quiet = 0, made = m.pool.made;
+      for (; warmSteps < 1500 && quiet < 40; warmSteps++) { await stepOne(); const q = (await meatSeam()).pool.made; if (q === made) quiet++; else { quiet = 0; made = q; } }
+      note(`F: the meat pool's warm: ${made} meshes made, quiet after ${warmSteps - quiet} more steps (boot's steps came first)`);
+      const was = (await evaluate("__sdfGame.bleed")).enabled;
+      const blood0 = (await evaluate("__sdfGame.saw()")).blood;
+      // The bleed is OFF for the photos (as booted): with it on the cut's own gouts cover the view and the chunks
+      // with them (looked at 2026-12-07). FLESH_WET=1 (env) switches it on: the bite as played, chunk trails and all.
+      await evaluate(`__sdfGame.setBleed(${process.env.FLESH_WET === "1"})`);
+      let zf = null, st = null;
+      for (;;) { zf = freshSpare(); if (!zf) break; st = await holdOn(zf, { rise: CHEST_RISE, press: false }); if (Math.abs(st.dist - BITE_D) <= 0.06) break; }
+      if (!zf) fail("F: no spare zombie gives the bite's stance: the flesh is not measured");
+      else {
+        // 2. Before the bite.
+        const tags0 = await byTag(), pool0 = (await meatSeam()).pool, thrown0 = (await evaluate("__sdfGame.saw()")).fleshThrown;
+        check((tags0["saw-meat"] ?? 0) === 0, `F: no saw meat before the bite (${J(tags0)})`);
+        // 3. Three simulated seconds of bite, the photo half way.
+        await evaluate("__sdfGame.sawPress()");
+        // FLESH_TRACE=1 (env): where each flying chunk is on screen (NDC, null behind the eye) every 6 steps.
+        const traceFlesh = async (n) => {
+          if (process.env.FLESH_TRACE !== "1") return stepN(n);
+          for (let i = 0; i < n; i++) {
+            await stepOne();
+            if (i % 6) continue;
+            const row = await evaluate(`__sdfGame.meatChunks().saw.filter((g) => !g.settled).map((g) => ({ id: g.id, size: g.size, pos: g.pos.map((c) => +c.toFixed(2)), ndc: (__sdfGame.flail.toScreen(g.pos[0], g.pos[1], g.pos[2]) ?? []).map((c) => +c.toFixed(2)), draws: [g.inScene, g.visible, g.mask] }))`);
+            note(`F trace +${i}: ${J(row)}`);
+          }
+        };
+        // The mid photo wants a chunk in the frame: each crosses the view in about a sixth of a second (thrown along
+        // the chain, across the screen, and out toward the player), so a fixed step usually photographs none. From
+        // 1 s in, step until a flying one is well inside the frame and at least 4 steps out of the cut (at most 0.7 s
+        // more).
+        await traceFlesh(60);
+        let midSteps = 60, inFrame = [];
+        const flying = () => evaluate(`(() => { const m = __sdfGame.meatChunks(); return m.saw.filter((g) => !g.settled && m.simFrame - g.frame >= 4); })().map((g) => ({ id: g.id, ndc: __sdfGame.flail.toScreen(g.pos[0], g.pos[1], g.pos[2]) })).filter((g) => g.ndc && Math.abs(g.ndc[0]) < 0.6 && Math.abs(g.ndc[1]) < 0.6)`);
+        for (; midSteps < 102; midSteps++) { inFrame = await flying(); if (inFrame.length) break; await stepOne(); }
+        note(`F: the mid photo is ${midSteps} steps into the hold, ${inFrame.length} flying chunk(s) well inside the frame: ${J(inFrame.map((g) => ({ id: g.id, px: ndcPx(g.ndc).map(Math.round) })))}`);
+        const midGibs = (await evaluate("__sdfGame.debris()")).meshGibs.filter((g) => g.tag === "saw-meat");
+        const e = await eye();
+        const midDist = midGibs.map((g) => +len(sub(g.pos, e)).toFixed(2));
+        note(`F mid: eye ${f2(e)}; chunks ${J(await evaluate(`__sdfGame.meatChunks().saw.map((g) => ({ id: g.id, size: g.size, v: g.variant, pos: g.pos.map((c) => +c.toFixed(2)), ndc: (__sdfGame.flail.toScreen(g.pos[0], g.pos[1], g.pos[2]) ?? []).map((c) => +c.toFixed(2)), from: g.from.map((c) => +c.toFixed(2)), draws: [g.inScene, g.visible, g.mask] }))`))}`);
+        await capture("F-flesh-mid");
+        if (process.env.FLESH_TRACE === "1") for (const k of [2, 4, 6]) { await stepN(2); midSteps += 2; await capture(`F-flesh-mid+${k}`); }
+        await traceFlesh(180 - midSteps);
+        const s = await evaluate("__sdfGame.saw()");
+        const tags1 = await byTag(), pool1 = (await meatSeam()).pool;
+        const gibs = (await evaluate("__sdfGame.debris()")).meshGibs.filter((g) => g.tag === "saw-meat");
+        const thrown = s.fleshThrown - thrown0;
+        out.f = { zombie: zf.id, room: zf.room, eyeToTarget: st.dist, thrown, biteSec: s.biteSec, cuts: s.cut?.cuts, tags: [tags0, tags1], pool: [pool0, pool1],
+          midEyeDist: midDist, phase: await actorPhase(zf.id),
+          chunks: gibs.map((g) => ({ pos: g.pos.map((c) => +c.toFixed(2)), floorY: g.floorY, settled: g.settled })) };
+        note(`F: ${J(out.f)}`);
+        check(thrown >= 10 && thrown <= 16, `F: three seconds of bite throw on the flesh clock (${thrown} throws in 10..16; ${s.biteSec.toFixed(2)} s on the body)`);
+        const n = tags1["saw-meat"] ?? 0;
+        check(n > 0 && n <= 10, `F: the chunks are in the saw's own pool, inside its cap (${n} live of ${thrown} thrown, cap 10)`);
+        check((tags1.meat ?? 0) === (tags0.meat ?? 0), `F: the saw evicted none of the crater pool (${tags0.meat ?? 0} -> ${tags1.meat ?? 0} 'meat' chunks)`);
+        const bad = gibs.filter((g) => !g.pos.every(Number.isFinite) || g.pos[1] < g.floorY - 0.05);
+        check(bad.length === 0, `F: every chunk is finite and on or above its floor (${bad.length} bad of ${gibs.length}${bad.length ? ": " + J(bad[0]) : ""})`);
+        // 4. Half a second after letting go.
+        await evaluate("__sdfGame.sawRelease()");
+        await stepN(30);
+        await capture("F-flesh-after");
+        // Where they came down: the eye turned to the settled chunks' middle, from 1.6 m.
+        {
+          const down = (await evaluate("__sdfGame.meatChunks().saw")).filter((g) => g.settled);
+          if (down.length) {
+            const c = mul(down.reduce((m, g) => add(m, g.pos), [0, 0, 0]), 1 / down.length), pe = await eye();
+            await look(c, 1.9, [pe[0] - c[0], 0, pe[2] - c[2]]);
+            await stepN(2);
+            note(`F: ${down.length} chunks on the floor, their middle ${f2(c)}; on screen at ${J(await Promise.all(down.map(async (g) => (await toPx(g.pos))?.map(Math.round) ?? null)))}`);
+            await capture("F-flesh-floor");
+          } else note("F: no chunk has settled half a second after letting go: the floor photo is skipped");
+        }
+        check((await evaluate("__sdfGame.saw()")).fleshThrown === s.fleshThrown, `F: let go, the throws stop (${s.fleshThrown})`);
+        // 5. The warm covered the saw's buckets: no mesh was built in the bite.
+        check(pool1.missed === pool0.missed, `F: no chunk's mesh was built in the bite (the pool's missed ${pool0.missed} -> ${pool1.missed}; made ${pool0.made} -> ${pool1.made}, reused ${pool0.reused} -> ${pool1.reused})`);
+        await letGo();
+      }
+      // As the scenarios after would have found it without F.
+      await evaluate(`__sdfGame.sawSetBlood(${blood0})`);
+      await evaluate(`__sdfGame.setBleed(${was})`);
+      await stepN(2);
+    }
   }
 
   // -------- P. the pull: no move keys, the bite draws the player in and stops short.
