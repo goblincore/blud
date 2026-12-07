@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { CUT } from '../cut-wound';
 import type { Vec3 } from '../types';
-import { SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import {
+  SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, nearThrough, openBite, throughDue,
+  type SawBite, type SawSample,
+} from './saw-cut';
 
 const BAR: Vec3 = [0, 0, -1];
 const at = (x: number, y = 1.2): SawSample => ({ point: [x, y, 0], bar: BAR });
@@ -184,5 +187,35 @@ describe('flesh off the saw', () => {
   it('a bad step throws nothing', () => {
     expect(fleshDue(0.1, NaN)).toEqual({ n: 0, since: 0.1 });
     expect(fleshDue(0.1, -1)).toEqual({ n: 0, since: 0.1 });
+  });
+});
+
+describe('the through test', () => {
+  const slab = (half: number) => (p: Vec3) => Math.abs(p[2]) - half;      // flesh between z = -half and +half
+  it('measures the flesh along the bar from the skin to where it comes out', () => {
+    expect(fleshThickness(slab(0.05), [0, 0, 0.05], [0, 0, -1])).toBeCloseTo(0.1, 2);
+    expect(fleshThickness(slab(0.05), [0, 0, 0.2], [0, 0, -1])).toBe(0);  // not on flesh
+    expect(fleshThickness(slab(1), [0, 0, 1], [0, 0, -1])).toBe(SAW_THROUGH.maxThick);
+  });
+  it('is due once the cut is most of the way through and the bite has lasted', () => {
+    expect(throughDue(0.07, 0.08, SAW_THROUGH.minSec)).toBe(true);
+    expect(throughDue(0.07, 0.08, SAW_THROUGH.minSec - 0.01)).toBe(false);
+    expect(throughDue(0.05, 0.08, 9)).toBe(false);
+    expect(throughDue(0.15, 0, 9)).toBe(false);                            // no thickness measured
+    expect(throughDue(0.15, SAW_THROUGH.maxThick, 9)).toBe(false);        // too thick to be a limb
+  });
+  it('nearThrough ramps over the last stretch', () => {
+    expect(nearThrough(0, 0.1)).toBe(0);
+    expect(nearThrough(0.1 * SAW_THROUGH.frac, 0.1)).toBe(1);
+    expect(nearThrough(0.1 * SAW_THROUGH.frac * (1 - SAW_THROUGH.lastFrac / 2), 0.1)).toBeCloseTo(0.5, 5);
+    expect(nearThrough(0.15, 0)).toBe(0);
+    expect(nearThrough(0.15, SAW_THROUGH.maxThick)).toBe(0);
+  });
+  it('cutAlong finds where the blade plane crosses the limb, or the nearest point when it runs along it', () => {
+    const a: Vec3 = [0, 1, 0], b: Vec3 = [0, 0, 0];                       // a limb hanging down
+    expect(cutAlong(a, b, [0.3, 0.25, 0], [0, 1, 0])).toBeCloseTo(0.75, 5);   // level plane at y = 0.25
+    expect(cutAlong(a, b, [0.3, 0.4, 0], [1, 0, 0])).toBeCloseTo(0.6, 5);     // plane along the limb: project the point
+    expect(cutAlong(a, b, [0, 5, 0], [0, 1, 0])).toBe(0);                     // clamped
+    expect(cutAlong(a, a, [0, 5, 0], [0, 1, 0])).toBe(0);                     // a prim with no length
   });
 });

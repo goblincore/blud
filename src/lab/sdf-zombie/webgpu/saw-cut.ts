@@ -154,3 +154,45 @@ export function biteSeg(b: SawBite): SawSeg {
     view: b.bar, normal: planeNormal(b.along, b.bar), depth: b.depth,
   };
 }
+
+/** Going through (spec section 5; milestone 3). `frac`: the share of the flesh the cut's depth must pass. `minSec`:
+ *  the least time a bite grinds before it can go through (a forearm is thinner than a quarter second of depth).
+ *  `lastFrac`: the last stretch before through, over which the judder and the spray build (`judderGain`, `sprayGain`
+ *  at through). `step`/`maxThick`: the thickness march; a reading of `maxThick` means "not a limb" (a torso,
+ *  milestone 4). `push`: the piece's launch along the chain, m/s, and `lift`, its upward part. */
+export const SAW_THROUGH = {
+  frac: 0.85, minSec: 0.45, lastFrac: 0.15, step: 0.004, maxThick: 0.3,
+  push: 2.2, lift: 1.4, sprayGain: 2, judderGain: 1.8,
+} as const;
+
+/** The flesh along `dir` (unit) from a point on the skin: marched in from the point until the field turns positive.
+ *  0 when the point is not on flesh; `maxThick` when it never comes out. */
+export function fleshThickness(field: (p: Vec3) => number, skin: Vec3, dir: Vec3): number {
+  const at = (s: number): Vec3 => [skin[0] + dir[0] * s, skin[1] + dir[1] * s, skin[2] + dir[2] * s];
+  if (field(at(SAW_THROUGH.step * 2)) > 0) return 0;
+  for (let s = SAW_THROUGH.step * 3; s < SAW_THROUGH.maxThick; s += SAW_THROUGH.step) if (field(at(s)) > 0) return s;
+  return SAW_THROUGH.maxThick;
+}
+
+/** The cut goes through: flesh was measured and is a limb's, the bite has lasted, the depth is most of the way. */
+export function throughDue(depth: number, thick: number, biteSec: number): boolean {
+  return thick > 0 && thick < SAW_THROUGH.maxThick && biteSec >= SAW_THROUGH.minSec && depth >= SAW_THROUGH.frac * thick;
+}
+
+/** 0 until the last stretch before through, 1 at through. */
+export function nearThrough(depth: number, thick: number): number {
+  if (!(thick > 0) || thick >= SAW_THROUGH.maxThick) return 0;
+  const u = depth / (SAW_THROUGH.frac * thick);
+  return Math.min(1, Math.max(0, (u - (1 - SAW_THROUGH.lastFrac)) / SAW_THROUGH.lastFrac));
+}
+
+/** Where along a limb prim (0 at `a`, 1 at `b`) the blade plane through `point` with unit normal `n` crosses its
+ *  axis; when the plane runs nearly along the limb, the point's own place along it. Clamped to [0, 1]. */
+export function cutAlong(a: Vec3, b: Vec3, point: Vec3, n: Vec3): number {
+  const ax = sub(b, a), L = norm(ax);
+  if (L < 1e-6) return 0;
+  const rel = sub(point, a);
+  const dn = dot(ax, n) / L;
+  const t = Math.abs(dn) >= 0.35 ? dot(rel, n) / (dn * L) : dot(rel, ax) / (L * L);
+  return Math.min(1, Math.max(0, t));
+}
