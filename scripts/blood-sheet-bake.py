@@ -30,8 +30,11 @@ WORLD_SIZE = 0.9           # game metres one cell covers
 CELL, PAD = 256, 2
 COLS, ROWS, FRAMES = 8, 4, 32
 FPS = 40                   # flipbook frames per second of game time: 32 frames = 0.8 s
-SIM_FRAMES = 96            # sim frames baked; the flipbook samples them fast first and slow last (sim_frame)
-EASE = 0.4                 # how much of the sampling is even; the rest eases out. 1 = evenly spaced
+SIM_FRAMES = 70            # sim frames baked. The flipbook stops here on purpose: by 76 the root has sagged onto the
+                           # cell's bottom edge (5 px clear at 70), and past 80 the thinned film perforates into lace
+SIM_FIRST = 4              # sim frames skipped at the start (the smooth lump the sources begin as)
+EASE = 1.0                 # how much of the sampling is even; the rest eases out. 1 = evenly spaced, so the sheet
+                           # moves as much in the last frames as in the first (0.4 left the back half nearly a still)
 THICK_MAX_M = 0.06         # game metres of liquid that read as fully thick
 SIGMA = 2.0                # absorption per sim metre in the thickness pass
 ANCHOR = {'side': (0.5, 0.1), 'front': (0.5, 0.5)}
@@ -39,25 +42,39 @@ ANCHOR = {'side': (0.5, 0.1), 'front': (0.5, 0.5)}
 # One recipe per burst. Sources are (location, rotation in degrees, scale, velocity, velocity along normals) in SIM
 # units; the spray axis is +Z and the wound is the origin. A sheet is what two masses make when they collide: it spreads
 # in the plane across the line they met along. So the burst is two rows of flattened slugs, one each side of the XZ
-# plane, thrown up together and at each other along Y (the side camera sees the sheet's face), faster toward the top so
-# the sheet is drawn out along the spray, and a slow slug behind them for the tail. Thin, fast, colliding sources tear;
-# fat slow ones make a lump. `res` matters as much as the sources: a finer grid lets the sheet thin further before it
-# tears, and it then tears into an even net (120 did, with these sources); a coarser one leaves a slab with a few holes.
-# Mantaflow's viscosity solver (use_viscosity, 0.3) was tried and dropped: a gum lump that never spread, ten times slower.
+# plane, thrown up together and at each other along Y (the side camera sees the sheet's face). The throw is a FAN: slow
+# at the wound and fast at the top (1.1 to 4.6 m/s), and spreading sideways toward the top, so the mass is drawn into a
+# tongue with its root at the wound. Small fast slugs on the mid-plane at the top pull the rim out into fingers; made
+# 1.4x larger they merged into a round cap instead. A slow thin slug behind is the tail.
+#
+# What decides membrane or net:
+#   `particles` (FLIP particles per cell, per axis). At 2 a film that thins has too few particles to mesh and perforates
+#       evenly into a chain-link net; at 3 it stays a membrane and tears in a few places. This is the setting that killed
+#       the net. A larger mesh_radius alone (3.0) and surface tension (0.3) did not.
+#   `res`. A finer grid thins further and gives a more ragged rim: 112 a smooth-rimmed tongue, 120 this, 128 lace again.
+#   SIM_FRAMES. Every recipe laces if it runs long enough; the flipbook ends before that.
+# velocity_random showed no visible effect (3 and 6 baked the same). Mantaflow's viscosity solver (use_viscosity, 0.3)
+# was tried and dropped: a gum lump that never spread, ten times slower. The sim is chaotic: any change to a source
+# reshuffles the whole shape, so look at every frame after touching one.
 RECIPES = {
     'impact': {
-        'res': 112, 'time_scale': 0.21, 'gravity': 3.0, 'mesh_radius': 2.0, 'velocity_random': 3.0,
+        'res': 120, 'time_scale': 0.21, 'gravity': 3.0, 'mesh_radius': 2.5, 'particles': 3, 'velocity_random': 3.0,
         'sources': [
             # the near row, thrown up and away from the camera: slow and left at the wound, fast and right at the top
-            ((-0.05, -0.09, 0.00), (-20, 0, 0), (0.110, 0.060, 0.12), (-1.3, 2.0, 2.6), 0.5),
-            ((0.00, -0.10, 0.16), (-20, 0, 0), (0.160, 0.075, 0.17), (0.1, 2.8, 4.0), 0.5),
-            ((0.06, -0.09, 0.33), (-20, 0, 0), (0.120, 0.055, 0.13), (1.2, 2.2, 5.0), 0.5),
-            # the far row, thrown up and toward the camera, slower, so the near row runs into it all along its length.
-            # Unequal sizes and speeds on purpose: equal ones make an even sheet, and an even sheet tears into a net
-            ((-0.03, 0.09, 0.06), (-20, 0, 0), (0.130, 0.060, 0.14), (-0.5, -2.6, 1.8), 0.5),
-            ((0.03, 0.10, 0.24), (-20, 0, 0), (0.100, 0.050, 0.12), (0.4, -1.8, 3.0), 0.5),
-            ((0.06, 0.09, 0.39), (-20, 0, 0), (0.130, 0.060, 0.13), (0.6, -2.6, 3.8), 0.5),
-            ((0.00, 0.00, -0.04), (0, 0, 0), (0.07, 0.07, 0.16), (0.1, 0.0, 1.6), 0.3),       # the tail
+            ((-0.06, -0.09, 0.00), (-20, 0, 0), (0.100, 0.060, 0.11), (-0.72, 2.0, 1.232), 0.5),
+            ((0.00, -0.10, 0.15), (-20, 0, 0), (0.160, 0.075, 0.17), (0.18, 2.8, 3.168), 0.5),
+            ((0.07, -0.09, 0.33), (-20, 0, 0), (0.120, 0.055, 0.13), (1.62, 2.2, 4.576), 0.5),
+            # the far row, thrown up and toward the camera, so the near row runs into it all along its length. Unequal
+            # sizes and speeds on purpose (an even sheet tears evenly), and its top slug leans left to open the fan
+            ((-0.03, 0.09, 0.06), (-20, 0, 0), (0.130, 0.060, 0.14), (-0.81, -2.6, 1.056), 0.5),
+            ((0.03, 0.10, 0.24), (-20, 0, 0), (0.100, 0.050, 0.12), (0.81, -1.8, 2.816), 0.5),
+            ((0.06, 0.09, 0.39), (-20, 0, 0), (0.130, 0.060, 0.13), (-0.54, -2.6, 4.224), 0.5),
+            # fingers: small fast slugs on the mid-plane that outrun the rim
+            ((0.10, 0.00, 0.42), (0, 0, 0), (0.040, 0.040, 0.07), (2.16, 0.0, 4.752), 0.2),
+            ((-0.02, 0.00, 0.46), (0, 0, 0), (0.035, 0.035, 0.07), (0.27, 0.0, 5.016), 0.2),
+            ((0.12, 0.00, 0.25), (0, 0, 0), (0.040, 0.040, 0.06), (2.34, 0.0, 3.344), 0.2),
+            ((-0.08, 0.00, 0.30), (0, 0, 0), (0.040, 0.040, 0.06), (-1.44, 0.0, 4.048), 0.2),
+            ((0.00, 0.00, -0.02), (0, 0, 0), (0.055, 0.055, 0.16), (0.0, 0.0, 1.3), 0.2),      # the tail
         ],
     },
 }
@@ -71,10 +88,10 @@ sc = bpy.context.scene
 
 
 def sim_frame(fi):
-    """The sim frame flipbook frame `fi` shows. Eased out: a burst opens fast and then hangs, so the lump the sim
-    starts from is over in the first few frames and most of the flipbook is the open sheet."""
+    """The sim frame flipbook frame `fi` shows: SIM_FIRST..SIM_FRAMES, evenly spaced at EASE = 1, eased out (fast
+    first, slow last) below it."""
     u = (fi + 1) / FRAMES
-    return max(1, round(SIM_FRAMES * (EASE * u + (1 - EASE) * (1 - (1 - u) ** 2))))
+    return max(1, round(SIM_FIRST + (SIM_FRAMES - SIM_FIRST) * (EASE * u + (1 - EASE) * (1 - (1 - u) ** 2))))
 
 sc.frame_start, sc.frame_end = 1, SIM_FRAMES
 sc.gravity = (0, 0, -R['gravity'])              # weaker than life: the sheet should hang and sag, not fall back
@@ -94,7 +111,7 @@ else:
     d.use_mesh = True; d.mesh_scale = 2; d.mesh_particle_radius = R['mesh_radius']
     d.cache_type = 'ALL'; d.cache_directory = tmp + '/cache'
     d.cache_frame_start, d.cache_frame_end = 1, SIM_FRAMES
-    d.flip_ratio = 0.97; d.time_scale = R['time_scale']
+    d.flip_ratio = 0.97; d.time_scale = R['time_scale']; d.particle_number = R['particles']
     for s in ('front', 'back', 'left', 'right', 'top', 'bottom'):
         setattr(d, 'use_collision_border_' + s, False)     # liquid that leaves the box is gone, not splashed back
     for i, (loc, rot, scl, vel, vn) in enumerate(R['sources']):
