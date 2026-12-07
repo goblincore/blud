@@ -210,3 +210,26 @@ The look is the owner's to judge. What the evidence supports: the method gives o
 which neither existing look does. What it does not support: that this bake at this size is the reference look. It
 is too small, too even a red, has no strings, doubles at three-quarter view, and costs 0.43 ms more than the
 sprites it replaces at eight hits.
+
+## Update, same day: authored ropes with webbing replace the fluid sheet (commit 1444e3647)
+
+The owner's read of the captures above: the sheet looks like a sheet, but a sizable hit should throw ropes and
+strings, not one solid sheet. That is also the physics (film, then holes and rims, then ropes that bead and break),
+and Mantaflow cannot do it at this resolution (surface tension had no effect). So the `impact` burst is now
+AUTHORED geometry, generated per frame in `scripts/blood-sheet-bake.py` and rendered through the same passes into
+the same atlas; the Mantaflow recipe stays as `impact-fluid`. Nothing downstream changed.
+
+- Strands: nine loci of emitted liquid with drag and gravity, speed falling toward the root so they stretch.
+- Radius follows the stretch, with a tip blob and beads that grow; parts under a rising cutoff are deleted (breaks).
+- Films between strand pairs closer than 38 degrees, retreating, opened by noise holes, with a thick rim at every edge.
+- A lump of spheres at the wound for the first 0.3 s.
+- Fused in Geometry Nodes: Points to SDF Grid (0.008 voxel), fillet, Grid to Mesh.
+
+Eight bakes; about 175 s each. Side 664 KB, front 513 KB. Images (local): `ropes-side-lit.png`,
+`ropes-front-lit.png`, `ropes-lab.png`.
+
+What it gives: round glossy ropes that hold from all three lab cameras, a rimmed membrane between the two main
+ropes in frames 9 to 18, beads and a few breaks from frame 18. What is still wrong: frames 1 to 2 are a ball
+appearing; the root is a crowded pile of overlapping films late on; no single clear tail; the expansion is close
+to self-similar scaling; most tips are blunt caps; the front view shows some straight film edges. The numbers,
+gates and cost above were measured on the FLUID sheet and have not been re-run for this burst.
