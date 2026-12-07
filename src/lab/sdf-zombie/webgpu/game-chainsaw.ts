@@ -15,6 +15,10 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  clamp, dot, float, floor, materialColor, materialEmissive, materialMetalness, materialRoughness, max, mix, mod,
+  mx_noise_float, normalView, normalize, positionGeometry, positionView, pow, smoothstep, uniform, uv, vec3,
+} from 'three/tsl';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
 import { slotLowerAmount, slotReady } from './game-weapon-slots';
@@ -30,6 +34,7 @@ import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
 import { SAW_CALIBRE, SAW_CUT, biteSeg, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
 import { makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
+import { FLAIL_BLOOD_LOOK } from './game-flail';
 
 const CHAINSAW_GLB = '/assets/lab/chainsaw.glb';
 
@@ -42,6 +47,32 @@ export const SAW_LOOK = {
   /** The stand-in's and the fallback's node positions, saw-local (three space: -z forward), as the model script lays them out. */
   gripTop: new THREE.Vector3(0, 0.135, -0.16),
   barTip: new THREE.Vector3(0, -0.005, -0.67),
+} as const;
+
+/** BLOOD ON THE SAW (saw-blood.ts): the flail's recipe (game-flail.ts FLAIL_BLOOD_LOOK, same colour and glint) with
+ *  the saw's masks. The bar wears it from the tip back; the chain link by link, riding the chain. */
+export const SAW_BLOOD_LOOK = {
+  /** Saw-local z (three space, -z forward) where the bar's blood starts and of its tip, in the GLB's joined `Saw`
+   *  mesh. Measured from chainsaw.glb: the bar plate runs z -0.25 to -0.67, and the engine's body reaches -0.27 over
+   *  it, so the blood starts just past the engine's front face (at -0.25 that face took the bar's mask whole). */
+  barRootZ: -0.275, barTipZ: -0.67,
+  /** The stand-in's bar box, in its own geometry's z. */
+  boxRootZ: 0.21, boxTipZ: -0.21,
+  /** The mask at the bar's root, what the tip adds, and the streaks' share. */
+  barBase: 0.3, barTip: 0.45, barStreak: 0.6,
+  /** The chain: every link's floor and what its own roll adds. */
+  chainBase: 0.45, chainLink: 0.6,
+  /** Spatter back on the engine's front (a mask ceiling: it shows only near a full soak), and the saw-local z it
+   *  has faded out by going back (the handles and the rear of the body stay clean). */
+  spatter: 0.5, spatterBackZ: -0.17,
+  /** The film's roughness, and the share of the indirect light (the room's env map above all) a covered texel keeps.
+   *  The saw's own, not the flail's 0.08 and 1: the bar is a flat plate seen at a grazing angle, and a film that
+   *  smooth mirrored the env map's lamps over all of it (a white bar, no red). `envKeep` is an occlusion, so it dims
+   *  the ambient light on the red as well as the reflection over it: at 0.1 the bar came out the engine paint's own
+   *  dark maroon. */
+  roughness: 0.3, envKeep: 0.2,
+  /** The albedo scale on FLAIL_BLOOD_LOOK.color (the flail's is 0.5: under the saw's lights that read brown). */
+  albedo: 0.9,
 } as const;
 
 export interface ChainsawDeps {
@@ -151,6 +182,88 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   vlights?.relist();
   vlights?.ownLights(rig);
 
+  // ---- BLOOD ON THE SAW (saw-blood.ts holds the level) ---------------------------------------------------------
+  // A copy of the flail's recipe (game-flail.ts "BLOOD ON THE FLAIL": bloodMask, bloodify): one uniform, a mask per
+  // part from the geometry's own coordinates, coverage that GROWS with the level. The masks are the saw's: the bar
+  // from the tip back, streaked along its length; the chain one roll a LINK, the link being the chain texture's cell
+  // under the point, so the blood rides round the bar with the links. Material nodes are set once per material.
+  const bloodU = uniform(0);
+  /** 1 while the torch (and so the fill) is on, FLAIL_BLOOD_LOOK.glintDark while it is off (syncFill). */
+  const sheenU = uniform(1);
+  /** The chain's scroll in texture repeats, wrapped to the loop, and the loop's length in repeats (set on load). */
+  const chainScrollU = uniform(0);
+  let chainLoop = 1;
+  const chainLoopU = uniform(1);
+  const bloodRgb = new THREE.Color(FLAIL_BLOOD_LOOK.color);   // linear, from the sRGB hex
+  type SawBloodPart = 'saw' | 'chain' | 'box';
+  const bloodMask = (part: SawBloodPart) => {
+    const p = positionGeometry;
+    if (part === 'chain') {
+      // One roll per link, riding the chain: the texture's own cell under this point, wrapped to the loop.
+      const cell = mod(floor(uv().x.add(chainScrollU)), chainLoopU);
+      const roll = mx_noise_float(vec3(cell.mul(1.618), 0.5, 0.25)).mul(0.5).add(0.5);
+      return float(SAW_BLOOD_LOOK.chainBase).add(roll.mul(SAW_BLOOD_LOOK.chainLink));
+    }
+    const z0 = part === 'saw' ? SAW_BLOOD_LOOK.barRootZ : SAW_BLOOD_LOOK.boxRootZ;
+    const z1 = part === 'saw' ? SAW_BLOOD_LOOK.barTipZ : SAW_BLOOD_LOOK.boxTipZ;
+    const along = clamp(p.z.sub(z0).div(z1 - z0), 0, 1);          // 0 at the root, 1 at the tip
+    const onBar = smoothstep(0, 0.05, along);                     // nothing behind the bar's root
+    const streak = mx_noise_float(vec3(p.x.mul(40), p.y.mul(120), p.z.mul(9))).mul(0.5).add(0.5);
+    const bar = onBar.mul(float(SAW_BLOOD_LOOK.barBase).add(along.mul(SAW_BLOOD_LOOK.barTip)).add(streak.mul(SAW_BLOOD_LOOK.barStreak)));
+    if (part === 'box') return bar;
+    const dots = smoothstep(0.55, 0.8, mx_noise_float(p.mul(55)).mul(0.5).add(0.5));
+    const front = smoothstep(SAW_BLOOD_LOOK.spatterBackZ, SAW_BLOOD_LOOK.barRootZ, p.z);
+    return bar.add(float(1).sub(onBar).mul(dots).mul(front).mul(SAW_BLOOD_LOOK.spatter));
+  };
+  const bloodParts = new Map<SawBloodPart, Map<THREE.Material, THREE.Material>>();
+  /** Give every mesh under `root` this part's blood-aware clone of its (already lit) material. A mesh that has one
+   *  is skipped (`userData.sawBlood`): the chain hangs under the saw's node and is given its own first. */
+  function bloodify(root: THREE.Object3D, part: SawBloodPart): void {
+    if (!vlights || ctx.boot.deferredMode) return;
+    let cache = bloodParts.get(part);
+    if (!cache) bloodParts.set(part, cache = new Map());
+    const conv = (m: THREE.Material): THREE.Material => {
+      let nm = cache!.get(m);
+      if (nm) return nm;
+      if (!(m as THREE.NodeMaterial).isNodeMaterial) return m;
+      const node = (m as THREE.NodeMaterial).clone() as THREE.MeshStandardNodeMaterial;
+      node.lightsNode = vlights.list;
+      const mask = bloodMask(part);
+      const t = mix(float(FLAIL_BLOOD_LOOK.threshold0), float(FLAIL_BLOOD_LOOK.threshold1), bloodU.sqrt());
+      const w = smoothstep(t, t.add(FLAIL_BLOOD_LOOK.edge), mask).mul(smoothstep(0, 0.02, bloodU));
+      const tone = mx_noise_float(positionGeometry.mul(60)).mul(0.5).add(0.5);
+      const red = vec3(bloodRgb.r, bloodRgb.g, bloodRgb.b).mul(SAW_BLOOD_LOOK.albedo);
+      const wet = mix(red.mul(FLAIL_BLOOD_LOOK.darkMul), red, tone);
+      node.colorNode = mix(materialColor.rgb, wet, w);
+      node.roughnessNode = mix(materialRoughness, float(SAW_BLOOD_LOOK.roughness), w);
+      node.aoNode = mix(float(1), float(SAW_BLOOD_LOOK.envKeep), w);
+      node.metalnessNode = mix(materialMetalness, float(FLAIL_BLOOD_LOOK.metalness), w);
+      const gd = FLAIL_BLOOD_LOOK.glintDir;
+      const half = normalize(normalize(positionView.negate()).add(normalize(vec3(gd[0], gd[1], gd[2]))));
+      const glint = pow(max(dot(normalView, half), 0), FLAIL_BLOOD_LOOK.glintPow).mul(FLAIL_BLOOD_LOOK.glintGain).mul(w).mul(sheenU);
+      node.emissiveNode = materialEmissive.add(vec3(1, 0.85, 0.8).mul(glint));
+      node.needsUpdate = true;
+      cache!.set(m, node);
+      cache!.set(node, node);
+      vlights.track(node);
+      return node;
+    };
+    // The goblin hands hang under the saw's group: never bloodied (skip their subtrees, whichever loaded first).
+    const walk = (o: THREE.Object3D): void => {
+      if (o === right || o === left) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !mesh.userData.sawBlood) {
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
+        mesh.userData.sawBlood = true;
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(root);
+  }
+  // BOTH HANDS (loaded below): declared here because bloodify's walk steps round them.
+  let right: THREE.Object3D | null = null, left: THREE.Object3D | null = null;
+  bloodify(bar, 'box');                      // the stand-in's bar; its engine box stays clean
+
   const chainTex = makeChainTexture();
   let glb = false;
   if (env) {
@@ -186,6 +299,14 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
         saw.add(sawNode);
         standIn.visible = false;
         vlights?.ownLights(saw);
+        // The chain's loop in texture repeats: its UVs run 0..N round the loop (model_chainsaw.py), N whole.
+        chainNode.traverse((o) => {
+          const uvs = (o as THREE.Mesh).geometry?.getAttribute('uv');
+          if (uvs) for (let i = 0; i < uvs.count; i++) chainLoop = Math.max(chainLoop, Math.round(uvs.getX(i)));
+        });
+        chainLoopU.value = chainLoop;
+        bloodify(chainNode, 'chain');
+        bloodify(sawNode, 'saw');            // walks past the chain: it has its own already
         glb = true;
       } catch (e) {
         console.warn('[sdf-game] chainsaw.glb absent or unreadable: using the stand-in', e);
@@ -194,7 +315,6 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   }
 
   // BOTH HANDS: the right fist on the rear grip, the left on the top handle; both grips run along the saw's X.
-  let right: THREE.Object3D | null = null, left: THREE.Object3D | null = null;
   if (env) {
     void loadGoblinArms(GOBLIN_ARM_GLB, { env, envMapIntensity: 1.1 }).then((arms) => {
       right = arms.right; right.name = 'saw-hand-rear';
@@ -400,11 +520,14 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       saw.rotation.set(p.rot[0], p.rot[1], p.rot[2], 'XYZ');
       // Scrolling -U runs the top of the chain away from the player.
       chainTex.offset.x = -(chainU % 1);
+      // The same scroll for the chain's blood, wrapped to the loop and kept positive (the mask takes floor and mod).
+      chainScrollU.value = chainLoop - (chainU % chainLoop);
+      bloodU.value = blood.level;
       if (!rig.visible) return;   // a hidden saw skips the arm IK
       if (right) seatHand(right, gripRear, SHOULDER_R_VIEW, BEND_R_VIEW, 1);
       if (left) seatHand(left, gripTop, SHOULDER_L_VIEW, BEND_L_VIEW, -1);
     },
-    syncFill() { vlights?.syncFill(); },
+    syncFill() { const on = vlights?.syncFill(); sheenU.value = on ? 1 : FLAIL_BLOOD_LOOK.glintDark; },
     refreshLights() { vlights?.relist(); },
     press() { if (!armed()) return false; held = true; return true; },
     release,
