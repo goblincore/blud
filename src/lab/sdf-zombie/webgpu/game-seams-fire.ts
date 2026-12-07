@@ -46,6 +46,8 @@ export function createFireSeams(ctx: GameContext) {
     sawRelease: () => ctx.weapon.chainsaw?.release(),
     /** One settled saw cut on actor `id` along a→b (world), seen along `view`, `depth` m deep (default 0.08). */
     sawCut: (id: number, a: Vec3, b: Vec3, view: Vec3, depth?: number) => ctx.weapon.chainsaw?.cut(id, a, b, view, depth) ?? 0,
+    /** Force the saw's open cut on actor `id` through now (the bar must be on it): 'limb', 'head', or null. */
+    sawThrough: (id: number) => ctx.weapon.chainsaw?.through(id) ?? null,
     /** Gate and tuning seam: blood on the saw's bar and chain, 0 clean to 1 soaked (saw-blood.ts). */
     sawSetBlood: (level: number) => ctx.weapon.chainsaw?.setBlood(level),
     /** Measurement seam: false stops the saw throwing flesh (the bite without its chunks, for a frame A/B). */

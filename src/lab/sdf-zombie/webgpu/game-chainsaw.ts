@@ -10,6 +10,9 @@
 // one wound, not one a tick. The bite's samples are kept in the BODY's frame. The cut wears the existing cut look; the
 // sawn look is milestone 2b. Each open cut bleeds as ONE wound object (`bleedKey`): the bleed registry and the blood
 // streams know a wound by its object, and the ring's object is a new one at every rewrite.
+// MILESTONE 3, GOING THROUGH (saw-cut.ts throughDue): on each beat the flesh under the bar is measured on the struck
+// prim's own cluster; once the cut is most of the way through it and the bite has lasted, the body is asked to come
+// apart there (ZombieActor.sawThrough: a limb where the bar is, the head at the neck), the bite ends and the saw kicks.
 // Its press and release are recorded input (mouse-button.ts applyMouseButton), so a release the DOM never reports (a
 // blur, a lost pointer lock) is queued as an 'x0' event too, never applied behind the recording's back.
 import * as THREE from 'three/webgpu';
@@ -32,7 +35,10 @@ import { rotateYaw } from '../gait';
 import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
-import { SAW_CALIBRE, SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import {
+  SAW_CALIBRE, SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, fleshDue, growBite, limbThickness, nearThrough, openBite, throughDue,
+  type SawBite, type SawSample,
+} from './saw-cut';
 import { chainBloodScroll, makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
 import { FLAIL_BLOOD_LOOK } from './game-flail';
 
@@ -90,6 +96,10 @@ export interface ChainsawDeps {
   /** One throw of flesh off the open cut `wound` at the bar's contact; `chain` is the way the chain runs there
    *  (game-bleed throwSawFlesh). Absent: none. */
   flesh?(a: ZombieActor, wound: Wound, point: Vec3, chain: Vec3): void;
+  /** The flesh (m) under the bar on the open cut's prim `primIdx`, from the skin point `point` along `bar` (world):
+   *  saw-cut.ts fleshThickness's reading (0: none there; SAW_THROUGH.maxThick: not a limb). Absent: marched on the
+   *  posed body with only that prim's cluster in it (a test fake has no field to march). */
+  thickness?(a: ZombieActor, primIdx: number, point: Vec3, bar: Vec3): number;
 }
 
 export interface ChainsawDebug {
@@ -111,6 +121,11 @@ export interface ChainsawDebug {
   blood: number;
   /** Flesh throws asked of the dep since boot. */
   fleshThrown: number;
+  /** The open cut's flesh under the bar as last measured (m; 0: no cut, or none measured; SAW_THROUGH.maxThick: not a
+   *  limb, or the body refused), and how near through it is (saw-cut.ts nearThrough, 0..1). */
+  thick: number; near: number;
+  /** Cuts that went through since boot, and what the last one took off (null: none yet). */
+  throughs: number; lastThrough: 'limb' | 'head' | null;
   /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
   rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
 }
@@ -131,6 +146,9 @@ export interface ChainsawHarness {
   /** Seam (gates, tuning): one settled saw cut on `actorId` along a→b (world), seen along `view`, `depth` m deep
    *  (default 0.08). Returns the wounds stamped (0: no such actor). */
   cut(actorId: number, a: Vec3, b: Vec3, view: Vec3, depth?: number): number;
+  /** Seam (gates): force the bite's open cut on `actorId` through now, whatever its depth and age, at the bar's
+   *  last contact. What came off, or null (no open cut on that body under the bar, or the body refused). */
+  through(actorId: number): 'limb' | 'head' | null;
   /** Gate and tuning seam: set the blood level (clamped to 0..1). */
   setBlood(level: number): void;
   /** Measurement seam: false stops the flesh throws (the clock still runs); true, the default, as played. */
@@ -380,6 +398,11 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let biteSec = 0, sinceBeat = 0, sinceGout = 0, beatSign = 1, heavyDone = false;
   /** The flesh clock (saw-cut.ts fleshDue): seconds since the open cut's last throw, and the throws asked since boot. */
   let sinceFlesh = 0, fleshThrown = 0;
+  /** Going through (saw-cut.ts SAW_THROUGH). `thick`: the open cut's flesh under the bar, measured on the beat.
+   *  `near`: nearThrough of it. `refusedCut`: the event id of an open cut the body would not come apart at (-1:
+   *  none), so it is asked once and not every beat. `wentThrough`: the kickback is owed to the next stepSaw. */
+  let thick = 0, near = 0, refusedCut = -1, throughs = 0, wentThrough = false;
+  let lastThrough: 'limb' | 'head' | null = null;
   /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
@@ -412,6 +435,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (open) open.live = false;
     if (a && open && cutId >= 0) a.regrowWound?.(cutId, { ...open, live: false });
     cutWound = null; cutId = -1; bleedKey = null;
+    thick = 0; near = 0; refusedCut = -1;
   }
   function endBite(): void {
     if (bite) settleCut(actorOf(bite.actorId));
@@ -449,6 +473,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (cutId >= 0 && a.regrowWound?.(cutId, w)) { cutWound = w; return; }
     // Not on the ring (a fresh cut, or the ring lost it): stamp, inside the bite's cap.
     cutWound = null; cutId = -1; bleedKey = null;
+    thick = 0; near = 0; refusedCut = -1;
     if (biteCuts >= SAW_CUT.cutsPerBite) return;
     a.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'none' });
     if (w.eventId === undefined) return;   // the body took nothing (it is melting): no cut to count, bleed or report
@@ -477,10 +502,42 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (fresh || sinceRegrow >= SAW_CUT.regrowSec) { sinceRegrow = 0; writeCut(a, c); }
     return true;
   }
-  /** The body on the bar (SAW_CUT.beatSec): flinch, shake, hold, meter; and the open cut's bleed (SAW_CUT.goutSec). */
+  /** The flesh under the bar on the open cut's prim (saw-cut.ts limbThickness, on the posed body). */
+  function measure(a: ZombieActor, c: SawContact): number {
+    const primIdx = cutWound!.primIdx;
+    if (deps.thickness) return deps.thickness(a, primIdx, c.point, c.bar);
+    return limbThickness(a.posed(), primIdx, c.point, c.bar);
+  }
+  /** The open cut goes through: the body comes apart there, the bite ends and the saw kicks (the next stepSaw).
+   *  Null, and the cut is not asked again, when the body refuses. */
+  function goThrough(a: ZombieActor, c: SawContact): 'limb' | 'head' | null {
+    const vel: Vec3 = [c.chain[0] * SAW_THROUGH.push, c.chain[1] * SAW_THROUGH.push + SAW_THROUGH.lift, c.chain[2] * SAW_THROUGH.push];
+    const result = a.sawThrough?.(cutWound!.primIdx, c.point, cutNormal, vel) ?? null;
+    if (!result) { refusedCut = cutId; thick = SAW_THROUGH.maxThick; near = 0; return null; }
+    throughs++; lastThrough = result; wentThrough = true;
+    ctx.telemetry.telemetry.event('saw-through', { actor: a.id, result });
+    // The cut is settled as the RING now holds it: the sever kept it on the stub (re-anchored, if the stub's near
+    // end moved) or sent it off with the flesh, and the wound as last written here knows neither.
+    const open = cutWound!;
+    open.live = false;
+    const kept = a.wounds().find(w => w.eventId === cutId);
+    if (kept) cutWound = kept; else cutId = -1;
+    endBite();
+    biteActor = -1;                                // the next contact is a new bite
+    // The brain is out with the head (the axe's kill, game-axe.ts): down now, thrown the chain's way.
+    if (result === 'head') a.blast({ wounds: [], meterCredit: 1, impulse: { at: c.point, vel: c.chain }, reaction: 'blast', forceCollapse: true });
+    return result;
+  }
+  /** The body on the bar (SAW_CUT.beatSec): flinch, shake, hold, meter; the open cut's bleed (SAW_CUT.goutSec); and,
+   *  on the beat, whether the cut goes through (saw-cut.ts throughDue). */
   function beat(a: ZombieActor, c: SawContact, dt: number): void {
     biteSec += dt; sinceBeat += dt;
-    if (sinceBeat >= SAW_CUT.beatSec) {
+    const onBeat = sinceBeat >= SAW_CUT.beatSec;
+    const open = cutWound !== null && cutId >= 0;
+    // The flesh is measured on the beat; how near through the cut is follows its depth every tick.
+    if (onBeat && open && cutId !== refusedCut) thick = measure(a, c);
+    near = open && bite ? nearThrough(bite.depth, thick) : 0;
+    if (onBeat) {
       // A tick that spans several beats is ONE blast with the credit of them all (not a beat a tick until caught up).
       const n = Math.floor(sinceBeat / SAW_CUT.beatSec);
       sinceBeat -= n * SAW_CUT.beatSec;
@@ -492,7 +549,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
         reaction: heavy ? 'blast' : 'flinch',
         ...(heavy ? { gain: SAW_CUT.heavyGain } : {}),
       });
-      const k = SAW_CUT.judderM * beatSign;
+      // The judder builds over the last stretch before through.
+      const k = SAW_CUT.judderM * (1 + (SAW_THROUGH.judderGain - 1) * near) * beatSign;
       a.rigImpulse(c.point, [c.chain[0] * k, c.chain[1] * k, c.chain[2] * k]);
       beatSign = -beatSign;
       a.sawHold?.();
@@ -500,7 +558,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     // The gout's clock runs only while a cut is on the ring.
     if (!bleedKey || cutId < 0) return;
     soakBlood(blood, dt);
-    sinceGout += dt;
+    // And so does the spray: the gout's clock runs faster.
+    sinceGout += dt * (1 + (SAW_THROUGH.sprayGain - 1) * near);
     if (sinceGout >= SAW_CUT.goutSec) {
       sinceGout %= SAW_CUT.goutSec;
       deps.bleed(a, bleedKey, c.point, c.chain);
@@ -511,6 +570,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       sinceFlesh = due.since;
       for (let i = 0; fleshOn && i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
     }
+    // Last: a through ends the bite.
+    if (onBeat && cutWound && bite && throughDue(bite.depth, thick, biteSec)) goThrough(a, c);
   }
 
   return {
@@ -541,7 +602,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       const a = ground ? actorOf(ground.actorId) : undefined;
       if (a && ground) { if (grind(a, ground, dt)) beat(a, ground, dt); }
       else if (bite && (ground || sinceContact > SAW.biteGrace)) endBite();   // another body's contact with no actor, or the grace ran out
-      state = stepSaw(state, { held, biting: contact !== null }, dt);
+      state = stepSaw(state, { held, biting: contact !== null, through: wentThrough }, dt);
+      wentThrough = false;
       stepBlood(blood, dt);
       chainU += chainSpeed(state) * dt / SAW_LOOK.chainPitch;
     },
@@ -579,6 +641,11 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       deps.bleed(actor, w, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], view);
       return 1;
     },
+    through(actorId) {
+      const a = actorOf(actorId);
+      if (!a || !bite || bite.actorId !== actorId || !cutWound || cutId < 0 || !contact || contact.actorId !== actorId) return null;
+      return goThrough(a, contact);
+    },
     setBlood(level) { setBloodLevel(blood, level); },
     setFlesh(on) { fleshOn = on; },
     everEquipped: () => everEquipped,
@@ -593,6 +660,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
           len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
         }; })() : null,
         cutsTotal, biteSec, blood: blood.level, fleshThrown,
+        thick, near, throughs, lastThrough,
       };
     },
     dispose() {

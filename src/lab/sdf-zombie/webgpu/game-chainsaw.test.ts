@@ -12,7 +12,7 @@ import { SAW } from './saw-contact';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
 import { CUT, type CutCalibre, type CutSeg } from '../cut-wound';
-import { SAW_CALIBRE, SAW_CUT } from './saw-cut';
+import { SAW_CALIBRE, SAW_CUT, SAW_THROUGH } from './saw-cut';
 import type { Wound } from '../damage';
 import type { ActorBlastEffect } from './game-actor';
 
@@ -31,7 +31,7 @@ vi.mock('../cut-wound', async (importOriginal) => ({
 const made: { dispose(): void }[] = [];
 afterEach(() => { for (const r of made.splice(0)) r.dispose(); });
 
-function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps['flesh']) {
+function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps['flesh'], thickness?: ChainsawDeps['thickness']) {
   let nextId = 1;
   /** `takes: false`: the body takes no wound (a melting one: blast leaves the wound without an event id). */
   const mk = (id: number) => {
@@ -40,7 +40,8 @@ function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps
       id, takes: true,
       at: { pos: [0, 0, -0.5] as Vec3, yaw: 0 },
       pose() { return this.at; },
-      posed: () => ({ prims: [] }),
+      posed: () => ({ prims: [], clusters: [] }),
+      wounds: () => ring,
       blast: vi.fn((e: ActorBlastEffect) => { if (actor.takes) for (const w of e.wounds) { w.eventId = nextId++; ring.push(w); } }),
       regrowWound: vi.fn((eid: number, w: Wound) => {
         const i = ring.findIndex(x => x.eventId === eid);
@@ -66,7 +67,7 @@ function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps
   const traceMelee = vi.fn((o: Vec3, d: Vec3, reach: number) =>
     body.on && body.d <= reach ? { actorId: body.id, hit: [o[0] + d[0] * body.d, o[1] + d[1] * body.d, o[2] + d[2] * body.d] as Vec3 } : { actorId: -1, hit: null });
   const bleed = vi.fn();
-  const deps: ChainsawDeps = { eye: () => view.eye, aimDir: () => view.aim, traceMelee, bleed, ...(flesh ? { flesh } : {}) };
+  const deps: ChainsawDeps = { eye: () => view.eye, aimDir: () => view.aim, traceMelee, bleed, ...(flesh ? { flesh } : {}), ...(thickness ? { thickness } : {}) };
   const saw = createChainsawHarness(ctx as unknown as GameContext, deps);
   made.push(saw);
   const ticks = (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) saw.tick(dt); };
@@ -641,5 +642,155 @@ describe('chainsaw harness: flesh off the cut', () => {
     h.saw.press();
     for (let i = 0; i < 120; i++) h.saw.tick(1 / 60);
     expect(flesh).not.toHaveBeenCalled();
+  });
+});
+
+describe('chainsaw harness: going through', () => {
+  /** A held bite on a fake limb `thickness` m thick under the bar, from the tick its cut opens. The fake body's
+   *  `sawThrough` answers `result` ('limb' unless given), and what it cut is no longer under the bar. */
+  function harnessBitingAFakeLimb(o: { thickness: number; sawThrough?: () => 'limb' | 'head' | null }) {
+    const thickness = vi.fn((..._a: Parameters<NonNullable<ChainsawDeps['thickness']>>) => o.thickness);
+    const f = fixture('chainsaw', undefined, thickness);
+    const sawThrough = vi.fn((_primIdx: number, _point: Vec3, _n: Vec3, _vel: Vec3) => {
+      const r = o.sawThrough ? o.sawThrough() : 'limb';
+      if (r) f.body.on = false;
+      return r;
+    });
+    const actor = Object.assign(f.actor, { sawThrough });
+    f.saw.press();
+    for (let i = 0; i < 60 && !f.saw.debug().cut; i++) f.ticks(1);
+    expect(f.saw.debug().cut).not.toBeNull();
+    const runFor = (sec: number) => f.ticks(Math.round(sec * 60));
+    /** The rig shakes' sizes, in order. */
+    const shakes = () => f.actor.rigImpulse.mock.calls.map(c => Math.hypot(...(c[1] as Vec3)));
+    return { ...f, actor, thickness, runFor, shakes };
+  }
+
+  it('goes through once the cut is deep enough and the bite has lasted', () => {
+    const h = harnessBitingAFakeLimb({ thickness: 0.08 });
+    h.runFor(SAW_THROUGH.minSec - 0.1);
+    expect(h.actor.sawThrough).not.toHaveBeenCalled();
+    expect(h.saw.debug().thick).toBe(0.08);
+    expect(h.saw.debug().near).toBe(1);                          // deep enough already: waiting on the bite's age
+    const cut = h.saw.debug().cut!;
+    const at = h.saw.debug().contact!;
+    h.runFor(0.3);
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);
+    const [primIdx, point, n, vel] = h.actor.sawThrough.mock.calls[0]!;
+    expect(primIdx).toBe(0);                                     // the open cut's owner (the stubbed stampCut's)
+    expect(point).toEqual(at.point);
+    expect(n).toEqual(cut.normal);
+    // Along the chain, and up.
+    expect(vel[0] * at.chain[0] + vel[2] * at.chain[2]).toBeGreaterThan(0);
+    expect(vel[1]).toBeCloseTo(at.chain[1] * SAW_THROUGH.push + SAW_THROUGH.lift, 6);
+    expect(vel[1]).toBeGreaterThan(0);
+    expect(h.saw.debug().throughs).toBe(1);
+    expect(h.saw.debug().lastThrough).toBe('limb');
+    expect(h.saw.debug().cut).toBeNull();                        // the bite ended
+    expect(h.saw.debug().phase).toBe('through');
+    expect(h.ring[0]!.live).toBe(false);                         // and its cut is not left live
+    expect(h.ctx.telemetry.telemetry.event).toHaveBeenCalledWith('saw-through', { actor: 7, result: 'limb' });
+    expect(h.actor.blast.mock.calls.every(c => !c[0].forceCollapse)).toBe(true);
+    // The kickback is one tick's order: it runs out.
+    h.runFor(SAW_POSE.throughSec + 0.1);
+    expect(h.saw.debug().phase).not.toBe('through');
+    expect(h.saw.debug().throughs).toBe(1);
+  });
+
+  it('the next contact after a through is a new bite, with its own age', () => {
+    const h = harnessBitingAFakeLimb({ thickness: 0.08 });
+    h.runFor(0.6);
+    expect(h.saw.debug().throughs).toBe(1);
+    const bites = h.saw.debug().bites;
+    h.body.on = true;                                            // the stub is still under the bar
+    h.runFor(0.2);
+    expect(h.saw.debug().bites).toBe(bites + 1);
+    expect(h.saw.debug().cut).not.toBeNull();
+    expect(h.saw.debug().biteSec).toBeLessThan(0.25);
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);         // not at once: the new bite has to last too
+    h.runFor(0.5);
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(2);
+  });
+
+  it('measures on the beat, on the open cut\'s prim, from the contact along the bar', () => {
+    const h = harnessBitingAFakeLimb({ thickness: SAW_THROUGH.maxThick });
+    h.runFor(0.35);
+    expect(h.thickness.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(h.thickness.mock.calls.length).toBeLessThanOrEqual(4);
+    const [a, primIdx, point, bar] = h.thickness.mock.calls[0]!;
+    expect(a).toBe(h.actor);
+    expect(primIdx).toBe(0);
+    expect(point).toEqual(h.saw.debug().contact!.point);
+    expect(bar).toEqual(h.saw.debug().contact!.bar);
+  });
+
+  it('does not go through a torso', () => {
+    const h = harnessBitingAFakeLimb({ thickness: SAW_THROUGH.maxThick });
+    h.runFor(2);
+    expect(h.actor.sawThrough).not.toHaveBeenCalled();
+    expect(h.saw.debug().near).toBe(0);
+    expect(h.saw.debug().throughs).toBe(0);
+    expect(h.saw.debug().lastThrough).toBeNull();
+  });
+
+  it('with no thickness dep and no body to measure, nothing goes through', () => {
+    const f = fixture();
+    const sawThrough = vi.fn(() => 'limb' as const);
+    Object.assign(f.actor, { sawThrough });
+    f.saw.press();
+    f.ticks(REV + 2 + 120);
+    expect(sawThrough).not.toHaveBeenCalled();
+    expect(f.saw.debug().thick).toBe(0);
+  });
+
+  it('asks once, not every beat, when the body refuses', () => {
+    const h = harnessBitingAFakeLimb({ thickness: 0.08, sawThrough: () => null });
+    h.runFor(2);
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);
+    expect(h.saw.debug().throughs).toBe(0);
+    expect(h.saw.debug().cut).not.toBeNull();                    // the bite goes on
+    expect(h.saw.debug().thick).toBe(SAW_THROUGH.maxThick);
+    expect(h.saw.debug().phase).toBe('bite');
+  });
+
+  it('the judder builds over the last stretch, and is the plain one again once the body has refused', () => {
+    const h = harnessBitingAFakeLimb({ thickness: 0.08, sawThrough: () => null });
+    h.runFor(1.2);
+    const s = h.shakes();
+    expect(s[0]!).toBeCloseTo(SAW_CUT.judderM, 6);               // a shallow cut
+    expect(Math.max(...s)).toBeCloseTo(SAW_CUT.judderM * SAW_THROUGH.judderGain, 6);
+    expect(s[s.length - 1]!).toBeCloseTo(SAW_CUT.judderM, 6);
+  });
+
+  it('the spray builds over the last stretch: the next gout comes sooner', () => {
+    const gouts = (thickness: number) => {
+      const h = harnessBitingAFakeLimb({ thickness, sawThrough: () => null });
+      h.runFor(0.42);
+      return h.bleed.mock.calls.length;
+    };
+    expect(gouts(SAW_THROUGH.maxThick)).toBe(1);                 // the stamp's alone: goutSec has not run
+    expect(gouts(0.08)).toBe(2);
+  });
+
+  it('a head through forces the collapse', () => {
+    const h = harnessBitingAFakeLimb({ thickness: 0.1, sawThrough: () => 'head' });
+    h.runFor(1);
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);
+    expect(h.actor.blast).toHaveBeenCalledWith(expect.objectContaining({ forceCollapse: true, wounds: [], reaction: 'blast' }));
+    expect(h.saw.debug().lastThrough).toBe('head');
+  });
+
+  it('the seam forces the open cut through now, whatever its depth; with no open cut on that body it does nothing', () => {
+    const h = harnessBitingAFakeLimb({ thickness: SAW_THROUGH.maxThick });
+    h.runFor(0.1);
+    expect(h.saw.through(8)).toBeNull();                         // not the body on the bar
+    expect(h.actor.sawThrough).not.toHaveBeenCalled();
+    expect(h.saw.through(7)).toBe('limb');
+    expect(h.actor.sawThrough).toHaveBeenCalledTimes(1);
+    expect(h.saw.debug().throughs).toBe(1);
+    expect(h.saw.debug().cut).toBeNull();
+    expect(h.saw.through(7)).toBeNull();                         // the bite is over
+    h.runFor(1 / 60);
+    expect(h.saw.debug().phase).toBe('through');                 // the kick is the next tick's
   });
 });

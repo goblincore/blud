@@ -2,8 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { CUT } from '../cut-wound';
 import type { Vec3 } from '../types';
+import { buildBody } from '../build-body';
+import { parseBlob } from '../blob-parse';
+import { compileBlob, compileFace } from '../blob-compile';
+import zombieSource from '../characters/zombie.blob?raw';
 import {
-  SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, nearThrough, openBite, throughDue,
+  SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite,
+  throughDue,
   type SawBite, type SawSample,
 } from './saw-cut';
 
@@ -217,5 +222,42 @@ describe('the through test', () => {
     expect(cutAlong(a, b, [0.3, 0.4, 0], [1, 0, 0])).toBeCloseTo(0.6, 5);     // plane along the limb: project the point
     expect(cutAlong(a, b, [0, 5, 0], [0, 1, 0])).toBe(0);                     // clamped
     expect(cutAlong(a, a, [0, 5, 0], [0, 1, 0])).toBe(0);                     // a prim with no length
+  });
+});
+
+describe('limbThickness on the zombie', () => {
+  const doc = parseBlob(zombieSource);
+  const body = buildBody(compileBlob(doc, compileFace(doc)));
+  const bar = (bone: string) => body.prims.findIndex(p => p.bone === bone && Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]) > 0.1);
+  /** Through prim `i` from its front (+z) skin at `t` along it, straight back. */
+  const across = (i: number, t: number): number => {
+    const p = body.prims[i]!;
+    const r = p.radius + ((p.radiusB ?? p.radius) - p.radius) * t;
+    const m: Vec3 = [p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t, p.a[2] + (p.b[2] - p.a[2]) * t];
+    return limbThickness(body, i, [m[0], m[1], m[2] + r], [0, 0, -1]);
+  };
+  it('reads a limb as about its own width, thin enough to go through inside the cut\'s depth', () => {
+    for (const bone of ['foreArm.l', 'upperArm.r', 'shin.l', 'thigh.r', 'neck']) {
+      const i = bar(bone), p = body.prims[i]!, thick = across(i, 0.5);
+      expect(thick, bone).toBeGreaterThan(p.radius * 1.5);
+      expect(thick, bone).toBeLessThan(p.radius * 2.6);
+      expect(SAW_THROUGH.frac * thick, bone).toBeLessThanOrEqual(CUT.maxDepth);
+    }
+  });
+  it('measures the limb alone: an arm prim reads the same with the torso in the way of the bar', () => {
+    const i = bar('foreArm.l'), p = body.prims[i]!;
+    const m: Vec3 = [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2];
+    const side = Math.sign(m[0]) || 1;                           // from outside the arm, in toward the body
+    const thick = limbThickness(body, i, [m[0] + side * p.radius, m[1], m[2]], [-side, 0, 0]);
+    expect(thick).toBeGreaterThan(0);
+    expect(thick).toBeLessThan(p.radius * 2.6);
+  });
+  it('a point off the limb, a dead limb and a prim of no cluster read 0', () => {
+    const i = bar('foreArm.l'), p = body.prims[i]!;
+    expect(limbThickness(body, i, [p.a[0], p.a[1], p.a[2] + 0.5], [0, 0, -1])).toBe(0);
+    const dead = { ...body, clusters: body.clusters.map(c => (c.limb === 'armL' ? { ...c, alive: false } : c)) };
+    expect(across(i, 0.5)).toBeGreaterThan(0);
+    expect(limbThickness(dead, i, [p.a[0], p.a[1], p.a[2] + p.radius], [0, 0, -1])).toBe(0);
+    expect(limbThickness(body, 9999, [0, 1, 0], [0, 0, -1])).toBe(0);
   });
 });

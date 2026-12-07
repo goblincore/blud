@@ -160,4 +160,24 @@ describe('sawThrough', () => {
     const after = woundWorldPos(actor.posed().prims, onRing(near)!, actor.pose().yaw);
     expect(dist(after, before)).toBeLessThan(1e-3);
   });
+  // What the saw does next (game-chainsaw.ts goThrough): it settles its open cut by rewriting the ring's copy.
+  it.each(['foreArm.l', 'neck'] as const)('the open cut on %s can be settled after the through, and the body steps on', bone => {
+    const { actor } = makeActorWithSeverSpy();
+    const i = bar(actor.posed(), bone);
+    const p = actor.posed().prims[i]!;
+    const axis = normalize(sub(p.b, p.a));
+    const out = normalize(cross(axis, [1, 0, 0]));
+    // The open cut's wound, on the kept side of where the saw will cross.
+    const w = worldHitToWound(actor.posed().prims, add(lerp(p.a, p.b, bone === 'neck' ? 0.7 : 0.3), scale(out, p.radius)), 0.04, 'pellet', actor.pose().yaw);
+    expect(w.primIdx).toBe(i);
+    w.live = true;
+    actor.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'none' });
+    expect(w.eventId).toBeDefined();
+    expect(actor.sawThrough!(i, lerp(p.a, p.b, 0.6), axis, [0, 1, 0])).toBe(bone === 'neck' ? 'head' : 'limb');
+    const kept = actor.wounds().find(x => x.eventId === w.eventId);
+    expect(kept).toBeDefined();
+    expect(() => actor.regrowWound!(w.eventId!, { ...kept!, live: false })).not.toThrow();
+    expect(actor.wounds().find(x => x.eventId === w.eventId)!.live).toBe(false);
+    for (let k = 0; k < 30; k++) expect(() => actor.step(1 / 60)).not.toThrow();
+  });
 });
