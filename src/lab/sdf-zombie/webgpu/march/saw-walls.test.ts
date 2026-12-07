@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
 import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
-import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn } from './saw-walls';
+import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture } from './saw-walls';
+import { ROW_WOUND_CUT, ROW_WOUND_FLAGS } from './layout';
+import { crownHitCapture } from './crown-flag';
 
 describe('the saw walls flag', () => {
   it('is on unless ?saw=plain', () => {
@@ -44,5 +46,44 @@ describe('the reach', () => {
       const kerf = Math.min(SAW_CALIBRE.kerf, CUT_SHADE.kerfPerHalfLen * half);
       expect(sawWallReach(half, kerf), `half ${half.toFixed(3)}`).toBeLessThan(2 * half * 0.92);   // 8% margin
     }
+  });
+});
+
+describe('the generated WGSL', () => {
+  it('off: nothing, and the hit capture is the crown\'s own text', () => {
+    expect(sawTerm(false)).toBe('');
+    expect(sawGlobals(false)).toBe('');
+    expect(wallHitCapture('off', false)).toBe('');
+    expect(wallHitCapture('splash', false)).toBe(crownHitCapture('splash'));
+  });
+  it('the term reads the sawn and live bits and blends the wall in', () => {
+    const t = sawTerm(true);
+    expect(t).toContain('(i32(wFlags.x) & 128) != 0');
+    expect(t).toContain('(i32(wFlags.x) & 256) != 0');
+    expect(t).toContain('d = smin(d, swW.x, swK);');
+    expect(t).toContain('gWoundAmp[u32(owner)]');
+  });
+  it('the globals define the wall and its post-hit test over sawn cut rows only', () => {
+    const g = sawGlobals(true);
+    expect(g).toContain('fn sawWall(');
+    expect(g).toContain('fn sawAtHit(');
+    expect(g).toContain(`${ROW_WOUND_CUT} + gBand`);
+    expect(g).toContain(`${ROW_WOUND_FLAGS} + gBand`);
+    expect(g).toContain('& 160) != 160');          // cut (32) and sawn (128), both
+  });
+  it('the capture: the saw alone, or the nearer of the saw\'s and the crown\'s', () => {
+    const s = wallHitCapture('off', true);
+    expect(s).toContain('let crwAt = sawAtHit(');
+    expect(s).toContain('let crwHit =');
+    expect(s).not.toContain('crownAtHit');
+    const both = wallHitCapture('splash', true);
+    expect(both).toContain('crownAtHit(');
+    expect(both).toContain('sawAtHit(');
+    expect(both.match(/let crwHit =/g)).toHaveLength(1);
+  });
+  it('every let it declares is prefixed sw (no clash with the cut branch\'s names)', () => {
+    const names = [...(sawTerm(true) + sawGlobals(true)).matchAll(/\b(?:let|var) (\w+)/g)].map(m => m[1]!);
+    expect(names.length).toBeGreaterThan(10);
+    for (const n of names) expect(n.startsWith('sw') || n === 'best' || n === 'i' || n === 'n' || n.startsWith('w'), n).toBe(true);
   });
 });

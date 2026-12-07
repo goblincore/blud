@@ -14,7 +14,9 @@
 //
 // No CPU mirror of the field: traces and hits ignore the walls, as they ignore a crown. The shading (two-sided
 // normal, the wound's deep colour, the stain) is the crown's, shared through WALL_SHADE_MODE.
-import { CROWN_MODE, CROWN_STAIN, type CrownMode } from './crown-flag';
+import { MAX_WOUNDS } from '../../damage';
+import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_CUT, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
+import { CROWN_MODE, CROWN_STAIN, crownHitCapture, type CrownMode } from './crown-flag';
 
 const search = (): string => {
   try {
@@ -81,3 +83,121 @@ export function sawWallReach(halfLen: number, kerf: number): number {
 
 /** Re-exported so the splice sites need one import. */
 export { CROWN_STAIN as SAW_STAIN };
+
+const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+
+/**
+ * THE WALL, one sawn cut's two lips at p: vec3(distance, share of its height at p (0 root .. 1 tip), 1 if p is near
+ * it). `live` is 1 while the saw is in the wound. As crownWall: when a cheap lower bound (the wall's slab either
+ * side of the centre line, its top, the slot's ends) is already past dNow + 4 kB the smin would return dNow exactly,
+ * so it returns (1e9, 0, 0) before the noise and the cosine.
+ */
+const SAW_WALL_FN = (c: typeof SAW_WALL, m: typeof SAW_WALL_MOTION, age: number | null) => /* wgsl */ `fn sawWall(p: vec3<f32>, dIn: f32, w: vec4<f32>, wCap: vec4<f32>, wMeta: vec4<f32>, wCut: vec4<f32>, live: f32, dNow: f32, kB: f32) -> vec3<f32> {
+  // The slot's frame, re-orthogonalised as the cut branch does.
+  let swIn = wCap.xyz / max(length(wCap.xyz), 1e-6);
+  let swAl0 = wCut.xyz - swIn * dot(wCut.xyz, swIn);
+  let swAl = swAl0 / max(length(swAl0), 1e-6);
+  let swSide = cross(swAl, swIn);
+  let swRel = p - w.xyz;
+  let swA = dot(swRel, swAl);
+  let swU = dot(swRel, swSide);
+  let swKerf = max(wCut.w, 1e-4);
+  let swHalf = max(w.w, 1e-4);
+  // Height above the slot's chord plane (wMeta.w is the cut's sag), and above the old skin: dIn, floored by the cut's
+  // own plane with a slack so a part lying beside the cut cannot bend the wall to hug it (the crown's rule).
+  let swAx = wMeta.w - dot(swRel, swIn);
+  let swUp = max(dIn, swAx - swKerf * ${f(c.otherPart)});
+  // The rise and settle (SAW_WALL_MOTION), on the wound's age.
+  let swAge = ${age === null ? 'max(wMeta.y, 0.0)' : f(age)};
+  let swGrowX = clamp(swAge / ${f(m.rise)}, 0.0, 1.0);
+  let swTau = max(swAge - ${f(m.rise)}, 0.0);
+  let swGrow = swGrowX * swGrowX * (3.0 - 2.0 * swGrowX) * (1.0 + ${f(m.peak - 1)} * exp(-swTau / ${f(m.settle)}) * cos(${f(2 * Math.PI / m.wobble)} * swTau));
+  // The bound's height: the throw end, a flutter crest.
+  let swHMax0 = swKerf * ${f(c.height)} * swGrow * ${f((1 + c.throwBias) * (1 + c.flutter))};
+  let swTb = swKerf * ${f(c.thickBase)};
+  let swEnd = abs(swA) - swHalf;
+  let swOut = abs(swU);
+  // The cheap bound: past the slab [0, root + HMax (flare + curl)] across the steepest slope, above HMax, or past an end.
+  let swRadOut = max(swOut - (swKerf * ${f(c.root)} + swHMax0 * ${f(c.flare + c.curl)}), 0.0) / ${f(Math.sqrt(1 + (c.flare + 2 * c.curl) ** 2))};
+  let swLb = max((max(swRadOut, swUp - swHMax0) - swTb) * ${f(c.lipschitz)}, swEnd);
+  if (swHMax0 < 1e-5 || swLb > dNow + 4.0 * kB) { return vec3<f32>(1e9, 0.0, 0.0); }
+  let swTn = clamp(swA / swHalf, -1.0, 1.0);
+  let swProf = 1.0 - swTn * swTn;
+  let swSgn = select(-1.0, 1.0, swU >= 0.0);
+  // Lobes and fingers ALONG the cut (the crown's run round the rim), different on the two sides.
+  let swS0 = swA / swKerf;
+  let swLobe = noise3(vec3<f32>(swS0 * ${f(c.lobeFreq)}, swSgn * 3.7, w.w * 917.0)) * 0.5 + 0.5;
+  let swF = 0.5 + 0.5 * cos(swS0 * ${f(c.fingerFreq)} + swLobe * 3.0 + swSgn * 1.3);
+  let swFlut = 1.0 + live * ${f(c.flutter)} * sin(swAge * ${f(2 * Math.PI * c.flutterHz)} + swS0 * 2.0);
+  let swH = swKerf * ${f(c.height)} * swGrow * swFlut * swProf * (1.0 + ${f(c.throwBias)} * swTn) * mix(${f(c.petalLo)}, 1.0, swLobe) * mix(0.55, 1.0, swF);
+  let swS = clamp(swUp, 0.0, swH);
+  let swT = swS / max(swH, 1e-5);
+  // The root follows the slot's lens edge (the kerf closes to nothing at the tips: prof squared, the cut's taper).
+  let swR0 = swKerf * ${f(c.root)} * swProf * swProf;
+  let swRt = swR0 + swS * ${f(c.flare)} + ${f(c.curl)} * swS * swT;
+  let swSlope = ${f(c.flare)} + ${f(2 * c.curl)} * swT;
+  let swDh = (swOut - swRt) / sqrt(1.0 + swSlope * swSlope);
+  // Thick at the root, thin at the tip, nothing between fingers near the top; and no stub where the wall has no
+  // height (the tips of the slot, the first frames of the rise).
+  let swThick = swKerf * mix(${f(c.thickBase)}, ${f(c.thickTip)}, swT) * mix(1.0, swF, smoothstep(0.35, 0.9, swT)) * min(1.0, swH / (swKerf * 0.25));
+  // Only on the entry side of the slot's plane (a thin limb's far skin grows no wall), and never past the ends.
+  let swBack = -(swAx + swKerf * ${f(c.entrySide)});
+  let swD = max(max((length(vec2<f32>(swDh, swUp - swS)) - swThick) * ${f(c.lipschitz)}, swBack), swEnd);
+  return vec3<f32>(swD, swT, 1.0);
+}`;
+
+/** The term, spliced into applyWounds' CUT branch right before its `continue` (empty when off). Reads w, wCap, wMeta,
+ *  wCut, wFlags, dIn, owner; writes d and near. */
+export function sawTerm(on: boolean = SAW_WALLS): string {
+  if (!on) return '';
+  const c = SAW_WALL;
+  const amp = c.height * SAW_WALL_MOTION.peak * (1 + c.throwBias) * (1 + c.flutter);
+  return /* wgsl */ `
+      // THE SAW'S WALLS (saw-walls.ts; ?saw=plain removes this): splayed lips along a chainsaw's cut.
+      if ((i32(wFlags.x) & 128) != 0) {
+        let swK = wCut.w * ${f(c.blend)};
+        let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), d, swK);
+        d = smin(d, swW.x, swK);
+        // The re-fold pre-scan's own-amp bound: the walls can lower the field by up to their peak height.
+        if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + wCut.w * ${f(amp)}; }
+        if (swW.z > 0.5) { near = 1.0; }
+      }`;
+}
+
+/** Module scope, after applyWounds: the wall, and `sawAtHit` (every sawn cut's wall at the hit point, as crownAtHit):
+ *  x the nearest wall, y its height share there, z the nearest wall of a cut on the hit prim's own part (the stain). */
+export function sawGlobals(on: boolean = SAW_WALLS): string {
+  if (!on) return '';
+  return `\n${SAW_WALL_FN(SAW_WALL, SAW_WALL_MOTION, SAW_AGE)}
+fn sawAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f32> {
+  var best = vec3<f32>(1e9, 0.0, 1e9);
+  let n = i32(gInstWoundCount);
+  for (var i = 0; i < ${MAX_WOUNDS}; i = i + 1) {
+    if (i >= n) { break; }
+    let wFlags = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_FLAGS} + gBand), 0);
+    // A sawn CUT: bits 5 and 7, both.
+    if ((i32(wFlags.x) & 160) != 160) { continue; }
+    let wCap = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_CAP} + gBand), 0);
+    if (length(wCap.xyz) < 0.5) { continue; }
+    let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + gBand), 0);
+    let wMeta = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_META} + gBand), 0);
+    let wCut = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_CUT} + gBand), 0);
+    let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), ${f(CROWN_STAIN)}, 0.0);
+    if (swW.x < best.x) { best = vec3<f32>(swW.xy, best.z); }
+    let swOwn = wFlags.y < 0.5 || (f32(prim) >= wFlags.z && f32(prim) < wFlags.w);
+    if (swOwn && swW.x < best.z) { best.z = swW.x; }
+  }
+  return best;
+}`;
+}
+
+/** Right after the hit (trace.wgsl.ts, where crownHitCapture was): `crwAt` and `crwHit` for the shared wall shading.
+ *  The crown's own text when the saw's walls are off; the saw's alone; or the nearer wall of the two. */
+export function wallHitCapture(crown: CrownMode = CROWN_MODE, saw: boolean = SAW_WALLS): string {
+  if (!saw) return crownHitCapture(crown);
+  const hit = '\n  let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);';
+  if (crown === 'off') return `\n  let crwAt = sawAtHit(p, hitField.w, data, hitBest);${hit}`;
+  return `\n  let crwAtC = crownAtHit(p, hitField.w, data, woundCfg, hitBest);
+  let crwAtS = sawAtHit(p, hitField.w, data, hitBest);
+  let crwAt = vec3<f32>(select(crwAtS.xy, crwAtC.xy, crwAtC.x < crwAtS.x), min(crwAtC.z, crwAtS.z));${hit}`;
+}
