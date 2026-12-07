@@ -18,6 +18,14 @@
 //      meter climbs, and it is on its feet after 1.5 s of saw. Last of the four: it lets the room's zombies walk.
 //   X. RELEASE AND SWITCH: sawRelease winds down to 'idle'; selecting the shotgun hides the saw.
 //   plus THE DEPTH GUARD at every screenshot and zero console errors.
+// THE SAW'S WALLS (milestone 2b, plan docs/superpowers/plans/2026-12-06-chainsaw-m2b-sawn-walls.md Task 6): the page
+//   boots with ?sawage=0.6 (a frozen actor does not age its wounds: without the pin every wall is at age 0, height 0),
+//   and the console is checked RIGHT AFTER BOOT, with the compiler's messages printed: this gate is the first thing
+//   that compiles the walls' WGSL. C and D check the cut is marked sawn and photograph the dry slot from the side as
+//   well; C prints the still frame's median ms before and in the bite (timeDraws: drawn then fenced, no vsync).
+//   SAW_PLAIN=1 boots ?saw=plain instead (the shader text from before the walls): the timing and photo control. Its
+//   photos are written as <name>-plain.png, so the two runs' photos sit side by side.
+//   GATE_QUERY="crown&pom=wound" (env) adds to the page's query (the flag-variant boots).
 // ONLY=R,B (env) runs just those scenarios.
 // Usage (bash, not zsh):
 //   export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
@@ -30,6 +38,11 @@ const VITE = Number(process.argv[2] ?? 5247);
 const CDP = Number(process.argv[3] ?? 9247);
 const OUT = process.env.OUT ?? "docs/dev-notes/2026-12-06-chainsaw/gate";
 const W = Number(process.env.W ?? 1280), H = Number(process.env.H ?? 800);
+const SAW_PLAIN = process.env.SAW_PLAIN === "1";
+/** Pinned wall age (s) for the stills: past the rise and most of the ring (saw-walls.ts SAW_WALL_MOTION). */
+const SAW_AGE = 0.6;
+const QUERY = `seed=1&frozen=1&vhs=off&loader=0&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
+const SUFFIX = SAW_PLAIN ? "-plain" : "";
 const EYE_H = 1.62;
 /** A clipped pixel: any channel at or over this. */
 const CLIP = 250;
@@ -64,6 +77,9 @@ async function openSession(label) {
       consoleEvents.push({ label, type: m.params.type, text: m.params.args.map((a) => a.value ?? a.description ?? "").join(" ") });
     }
     if (m.method === "Runtime.exceptionThrown") consoleEvents.push({ label, type: "exception", text: JSON.stringify(m.params.exceptionDetails).slice(0, 500) });
+    // The browser's own log: where Chrome reports a WGSL compile or pipeline validation error that no script caught.
+    // Network noise (a 404) is not the page's fault and is left out.
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && m.params.entry.source !== "network") consoleEvents.push({ label, type: "error", text: `[log:${m.params.entry.source}] ${m.params.entry.text}` });
   };
   s.send = (method, params = {}) => new Promise((resolve) => { const id = ++s.seq; s.pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
   S = s;
@@ -166,18 +182,18 @@ async function capture(name) {
   await depthGuard(name);
   await evaluate("__sdfGame.setRenderLock(false)");
   const buf = Buffer.from(s.result.data, "base64");
-  if (name) { writeFileSync(`${OUT}/${name}.png`, buf); console.log(`  shot ${OUT}/${name}.png`); }
+  if (name) { writeFileSync(`${OUT}/${name}${SUFFIX}.png`, buf); console.log(`  shot ${OUT}/${name}${SUFFIX}.png`); }
   return Object.assign(decodePng(buf), { buf });
 }
 // ---- Boot the bare ring page, frozen zombies -----------------------------------------------------------
 let centre = [0, 0, 0], pool = [], spare = [], usedZ = new Set();
 async function boot(label) {
   const s = await openSession(label);
-  await send("Page.enable"); await send("Runtime.enable");
+  await send("Page.enable"); await send("Runtime.enable"); await send("Log.enable");
   await fetch(`http://localhost:${CDP}/json/activate/${s.tab.id}`);
   await send("Page.bringToFront");
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `http://localhost:${VITE}/sdf-game.html?seed=1&frozen=1&vhs=off&loader=0` });
+  await send("Page.navigate", { url: `http://localhost:${VITE}/sdf-game.html?${QUERY}` });
   let backend = null;
   for (let i = 0; i < 240 && !backend; i++) { await sleep(500); try { backend = await evaluate("typeof window.__sdfGame === \"object\" ? window.__sdfGame.backend : null"); } catch { backend = null; } }
   if (backend !== "webgpu") die(`[${label}] backend ${backend}, expected webgpu`);
@@ -320,7 +336,31 @@ function profile(img, c, u, v, half, avg) {
 }
 /** Write a crop of the image (centred, w x h) for the notes. */
 function cropOut(img, c, w, h, name) { writeFileSync(`${OUT}/${name}.png`, encodePng(w, h, cropRgb(img, c[0], c[1], w, h))); console.log(`  crop ${OUT}/${name}.png`); }
-const timeDraws = () => evaluate("__sdfGame.timeDraws(120)", 300000);
+const timeDraws = (n = 120) => evaluate(`__sdfGame.timeDraws(${n})`, 300000);
+/** Every error so far: the console's, uncaught exceptions, the browser log's, and the device's uncaptured errors
+ *  (lab-renderer.ts __gpuDiagnostics: validation errors no error scope claimed, which reach no console). */
+async function errorsSoFar() {
+  const errs = consoleEvents.filter((e) => e.type === "error" || e.type === "exception").map((e) => e.text);
+  try { const g = await evaluate("window.__gpuDiagnostics ? { lost: window.__gpuDiagnostics.lost, n: window.__gpuDiagnostics.uncapturedCount, first: window.__gpuDiagnostics.uncaptured.slice(0, 6) } : null");
+    if (g?.lost) errs.push(`[gpu] device lost: ${J(g.lost)}`);
+    for (const u of g?.first ?? []) errs.push(`[gpu uncaptured] ${u.message}`);
+    if (g && g.n > g.first.length) errs.push(`[gpu uncaptured] ... ${g.n - g.first.length} more`);
+  } catch (e) { errs.push(`[gate] could not read __gpuDiagnostics: ${e.message}`); }
+  return errs;
+}
+/** The orbit for the walls' side photos (deg round the body from its front): the walls' height only reads in profile. */
+const SIDE_DEG = 60;
+const yawed = (f, deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [f[0] * c - f[2] * s, 0, f[0] * s + f[2] * c]; };
+/** A dry bite's zombie from the side, after the saw has let go (the player cannot orbit a body with the bar in it):
+ *  the eye `dist` m from the wound, SIDE_DEG round from the body's front. */
+async function sideShot(name, z, dist = BITE_D) {
+  const cut = (await woundsOf(z.id)).find((w) => w.shape === "cut");
+  if (!cut) { note(`${name}: no cut on zombie ${z.id}: the side photo is skipped`); return; }
+  const f = await frontOf(z.id);
+  await look(cut.pos, dist, yawed(f, SIDE_DEG));
+  await stepN(2);
+  await capture(name);
+}
 
 const out = {};
 const actorPhase = async (id) => (await evaluate("__sdfGame.actorList()")).find((q) => q.id === id)?.phase;
@@ -423,6 +463,15 @@ async function sawLoaded() {
 }
 try {
   await boot("saw");
+  // THE COMPILE CHECK, before any scenario: the walls' WGSL (saw-walls.ts) is generated text that nothing but a GPU
+  // boot compiles. A WGSL error is a console error and usually a black body: say so here, with the compiler's lines,
+  // and stop, instead of running eight scenarios against it.
+  {
+    const errs = await errorsSoFar();
+    check(errs.length === 0, `boot: the march compiles ${SAW_PLAIN ? "under ?saw=plain" : "with the saw walls"} (${QUERY}; ${errs.length} console / device errors)`);
+    if (errs.length) { for (const e of errs.slice(0, 12)) console.error(`  shader/console error: ${e}`); die(`boot: ${errs.length} errors before any scenario; the first is above`); }
+  }
+  out.query = QUERY;
   out.renderMode = await evaluate("__sdfGame.renderMode");
   out.torch = await evaluate(`__sdfGame.findObjects("flash|torch", 6)`);
   note(`render mode ${out.renderMode}; torch-ish objects ${J(out.torch)}`);
@@ -508,7 +557,11 @@ try {
     await evaluate("__sdfGame.setBleed(true)");   // the photo is looked at for blood
     // Every bite before this one was made with the bleed off, so the live emitters are this bite's.
     const em0 = (await evaluate("__sdfGame.bleed")).emitters;
-    const st = await holdOn(z, { rise: CHEST_RISE });
+    const st = await holdOn(z, { rise: CHEST_RISE, press: false });
+    // FRAME TIME, a measurement for the notes (no threshold): the still frame drawn then fenced (timeDraws), the chest
+    // filling the view, before the bite (no sawn wound on this body) and, below, with the saw in it.
+    const msIdle = await timeDraws(60);
+    await evaluate("__sdfGame.sawPress()");
     // The first read at the stamp (the start depth), so the wound's growth shows; then the plan's 0.45 s and 0.95 s.
     let first = [], sF = null;
     for (let i = 0; i < 27; i++) {
@@ -542,6 +595,10 @@ try {
     const bl = await evaluate("__sdfGame.bleed");
     out.c.emitters = [em0, bl.emitters]; out.c.droplets = bl.droplets;
     check(bl.emitters - em0 === 1, `C: the cut bleeds as ONE emitter, however many gouts (${em0} -> ${bl.emitters} live emitters after ${s2.biteSec.toFixed(2)} s; ${bl.droplets} droplets)`);
+    const msBite = await timeDraws(60);
+    out.c.frameMs = { idle: +msIdle.toFixed(2), bite: +msBite.toFixed(2) };
+    console.log(`C: frame median ${msIdle.toFixed(2)} ms idle, ${msBite.toFixed(2)} ms in the bite (${SAW_PLAIN ? "?saw=plain" : "walls on"}; timeDraws(60) at ${W}x${H})`);
+    check(late[0]?.sawn === true, `C: the cut is marked sawn (${late[0]?.sawn})`);
     await capture("C-still-bite");
     await letGo();
     const after = (await woundsOf(z.id)).filter((w) => w.shape === "cut");
@@ -549,6 +606,7 @@ try {
     // The slot itself: the same hold on another zombie, the bleed off from before the bite.
     const dry = await dryShot("C-still-bite-dry", { rise: CHEST_RISE }, () => stepN(57), st.dist);
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `C dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
+    if (dry) { check(dry.cuts[0]?.sawn === true, `C dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("C-walls-side-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
@@ -578,11 +636,13 @@ try {
     check(s.cut && s.cut.cuts <= 3, `D: within the bite's cap (${s.cut?.cuts} cuts)`);
     check(s.cut?.cuts === 1 && cuts.length === 1, `D: a drag inside one cut's length is still ONE wound (${s.cut?.cuts} cuts, ${cuts.length} cut wounds)`);
     check(open && Math.abs(open.kerf - 0.035) < 1e-6, `D: at this length the slot is the saw's full kerf (${open?.kerf}, half-length ${open?.radius?.toFixed(3)} m)`);
+    check(open?.sawn === true, `D: the cut is marked sawn (${open?.sawn})`);
     await capture("D-dragged-bite");
     await letGo();
     // The slot itself: the same drag on another zombie, the bleed off from before the bite.
     const dry = await dryShot("D-dragged-bite-dry", { aim: [0, D_AIM_Y0] }, async () => { await stepN(21); await drag(); }, st.dist);
     if (dry) check(dry.cuts.length === 1 && dry.bleed.droplets === 0 && dry.emittersAdded <= 0, `D dry: one cut and no blood spawned (${dry.cuts.length} cut, ${dry.bleed.droplets} droplets, ${dry.emittersAdded} emitters added)`);
+    if (dry) { check(dry.cuts[0]?.sawn === true, `D dry: the cut is marked sawn (${dry.cuts[0]?.sawn})`); await sideShot("D-walls-side-dry", dry.z); }
     await evaluate("__sdfGame.setBleed(false)");   // as booted, for the scenarios after
   }
 
@@ -732,11 +792,12 @@ try {
     check(h.rig.visible === false, `X: holstered, the saw is hidden (${h.rig.visible})`);
     check(await evaluate("__sdfGame.sawPress()") === false, "X: a press off its slot does not take");
   }
+  out.errors = await errorsSoFar();
 } finally { closeSession(S); }
 { const k = depthGuardControl(); check(depthGuardControlOk(k), depthGuardControlLine(k)); }
 check(depthGuardOk(DEPTH), depthGuardLine(DEPTH));
-const errs = consoleEvents.filter((e) => e.type === "error" || e.type === "exception");
-check(errs.length === 0, `zero console errors or exceptions (${errs.length}${errs.length ? ": " + J(errs.slice(0, 3)) : ""})`);
+const errs = out.errors ?? consoleEvents.filter((e) => e.type === "error" || e.type === "exception").map((e) => e.text);
+check(errs.length === 0, `zero console errors, exceptions or device errors (${errs.length}${errs.length ? ": " + J(errs.slice(0, 3)) : ""})`);
 console.log(`\nsummary: ${J(out)}`);
 console.log(`\n${results.length} checks, ${failures} failed`);
 for (const r of results) console.log(r);
