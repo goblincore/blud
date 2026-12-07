@@ -25,7 +25,7 @@
 import { ROW_REST_A } from '../../../layout';
 import type { PomMode } from '../../../pom-flag';
 import { restRotation } from './body-pom.wgsl';
-import { CROWN_MODE } from '../../../crown-flag';
+import { WALL_SHADE_MODE } from '../../../saw-walls';
 import { WOUND_RELIEF, woundReliefName, type WoundRelief, type WoundReliefName } from '../../../wound-relief';
 
 /** Linear steps of the wall trace. */
@@ -54,7 +54,7 @@ export const WOUND_RELIEF_NAME: WoundReliefName = (() => {
 })();
 
 /** The block, or nothing unless `?pom=wound`; its relief is the preset's. */
-export function woundPomBlock(mode: PomMode, preset: WoundReliefName = WOUND_RELIEF_NAME, crown = CROWN_MODE !== 'off'): string {
+export function woundPomBlock(mode: PomMode, preset: WoundReliefName = WOUND_RELIEF_NAME, crown = WALL_SHADE_MODE !== 'off'): string {
   if (mode !== 'wound') return '';
   const r: WoundRelief = WOUND_RELIEF[preset];
   const D = f(r.depth);

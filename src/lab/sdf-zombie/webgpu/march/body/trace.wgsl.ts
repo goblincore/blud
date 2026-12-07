@@ -25,7 +25,8 @@ import { TISSUE_BLOCK } from './blocks/post/tissue.wgsl';
 import { CUT_FACE_BLOCK } from './blocks/post/cut-face.wgsl';
 import { woundPomBlock } from './blocks/post/wound-pom.wgsl';
 import { POM_MODE } from '../pom-flag';
-import { CROWN_MODE, crownColour, crownHitCapture } from '../crown-flag';
+import { crownColour } from '../crown-flag';
+import { WALL_SHADE_MODE, wallHitCapture } from '../saw-walls';
 import { ORGAN_BLOCK } from './blocks/post/organ.wgsl';
 import { MOTTLE_BLOCK } from './blocks/post/mottle.wgsl';
 import { BODY_GRAIN_BLOCK } from './blocks/post/body-grain.wgsl';
@@ -407,7 +408,7 @@ export const MARCH_TRACE_POST = /* wgsl */ `  if (!hit) {
   let debugSteps = gDebugSteps;
   let debugPrims = gDebugPrims;
 
-  let p = camPos + rd * t;${afterHitStop(30, 'baseColor + p * 0.0')}${crownHitCapture(CROWN_MODE)}
+  let p = camPos + rd * t;${afterHitStop(30, 'baseColor + p * 0.0')}${wallHitCapture()}
 ${SPLIT_HIT_BLOCK}
 ${PRIM_MATERIAL_BLOCK}
 ${SHADING_NORMAL_BLOCK}${afterHitStop(31, 'n')}
@@ -427,7 +428,7 @@ ${BODY_NORMAL_BLOCK}
 
 ${GORE_BLOCK}
 
-${SOLDIER_MEAT_BLOCK}${crownColour(CROWN_MODE)}
+${SOLDIER_MEAT_BLOCK}${crownColour(WALL_SHADE_MODE)}
 
 ${PAINT_CHAR_BLOCK}
 

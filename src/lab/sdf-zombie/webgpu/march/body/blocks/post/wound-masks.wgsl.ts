@@ -5,7 +5,8 @@
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 import { SPLIT_SHADE } from '../../../../../head-split';
 import { WOUND_VOL } from '../../../wound-volume-flag';
-import { CROWN_MODE, crownMask } from '../../../crown-flag';
+import { crownMask } from '../../../crown-flag';
+import { WALL_SHADE_MODE } from '../../../saw-walls';
 
 export const WOUND_MASKS_BLOCK = /* wgsl */ `  gWoundShadePrim = select(-1.0, f32(hitBest), hitBest >= 0 && hitBest < i32(gInstCounts.x));
   // The cut mask's back-facing gate takes the SMOOTH normal (nSmooth, SKIN_NORMAL): pore noise in n speckled its edge.
@@ -30,7 +31,7 @@ ${WOUND_VOL ? `  // THE BAKED WOUND VOLUME (wound-volume-flag.ts): a crater that
   if (cutFace > 0.0) {
     wmBoth = vec3<f32>(max(wmBoth.xy, vec2<f32>(cutFace)), wmBoth.z * (1.0 - cutFace));
   }
-${crownMask(CROWN_MODE)}  let wm = wmBoth.x;      // colouring / wet / cavity shading
+${crownMask(WALL_SHADE_MODE)}  let wm = wmBoth.x;      // colouring / wet / cavity shading
   let wmRim = wmBoth.y;   // fresnel fade, covers the lip
   let wmCav = wmBoth.z;   // cavity-ness: only wounds whose flags row opened one
   let detailAmp = surfCfg2.y * (1.0 - max(gloss, metal));

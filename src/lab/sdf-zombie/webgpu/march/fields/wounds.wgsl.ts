@@ -14,6 +14,7 @@ import { WG_CELL_MAX } from '../../../wound-grid';
 import { WG_FUNCTIONS, WG_LOOKUP, wgLoopHead, wgNext } from './wound-grid.wgsl';
 import { SPLIT_ABL, ablWgsl } from '../../split-ablate';
 import { CROWN_MODE, crownGlobals, crownReachWgsl, crownTerm } from '../crown-flag';
+import { sawGlobals, sawTerm } from '../saw-walls';
 
 // TORN LIPS (flail, spec §14.2, 2026-09-29). A wound whose flags.x integer part has
 // bit 3 (value 8, zombie-gpu.ts WOUND_FLAG.tear) is TORN: its ragged outline gains
@@ -235,7 +236,7 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
         let offKerf = smoothstep(kerfS, kerfS + lipW, abs(cu));
         let nearSkin = 1.0 - smoothstep(0.0, nearBand, cs);
         d = d - cutAmp * exp(-lx * lx) * cutRim * offKerf * nearSkin;
-      }
+      }${sawTerm()}
       continue;
     }
     // Bounded torso preview: a fixed sphere recipe, with its owner's depth
@@ -304,7 +305,7 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     d = d - exp(-x * x) * amp * rimLocal;${crownTerm(CROWN_MODE)}
   }
   return vec2<f32>(d, near);
-}${crownGlobals(CROWN_MODE)}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
+}${crownGlobals(CROWN_MODE)}${sawGlobals()}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
 // Per-map ownership selection. 0 keeps the original whole-body carve;
 // a positive cluster id restricts the independent limb field below.
 var<private> gWoundCluster: f32 = 0.0;

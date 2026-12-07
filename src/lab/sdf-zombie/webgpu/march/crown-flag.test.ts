@@ -26,9 +26,12 @@ describe('crown flag', () => {
     expect(APPLY_WOUNDS).not.toContain('crownWall');
     expect(APPLY_WOUNDS).not.toContain('crw');
     expect(APPLY_WOUNDS).toContain('let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + slack;');
-    expect(MARCH_TRACE_POST).not.toContain('crwHit');
-    expect(SHADING_NORMAL_BLOCK).not.toContain('crwHit');
-    expect(WOUND_MASKS_BLOCK).not.toContain('crwHit');
+    // crwHit itself is in the default text since 2026-12-06: the saw's walls (saw-walls.ts, on by default) share the
+    // crown's shading hooks through WALL_SHADE_MODE. The crown's own test of the hit is still absent.
+    expect(MARCH_TRACE_POST).not.toContain('crownAtHit');
+    expect(MARCH_TRACE_POST).toContain('let crwAt = sawAtHit(');
+    expect(SHADING_NORMAL_BLOCK).toContain('if (crwHit) { ngValid = false; }');
+    expect(WOUND_MASKS_BLOCK).toContain('if (crwHit && dot(n, rd) > 0.0) { n = -n; }');
     for (const s of [crownTerm('off'), crownGlobals('off'), crownHitCapture('off'), crownMask('off'), crownColour('off')]) {
       expect(s).toBe('');
     }

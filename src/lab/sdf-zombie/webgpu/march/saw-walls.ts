@@ -15,6 +15,7 @@
 // No CPU mirror of the field: traces and hits ignore the walls, as they ignore a crown. The shading (two-sided
 // normal, the wound's deep colour, the stain) is the crown's, shared through WALL_SHADE_MODE.
 import { MAX_WOUNDS } from '../../damage';
+import { CUT_NEAR } from '../../cut-wound';
 import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_CUT, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
 import { CROWN_MODE, CROWN_STAIN, crownHitCapture, type CrownMode } from './crown-flag';
 
@@ -147,7 +148,8 @@ const SAW_WALL_FN = (c: typeof SAW_WALL, m: typeof SAW_WALL_MOTION, age: number 
 }`;
 
 /** The term, spliced into applyWounds' CUT branch right before its `continue` (empty when off). Reads w, wCap, wMeta,
- *  wCut, wFlags, dIn, owner; writes d and near. */
+ *  wCut, wFlags, dIn, owner; writes d and near (the cut's soft near value: wounds.wgsl.test.ts pins that the cut branch
+ *  never reports a crater's 1). */
 export function sawTerm(on: boolean = SAW_WALLS): string {
   if (!on) return '';
   const c = SAW_WALL;
@@ -160,7 +162,9 @@ export function sawTerm(on: boolean = SAW_WALLS): string {
         d = smin(d, swW.x, swK);
         // The re-fold pre-scan's own-amp bound: the walls can lower the field by up to their peak height.
         if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + wCut.w * ${f(amp)}; }
-        if (swW.z > 0.5) { near = 1.0; }
+        // The cut's SOFT near zone (cut-wound.ts CUT_NEAR), not a crater's 1: a wall only lowers the field, as a lip
+        // does, so the march steps plain there and mapBody's inside-flesh fold stays off.
+        if (swW.z > 0.5) { near = max(near, ${f(CUT_NEAR)}); }
       }`;
 }
 

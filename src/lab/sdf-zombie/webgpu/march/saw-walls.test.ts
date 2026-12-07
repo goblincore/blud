@@ -7,6 +7,7 @@ import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
 import { SAW_WALL, SAW_WALL_MOTION, sawAgeOverride, sawGlobals, sawTerm, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture } from './saw-walls';
 import { ROW_WOUND_CUT, ROW_WOUND_FLAGS } from './layout';
 import { crownHitCapture } from './crown-flag';
+import { APPLY_WOUNDS, MARCH_TRACE_POST } from '../march.wgsl';
 
 describe('the saw walls flag', () => {
   it('is on unless ?saw=plain', () => {
@@ -85,5 +86,18 @@ describe('the generated WGSL', () => {
     const names = [...(sawTerm(true) + sawGlobals(true)).matchAll(/\b(?:let|var) (\w+)/g)].map(m => m[1]!);
     expect(names.length).toBeGreaterThan(10);
     for (const n of names) expect(n.startsWith('sw') || n === 'best' || n === 'i' || n === 'n' || n.startsWith('w'), n).toBe(true);
+  });
+});
+
+describe('spliced into the march (the default build)', () => {
+  it('the cut branch blends the walls in before it continues, and the wall is defined after applyWounds', () => {
+    const at = APPLY_WOUNDS.indexOf('THE SAW\'S WALLS');
+    expect(at).toBeGreaterThan(APPLY_WOUNDS.indexOf(`& 32) != 0`));
+    expect(APPLY_WOUNDS.indexOf('continue;', at)).toBeGreaterThan(at);
+    expect(APPLY_WOUNDS).toContain('fn sawWall(');
+  });
+  it('the trace reads the walls at the hit', () => {
+    expect(MARCH_TRACE_POST).toContain('sawAtHit(');
+    expect(MARCH_TRACE_POST).toContain('if (crwHit)');
   });
 });
