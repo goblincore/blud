@@ -6,7 +6,7 @@
 // (blood-sim.ts spawnImpactGout), a mist cloud (impact-mist.ts), the splash layer's small droplets, and the
 // marks the baked burst leaves on the floor. A BloodMix says which of them, and how much of each. The lab
 // (webgpu/blood-compare-main.ts) plays one recipe on its test hit so combinations can be judged by eye; the
-// game does not read this yet.
+// game plays them behind a switch that is off by default (blood-mix-hit.ts, webgpu/game-blood-mix.ts).
 
 export type BloodMixSheets = 'off' | 'single' | 'heavy';
 export type BloodMixSpray = 'off' | 'pellet' | 'slug' | 'stump';
