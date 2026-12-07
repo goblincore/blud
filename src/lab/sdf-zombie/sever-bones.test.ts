@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildBody } from './build-body';
 import { compileBlob } from './blob-compile';
 import { parseBlob } from './blob-parse';
-import { severDistal } from './sever';
-import { chainOrder } from './connectivity';
-import { dot, sub } from './vec';
+import { severDistal, splitBonesAtPlane } from './sever';
+import { chainOrder, jointPoint } from './connectivity';
+import { dot, len, sub } from './vec';
+import type { Vec3 } from './types';
 import src from './characters/zombie.blob?raw';
 
 describe('severDistal splits bones at the cut (bone tubes)', () => {
@@ -40,4 +41,26 @@ describe('severDistal splits bones at the cut (bone tubes)', () => {
     const after = (r.body.bonePrims ?? []).filter(b => b.cluster === ci && !b.dead).length + r.chunk.bones.length;
     expect(after).toBeGreaterThanOrEqual(before);
   });
+});
+
+describe('splitBonesAtPlane', () => {
+  const body = buildBody(compileBlob(parseBlob(src)));
+  for (const limb of ['armL', 'legR', 'head'] as const) for (const at of [1, 2]) {
+    it(`matches what severDistal does to the bones (${limb}, from chain prim ${at})`, () => {
+      const cluster = body.clusters.find(c => c.limb === limb)!;
+      const order = chainOrder(body, cluster);
+      const viaSever = severDistal(body, { limb, fromPrim: order[at]! });
+      const prox = body.prims[order[at - 1]!]!, dist = body.prims[order[at]!]!;
+      const joint = jointPoint(prox, dist);
+      // The normal exactly as severDistal forms it (component over length): the cut point of a spanning bone is
+      // compared to the last bit.
+      const raw = sub([(dist.a[0] + dist.b[0]) / 2, (dist.a[1] + dist.b[1]) / 2, (dist.a[2] + dist.b[2]) / 2], joint);
+      const n: Vec3 = [raw[0] / len(raw), raw[1] / len(raw), raw[2] / len(raw)];
+      const split = splitBonesAtPlane(body, body.clusters.indexOf(cluster), joint, n);
+      expect(viaSever.chunk.bones.length).toBeGreaterThan(0);
+      expect(split.body).toEqual(viaSever.body.bonePrims);
+      expect(split.chunk).toEqual(viaSever.chunk.bones);
+      expect(split.sourceBoneIndices).toEqual(viaSever.chunk.sourceBoneIndices);
+    });
+  }
 });
