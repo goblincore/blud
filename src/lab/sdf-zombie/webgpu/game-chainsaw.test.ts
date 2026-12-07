@@ -31,7 +31,7 @@ vi.mock('../cut-wound', async (importOriginal) => ({
 const made: { dispose(): void }[] = [];
 afterEach(() => { for (const r of made.splice(0)) r.dispose(); });
 
-function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw') {
+function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps['flesh']) {
   let nextId = 1;
   /** `takes: false`: the body takes no wound (a melting one: blast leaves the wound without an event id). */
   const mk = (id: number) => {
@@ -66,7 +66,7 @@ function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw') {
   const traceMelee = vi.fn((o: Vec3, d: Vec3, reach: number) =>
     body.on && body.d <= reach ? { actorId: body.id, hit: [o[0] + d[0] * body.d, o[1] + d[1] * body.d, o[2] + d[2] * body.d] as Vec3 } : { actorId: -1, hit: null });
   const bleed = vi.fn();
-  const deps: ChainsawDeps = { eye: () => view.eye, aimDir: () => view.aim, traceMelee, bleed };
+  const deps: ChainsawDeps = { eye: () => view.eye, aimDir: () => view.aim, traceMelee, bleed, ...(flesh ? { flesh } : {}) };
   const saw = createChainsawHarness(ctx as unknown as GameContext, deps);
   made.push(saw);
   const ticks = (n: number, dt = 1 / 60) => { for (let i = 0; i < n; i++) saw.tick(dt); };
@@ -576,5 +576,42 @@ describe('chainsaw harness: blood on the saw', () => {
     const f = fixture();
     f.saw.setBlood(2); expect(f.saw.debug().blood).toBe(1);
     f.saw.setBlood(-1); expect(f.saw.debug().blood).toBe(0);
+  });
+});
+
+describe('chainsaw harness: flesh off the cut', () => {
+  it('throws on its clock while a cut is open, from the bar\'s contact along the chain, and stops with the bite', () => {
+    const flesh = vi.fn();
+    const h = fixture('chainsaw', flesh);
+    h.saw.press();
+    for (let i = 0; i < 120; i++) h.saw.tick(1 / 60);
+    const n = flesh.mock.calls.length;
+    expect(n).toBeGreaterThanOrEqual(7);       // 2 s at 0.22 s, the first early
+    expect(n).toBeLessThanOrEqual(10);
+    const [actor, wound, point, chain] = flesh.mock.calls[0]!;
+    expect(actor.id).toBe(h.saw.debug().cut!.actorId);
+    expect(wound.sawn).toBe(true);
+    expect(point).toHaveLength(3);
+    expect(Math.hypot(chain[0], chain[1], chain[2])).toBeCloseTo(1, 3);
+    // Every throw of one cut is of the SAME wound object (the cut's identity for blood), as the gouts are.
+    for (const c of flesh.mock.calls) expect(c[1]).toBe(wound);
+    expect(h.saw.debug().fleshThrown).toBe(n);
+    h.saw.release();
+    for (let i = 0; i < 60; i++) h.saw.tick(1 / 60);
+    expect(flesh.mock.calls.length).toBe(n);
+  });
+  it('throws nothing with no dep', () => {
+    const h = fixture();
+    h.saw.press();
+    for (let i = 0; i < 60; i++) h.saw.tick(1 / 60);
+    expect(h.saw.debug().fleshThrown).toBe(0);
+  });
+  it('a body that takes no wound throws none', () => {
+    const flesh = vi.fn();
+    const h = fixture('chainsaw', flesh);
+    h.actor.takes = false;
+    h.saw.press();
+    for (let i = 0; i < 120; i++) h.saw.tick(1 / 60);
+    expect(flesh).not.toHaveBeenCalled();
   });
 });

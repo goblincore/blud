@@ -346,7 +346,7 @@ import { gateRefineTwin, woundStreamId } from './game-wound-streams';
 import { describeRecordedWound, neutralInput, placeFromDemo, readInputFrame, updateDemoHud } from './game-demo-record';
 import { applyMouseDelta } from './game-player-input';
 import { setLoader } from './game-loader-status';
-import { registerBleed, registerCutBleed, stepGutRopes } from './game-bleed';
+import { registerBleed, registerCutBleed, stepGutRopes, throwSawFlesh } from './game-bleed';
 import { headPopDebris } from '../head-pop';
 import { demoRecordStop } from './game-demo-save';
 import { traceSimState } from './game-sim-state';
@@ -3454,6 +3454,8 @@ async function main() {
     eye: () => eyeOf(ctx.player.player), aimDir: withCtx(ctx, aimDir), traceMelee: withCtx(ctx, traceMeleeHitFrom),
     // A saw cut's blood: the cut's own gouts along the slot (registerCutBleed), thrown the way the chain runs.
     bleed: (a, w, point, incoming) => registerCutBleed(ctx, a, w, 'slug', { point, incoming }),
+    // Flesh off the cut: torn meat in the saw's own pool (game-bleed throwSawFlesh).
+    flesh: (a, w, point, chain) => { throwSawFlesh(ctx, a, w, point, chain); },
   });
   // WEAPON SLOT 1 (the spike flail, game-flail.ts): its own rig on aimRig.
   ctx.weapon.flail = createFlail(ctx, {

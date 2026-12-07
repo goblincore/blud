@@ -32,7 +32,7 @@ import { rotateYaw } from '../gait';
 import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
-import { SAW_CALIBRE, SAW_CUT, biteSeg, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
+import { SAW_CALIBRE, SAW_CUT, SAW_FLESH, biteSeg, fleshDue, growBite, openBite, type SawBite, type SawSample } from './saw-cut';
 import { makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
 import { FLAIL_BLOOD_LOOK } from './game-flail';
 
@@ -83,6 +83,9 @@ export interface ChainsawDeps {
   traceMelee: SawTrace;
   /** Blood for a saw cut at the bar's contact: `incoming` is the way the chain runs there (game-bleed registerCutBleed). */
   bleed(a: ZombieActor, wound: Wound, point: Vec3, incoming: Vec3): void;
+  /** One throw of flesh off the open cut `wound` at the bar's contact; `chain` is the way the chain runs there
+   *  (game-bleed throwSawFlesh). Absent: none. */
+  flesh?(a: ZombieActor, wound: Wound, point: Vec3, chain: Vec3): void;
 }
 
 export interface ChainsawDebug {
@@ -102,6 +105,8 @@ export interface ChainsawDebug {
   biteSec: number;
   /** Blood on the bar and chain, 0 clean to 1 soaked (saw-blood.ts). */
   blood: number;
+  /** Flesh throws asked of the dep since boot. */
+  fleshThrown: number;
   /** Where the drawn saw is (world, gate readback only), whether the GLB is in, and how many hands are on it. */
   rig: { grip: Vec3; tip: Vec3; visible: boolean; glb: boolean; hands: number };
 }
@@ -357,6 +362,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let swapEnds: boolean | null = null, swapLatched = false;
   /** The body on the bar: the bite's age, the time since its last beat and gout, the next shake's sign, the heavy beat spent. */
   let biteSec = 0, sinceBeat = 0, sinceGout = 0, beatSign = 1, heavyDone = false;
+  /** The flesh clock (saw-cut.ts fleshDue): seconds since the open cut's last throw, and the throws asked since boot. */
+  let sinceFlesh = 0, fleshThrown = 0;
   /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
   let biteActor = -1, sinceContact = Infinity;
   /** The saw may act: the live slot, settled, the loop not blocking input, no scripted sequence (the axe's gate). */
@@ -427,6 +434,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (w.eventId === undefined) return;   // the body took nothing (it is melting): no cut to count, bleed or report
     cutWound = w; cutId = w.eventId; bleedKey = w;
     biteCuts++; cutsTotal++; sinceGout = 0;
+    sinceFlesh = SAW_FLESH.everySec - SAW_FLESH.firstSec;
     deps.bleed(a, w, c.point, c.chain);
     ctx.telemetry.telemetry.event('saw-cut', { actor: a.id, cuts: biteCuts });
   }
@@ -476,6 +484,12 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (sinceGout >= SAW_CUT.goutSec) {
       sinceGout %= SAW_CUT.goutSec;
       deps.bleed(a, bleedKey, c.point, c.chain);
+    }
+    // Flesh off the cut, on its own clock (armed in writeCut when the cut is stamped).
+    if (deps.flesh) {
+      const due = fleshDue(sinceFlesh, dt);
+      sinceFlesh = due.since;
+      for (let i = 0; i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
     }
   }
 
@@ -555,7 +569,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
           actorId: bite!.actorId, eventId: cutId, depth: s.depth,
           len: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]), normal: cutNormal, cuts: biteCuts,
         }; })() : null,
-        cutsTotal, biteSec, blood: blood.level,
+        cutsTotal, biteSec, blood: blood.level, fleshThrown,
       };
     },
     dispose() {
