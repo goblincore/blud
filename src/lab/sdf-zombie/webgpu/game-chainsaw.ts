@@ -69,10 +69,14 @@ export const SAW_BLOOD_LOOK = {
    *  The saw's own, not the flail's 0.08 and 1: the bar is a flat plate seen at a grazing angle, and a film that
    *  smooth mirrored the env map's lamps over all of it (a white bar, no red). `envKeep` is an occlusion, so it dims
    *  the ambient light on the red as well as the reflection over it: at 0.1 the bar came out the engine paint's own
-   *  dark maroon. */
-  roughness: 0.3, envKeep: 0.2,
-  /** The albedo scale on FLAIL_BLOOD_LOOK.color (the flail's is 0.5: under the saw's lights that read brown). */
-  albedo: 0.9,
+   *  dark maroon. The bar's face is edge-on to the torch, so nearly all its light IS the env map's: the grey over the
+   *  red goes with `envKeep`, the red with `envKeep` x `albedo`, and the pair is tuned together (0.2 and 0.9 put
+   *  about RGB 92,70,70 on screen, a maroon near the paint's; 0.12 and 3.0 about 107,55,55, 2026-12-07). Dimming the
+   *  env map alone (an `envNode` in place of the `aoNode`) measured the same as the occlusion: not kept. */
+  roughness: 0.3, envKeep: 0.12,
+  /** The albedo scale on FLAIL_BLOOD_LOOK.color (the flail's is 0.5: under the saw's lights that read brown). Over 1
+   *  on purpose: that colour is a dark linear 0.2 red, and 3.0 makes it 0.59, 0.012, 0.015, still an albedo. */
+  albedo: 3.0,
 } as const;
 
 export interface ChainsawDeps {

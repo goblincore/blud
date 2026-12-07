@@ -657,10 +657,10 @@ try {
 
   // -------- K. blood on the bar and the chain.
   if (run("K")) {
-    // Measured 2026-12-07 (SAW_BLOOD_LOOK as committed): 0.27 clean, 13.38 soaked.
-    const K_RED_MARGIN = 8;
-    // At rest the bar is edge-on and what shows is mostly the chain. Measured 2026-12-07: -9.83 clean, -5.73 soaked.
-    const K_REST_MARGIN = 2;
+    // Measured 2026-12-07 (SAW_BLOOD_LOOK as committed: albedo 3.0, envKeep 0.12): 0.63 clean, 33.68 soaked.
+    const K_RED_MARGIN = 16;
+    // At rest the bar is edge-on and what shows is mostly the chain. Measured the same day: -9.83 clean, -0.28 soaked.
+    const K_REST_MARGIN = 4;
     const blood = async () => (await evaluate("__sdfGame.saw()")).blood;
     note(`K: blood ${(await blood()).toFixed(3)} on the bar from the bites before`);
     await evaluate("__sdfGame.sawSetBlood(0)");
