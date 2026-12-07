@@ -368,6 +368,7 @@ import { createFaceSeams } from './game-seams-face';
 import { EARLYZ_FLAG } from './earlyz/flag';
 import { bootEarlyz, applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earlyz-boot';
 import { ensureImpactSplashLayer } from './game-wound-vfx';
+import { setBloodMix } from './game-blood-mix';
 import { laySpriteBench, sizeSdfLayer } from './game-render-controls';
 import { withCtx } from './game-context';
 import { crowdTypeFor } from './game-crowd-types';
@@ -1496,7 +1497,10 @@ async function main() {
   //   ?goosheets=1        experimental stream-grid sheets
   //   ?impactsplash=1     SUPPLEMENTARY procedural impact crown on top of the
   //                       existing slug gout (does not replace it)
-  // Live equivalents: __sdfGame.setGooCandidate, __sdfGame.setImpactSplash.
+  //   ?bloodmix=1         the blood mix: baked burst + mist + droplets per hit
+  //                       (game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
+  // Live equivalents: __sdfGame.setGooCandidate, __sdfGame.setImpactSplash,
+  // __sdfGame.setBloodMix.
   ctx.goo.reconstruction = 'smooth';
   ctx.goo.connectionsEnabled = false;
   ctx.goo.strandsEnabled = true;
@@ -5380,6 +5384,12 @@ async function main() {
     // is independent of the goo candidates above.
     ctx.panels.impactSplashEnabled = gooCandidateBoot.get('impactsplash') === '1';
     if (ctx.panels.impactSplashEnabled) ensureImpactSplashLayer(ctx);
+    // BLOOD MIX boot flag (game-blood-mix.ts): ?bloodmix=1 plays a recipe per hit kind, ?bloodmix=<recipe name>
+    // that one recipe for every hit. Absent: nothing is created or fetched. Combines with ?surfaceblood=1.
+    const bloodMixBoot = gooCandidateBoot.get('bloodmix');
+    if (bloodMixBoot) {
+      try { setBloodMix(ctx, bloodMixBoot); } catch (err) { console.warn('[sdf-game] ?bloodmix ignored:', err); }
+    }
 
     // Live tuning panel (owner ask, 2026-08-31: "add a ui i can tune the goo
     // manually"). The look is a five-knob family found by sweeping two at a

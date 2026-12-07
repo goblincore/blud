@@ -12,6 +12,8 @@ import * as THREE from 'three/webgpu';
 import { clampFovDeg } from './fisheye';
 import { applySdfScale, applyViewmodelFovScale, enableTrainedUpscale, fisheyeReport, sizeSdfLayer, updateUpscaleAbLabel } from './game-render-controls';
 import { ensureImpactSplashLayer } from './game-wound-vfx';
+import { bloodMixReport, setBloodMix } from './game-blood-mix';
+import type { BloodMixInput } from '../blood-mix';
 import { shellAmpOf } from './game-hit-trace';
 import { impactSplashPresets, impactSplashProfiles, resolveImpactSplashProfile, type ImpactSplashProfile, type ImpactSplashWeapon } from './impact-splash-profiles';
 import { UPSCALE_SCALE, parseUpscaleConfig } from './upscale/upscale-model';
@@ -47,7 +49,7 @@ export function createRenderQualitySeams(ctx: GameContext) {
       }
       if (o.enabled !== undefined) ctx.panels.impactSplashEnabled = o.enabled;
       if (ctx.panels.impactSplashEnabled) ensureImpactSplashLayer(ctx);
-      ctx.panels.impactSplashLayer?.setVisible(ctx.panels.impactSplashEnabled);
+      ctx.panels.impactSplashLayer?.setVisible(ctx.panels.impactSplashEnabled || ctx.panels.bloodMix.enabled);
       return {
         enabled: ctx.panels.impactSplashEnabled,
         available: ctx.panels.impactSplashLayer !== null,
@@ -55,6 +57,17 @@ export function createRenderQualitySeams(ctx: GameContext) {
         events: ctx.panels.impactSplashLayer?.eventCount ?? 0,
       };
     },
+    /**
+     * BLOOD MIX (2026-12-07; game-blood-mix.ts, ../blood-mix.ts). OFF unless this is called or ?bloodmix=1 is
+     * present. `true`: every blood hit plays the recipe for its situation (a pellet, a solid hit, a stump) through
+     * the splash layer's baked sheets, with its mist and small droplets, and the recipe's spray replaces that
+     * hit's usual gout. A recipe's name ('pellet', 'slug', 'stump', 'sheets-only'), a partial recipe object or
+     * either as JSON: that one recipe for every hit. `false` / 'off': back to the shipped blood. The baked
+     * burst's landings become surface stains when `?surfaceblood=1` / setSurfaceBlood(true) is on, floor splats
+     * otherwise. Returns the state; throws on a recipe it cannot read.
+     */
+    setBloodMix: (value: boolean | string | BloodMixInput | null = true) => setBloodMix(ctx, value),
+    bloodMixState: () => bloodMixReport(ctx),
     /** The outer-hull shell march (shell-hull-outer.ts). Ships ON —
      *  owner-passed 2026-08-31 after the stale-hull mask fix; -40%/-54%
      *  frame time at real-render parity. This is the kill switch. */

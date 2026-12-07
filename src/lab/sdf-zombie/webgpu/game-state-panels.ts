@@ -19,6 +19,8 @@ import type { ImpactSplashLayer } from './impact-splash';
 import type { ShutterGameLayer } from './shutter-game-layer';
 import type { ShutterPanel } from './shutter-panel';
 import type { BulletTimePanel } from './bullet-time-panel';
+import type { BloodMixSwitch } from '../blood-mix-hit';
+import type { BloodMixPending } from './game-blood-mix';
 
 export interface PanelsState {
   /** The goo tuning panel (goo-panel.ts). Created during init. */
@@ -37,6 +39,16 @@ export interface PanelsState {
   impactSplashEnabled: boolean;
   /** Lazily created on first use by `ensureImpactSplashLayer`. */
   impactSplashLayer: ImpactSplashLayer | null;
+  /** The blood mix switch (game-blood-mix.ts); off unless `?bloodmix=1` or `__sdfGame.setBloodMix`. */
+  bloodMix: BloodMixSwitch;
+  /** Blood mix hits whose baked pieces have not all landed yet. Empty with the switch off. */
+  bloodMixPending: BloodMixPending[];
+  /** Blood mix landings laid since boot, by where they went (a readout, nothing reads it back). */
+  bloodMixLaid: { stains: number; splats: number; missed: number };
+  /** Blood mix bursts played since boot, by recipe name ('custom' for an edited one). A readout. */
+  bloodMixTally: Record<string, number>;
+  /** The count of blood mix hits so far: salts each burst's seed so one wound hit twice gives two bursts. */
+  bloodMixHits: number;
   /** Selective shutter blur layer over the blood goo. */
   shutterGame: ShutterGameLayer | null;
   /** The shutter blur tuning panel (shutter-panel.ts). */
@@ -58,6 +70,11 @@ export function makePanelsState(): PanelsState {
     hidden: false,
     impactSplashEnabled: false,
     impactSplashLayer: null,
+    bloodMix: { enabled: false, override: null },
+    bloodMixPending: [],
+    bloodMixLaid: { stains: 0, splats: 0, missed: 0 },
+    bloodMixTally: {},
+    bloodMixHits: 0,
     shutterGame: null,
     shutterPanel: null,
     bulletTimePanel: null,
