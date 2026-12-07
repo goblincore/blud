@@ -1,8 +1,10 @@
 # scripts/blood-sheet-bake.py
 #
-# BLOOD SHEET BAKE (spec docs/superpowers/specs/2026-12-07-blood-sheet-flipbooks-design.md). Simulates one burst of
-# liquid in Blender, renders every flipbook frame from the SIDE and from the FRONT, and packs each view into the atlas
-# the game plays (src/lab/sdf-zombie/blood-sheet-cards.ts reads the sidecar):
+# BLOOD SHEET BAKE (spec docs/superpowers/specs/2026-12-07-blood-sheet-flipbooks-design.md). Makes one burst of liquid
+# in Blender, renders every flipbook frame from the SIDE and from the FRONT, and packs each view into the atlas the
+# game plays (src/lab/sdf-zombie/blood-sheet-cards.ts reads the sidecar). Two bursts: `impact` is AUTHORED geometry,
+# ropes with webbing generated a frame at a time from a seeded recipe (no simulation, about three minutes);
+# `impact-fluid` is the Mantaflow sheet it replaced, kept as a recipe (it writes impact-fluid-*.png, which nothing loads).
 #
 #   R, G  camera-space normal x, y (0.5 = 0)      B  thickness, 0..1 of THICK_MAX_M      A  coverage
 #
@@ -56,8 +58,43 @@ ANCHOR = {'side': (0.5, 0.1), 'front': (0.5, 0.5)}
 # velocity_random showed no visible effect (3 and 6 baked the same). Mantaflow's viscosity solver (use_viscosity, 0.3)
 # was tried and dropped: a gum lump that never spread, ten times slower. The sim is chaotic: any change to a source
 # reshuffles the whole shape, so look at every frame after touching one.
+
+# THE AUTHORED BURST ('impact'): ropes with webbing. No simulation: every frame's geometry is generated here from a
+# seeded recipe, as points with radii that Geometry Nodes fuses into one liquid surface (points -> SDF grid -> fillet
+# -> mesh). What is modelled is what a thrown mass of syrupy liquid does: it leaves as a film with thick rims, holes
+# open, the liquid gathers into the rims, the rims become strings that stretch, bead and break.
+#   A STRAND is the locus of liquid that left the wound along one direction over a short window. The point emitted at
+#       time s with velocity v(s) sits at  v(s) D(t - s) - fall(t - s)  at time t (D is travel under drag, so the burst
+#       is fast at first and still moving at the end). Speed drops along the strand, so it stretches; smooth noise on
+#       the direction makes it wave. Its radius follows the stretch (volume is kept), with a blob at the leading tip
+#       and beads that grow with time until the thinnest parts break.
+#   A FILM spans two neighbouring strands between points of equal emission phase. It exists where the strands are
+#       close enough, behind a front that retreats toward the root, and outside holes (a noise field against a rising
+#       threshold). Every film edge and hole edge carries a thicker RIM, which outlives the film as a string.
+#   A LUMP sits on the wound for the first frames; the strands are drawn out of it.
+# Strands are (polar angle from +Z, azimuth, speed, emission seconds, radius, tip blob), sim units, degrees. Unequal on
+# purpose: a few long heavy ropes, several short ones, an uneven fan leaning +X.
+ROPES = {
+    'kind': 'ropes', 'seed': 7, 'voxel': 0.008, 'drag': 1.5, 'gravity': 4.5,
+    'strands': [
+        (14, 25, 9.4, 0.24, 0.105, 0.45),
+        (36, -20, 7.4, 0.28, 0.095, 0.35),
+        (30, 172, 6.0, 0.20, 0.080, 0.45),
+        (52, 62, 5.0, 0.18, 0.060, 0.30),
+        (45, -100, 5.6, 0.20, 0.070, 0.35),
+        (9, 250, 4.8, 0.14, 0.055, 0.25),
+        (58, 8, 4.2, 0.16, 0.052, 0.30),
+        (48, 205, 3.8, 0.12, 0.046, 0.25),
+        (24, 100, 5.0, 0.16, 0.050, 0.30),
+    ],
+    'film_angle': 38,          # strands closer than this (degrees) are webbed
+    'film_span': 1.6,          # sim metres a film can bridge at the start; it shrinks to under half
+    'film_r': (0.026, 0.018),  # film half-thickness, first frame and last
+    'rim_r': 0.048, 'rim_w': 0.04,
+}
 RECIPES = {
-    'impact': {
+    'impact': ROPES,
+    'impact-fluid': {
         'res': 120, 'time_scale': 0.21, 'gravity': 3.0, 'mesh_radius': 2.5, 'particles': 3, 'velocity_random': 3.0,
         'sources': [
             # the near row, thrown up and away from the camera: slow and left at the wound, fast and right at the top
@@ -79,6 +116,7 @@ RECIPES = {
     },
 }
 R = RECIPES[BURST]
+AUTHORED = R.get('kind') == 'ropes'
 if '--res' in args:
     R['res'] = int(args[args.index('--res') + 1])
 
@@ -94,7 +132,7 @@ def sim_frame(fi):
     return max(1, round(SIM_FIRST + (SIM_FRAMES - SIM_FIRST) * (EASE * u + (1 - EASE) * (1 - (1 - u) ** 2))))
 
 sc.frame_start, sc.frame_end = 1, SIM_FRAMES
-sc.gravity = (0, 0, -R['gravity'])              # weaker than life: the sheet should hang and sag, not fall back
+sc.gravity = (0, 0, -R.get('gravity', 3.0))     # weaker than life: the sheet should hang and sag, not fall back
 
 # --- the liquid -------------------------------------------------------------------------------------------------
 view_m = WORLD_SIZE * SIM_SCALE                       # the side of the square both cameras see, sim metres
@@ -102,6 +140,8 @@ if SPHERE:                                             # a known shape in place 
     bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(0, 0, (0.5 - ANCHOR['side'][1]) * view_m), segments=64, ring_count=32)
     dom = bpy.context.object
     bpy.ops.object.shade_smooth()
+elif AUTHORED:
+    pass                                               # built below, a frame at a time
 else:
     bpy.ops.mesh.primitive_cube_add(size=view_m + 0.5, location=(0, 0, (0.5 - ANCHOR['side'][1]) * view_m))
     dom = bpy.context.object
@@ -125,6 +165,170 @@ else:
     for o in bpy.data.objects:
         o.select_set(o is dom)
     bpy.ops.fluid.bake_all()
+
+# --- the authored burst ---------------------------------------------------------------------------------------------
+def smoothstep(a, b, x):
+    u = np.clip((x - a) / (b - a), 0, 1)
+    return u * u * (3 - 2 * u)
+
+def octaves(rng, n, f0, f1, dims=1):
+    """A smooth noise in about -1..1: `n` sines of random frequency vector, phase and falling amplitude."""
+    f = rng.uniform(f0, f1, (n, dims)) * rng.choice([-1, 1], (n, dims))
+    a = 1 / np.linalg.norm(f, axis=1); a /= a.sum()
+    return f, rng.uniform(0, 2 * math.pi, n), a
+
+def wave(o, *x):
+    f, ph, a = o
+    return sum(a[k] * np.sin(sum(f[k, d] * x[d] for d in range(len(x))) + ph[k]) for k in range(len(a)))
+
+def ropes_setup(R):
+    rng = np.random.default_rng(R['seed'])
+    tips = np.random.default_rng(R['seed'] + 1)        # its own stream: tuning the tips must not reshuffle the burst
+    strands = []
+    for theta, phi, V, S, rad, blob in R['strands']:
+        th, ph = math.radians(theta), math.radians(phi)
+        strands.append({
+            'd': np.array([math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)]),
+            'V': V, 'S': S, 'R': rad, 'blob': blob, 'k': R['drag'] * rng.uniform(0.85, 1.2),
+            'wob': [octaves(rng, 3, 2.0, 8.0) for _ in range(3)], 'wamp': rng.uniform(0.10, 0.22),
+            'bead': octaves(rng, 4, 20, 110), 'patch': octaves(rng, 2, 3, 9), 'girth': octaves(rng, 3, 4, 16), 'off': rng.normal(0, 0.03, 3),
+            'whip': rng.normal(0, 1, 3) * rng.uniform(0.15, 0.45), 't0': rng.uniform(0, 0.025),
+            'nose': tips.uniform(0.6, 1.0), 'head': tips.uniform(0.06, 0.14)})
+    films = []
+    cosmin = math.cos(math.radians(R['film_angle']))
+    for i in range(len(strands)):
+        for j in range(i + 1, len(strands)):
+            if strands[i]['d'] @ strands[j]['d'] > cosmin:
+                films.append({'i': i, 'j': j, 'hole': octaves(rng, 3, 2.0, 6.5, 2),
+                              'fan': math.acos(min(1.0, strands[i]['d'] @ strands[j]['d'])), 'span': octaves(rng, 2, 4, 10),
+                              'bulge': octaves(rng, 2, 3, 8), 'late': rng.uniform(-0.25, 0.25)})
+    print('films', [(f['i'], f['j']) for f in films], flush=True)
+    lump = np.concatenate([rng.normal(0, 0.06, (14, 3)) * (1.3, 1.0, 0.7), rng.uniform(0.5, 1.0, (14, 1))], 1)
+    return strands, films, lump
+
+VEND = 0.30                # the last liquid out leaves at this fraction of the strand's speed: the tail to the wound
+
+def strand_at(R, st, t, q):
+    """Positions, radii and existence of strand `st` at game time `t` for emission phases `q` (0 the tip, 1 the root)."""
+    tau = t - st['t0'] - q * st['S']
+    exist = tau > 0
+    tau = np.maximum(tau, 1e-4)
+    d = st['d'][None, :] + st['wamp'] * np.stack([wave(o, q) for o in st['wob']], 1) + q[:, None] * st['whip'][None, :]
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    speed = st['V'] * (VEND + (1 - VEND) * (1 - q) ** 1.4)
+    k = st['k']
+    D = (1 - np.exp(-k * tau)) / k
+    p = st['off'][None, :] + d * (speed * D)[:, None]
+    p[:, 2] -= R['gravity'] / k * (tau - D)
+    L = np.linalg.norm(np.gradient(p, q * st['S'], axis=0), axis=1)          # stretch: sim metres per emitted second
+    Lref = st['V'] / st['S'] * (1 - math.exp(-k * 0.25)) / k
+    prof = 0.18 + 0.82 * (1 - q) ** 1.1                                       # less liquid toward the root
+    r = st['R'] * np.sqrt(prof * Lref / np.maximum(L, 1e-6))
+    r = np.minimum(r, st['R'] * 1.6) * (1 + 0.35 * wave(st['girth'], q))     # uneven girth, frozen into the liquid
+    r *= 1 - 0.3 * smoothstep(0.2, 0.8, t)
+    bead = wave(st['bead'], q) * (0.55 + 0.45 * wave(st['patch'], q))         # patchy: some lengths bead, some stay smooth
+    r *= np.maximum(1 + 1.1 * smoothstep(0.12, 0.7, t) * bead, 0.05)                          # beads grow; the troughs pinch
+    r *= 1 + st['blob'] * np.exp(-((q - 0.4 * st['head']) / st['head']) ** 2)  # the drawn-out blob behind the leading tip
+    r *= st['nose'] + (1 - st['nose']) * smoothstep(0.0, 0.5 * st['head'], q)  # some tips blunt, some drawn out
+    return p, r, exist
+
+def film_at(R, strands, fl, t):
+    MF, NW = 400, 120
+    q = np.linspace(0, 1, MF)
+    pi, ri, ei = strand_at(R, strands[fl['i']], t, q)
+    pj, rj, ej = strand_at(R, strands[fl['j']], t, q)
+    w = np.linspace(0, 1, NW)[None, :]
+    Q = q[:, None]
+    gap = np.linalg.norm(pj - pi, axis=1)
+    tl = t - fl['late'] * 0.2
+    hx, hy = 3.0 * Q, w * (0.2 + 3.0 * fl['fan'] * (1 - Q))                     # about metres at the end, so holes are round
+    hole_ok = wave(fl['hole'], hx, hy) > -0.75 + 1.05 * smoothstep(0.04, 0.9, tl)
+    span = R['film_span'] * (1 - 0.45 * smoothstep(0.1, 0.8, tl)) * (1 + 0.3 * wave(fl['span'], q))
+    ragged = wave(fl['hole'], hy + 5.0, hx - 3.0)                              # so no film edge runs straight across
+    inside = hole_ok & (gap[:, None] * (1 + 0.35 * ragged) < span[:, None]) & (Q + 0.15 * ragged > 0.03 + 0.3 * smoothstep(0.0, 0.8, tl))
+    mid = 0.5 * (pi + pj)
+    cq = np.linalg.norm(np.gradient(mid, axis=0), axis=1)[:, None]            # metres per row
+    cw = (gap / (NW - 1))[:, None]                                            # metres per column
+    dist = np.where(inside, 9.0, 0.0)                                         # metres to the nearest film or hole edge
+    for _ in range(16):
+        dist[1:] = np.minimum(dist[1:], dist[:-1] + cq[1:]); dist[:-1] = np.minimum(dist[:-1], dist[1:] + cq[:-1])
+        dist[:, 1:] = np.minimum(dist[:, 1:], dist[:, :-1] + cw); dist[:, :-1] = np.minimum(dist[:, :-1], dist[:, 1:] + cw)
+    rf = R['film_r'][0] + (R['film_r'][1] - R['film_r'][0]) * smoothstep(0.0, 0.6, t)
+    r = rf + (R['rim_r'] - rf) * np.exp(-(dist / R['rim_w']) ** 2)
+    across = pj - pi
+    tang = np.gradient(mid, axis=0)
+    nrm = np.cross(across, tang); nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-6)
+    belly = np.sin(math.pi * w) * gap[:, None]
+    p = pi[:, None, :] * (1 - w[..., None]) + pj[:, None, :] * w[..., None]
+    p += nrm[:, None, :] * (0.22 * belly * wave(fl['bulge'], Q + 0 * w))[..., None]
+    p[..., 2] -= 0.10 * belly                                                 # the film sags between its ropes
+    keep = inside & (ei & ej)[:, None]
+    return p[keep], r[keep]
+
+def ropes_points(R, strands, films, t):
+    P, Rr = [], []
+    q = np.linspace(0, 1, 700)
+    cut = 0.013 + 0.012 * smoothstep(0.3, 0.8, t)                             # thinner than this has broken
+    for st in strands:
+        p, r, e = strand_at(R, st, t, q)
+        e &= r > cut
+        P.append(p[e]); Rr.append(r[e])
+    for fl in films:
+        p, r = film_at(R, strands, fl, t)
+        P.append(p); Rr.append(r)
+    lump = 0.21 * (1 - smoothstep(0.02, 0.30, t))                              # the mass on the wound, drained by the strands
+    if lump > 0.02:                                                            # an uneven clump, lifting off as it drains
+        P.append(LUMP[:, :3] * (0.6 + 6 * t) + np.array([0.0, 0.0, 0.02 + 1.2 * t])); Rr.append(lump * LUMP[:, 3])
+    P = np.concatenate(P); Rr = np.concatenate(Rr)
+    keep = P[:, 2] - Rr > -0.33                                               # liquid that has dropped out of the cell
+    return P[keep], Rr[keep]
+
+def ropes_object(R):
+    """An object whose vertices (with a 'rad' attribute) Geometry Nodes fuses into one smooth liquid surface."""
+    me = bpy.data.meshes.new('ropes'); ob = bpy.data.objects.new('ropes', me); sc.collection.objects.link(ob)
+    ng = bpy.data.node_groups.new('fuse', 'GeometryNodeTree')
+    ng.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+    ng.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    N = ng.nodes.new
+    gi, go = N('NodeGroupInput'), N('NodeGroupOutput')
+    rad = N('GeometryNodeInputNamedAttribute'); rad.data_type = 'FLOAT'; rad.inputs['Name'].default_value = 'rad'
+    pts = N('GeometryNodeMeshToPoints')
+    sdf = N('GeometryNodePointsToSDFGrid'); sdf.inputs['Voxel Size'].default_value = R['voxel']
+    fil = N('GeometryNodeSDFGridFillet'); fil.inputs['Iterations'].default_value = 3      # liquid junctions, not tubes
+    mean = N('GeometryNodeSDFGridMean'); mean.inputs['Width'].default_value = 1; mean.inputs['Iterations'].default_value = 1
+    g2m = N('GeometryNodeGridToMesh')
+    smooth = N('GeometryNodeSetShadeSmooth')
+    mat = N('GeometryNodeSetMaterial'); mat.name = 'material'      # the fused mesh is new geometry: it has no slots
+    L = ng.links.new
+    L(gi.outputs[0], pts.inputs['Mesh']); L(rad.outputs[0], pts.inputs['Radius'])
+    L(pts.outputs[0], sdf.inputs['Points']); L(rad.outputs[0], sdf.inputs['Radius'])
+    L(sdf.outputs[0], fil.inputs['Grid']); L(fil.outputs[0], mean.inputs['Grid']); L(mean.outputs[0], g2m.inputs['Grid'])
+    L(g2m.outputs[0], smooth.inputs[0]); L(smooth.outputs[0], mat.inputs[0]); L(mat.outputs[0], go.inputs[0])
+    ob.modifiers.new('fuse', 'NODES').node_group = ng
+    return ob
+
+def ropes_frame(fi):
+    t = (fi + 0.8) / FPS
+    p, r = ropes_points(R, *ROPE_STATE[:2], t)
+    me = dom.data
+    me.clear_geometry()
+    me.vertices.add(len(p))
+    me.vertices.foreach_set('co', p.astype(np.float32).ravel())
+    me.attributes.new('rad', 'FLOAT', 'POINT').data.foreach_set('value', r.astype(np.float32))
+    me.update()
+    bpy.context.view_layer.update()
+
+if AUTHORED and not SPHERE:
+    ROPE_STATE = ropes_setup(R)
+    LUMP = ROPE_STATE[2]
+    dom = ropes_object(R)
+
+def show(fi):
+    """Put flipbook frame `fi` in the scene."""
+    if AUTHORED and not SPHERE:
+        ropes_frame(fi)
+    else:
+        sc.frame_set(sim_frame(fi))
 
 # --- materials: the normal pass and the thickness pass ----------------------------------------------------------
 def normal_material():
@@ -158,6 +362,12 @@ def lit_material():
 
 MAT_N, MAT_T = normal_material(), thickness_material()
 dom.data.materials.append(MAT_N)
+
+def use(mat):
+    dom.data.materials[0] = mat
+    if AUTHORED and not SPHERE:
+        dom.modifiers['fuse'].node_group.nodes['material'].inputs['Material'].default_value = mat
+
 world = bpy.data.worlds.new('white'); world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = (1, 1, 1, 1)
 world.node_tree.nodes['Background'].inputs['Strength'].default_value = 1
@@ -197,10 +407,10 @@ for view, cam in CAMS.items():
     atlas = np.zeros((ROWS * CELL, COLS * CELL, 4), np.float32)
     atlas[..., 0:2] = 0.5                                # a flat normal wherever there is no liquid
     for fi in range(FRAMES):
-        sc.frame_set(sim_frame(fi))
-        dom.data.materials[0] = MAT_N
+        show(fi)
+        use(MAT_N)
         n = render(f'{tmp}/n.exr', True)
-        dom.data.materials[0] = MAT_T
+        use(MAT_T)
         t = render(f'{tmp}/t.exr', False)
         a = np.clip(n[..., 3], 0, 1)
         safe = np.maximum(a, 1e-3)[..., None]
@@ -223,7 +433,7 @@ for view, cam in CAMS.items():
 # --- optional lit strip for looking at --------------------------------------------------------------------------
 if PREVIEW:
     os.makedirs(PREVIEW, exist_ok=True)
-    dom.data.materials[0] = lit_material()
+    use(lit_material())
     world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.05, 0.05, 0.06, 1)
     bpy.ops.object.light_add(type='SUN', rotation=(0.9, 0.2, 0.6)); bpy.context.object.data.energy = 4
     sc.render.film_transparent = False
@@ -232,7 +442,7 @@ if PREVIEW:
         picks = [1, 5, 9, 14, 19, 25, 31]
         strip = np.zeros((INNER, INNER * len(picks), 4), np.float32)
         for k, fi in enumerate(picks):
-            sc.frame_set(sim_frame(fi))
+            show(fi)
             strip[:, k * INNER:(k + 1) * INNER] = render(f'{tmp}/p.exr', False)
         strip[..., 0:3] = np.clip(strip[..., 0:3], 0, 1) ** (1 / 2.2); strip[..., 3] = 1
         img = bpy.data.images.new('preview', INNER * len(picks), INNER, alpha=True, float_buffer=False, is_data=True)
