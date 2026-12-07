@@ -397,3 +397,94 @@ What is wrong:
   same options apart from the event's `layers`); cost of the mist (16 more alpha-blended quads per event at most)
   and of re-simulating the spray per frame was not measured; the game is not wired to any of this.
 
+## Update: in the game, behind a switch (2026-12-07)
+
+The blood mix is wired into the game, OFF by default. Nothing is on unless asked for.
+
+**How to look.** `npm run dev:blood` opens `/sdf-game.html?level=arena&spawn=zombie&bloodmix=1&surfaceblood=1` (the
+arena, the mix and the blood decals both on). The flags combine with any level. Live, while playing:
+`__sdfGame.setBloodMix(true)` (a recipe per hit), `setBloodMix('stump')` or a partial recipe object (that one recipe
+for every hit), `setBloodMix(false)`; `__sdfGame.bloodMixState()` reads it back (bursts played by recipe, marks
+laid). Decals: `__sdfGame.setSurfaceBlood(true | false)`, `clearSurfaceBlood()`.
+
+**What a hit does with the switch on** (`blood-mix-hit.ts`, pure; `webgpu/game-blood-mix.ts`, the wiring):
+
+- The game's bleed path already names three kinds: `pellet` (a shotgun pellet), `slug` (a slug, a blade), `stump` (a
+  sever: a limb shot or cut off, a popped head). They map to the `pellet`, `slug` and `stump` recipes. A body blown
+  apart whole (game-gib-actor.ts) does not come through that path, so it plays the stump burst once from the torso.
+- The hit goes through the impact splash layer in sheets mode with the recipe's layers: baked burst kind and size,
+  mist, small droplets. One burst per shotgun shot per body, as the crown already did. The mix replaces the
+  `?impactsplash` crown for that hit.
+- The particle spray: the recipe's spray layer decides that hit's impact gout (kind and droplet count) INSTEAD of
+  the usual one, so it is not doubled. The slug recipe therefore fires the pellet gout. Left alone: the wound's
+  trickle, a cut's extra gouts, the gut spill, and the whole-body gib's own gout (the recipe's spray is not added
+  there).
+- Floor: y = 0 on a room level, the sector floor under the hit on a sector level.
+- Landings: each baked piece that lands is a mark. With decals on, a ray from the wound to the landing (so a wall
+  in the way takes it), else a ray straight down, finds the surface, and the piece is deposited as a stain with a
+  velocity from its flight. With decals off it is a floor splat in the sim's list. Thinned to the largest 3 (a small
+  burst) / 8 (slug) / 16 (stump) per hit, never more than 48 waiting over all hits; the shipped pellet recipe has
+  marks off, so 0. The schedule runs on game time: nothing lands while paused, and bullet time slows it.
+
+**Off means off.** With both flags off a network log of the arena shows no request under `/assets/lab/blood-sheets/`
+(on: the two atlases, their two sidecars and the shed file, 5 requests), no splash layer exists
+(`bloodMixState().available` false) and the bleed code takes the same branch as before. The three small new source
+modules are imported, as every module of the game is.
+
+**Headless check** (Chrome headless, 1280 x 800, the arena, post-processing as shipped; hand-stepped 1/30 s frames).
+`game-mix.mp4` (real speed, then quarter speed) and `game-mix-sheet.png`. Hits: one barrel of pellets at 4.5 m (which
+also took an arm off: a pellet burst and a stump burst), a slug at 3 m, a head taken off (`decapitate`), dynamite at
+the feet (the whole body gibbed). No shader, pipeline or console errors beyond the page's usual warnings.
+
+- The burst shows at the wound, falls and fades at the floor; the mist shows as a red glow round the wound for the
+  first third of a second. Nothing was drawn at the origin and nothing stayed hanging after its life.
+- It reads brighter and sharper than everything round it (full-resolution card against the low-resolution goo), and
+  it falls slowly as one rigid shape: at 5 m/s2 a burst from head height is still at waist height when it fades.
+- In the player's own view at close range the gun covers most of a torso hit; the burst faces the shooter.
+- The explosion's burst stays where the torso was while the pieces fly off, then drops through the fire.
+- A point-blank double barrel missed in the rig (the aim helper refused the range), so there is no capture of it.
+- Frame time: rAF 16.7 ms idle, 16.5 to 17.2 ms during hits, 17.1 to 25 ms over 1.5 s of an explosion (three runs:
+  17.1, 20.1, 25.2), with both on; with both off 16.6 / 17.2 / 17.1. Headless Chrome on this machine is vsync-bound
+  at 60, so this shows no collapse and cannot show a cost under about a millisecond. The game's own frame EMA read
+  33 ms in every case, on and off.
+
+**The blood decals, seen in game for the first time.** The system is `blood-surface.ts` +
+`webgpu/surface-blood-view.ts` (commit 24fe95e06, "add opt-in persistent surface blood decals").
+
+(a) From the game's own spray (mix off, decals on, one slug):
+- Every droplet that lands is a stain, and a stain is never smaller than about 17 cm across (radius floor 0.075 m,
+  ceiling 0.34 m). One slug left 53 stains that merged into ONE pool about 1.5 m by 0.8 m under and in front of the
+  body. A pellet volley left about a hundred.
+- It is a flat, even, saturated red with a blobby stepped edge and a few round satellite blots. No darker centre, no
+  thin streaks, no drips, no dry edge: poured paint, not spatter. It hides the floor's relief completely.
+- All of them were the 'wet' look on the floor (192 of 192): no smear was ever chosen, and none reached a wall in
+  the arena (walls and props are untested).
+- The pool grows in blobs as drops land, each at full strength at once (no fade in). No flicker or z-fighting in the
+  frames. They are lit: they dim with the room and brighten in the blast.
+- The cap (192) is reached after about three hits and an explosion, after which the oldest stains vanish.
+- They survive an arena respawn, so the floor only ever gets redder.
+
+(b) From the baked burst's landings (stump burst, recipe spray off):
+- 8 to 16 marks land within about half a metre of each other under the wound, each raised to the same 17 cm floor,
+  and merge into one blot about 0.8 m across. Same material as (a): indistinguishable from the spray's pool, and
+  nothing of the burst's ropes is left in its shape.
+- They arrive as the card reaches the floor (0.7 to 0.9 s), so the timing reads; the shape does not.
+- With the slug recipe the whole hit left 15 stains against 53 for the shipped slug, because the recipe's spray is
+  the lighter pellet gout.
+
+**What I would fix in the decals** (not done; the wiring did not need it):
+1. Size: drop the 0.075 m floor to about 0.02 m and scale by the droplet, so a spray reads as spatter.
+2. Count: do not stain per droplet. Stain a share of them, or merge harder, so one hit does not spend a quarter of
+   the cap.
+3. Look: thickness variation inside a stain (dark centre, thin edge), satellite drops, elongation along the
+   velocity (the smear rule never fired here), and a quick grow-in instead of a pop.
+4. Let the floor's normal show through at the thin parts.
+5. Fade or dry before eviction, so a stain does not vanish at full strength.
+6. Give the burst's landings their own shape (a streak along the flight) instead of the round blot.
+7. Test walls, props and a sector level: none of that has been looked at.
+
+**Limits of this pass.** Captured in the arena only (a room level); the sector floor path is unit-tested, not
+seen. The splash layer takes its lighting uniforms from the first actor alive when it is made (as `?impactsplash`
+always did); whether they go stale after that actor is retired was not checked. The frames were hand-stepped, so
+the video is exact game time, not a recording of the live loop.
+

@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 30 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: feature modules](#game-feature-modules) | 94 | Gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 95 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 11 | Blood views, the goo layer, impact splashes. |
@@ -64,7 +64,7 @@ Each line is the first sentence of the module's header comment.
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 11 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
-| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 12 | Blood simulation, probe grids, ambient. |
+| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 13 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 33 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## webgpu/march/
@@ -360,6 +360,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-bench-scenario.ts` — The scripted firefight, as DATA.
 - `webgpu/game-bench.ts` — Runs a Scenario against the page and reports per-segment frame cost.
 - `webgpu/game-bleed.ts` — Gut rope stepping, and registering wound and cut bleeds on actors.
+- `webgpu/game-blood-mix.ts` — The blood mix in the game (opt-in, `?bloodmix=1` / `__sdfGame.setBloodMix`): a hit's baked burst, mist and small droplets through the impact splash…
 - `webgpu/game-bone-cull.ts` — Toggling bone culling, and re-stamping the level probes.
 - `webgpu/game-brain-gib.ts` — THE BRAIN MESH (melee head damage, plan Task 11; spec §14 decision 3).
 - `webgpu/game-bullet-time.ts` — BULLET TIME's in-game looks (bullet-time.ts holds the state and the math), lifted beside game-tick.ts rather than into it.
@@ -929,6 +930,7 @@ First-person mode, dynamite flight, explosions, rockets, bile, tracers.
 Blood simulation, probe grids, ambient.
 
 - `ambient.ts` — Analytic chromatic ambient — the CPU mirror of `AMBIENT_AT` in `webgpu/ambient.wgsl.ts`.
+- `blood-mix-hit.ts` — The game's blood mix switch: which recipe a hit plays, what its particle gout becomes, and which of the baked burst's landings leave a mark and when,…
 - `blood-mix.ts` — Blood mix recipes: which blood layers play on one hit and how strong, with a named starting recipe per situation, renderer-free.
 - `blood-sheet-cards.ts` — Blood sheet cards: which flipbook frame each baked blood sheet shows, and where its card stands for a camera, renderer-free.
 - `blood-sheet-shade.ts` — Blood sheet shading: the constants of the baked-sheet look and the CPU twin of webgpu/blood-sheet.wgsl.ts, renderer-free.

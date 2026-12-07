@@ -19,6 +19,16 @@ Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gear
 - [ ] Open before the game switch: card size (`BLOOD_SHEET_TUNING.sizeMul`), the bake's missing fingers and tail, the
   side/front cross-fade at three-quarter view, the shader's four samples where two would do, no mips.
 - [ ] Later specs: arcing ropes; stains where a sheet lands.
+- [~] **In the game behind a switch, off by default, awaiting the owner's manual review (2026-12-07).**
+  `npm run dev:blood` opens `/sdf-game.html?level=arena&spawn=zombie&bloodmix=1&surfaceblood=1`; live:
+  `__sdfGame.setBloodMix(true | false | 'pellet' | 'slug' | 'stump' | 'sheets-only' | {...})`, `bloodMixState()`.
+  `?bloodmix=1` plays a recipe per hit kind (`blood-mix-hit.ts`: pellet, slug, stump; a body blown apart plays the
+  stump burst once); `?bloodmix=<recipe>` plays that one for every hit. The recipe's spray replaces that hit's usual
+  gout. The burst falls to the level's floor; its landings become blood decals with `?surfaceblood=1` and floor
+  splats without, at most 3 / 8 / 16 per hit (largest first) and 48 in flight. Wiring in `webgpu/game-blood-mix.ts`.
+  With the switch off nothing is created or fetched (checked by a network log).
+- [ ] Owner's call after the review: fix the blood mix and the decals, or spike the decals again. What the decals
+  look like in game, and the list of what to fix, is in the notes ("Update: in the game, behind a switch").
 
 ## Melt death in the game — 2026-11-14
 
