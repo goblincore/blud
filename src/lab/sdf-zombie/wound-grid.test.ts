@@ -71,6 +71,21 @@ describe('the crater grid', () => {
     }
   });
 
+  it('a crowned wound is listed out to its crown\'s reach; on every side', () => {
+    // Two wounds far apart; the first wears a crown (a 3.23-radius floor, crown-flag.ts crownReachK).
+    const pos: Vec3[] = [[0, 1, 0], [1, 1, 0]], rad = [0.05, 0.05], floors = [3.23, 0];
+    const texels = fresh();
+    expect(writeWoundGrid(texels, L, pos, rad, 2, K, OFF, WIDTH, SLACK, undefined, floors).live).toBe(true);
+    const plain = woundGridReach(0.05, K, OFF, WIDTH, SLACK), crowned = woundGridReach(0.05, K, OFF, WIDTH, SLACK, 1, 3.23);
+    expect(crowned).toBeGreaterThan(plain);
+    // Just inside the crown's reach, past the plain one, on every side: the crowned wound is listed there. (Cells are
+    // coarser than a reach, so where an uncrowned wound stops being listed is a cell's face, not tested here.)
+    const r = (plain + crowned) / 2;
+    for (const d of [[0, r, 0], [0, -r, 0], [-r, 0, 0], [0, 0, r], [0, 0, -r]] as Vec3[]) {
+      expect(woundGridLookup(texels, L, [d[0], 1 + d[1], d[2]])).toContain(0);
+    }
+  });
+
   it('a cell past its limit keeps its newest wounds', () => {
     // Eighty wounds on one spot: every cell they reach holds all eighty.
     const pos: Vec3[] = [], rad: number[] = [];

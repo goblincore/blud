@@ -441,6 +441,25 @@ If it still glitches in play, an F9 capture of the moment would pin down whateve
 still wants polish, but the spike is merged to main as it stands, all of it behind its flags (off by default, the
 shipped shader byte-identical).
 
+**On by default (owner, 2026-12-06):** the crater-wall relief (`?pom=wound`, `layered` preset) is now on without a
+flag; `?pom=off` turns it off and gives back the old shader text to the byte (the march golden's `?pom=off` test
+holds the old snapshot; the shipped one was re-recorded on the owner's call: only `MARCH_BODY`, `MARCH_BODY_TRACE`,
+`MARCH_TRACE_POST` and `REFINE_BODY` moved). The crown rule defaults to `logic` (`?crownrule=always` for every splash
+round); crowns themselves still need `?crown`. Cost of the default: about +0.3 ms of march at 1.2 m from one wounded
+zombie, +2 to +4 ms with a crater filling much of the screen (no distance fade yet).
+
+**Crowns on by default too (owner, 2026-12-06: "we should make it default"):** with no flag the crown mode is
+`splash` (what `?crown` meant): E cycles pellet -> slug -> splash, and the splash round crowns under the `logic` rule.
+`?crown=off` gives back the old shader text to the byte (the golden's `crown=off` test) and E toggles pellet/slug.
+Making it the default showed **two reach gaps that cut crowns off**, both fixed:
+- **The crater grid** (on by default) listed each wound in the cells within its LIP's reach, not its crown's. A flap
+  in a cell its wound was not listed in was cut off at the cell's face: the likeliest cause of the flaps glitching
+  where they overlap the arm. `woundGridReach` takes a per-wound floor now (`zombie-gpu.ts crownGridFloors`:
+  `crownReachK` on the wounds that can wear a crown, 0 on the rest, so uncrowned wounds keep their tight cells).
+  `wound-grid.test.ts` fails without it.
+- **The per-ray wound list's preload** used the lip's reach while the fold used the crown's: a ray that met only a
+  crown could drop its wound. Both now read one text, `crown-flag.ts woundReachFactorWgsl`.
+
 ## Learned, for later
 
 What this spike taught that is worth keeping, whatever happens to the flags.
@@ -474,8 +493,9 @@ What this spike taught that is worth keeping, whatever happens to the flags.
   true bound.
 - **Shading round a wound must stay on the wound's own part.** A stain by distance alone painted the arm beside a
   flank crater. Gate it on the hit prim lying inside the wound's owner span (`ROW_WOUND_FLAGS` .z/.w).
-- **Anything that grows a wound must grow its reach**, in the shader's early-out and in the CPU's
-  `woundReachBound` together, or the cull clips it.
+- **Anything that grows a wound must grow its reach EVERYWHERE a reach is used:** the fold's early-out, the per-ray
+  wound list's preload, the crater grid's cells and the CPU's `woundReachBound`. Missing one cuts the new shape off
+  at that cull's edge (the grid's miss looked like flaps glitching against the arm).
 - **Colour order matters.** The soldier-meat block repaints albedo from `gWoundTear`; a wound colour that has to win
   goes after it, and anything darkening before it (the relief's `wpomShade`) has to be carried through.
 - **Gold glare on dark wet flaps** comes from the torn-lip glints; halve them on dark sheets.

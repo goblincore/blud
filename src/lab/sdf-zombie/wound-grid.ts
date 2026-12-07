@@ -54,9 +54,12 @@ export function woundGridTexel(L: WoundGridLayout, t: number): number {
  *    the rim ........................ its offset (scaled by the wound's own `offsetScale`) and two widths: past
  *                                     that the lip is under 2 % of its height
  *    the fillet ..................... the radius and 4 k (the smooth max is the plain max beyond that, at d = 0)
+ *    a crown ........................ `floor` radii (march/crown-flag.ts crownReachK, on a crowned wound only): its
+ *                                     flaps stand past the lip, and a flap in a cell its wound is not listed in is
+ *                                     cut off at the cell's face
  *  The list itself allows 3 widths and 0.25 m more for samples deep in flesh; that is what makes this loose. */
-export function woundGridReach(radius: number, blendK: number, rimOffset: number, rimWidth: number, slack: number, offsetScale = 1): number {
-  return Math.max(2 * radius, radius * (rimOffset * offsetScale + 2 * rimWidth), radius + 4 * blendK) + slack;
+export function woundGridReach(radius: number, blendK: number, rimOffset: number, rimWidth: number, slack: number, offsetScale = 1, floor = 0): number {
+  return Math.max(2 * radius, radius * (rimOffset * offsetScale + 2 * rimWidth), radius + 4 * blendK, radius * floor) + slack;
 }
 
 export interface WoundGridStats { live: boolean; indices: number; maxCell: number; meanCell: number; clipped: number }
@@ -68,6 +71,8 @@ export function writeWoundGrid(
   positions: readonly Vec3[], radii: readonly number[], count: number,
   blendK: number, rimOffset: number, rimWidth: number, slack: number,
   offsetScales?: readonly number[],
+  /** Per wound, a floor on its reach in radii (woundGridReach `floor`; the crowned wounds' crownReachK), or none. */
+  reachFloors?: readonly number[],
 ): WoundGridStats {
   const off = (t: number) => woundGridTexel(L, t);
   const dead = (): WoundGridStats => { texels.fill(0, off(1), off(1) + 4); return { live: false, indices: 0, maxCell: 0, meanCell: 0, clipped: 0 }; };
@@ -76,7 +81,7 @@ export function writeWoundGrid(
   const reach = new Float64Array(n);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < n; i++) {
-    reach[i] = woundGridReach(radii[i]!, blendK, rimOffset, rimWidth, slack, offsetScales?.[i] ?? 1);
+    reach[i] = woundGridReach(radii[i]!, blendK, rimOffset, rimWidth, slack, offsetScales?.[i] ?? 1, reachFloors?.[i] ?? 0);
     for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c]!, positions[i]![c]! - reach[i]!); hi[c] = Math.max(hi[c]!, positions[i]![c]! + reach[i]!); }
   }
   // Near-cubic cells: the edge that would cut the box into WG_CELLS cubes, each axis rounded down to whole cells.

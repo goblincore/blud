@@ -163,7 +163,14 @@ function bakedFace(file: string): FaceSheet {
  */
 export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
   zombie: {
-    name: 'zombie', src: zombieBlobSrc, face: ZOMBIE_FLAT,
+    name: 'zombie', src: zombieBlobSrc,
+    // The zombie's OWN face (owner, 2026-12-01: "use skullface-1 for the zombie"): the nose rotted to a skull's
+    // nasal cavity and a lipless grin of teeth, painted by SD 1.5 over the zombie's head and its old sheet
+    // (docs/dev-notes/2026-12-01-generated-skins/skin_face.py, look skullface, seed 1) at 512, worn like the old
+    // 64 x 64 one: by luminance (dark sinks), kept under the 0.88 glow cut but for the old sheet's own eye texels,
+    // so only the eyes glow, where FACE_EYE_UV expects them. mean 0.406: the sheet is stored as multiplier x 0.406.
+    // Every OTHER body with no sheet keeps ZOMBIE_FLAT (the old 64 x 64 sheet).
+    face: { url: '/assets/lab/zombie-skullface-face.png', rect: [0, 0, 512, 512, 512, 512], mean: 0.406 },
     // Sutures along the seams the body was sewn together at: shoulders, neck, waist, hips (characters/zombie.detail
     // from scripts/zombie-detail-gen.ts; baked, never marched). They sit on the lines where the skin noise tears in
     // motion (the dominant prim flips there; the generator's header has the probe), so the tear reads as the seam.

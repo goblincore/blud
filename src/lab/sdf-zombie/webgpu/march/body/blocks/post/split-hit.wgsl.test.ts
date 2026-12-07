@@ -72,7 +72,8 @@ describe('the hit keeps its own copy of the winning piece', () => {
 
 describe('the un-warped pair (split-hit.wgsl.ts)', () => {
   it('sits right after the world hit point, in every entry that shades', () => {
-    // The walls' hit capture (saw-walls.ts wallHitCapture: '' under ?saw=plain with no ?crown) reads p and sits between.
+    // The crown's post-hit test (crown-flag.ts, on by default) takes the world point first; with the saw's walls on
+    // it is the merged crown-and-saw capture (saw-walls.ts wallHitCapture: '' only under ?saw=plain&crown=off).
     expect(MARCH_TRACE_POST).toContain(`  let p = camPos + rd * t;${wallHitCapture()}\n${SPLIT_HIT_BLOCK}\n`);
     for (const src of [MARCH_BODY, REFINE_BODY, MARCH_SURFACE]) expect(src.split(SPLIT_HIT_BLOCK)).toHaveLength(2);
   });
@@ -189,8 +190,8 @@ describe('cut faces shade as wound interior', () => {
     // share keeps its one sink (entrails-gates.test.ts counts every mention of it in the march).
     const cut = code.slice(code.indexOf('if (cutFace > 0.0) {'), code.indexOf('let wm = wmBoth.x;'));
     expect(code).toContain('var wmBoth = woundMask(pS, nSmoothS, data, woundCfg, woundCfg2);');
-    // After it, only the walls' own edit of the same vector (crown-flag.ts crownMask, on by default for the saw's
-    // walls; '' under ?saw=plain with no ?crown): still before the masks are taken apart.
+    // ...then the crown's two-sided normal and wet mask (crown-flag.ts crownMask, on by default; the saw's walls share
+    // it through WALL_SHADE_MODE, '' only under ?saw=plain&crown=off): still before the masks are taken apart.
     const walls = noComments(crownMask(WALL_SHADE_MODE));
     expect(cut.replace(/\s+/g, ' ').trim()).toBe(`if (cutFace > 0.0) { wmBoth = vec3<f32>(max(wmBoth.xy, vec2<f32>(cutFace)), wmBoth.z * (1.0 - cutFace)); } ${walls}`.replace(/\s+/g, ' ').trim());
     for (const one of ['let wm = wmBoth.x;', 'let wmRim = wmBoth.y;', 'let wmCav = wmBoth.z;']) expect(code).toContain(one);

@@ -5,36 +5,59 @@
 import { describe, expect, it } from 'vitest';
 import {
   CROWN, CROWN_MOTION, CROWN_REACH_RIM, crownColour, crownGlobals, crownGrowth, crownHitCapture, crownMask, crownMode,
-  crownAgeOverride, crownReachDepths, crownReachK, crownTerm,
+  crownAgeOverride, crownReachDepths, crownReachK, crownTerm, woundReachFactorWgsl,
 } from './crown-flag';
+import { WOUND_LIST_BLOCK } from './body/blocks/setup/wound-list.wgsl';
 import { APPLY_WOUNDS } from './fields/wounds.wgsl';
 import { MARCH_TRACE_POST } from './body/trace.wgsl';
 import { SHADING_NORMAL_BLOCK } from './body/blocks/post/shading-normal.wgsl';
 import { WOUND_MASKS_BLOCK } from './body/blocks/post/wound-masks.wgsl';
-import { WOUND_FLAG, woundFlagBits, woundReachBound } from '../zombie-gpu';
+import { WOUND_FLAG, crownGridFloors, woundFlagBits, woundReachBound } from '../zombie-gpu';
+import { wallHitCapture } from './saw-walls';
 
 describe('crown flag', () => {
-  it('is off unless ?crown; the splash round by default, blast or every crater by value', () => {
-    expect(crownMode('')).toBe('off');
+  it('is the splash round by default (since 2026-12-06), off on ?crown=off, blast or every crater by value', () => {
+    expect(crownMode('')).toBe('splash');
+    expect(crownMode('?level=arena')).toBe('splash');
+    expect(crownMode('?crown=off')).toBe('off');
     expect(crownMode('?crown')).toBe('splash');
     expect(crownMode('?crown=1')).toBe('splash');
     expect(crownMode('?crown=blast')).toBe('blast');
     expect(crownMode('?crown=all')).toBe('all');
   });
 
-  it('leaves the shipped shader text alone', () => {
-    expect(APPLY_WOUNDS).not.toContain('crownWall');
-    expect(APPLY_WOUNDS).not.toContain('crw');
-    expect(APPLY_WOUNDS).toContain('let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + slack;');
-    // crwHit itself is in the default text since 2026-12-06: the saw's walls (saw-walls.ts, on by default) share the
-    // crown's shading hooks through WALL_SHADE_MODE. The crown's own test of the hit is still absent.
-    expect(MARCH_TRACE_POST).not.toContain('crownAtHit');
-    expect(MARCH_TRACE_POST).toContain('let crwAt = sawAtHit(');
+  it('is in the shipped shader text (the default), and every piece is empty with ?crown=off', () => {
+    expect(APPLY_WOUNDS).toContain('crownWall');
+    expect(APPLY_WOUNDS).toContain(`let reach = w.w * max(${crownReachK().toFixed(2).replace(/0+$/, '').replace(/\.$/, '.0')}, max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x)) + 4.0 * woundCfg.y + slack;`);
+    expect(MARCH_TRACE_POST).toContain('crwHit');
+    expect(SHADING_NORMAL_BLOCK).toContain('crwHit');
+    expect(WOUND_MASKS_BLOCK).toContain('crwHit');
+    // The saw's walls (saw-walls.ts, on by default) share the crown's shading hooks through WALL_SHADE_MODE, and the
+    // hit capture is the nearer wall of the two (wallHitCapture): the crown's test and the saw's, both.
+    expect(MARCH_TRACE_POST).toContain(wallHitCapture());
+    expect(MARCH_TRACE_POST).toContain('let crwAtC = crownAtHit(');
+    expect(MARCH_TRACE_POST).toContain('let crwAtS = sawAtHit(');
     expect(SHADING_NORMAL_BLOCK).toContain('if (crwHit) { ngValid = false; }');
     expect(WOUND_MASKS_BLOCK).toContain('if (crwHit && dot(n, rd) > 0.0) { n = -n; }');
+    // Under ?crown=off the capture is the saw's alone (the crown's own test of the hit is absent), and with
+    // ?saw=plain as well it is nothing.
+    expect(wallHitCapture('off', true)).toContain('let crwAt = sawAtHit(');
+    expect(wallHitCapture('off', true)).not.toContain('crownAtHit');
+    expect(wallHitCapture('off', false)).toBe('');
     for (const s of [crownTerm('off'), crownGlobals('off'), crownHitCapture('off'), crownMask('off'), crownColour('off')]) {
       expect(s).toBe('');
     }
+    // Off, the reach is the lip's alone, in the fold and the per-ray list's preload alike.
+    expect(woundReachFactorWgsl('off')).toBe('max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x)');
+    expect(WOUND_LIST_BLOCK).toContain(`let reach = w.w * ${woundReachFactorWgsl()} + 4.0`);
+  });
+
+  it('floors the crater grid\'s reach on the wounds that can wear a crown only', () => {
+    const k = crownReachK();
+    expect(crownGridFloors('off', 3, [0, 1, 2], [true, false, false])).toBeUndefined();
+    expect(crownGridFloors('splash', 3, [0, 1, 2], [true, false, false])).toEqual([k, 0, 0]);
+    expect(crownGridFloors('blast', 3, [0, 1, 2], [false, false, true])).toEqual([0, k, k]);
+    expect(crownGridFloors('all', 2, [0, 0], undefined)).toEqual([k, k]);
   });
 
   it('crowns flagged (splash) wounds, blast too, or every non-burn crater, and only capped ones', () => {

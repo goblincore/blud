@@ -8,9 +8,10 @@ import { POM_PROBE_STEPS, POM_STEPS, pomBlock } from './body-pom.wgsl';
 import { pomAtlasUrl, pomMode } from '../../../pom-flag';
 
 describe('pom flag', () => {
-  it('is off unless ?pom, carve on a bare ?pom, flat on ?pom=flat', () => {
-    expect(pomMode('')).toBe('off');
-    expect(pomMode('?level=arena&spawn=zombie')).toBe('off');
+  it('is the crater-wall relief by default, off on ?pom=off, carve on a bare ?pom, flat on ?pom=flat', () => {
+    expect(pomMode('')).toBe('wound');
+    expect(pomMode('?level=arena&spawn=zombie')).toBe('wound');
+    expect(pomMode('?pom=off')).toBe('off');
     expect(pomMode('?pom')).toBe('carve');
     expect(pomMode('?spawn=zombie&pom=1')).toBe('carve');
     expect(pomMode('?pom=flat')).toBe('flat');
@@ -26,22 +27,22 @@ describe('pom flag', () => {
 });
 
 describe('pom block', () => {
-  it('is left out of the shipped block (the flag is off unless ?pom)', () => {
-    expect(BODY_NORMAL_BLOCK).toBe(bodyNormalBlock('off'));
+  it('is left out of the shipped block (the default is the crater-wall relief, which has no body trace)', () => {
+    expect(BODY_NORMAL_BLOCK).toBe(bodyNormalBlock(false, 'off'));
     expect(BODY_NORMAL_BLOCK).not.toContain('pom');
     expect(BODY_NORMAL_BLOCK).not.toContain('__POM__');
   });
 
   it('with the flag, is the shipped block plus the trace and nothing else', () => {
     for (const mode of ['carve', 'flat'] as const) {
-      const on = bodyNormalBlock(mode);
+      const on = bodyNormalBlock(false, mode);
       expect(on).toContain(pomBlock(mode));
-      expect(on.replace(pomBlock(mode), '')).toBe(bodyNormalBlock('off'));
+      expect(on.replace(pomBlock(mode), '')).toBe(bodyNormalBlock(false, 'off'));
     }
   });
 
   it('sits inside the region branch, before the region point is turned into the taps\' u and row', () => {
-    const on = bodyNormalBlock('carve');
+    const on = bodyNormalBlock(false, 'carve');
     const branch = on.indexOf('if (nmapBestD < 1e8 && nmapBestD > 1e-4 && nmapBRows > 0.0) {');
     expect(branch).toBeGreaterThan(0);
     expect(on.indexOf('POM SPIKE')).toBeGreaterThan(branch);

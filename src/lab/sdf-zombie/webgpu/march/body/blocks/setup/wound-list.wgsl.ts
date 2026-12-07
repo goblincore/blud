@@ -5,6 +5,7 @@
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 import { RAY_CULL_SLACK, ROW_WOUND } from '../../../layout';
 import { MAX_WOUNDS } from '../../../../../damage';
+import { woundReachFactorWgsl } from '../../../crown-flag';
 
 export const WOUND_LIST_BLOCK = /* wgsl */ `  // PER-RAY WOUND LIST (counts2.w gate, 2026-09-07). Built ONCE per pixel:
   // a wound whose REACH sphere the ray never enters cannot change this
@@ -20,7 +21,7 @@ export const WOUND_LIST_BLOCK = /* wgsl */ `  // PER-RAY WOUND LIST (counts2.w g
     for (var i = 0; i < ${MAX_WOUNDS}; i = i + 1) {
       if (i >= nW) { break; }
       let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + gBand), 0);
-      let reach = w.w * max(2.0, 2.0 * woundCfg.w + 3.0 * woundCfg2.x) + 4.0 * woundCfg.y + 0.25 + ${RAY_CULL_SLACK};
+      let reach = w.w * ${woundReachFactorWgsl()} + 4.0 * woundCfg.y + 0.25 + ${RAY_CULL_SLACK};
       let oc = w.xyz - camPos;
       let tc = max(dot(oc, rd), 0.0);
       if (dot(oc, oc) - tc * tc > reach * reach) { continue; }

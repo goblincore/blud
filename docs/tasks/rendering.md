@@ -47,6 +47,14 @@ Flag `?pom` (outline-aware carve) / `?pom=flat` (classic POM), off by default, s
   (now gated to the wound's own part), the torn-lip glints glared gold (halved).
 - [x] **Merged to main (2026-12-06, PR goblincore/blud#144), all behind flags.** Owner: "looks good enough", still
   wants polish. What was learned, traps included: spike README "Learned, for later".
+- [x] **Crater-wall relief on by default (owner, 2026-12-06):** `?pom=wound` with the `layered` preset is the default,
+  `?pom=off` drops it (the march golden re-recorded on the owner's call; the old text held by a `?pom=off` test). The
+  crown rule defaults to `logic`; crowns still need `?crown`. Not done: a distance fade (the relief costs up to +2 to
+  +4 ms with a crater filling the screen).
+- [x] **Crowns on by default (owner, 2026-12-06):** the splash round crowns with no flag (`?crown=off` drops it; the
+  march golden re-recorded on the owner's call, the old text held by a `crown=off` test). Two reach gaps that cut
+  crowns off were fixed on the way: the crater grid listed wounds only within the lip's reach (flaps cut at cell faces:
+  the likeliest arm glitch), and the per-ray wound list's preload used the lip's reach too.
 - [ ] **Crown wounds polish, when picked up:** the flap-over-arm glitch that still shows in play (F9 capture first),
   gold highlights facing warm lights, size per weapon, a crowned-only age-aware reach, a tighter proven bound, a
   distance fade for the crater-wall relief. On by default is the owner's call (march golden re-record).
@@ -261,6 +269,123 @@ horror, decadence, filth; flicker is fine ("it's a dream"); low resolution is fi
   coloured face and a two-colour face (the half-purple wax) gets one in-between colour; the edge where the
   painted detail stops is still visible from the side; painted parts (his green hair cap) keep their paint; his
   bare arms change too (wanted: they are the same skin). **The owner has seen stills only.**
+- [~] **Generated skins are an AUTHORING tool; the game ships predefined skins** (owner, 2026-12-01: "run it on my
+  machine for dev purposes and have a predefined skins for now", "more interested in this a part of the character
+  authoring flow"). The model runs on the dev machine only: nothing is generated at level start, no model ships.
+  Each stage ends in an asset the character declares where the hand-made ones live (a face sheet under
+  `public/assets/lab/faces/` named in the `.blob`'s `sheet` and the registry's `face`, with `mean: 0.5`; a body
+  normal atlas beside the baked one, named in the registry's `bodyNormal`), copied there and printed as
+  declaration lines by `install_skin.py` (it edits neither file). The console seams are the preview. Stages against
+  the skill's default pipeline, and what it would need to gain: in the
+  [README](../dev-notes/2026-12-01-generated-skins/README.md). Only SD 1.5 and its depth ControlNet paint anything
+  committed (Hyper-SD has no stated licence). **No generated skin is declared yet: the owner picks which.**
+- [x] **Generated skins, step 1: faces for the rest of the cast** (2026-12-01; scripts in
+  [`docs/dev-notes/2026-12-01-generated-skins/`](../dev-notes/2026-12-01-generated-skins/)). The soldier's sheet is a
+  whole picture of a face pasted on (`decal 1`); the butcher, deadeye and flayer wear a soft stain MULTIPLIER
+  (`decal 0`: rgb times the flesh where the alpha is set, its luminance the relief), the tallow the same by
+  luminance only (`blendLuma` on by default), and the zombie a shared 64 x 64 luminance mask whose bright texels
+  glow. None has a picture of the face to repaint, so the model paints over a RENDER of the head:
+  `skin-views.ts` marches the rest body through the body-normal bake's own GPU field (`scripts/lib/dawn-field.ts`,
+  a lockstep sphere trace, about 1 s) straight into the sheet's own coordinates (each texel the head point the face
+  layer samples it at: `headShape()`, the sheet's projection), with its depth and a plain lit render.
+  `skin_face.py` paints over that (SD 1.5, depth ControlNet held at 0.8 to the head's own depth, so the SDF's
+  sockets, nose and mouth stay the character's; about 50 s a face with nothing else on the GPU) and turns the
+  painting into a multiplier: painting / (flesh colour x shading), stored at HALF so it can lighten as well as
+  darken. The game side: `setFaceImage(name, url, { mean: 0.5 })` (`mean`, new, the level the sheet is divided by:
+  `ctx.vfx.faceMean`, default empty, read by the spawn), and `matchSkin` for a multiply sheet moves the skin by the
+  rim's MULTIPLIER and wears the sheet divided by the same ratio, so the face stays as painted (`face-skin.ts`
+  `rimMultiplier`, `dividedSheet`, pure, tested). The zombie: the multiplier's luminance x 0.406 (its mean), kept
+  under the 0.88 glow cut, shrunk to 64 x 64, its own bright eye texels pasted back, so only the eyes glow, where
+  the per-eye glow switch expects them. **Seen in the arena** (four looks: rot, flayed, filth, burnt; near, 55
+  degrees round, 2.6 m; `.lab-tmp/skins/stills/step1-faces-*.jpg`): every one sits on its own head. Limits: the
+  butcher's respirator and the flayer's helmet hide most of their faces; the skin match makes rot faces' bodies
+  pale grey-green to near white in the arena's bright key (the match is to the rim, which the painting keeps
+  light); a luminance sheet (tallow, zombie) carries no colour, so its skin never moves; nothing glows that the
+  stock did not. **The owner saw stills: "those look quite good".**
+- [x] **Generated skins, step 2: body relief** (2026-12-01). The baked body normal atlas (rest-space cylinder regions,
+  `body-normal-bake/regions.ts`) takes a new picture of the same size and header with no engine change:
+  `__sdfGame.setBodyNormalImage(name, url | null)` (`game-seams-face.ts`, off unless called) puts it into the ONE
+  texture every body of the character shares. **How the model is held to the body:** NOT in atlas space (an unrolled
+  cylinder is a strip the model has never seen, and wallpaper is what it paints there): `skin-views.ts` renders four
+  orthographic views of the rest body (front, right, back, left, one scale) and `skin_body.py` paints each held to
+  its own depth, from a plain lit render in the character's flesh colour. It sees a body: on the butcher's rot
+  skin it painted a ribcage and sternum on the chest, a spine and ribs on the back, a sunken belly. The relief is
+  each painting's luminance band-passed (about 3 to 30 mm; the painted lighting goes, folds and creases stay),
+  dark sinks. **Seams:** `skin-views.ts` also marches every atlas texel's own ray (the bake's `frame.ts`, its
+  region's limb only), so each texel knows its rest skin point; it reads each view that SEES that point (within 12
+  mm, the painting's own white ground left out) weighted by cos^2 of its facing. Two regions that meet on the body
+  read the same paint there, so region seams are continuous by construction; what remains is where two views'
+  paintings disagree (softened by the weights) and the 24% of skin no view sees (armpits, inner arms, filled from
+  atlas neighbours). Normals from the height's metric gradient in the bake's tangent frame; `--keep` folds the
+  baked `.detail` muscles back in (whiteout blend). **Seen on the butcher** (`.lab-tmp/skins/stills/step2-*.jpg`):
+  at 6 mm a unit of luminance nothing showed; at 30 mm the ribcage stands in ridges across the chest and the back
+  is ribbed; 60 mm is crinkly. With the rot face and matched skin together it is one pale ribbed ghoul (owner had
+  asked to see a fully skinned character). Limits: about 1.5 min a view with the GPU free (7 min while the other
+  session's teacher server was resident and the machine swapped), so 6 min a body; the butcher's kit covers his
+  legs, back plate and mouth; the relief is fine-grained, a little noisy at 60 mm; the matched skin does not carry
+  the painting's colour (green, dark), which is step 3. **Owner look pending.** Next: step 3, the body colour (the
+  same projection already writes a colour atlas, `-body-c.png`; it needs a march block), and step 4, shape.
+- [x] **Generated skins, step 3: body colour, behind `?bodycolour`** (2026-12-01). Step 2 read as more than a
+  texture (a ribcage where the chest is), so the painting's colour goes on the body too. **No new binding, uniform
+  or block:** the colour rides in the SAME texture as the body normals, a second band of the same layout below
+  them (twice the height), the header's version byte 3 saying it is there; each texel the painting as a multiplier
+  of the plain flesh (painting / (flesh x shading), per view, carried onto the atlas like the relief), stored at
+  half, alpha its weight. The body-normal block reads it with its own four taps' coordinates, under its own mask
+  (off the face sheet, gloss, metal, painted prims, wounds, cut faces): `albedo *= rgb x 2`. **Behind a compile-time
+  flag, off by default** (`march/body-colour-flag.ts`, `?bodycolour`, the `shade-bound-flag.ts` contract): off, the
+  shader text is byte-identical (the march golden passes unchanged, no recompile); on, four more texture loads per
+  lit body pixel on an atlas with a band and one compare on any other, and a cold compile of the changed shader
+  (the usual 80 to 100 s). Tests: `body-colour.wgsl.test.ts` (the switch, the band's rows, the mask). One fault on
+  the way: three keeps a GPU texture at its first size, so the taller picture was cut to the old height and the
+  shader read the middle of the normals (magenta bodies); `setBodyNormalImage` now disposes the texture when the
+  height changes. **Seen in the arena with `?bodycolour`** (`.lab-tmp/skins/stills/step3-*.jpg`): the zombie's rot
+  body a dark open ribcage over greenish rot front and back, flayed red muscle all over, filth a raw belly; the
+  butcher fully skinned (rot face, matched skin, green ribbed body, relief). Limits: the arena's key light washes
+  pale flesh out, so colour shows mostly in the dark parts; 24 to 40% of the skin no view sees takes its
+  neighbours' colour; shipping a colour skin needs the flag made a default (a march golden re-record, the owner's
+  call). **Owner look pending.**
+- [x] **Generated skins, step 4: shape, as `.blob` suggestions** (2026-12-01). `skin-shape.ts` takes the relief a
+  body skin painted (`skin_body.py`'s `-height.npy`) and turns its strongest SWELLINGS (positive peaks of the height
+  band-passed at about 1 to 5 cm, at least 6 cm apart, up to 14 on the torso and 3 a limb region, none where another
+  part covers the region's skin) into ordinary `.blob` lines: `blob <limb> on <bone> at= offset= r= blend= [side=]`,
+  a sphere sunk so 4 mm (weakest) to `--proud` (strongest) stands out, on the nearest bone of its own limb, the
+  offset in rest metres as the `.detail` generators write it. It folds them into the body block, BUILDS the variant
+  and measures each lump against the stock skin along the same normal (all within 2 mm of what was asked) and the
+  cluster budget (64), and writes the lines (to keep, edit or drop) and a whole variant `.blob`. Preview:
+  `__sdfGame.setCharacterSource(name, text)` (new, off unless called: puts a source in place of the registry's
+  for bodies spawned after; the body cache keys on the whole source) and `__sdfGame.arena(0)`. **Seen on the zombie
+  and the butcher with their rot skins** (`.lab-tmp/skins/stills/step4-*.jpg`): at 14 mm the outline is only a
+  little lumpier; at 30 mm (`--proud 0.03`) the shoulders, arms and torso outline swell into knobs, a lumpy,
+  diseased body, and with the rot skin a swollen corpse. The lumps follow the painting's bright peaks, not anatomy:
+  a suggestion, not a fit. **Cost:** the zombie goes from 29 prims to 68 (torso cluster 6 to 20), the butcher 43
+  to 69: no shader change and no compile, ordinary march rules (no march-safety change), but a close-up body folds
+  that many more prims (not measured). **Displacement in the march instead, not built:** reading the atlas height in
+  the FIELD means the region lookup (five taps a region) and four taps at every walk step of every body near the
+  ray, a Lipschitz bound raised by the displacement's slope (shorter steps, more of them), a change to the field
+  text that recompiles every march variant (80 to 100 s) and re-records the march golden; a post-hit refine
+  against the displaced field would only move the outline within its band. Prims are the feasible route.
+  **For the authoring flow:** yes, the lines are `.blob` text in the skill's own conventions, so the author keeps
+  what reads. Next on the same route (owner, 2026-12-01): the base zombie's face scarier, the nose gone and the
+  mouth and nasal cavity open, as `carve` lines (the painting's deep places are the carve suggestions). **Owner look
+  pending.** **Owner (2026-12-01): "the added bumps aren't worth it", fine as a toggle, off by default:** they stay a
+  preview-only suggestion (nothing loads one unless `setCharacterSource` is called), not part of a declared skin.
+- [x] **The base zombie's face, scarier, painted** (2026-12-01; owner: "missing nose and exposed mouth/nasal area",
+  "the generated zombie face textures ... rather than the base sdf"). No shape change: the zombie's sheet is worn by
+  luminance, so a dark hole in it is both paint and relief (it sinks). Three new looks (`noseless`, `skullface`,
+  `ghoul`), painted at **512** instead of the sheet's 64 (its crop is the whole picture, so the projection is in
+  uv and any size fits: `setFaceImage` now accepts another size for a whole-picture sheet and rebuilds the texture
+  on a size change), starting from the zombie's OWN sheet on the head (`--from-sheet`, the zombie's default) so
+  the painted sockets land where its glowing eyes are pasted back (from the plain head they floated on the brow),
+  depth hold 0.6. **Seen in the arena** (`.lab-tmp/skins/stills/zombie-face-scarier*.jpg`): the skullfaces and the
+  ghoul have the nose gone to a skull's nasal cavity and a lipless grin of teeth, sunk by the sheet's relief, and
+  only the red eyes glow. An SDF carve of the nose and mouth was tried first and dropped on the owner's word; one
+  thing learnt there: every carve applies after all the additive prims, so SDF teeth inside a carved mouth are
+  cut away with it (the twinhead's teeth are kit mesh for that reason). Owner: "much better than the original ...
+  mostly the higher res and details". **Declared (owner, 2026-12-01: "use skullface-1 for the zombie"):**
+  `public/assets/lab/zombie-skullface-face.png` (`install_skin.py`), the zombie's registry `face` (512 rect, mean
+  0.406), and the game's zombie path (its face texture in game-main, the spawn's level, the preview hook) now reads
+  its face from that entry instead of game-zombie-face.ts's ZOMBIE_FLAT. Every other body with no sheet keeps the old
+  64 x 64 sheet (checked on the goblin). The first generated skin the game ships.
 - [~] **A distilled SD 1.5 for a playable dream: plan, and what is measured so far** (2026-12-01). The owner wants the
   dream PLAYABLE (a watched dream over a demo replay is parked) and is interested in distilling SD 1.5 into a model
   built for this look and purpose, on rented GPU. The three small networks smeared because they were trained from
