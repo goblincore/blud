@@ -181,3 +181,84 @@ wall climbs neighbouring parts (the chin, on a chest cut), and `sawWallReach` no
 - The rise, settle and flutter have never been watched in motion; only their arithmetic is tested.
 - Soldiers and cultists unchecked. Everything listed open after 2a still is.
 - 2c: the mulched interior, blood on the bar, flesh bits.
+
+## Milestone 2c: the mulched interior, blood on the bar, flesh off the cut (2026-12-07)
+
+Spec section 12 has what was built, every number that moved and the faults;
+[plan](../../superpowers/plans/2026-12-07-chainsaw-m2c-mulch-blood-bits.md). `origin/main` was merged first
+(`16931b656`): crowns and the crater-wall relief are on by default under the walls now.
+
+**The gate.** `78 checks, 0 failed` with the walls, and `78 checks, 0 failed` under `SAW_PLAIN=1`; zero console
+errors in both. Run as in 2b (above). New scenarios and switches:
+
+- **K, blood on the saw** (after B, before the wet scenarios). `sawSetBlood(1)` reddens the bar, photographed at
+  rest and revved, clean and soaked (`K-saw-clean`, `K-saw-soaked`, `K-rev-clean`, `K-chain-a`, `K-chain-b`); then a
+  2 s bite from a level of 0 (`K-ground`) and 10 s let go. `ONLY=K` runs it alone. K leaves the saw clean, a cut on a
+  spare zombie of another room and its chunks in the saw's meat pool, and steps the room on by 12 s.
+- **F, flesh off the cut** (after D, before the pull). Waits for `meat-chunks.glb` and for the meat pool's warm to
+  go quiet, then a 3 s bite on a spare zombie: `F-flesh-mid` (stepped until a flying chunk is well inside the frame),
+  `F-flesh-after`, `F-flesh-floor`. The bleed is off for it, as booted. `FLESH_WET=1` turns the bleed on (the bite as
+  played); `FLESH_OFF=1` switches the throws off through `sawSetFlesh(false)` and is the control for F's frame
+  times (its flesh checks are then printed, not counted); `FLESH_TRACE=1` prints each flying chunk's screen position
+  and adds three photos after the mid one.
+- **The interior photos.** C and D also take `C-interior-dry` and `D-interior-dry` (and their `-plain` twins, the
+  control: the page's `layered` relief) with the page's capture camera (`setCaptureView`), 0.4 m from the wound on
+  its outward normal, tilted 20 degrees along the slot. That camera leaves the saw's model out of the draw.
+- **At boot** the gate counts the meat pool before and after slot 9 is selected (the saw's pool is warmed from the
+  first equip) and checks the saw boots clean.
+
+**The boot now waits for both background compiles** (the gib's and the crowd's). 2b's "the first run after the
+servers start reads 3 to 5 ms high" was a race with the crowd pipeline's compile: until it is ready the bodies draw
+down another path. Measured on the same still frame: 14.4 ms idle and 17.8 ms in the bite with the crowd compiling,
+11.0 and 14.2 ms ready, and a sawn cut's walls are lit darker on the slow path. Photos and numbers from before this
+change (`gate-pre-merge/`, and the 2b tables above) may be of either path.
+
+**Measured**
+
+| What | Number |
+| --- | --- |
+| Bite, frame median, walls and mulch (`timeDraws(60)`, 1280 x 800, scenario C) | 14.1 ms; 14.0 ms at the post-merge baseline; 13.6 ms under `?saw=plain` |
+| Bar's red minus green, revved (K) | 0.63 clean, 33.68 soaked |
+| Bar's red minus green, at rest (K) | -9.83 clean, -0.28 soaked |
+| Soaked revved bar on screen | about RGB 107,55,55 (92,70,70 before the review round's albedo 3.0 and envKeep 0.12) |
+| Blood after a scripted 2 s grind | 0.561 |
+| Drying over 10 s | ratio 0.9200 = exp(-10/120) |
+| Flesh throws in F's bite | 13 in 2.88 s on the body |
+| Saw's meat pool warm, ring page | 0 meshes before the equip, 192 after, one a step, about 3.2 s |
+| Bite with the flesh, as played (`FLESH_WET=1`) | 19.6 to 20.0 ms; 19.4 to 19.6 ms with `FLESH_OFF=1`: about 0.2 ms, near the timer's noise |
+| Cold boot `drawOnce` | about 1000 ms before and after the flesh pool |
+
+**What the photos showed**
+
+- `C-interior-dry`, `D-interior-dry`: the plan's preset gave black hard-edged blotches; after the one tuning round
+  the relief is softer and far less black. The walls are brown-orange, not wet red, worst on the dragged cut (the base colour is 2b's wall colour and
+  the relief barely moves it). They read as wet and folded more than as chewed. A pale bone or organ shape at the
+  slot's floor is the brightest thing in the wound; it was there in 2a.
+- `K-chain-a`, `K-chain-b`: revved and soaked the bar's face is red. No wet glint shows, and the engine's spatter
+  dots do not show even at a full soak. `K-saw-soaked`: at rest the bar is edge-on and the change is subtle.
+- `F-flesh-mid`: the chunks are near-black as they leave the cut. `F-flesh-floor`: pale pink on the floor. Probably
+  the mesh torch's cone missing the screen centre at 0.6 m (inferred, not confirmed). Each chunk is in view for
+  about 0.15 s. With `FLESH_WET=1` the cut's gouts hide them entirely.
+
+**Not looked at, not measured**
+
+- Nothing has been watched in motion: the photos are stills.
+- Non-sawn wounds were not photographed (unchanged by construction and by the `?saw=plain` golden).
+- Blood riding with the chain's links is arithmetic (`chainBloodScroll`'s test), not seen.
+- The saw's blood under a strong direct light (only the dim ring page was used), and the stand-in bar's blood.
+- A sawn cut on an opened head-split half (the frame was checked by reading; spec section 12).
+- A bite inside the 3.2 s after the first equip, while the saw's pool is still warming.
+- Arm cuts, soldiers and cultists. CI on these commits (not pushed).
+
+**Open after 2c**
+
+- The interior's colour (brown-orange, not red) and the pale shape at the slot's floor.
+- The chunks' lighting (a near fill light), and that the bleed hides them in normal play.
+- Demo replay can diverge with the saw: `throwSawFlesh` throws nothing before `meat-chunks.glb` is ready, and a
+  flying chunk's blood trail draws from `rngStreams.bleed`. `main` has the same hole for gun-crater meat. Fix for
+  both: hold demo record and replay start until the meat is ready.
+- The pure pool helpers in `game-meat-gib.ts` and `game-mesh-gibs.ts` sit beside three imports; move them before
+  the Rust port.
+- Everything listed open after 2b still is: the dragged cut's bare upper third, the sliding fingers, the pull's
+  `pullStop`.
+
