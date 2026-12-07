@@ -12,10 +12,14 @@
 #   ... -- impact --preview <dir>     also writes <dir>/<burst>-<view>-preview.png (a lit strip, for looking at)
 #   ... -- impact --res 64            a fast, coarse bake while tuning sources
 #   ... -- impact --out <dir>         write the atlases somewhere else (a trial bake that must not replace the asset)
+#   ... -- impact --shed-only         write only <burst>-shed.json (below): the geometry setup, no render, seconds
 #   ... -- impact --sphere --out <dir>   no liquid: a 0.12 m sphere in every frame, to check the passes by eye. Its right
 #                                        edge must be red, its top green, and its centre B = 0.24 / 0.3 = 0.8
 #
-# Writes public/assets/lab/blood-sheets/<burst>-<view>.png and .json. The bake is NOT bit-reproducible across Blender
+# Writes public/assets/lab/blood-sheets/<burst>-<view>.png and .json, and for the authored burst <burst>-shed.json:
+# where a few dozen of its pieces (rope points, the larger drops and scraps, the wound lump) are in each flipbook
+# frame, so the game can drop them onto a floor and leave a mark where each lands (buildBloodSheetLandings in
+# blood-sheet-cards.ts, which documents the format). The bake is NOT bit-reproducible across Blender
 # versions; the committed atlas is the asset, this file is its recipe. Written against Blender 5.2.
 import json, math, os, shutil, sys, tempfile
 import bpy
@@ -26,6 +30,7 @@ BURST = args[0]
 PREVIEW = args[args.index('--preview') + 1] if '--preview' in args else None
 SPHERE = '--sphere' in args
 OUT = args[args.index('--out') + 1] if '--out' in args else 'public/assets/lab/blood-sheets'
+SHED_ONLY = '--shed-only' in args
 
 SIM_SCALE = 5.0            # sim metres per game metre
 WORLD_SIZE = 0.9           # game metres one cell covers
@@ -496,6 +501,65 @@ if AUTHORED and not SPHERE:
     LUMP = ROPE_STATE[2]
     DEBRIS = debris_setup(R, *ROPE_STATE[:2])
     dom = ropes_object(R)
+
+# THE SHED FILE: the paths of representative pieces, for landing them. Lengths are in CELLS (sim metres / view_m, so
+# 1 = the card's edge), relative to the wound: x lateral (+X, the right of both atlases), y depth (+Y, away from the
+# side camera), z along the spray axis. A piece's path covers the flipbook frames it exists in, from `first`; one that
+# ends early broke, drained or left the cell. Times are the frames' own (ropes_frame), so a path matches the picture.
+SHED_ROPE_Q = (0.02, 0.35, 0.7)        # emission phases recorded on each rope: the tip and two points behind it
+SHED_DROPS, SHED_SCRAPS = 24, 4        # the largest of each
+
+def write_shed(path):
+    strands, _films, lump_pts = ROPE_STATE
+    drops, scraps = DEBRIS
+    times = [(fi + 0.8) / FPS for fi in range(FRAMES)]
+    tracks = []                                            # (kind, per-frame (position or None), per-frame radius)
+    q = np.linspace(0, 1, 700)
+    for st in strands:
+        per = [strand_at(R, st, t, q) for t in times]
+        for qq in SHED_ROPE_Q:
+            k = int(round(qq * (len(q) - 1)))
+            cut = [0.013 + 0.012 * smoothstep(0.3, 0.8, t) for t in times]
+            tracks.append(('rope', [p[k] if e[k] and r[k] > c and p[k][2] - r[k] > -0.33 else None for (p, r, e), c in zip(per, cut)], [r[k] for _p, r, _e in per]))
+    for i in np.argsort(-drops['r'])[:SHED_DROPS]:
+        pos = []
+        for t in times:
+            age = t - drops['t0'][i]
+            p = ballistic(drops['p0'][i][None, :], drops['v0'][i][None, :], drops['k'][i:i + 1], R['gravity'], np.array([max(age, 1e-4)]))[0][0]
+            pos.append(p if age > 0 and p[2] - drops['r'][i] > -0.33 else None)
+        tracks.append(('drop', pos, [drops['r'][i]] * FRAMES))
+    for sc_ in sorted(scraps, key=lambda s: -s['size'])[:SHED_SCRAPS]:
+        pos = []
+        for t in times:
+            age = t - sc_['t0']
+            p = ballistic(sc_['p0'][None, :], sc_['v0'][None, :], sc_['k'], R['gravity'], np.array([max(age, 1e-4)]))[0][0]
+            pos.append(p if age > 0 and p[2] - 0.35 * sc_['size'] > -0.33 else None)
+        tracks.append(('scrap', pos, [0.35 * sc_['size']] * FRAMES))
+    lump_r = [0.62 * 0.21 * (1 - smoothstep(0.02, 0.30, t)) * float(lump_pts[:, 3].mean()) for t in times]
+    tracks.append(('lump', [np.array([0.0, 0.0, 0.02 + 1.2 * t]) if 0.21 * (1 - smoothstep(0.02, 0.30, t)) > 0.02 else None for t in times], lump_r))
+    pieces = []
+    for kind, pos, rad in tracks:
+        first = next((i for i, p in enumerate(pos) if p is not None), None)
+        if first is None:
+            continue
+        last = first
+        while last + 1 < FRAMES and pos[last + 1] is not None:
+            last += 1
+        r = float(np.median(rad[first:last + 1])) / view_m
+        pieces.append({'kind': kind, 'r': round(r, 5), 'first': first,
+                       'path': [round(float(v) / view_m, 4) for p in pos[first:last + 1] for v in p]})
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'w') as fh:
+        fh.write('{"version": 1, "burst": %s, "frames": %d, "fps": %d, "pieces": [\n' % (json.dumps(BURST), FRAMES, FPS))
+        fh.write(',\n'.join('  ' + json.dumps(p) for p in pieces))
+        fh.write('\n]}\n')
+    print('shed:', len(pieces), 'pieces,', sum(p['first'] + len(p['path']) // 3 == FRAMES for p in pieces), 'last to the end ->', path, flush=True)
+
+if AUTHORED and not SPHERE:
+    write_shed(f'{OUT}/{BURST}-shed.json')
+if SHED_ONLY:
+    shutil.rmtree(tmp, ignore_errors=True)
+    sys.exit(0)
 
 def show(fi):
     """Put flipbook frame `fi` in the scene."""
