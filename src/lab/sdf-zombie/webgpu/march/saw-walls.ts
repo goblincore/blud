@@ -278,7 +278,12 @@ fn sawAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f3
 
 /** Module scope: THE SAWN CUT AT THE SHADED PIXEL, written by woundMask's cut branch (fields/wounds.wgsl.ts) and read
  *  by the relief (wound-pom.wgsl.ts) and the meat colour (soldier-meat.wgsl.ts). gSawCut is the cut's footprint there
- *  (0 off every sawn cut), gSawAlong the along axis (world, unit) of the strongest sawn cut at the pixel. */
+ *  (0 off every sawn cut), gSawAlong the along axis (unit) of the strongest sawn cut at the pixel, in the frame of
+ *  woundMask's own point: the body's world frame with the head CLOSED (wound-masks.wgsl.ts passes the hit piece's
+ *  un-warped point pS). That is the frame the relief wants: its world -> rest rotation (wpomQ) is built from the
+ *  closed body's prim rows, so qRot(wpomQ, gSawAlong) is the cut's axis in rest space on an opened half too, and
+ *  turning it by the split's quaternion first would be wrong. (On an opened half it is NOT the cut's axis as drawn
+ *  in the world: that is splitQ times this.) */
 export function sawMaskGlobals(on: boolean = SAW_WALLS): string {
   if (!on) return '';
   return `\nvar<private> gSawCut: f32 = 0.0;\nvar<private> gSawAlong: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);`;

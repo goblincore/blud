@@ -32,8 +32,10 @@
 // BLOOD ON THE SAW (milestone 2c, the same plan's Task 7), scenario K, after B and before the wet scenarios:
 //   K. (The saw boots clean: checked at boot.) sawSetBlood(1) reddens the bar (photos at rest and revved, clean and soaked: the bar's face
 //      only shows revved); a 2 s bite with the level reset soaks it to SAW_BLOOD.perSec's share; 10 s let go dries it by
-//      exp(-10/120). The level is put back to 0 at the end, so the scenarios after start as they would without K
-//      (their own bites then bloody the saw, as in play).
+//      exp(-10/120). The level is set to 0 at the end: a CLEAN saw for the scenarios after, which is not what they
+//      would find without K (B's bite leaves a little on the bar, and K prints it before it wipes it), and their own
+//      bites then bloody it, as in play. K is not otherwise free: its soak bite leaves a cut on a spare zombie of
+//      another room and its chunks in the saw's meat pool (F allows for them), and it steps the room on by 12 s.
 // FLESH OFF THE CUT (milestone 2c, the same plan's Task 9), scenario F, after D and before the pull:
 //   F. With meat-chunks.glb in and the meat pool's warm run out, a 3 s bite on a spare zombie (another room's, as K's)
 //      throws torn chunks on SAW_FLESH's clock into the 'saw-meat' pool: the throws asked, the live chunks (inside the
@@ -657,6 +659,8 @@ try {
   if (run("K")) {
     // Measured 2026-12-07 (SAW_BLOOD_LOOK as committed): 0.27 clean, 13.38 soaked.
     const K_RED_MARGIN = 8;
+    // At rest the bar is edge-on and what shows is mostly the chain. Measured 2026-12-07: -9.83 clean, -5.73 soaked.
+    const K_REST_MARGIN = 2;
     const blood = async () => (await evaluate("__sdfGame.saw()")).blood;
     note(`K: blood ${(await blood()).toFixed(3)} on the bar from the bites before`);
     await evaluate("__sdfGame.sawSetBlood(0)");
@@ -681,7 +685,7 @@ try {
     out.k = { redness: { restClean, restSoaked, revClean, revSoaked } };
     note(`K: the bar's red minus green: ${J(out.k.redness)}`);
     check(revClean !== null && revSoaked !== null && revSoaked - revClean > K_RED_MARGIN, `K: a soaked bar is redder, revved, its face to the eye (red minus green ${revClean} clean -> ${revSoaked} soaked, a rise of ${(revSoaked - revClean).toFixed(2)} > ${K_RED_MARGIN})`);
-    check(restClean !== null && restSoaked !== null && restSoaked > restClean, `K: and at rest, the bar edge-on (${restClean} -> ${restSoaked})`);
+    check(restClean !== null && restSoaked !== null && restSoaked - restClean > K_REST_MARGIN, `K: and at rest, the bar edge-on (${restClean} -> ${restSoaked}, a rise of ${restClean !== null && restSoaked !== null ? (restSoaked - restClean).toFixed(2) : "?"} > ${K_REST_MARGIN})`);
     // THE SOAK AND THE DRYING: a fresh body from another room (the pool's six are spoken for), the level from 0.
     await evaluate("__sdfGame.sawSetBlood(0)");
     let zb = null, st = null;

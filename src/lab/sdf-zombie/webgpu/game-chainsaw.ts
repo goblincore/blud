@@ -262,8 +262,14 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       if (o === right || o === left) return;
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && !mesh.userData.sawBlood) {
-        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
-        mesh.userData.sawBlood = true;
+        // Marked only when a material was converted: one conv handed back as it came (not a node material) has no
+        // blood, and the mark would say it had.
+        const was = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const now = was.map(conv);
+        if (now.some((m, i) => m !== was[i])) {
+          mesh.material = Array.isArray(mesh.material) ? now : now[0]!;
+          mesh.userData.sawBlood = true;
+        }
       }
       for (const c of o.children) walk(c);
     };
