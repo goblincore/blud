@@ -225,6 +225,9 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   let bleedKey: Wound | null = null;
   let biteCuts = 0, cutsTotal = 0, sinceRegrow = 0;
   let cutNormal: Vec3 = [0, 1, 0];
+  /** The bite's end order (writeCut): true when the segment's ends are swapped so +along is the chain's way; null
+   *  until the bite's first write. `swapLatched`: whether it was decided for the latched drag or the level slot. */
+  let swapEnds: boolean | null = null, swapLatched = false;
   /** The body on the bar: the bite's age, the time since its last beat and gout, the next shake's sign, the heavy beat spent. */
   let biteSec = 0, sinceBeat = 0, sinceGout = 0, beatSign = 1, heavyDone = false;
   /** The bite in progress: its actor, and the seconds since the bar last touched THAT actor (SAW.biteGrace). */
@@ -258,7 +261,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   }
   function endBite(): void {
     if (bite) settleCut(actorOf(bite.actorId));
-    bite = null; biteCuts = 0; sinceRegrow = 0;
+    bite = null; biteCuts = 0; sinceRegrow = 0; swapEnds = null; swapLatched = false;
     biteSec = 0; sinceBeat = 0; sinceGout = 0; beatSign = 1; heavyDone = false;
   }
   /** Stamp the open cut from the bite, or rewrite it in place. World space at the body's CURRENT pose. */
@@ -270,8 +273,21 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     cutNormal = rotateYaw(s.normal, yaw);
     const posed = a.posed();
     // The walls' taller end is the +along end (march/saw-walls.ts throwBias): make that the end the chain runs to.
-    const along: Vec3 = [seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]];
-    const ordered: CutSeg = along[0] * c.chain[0] + along[1] * c.chain[1] + along[2] * c.chain[2] >= 0 ? seg : { a: seg.b, b: seg.a, view: seg.view };
+    // Decided ONCE for the bite's level slot and once more when its drag latches, then kept. The chain is taken from
+    // THIS segment's plane (across the bar in it: what the next tick's contact will report), not from c.chain: the
+    // contact was traced with the plane of the previous write, so on the write that latches a drag across the level
+    // slot c.chain is square to the new segment and the dot's sign is noise (one write with the ends swapped: the
+    // throw end and the cut's jag mirrored for a thirtieth of a second). Kept afterwards because the plane's normal
+    // can change side as the bar wanders (saw-cut.ts planeNormal on a near-vertical plane), and a wall must not.
+    const latched = bite!.along !== null;
+    if (swapEnds === null || latched !== swapLatched) {
+      const along: Vec3 = [seg.b[0] - seg.a[0], seg.b[1] - seg.a[1], seg.b[2] - seg.a[2]];
+      const v = seg.view, n = cutNormal;
+      const chain: Vec3 = [v[1] * n[2] - v[2] * n[1], v[2] * n[0] - v[0] * n[2], v[0] * n[1] - v[1] * n[0]];
+      swapEnds = along[0] * chain[0] + along[1] * chain[1] + along[2] * chain[2] < 0;
+      swapLatched = latched;
+    }
+    const ordered: CutSeg = swapEnds ? { a: seg.b, b: seg.a, view: seg.view } : seg;
     const u = unwarpCutSeg(posed, ordered);
     const w = stampCut(posed.prims, u.seg, { ...SAW_CALIBRE, depth: s.depth }, yaw, u.field);
     w.live = true;

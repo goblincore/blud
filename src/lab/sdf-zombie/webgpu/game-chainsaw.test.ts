@@ -400,6 +400,45 @@ describe('chainsaw harness: the sawn mark', () => {
   });
 });
 
+describe('chainsaw harness: the order of the cut\'s ends', () => {
+  const dirs = (f: ReturnType<typeof fixture>, from: number) => f.actor.regrowWound.mock.calls.slice(from).map(c => (c[1] as Wound).cutDir!);
+
+  it('a drag straight up keeps one order from the write that latches it (no one-write flip of the throw end)', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    const from = f.actor.regrowWound.mock.calls.length;
+    f.view.aim = [0, 0.2, -0.98];                // the bar swings up: the drag is across the level slot, not along it
+    f.ticks(12);
+    const up = dirs(f, from).filter(d => Math.abs(d[1]) > Math.abs(d[0]));   // the writes after the latch run up and down
+    expect(up.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(up.map(d => Math.sign(d[1]))).size).toBe(1);
+    // And it is the chain's: the contact's chain, once it has the cut's own plane, runs to the +along end.
+    const chain = f.saw.debug().contact!.chain, last = up.at(-1)!;
+    expect(last[0] * chain[0] + last[1] * chain[1] + last[2] * chain[2]).toBeGreaterThan(0);
+  });
+
+  it('the order holds for the rest of the bite and is decided afresh by the next', () => {
+    const f = fixture();
+    f.saw.press();
+    f.ticks(REV + 2);
+    const from = f.actor.regrowWound.mock.calls.length;
+    f.view.aim = [0, 0.2, -0.98];
+    f.ticks(8);
+    f.view.aim = [0.02, 0.24, -0.97];            // the bar wanders while the cut grows
+    f.ticks(8);
+    const up = dirs(f, from).filter(d => Math.abs(d[1]) > Math.abs(d[0]));
+    expect(new Set(up.map(d => Math.sign(d[1]))).size).toBe(1);
+    f.saw.release();
+    f.ticks(Math.ceil(SAW.biteGrace * 60) + 3);
+    f.view.aim = [0, 0, -1];
+    f.saw.press();
+    f.ticks(REV + 2);
+    const dir = f.ring.at(-1)!.cutDir!, chain = f.saw.debug().contact!.chain;
+    expect(dir[0] * chain[0] + dir[1] * chain[1] + dir[2] * chain[2]).toBeGreaterThan(0);
+  });
+});
+
 describe('chainsaw harness: the body on the bar', () => {
   const beats = (f: ReturnType<typeof fixture>) => f.actor.blast.mock.calls.map(c => c[0]).filter(e => e.wounds.length === 0);
 
