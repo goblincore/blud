@@ -12,10 +12,11 @@ import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, mix, positionWorld, texture, uv, vec2, vec3, vec4, wgslFn } from 'three/tsl';
 import {
-  BLOOD_SHEET_MAX_CARDS, buildBloodSheetCards, parseBloodSheetMeta, sheetCellUv,
-  type BloodSheetEventIn, type BloodSheetMeta,
+  BLOOD_SHEET_MAX_CARDS, buildBloodSheetCards, parseBloodSheetMeta, parseBloodSheetShed, sheetCellUv,
+  type BloodSheetEventIn, type BloodSheetMeta, type BloodSheetShed,
 } from '../blood-sheet-cards';
-import { BLOOD_SHEET_SHADE_WGSL } from './blood-sheet.wgsl';
+import { BLOOD_SHEET_NO_FLOOR } from '../blood-sheet-shade';
+import { BLOOD_SHEET_FLOOR_FADE_WGSL, BLOOD_SHEET_SHADE_WGSL } from './blood-sheet.wgsl';
 import type { ImpactSplashLightRig } from './impact-splash';
 
 export interface LoadedBloodSheets {
@@ -58,12 +59,23 @@ export function loadBloodSheets(burst = 'impact', base = '/assets/lab/blood-shee
   });
 }
 
+export type BloodSheetShedLoader = () => Promise<BloodSheetShed>;
+
+/** The default shed loader: the paths of one burst's pieces, written by the bake beside its atlases. */
+export async function loadBloodSheetShed(burst = 'impact', base = '/assets/lab/blood-sheets'): Promise<BloodSheetShed> {
+  const res = await fetch(`${base}/${burst}-shed.json`);
+  if (!res.ok) throw new Error(`blood sheet shed ${burst}: HTTP ${res.status}`);
+  return parseBloodSheetShed(await res.json());
+}
+
 export interface BloodSheetView {
   readonly object: THREE.Object3D;
   /** True once the atlases are in; false while loading or if loading failed. */
   readonly ready: boolean;
   /** True once the load has failed (logged once). It is not retried: the view then draws nothing for good. */
   readonly failed: boolean;
+  /** The side atlas's sidecar once loaded (the landings are sized by it), else null. */
+  readonly sideMeta: BloodSheetMeta | null;
   /** Cards drawn by the last sync. */
   readonly cardCount: number;
   sync(events: readonly BloodSheetEventIn[], camera: THREE.Camera): void;
@@ -100,7 +112,9 @@ export function createBloodSheetView(
   const aCell0 = inst('sheetCell0', 4);     // u0, v0, u1, v1 of frame0
   const aCell1 = inst('sheetCell1', 4);     // ... of frame1
   const aMix = inst('sheetMix', 4);         // blend, view, opacity, mirrorSign
-  const aRight = inst('sheetRight', 3);     // the card's UNMIRRORED world right (the WGSL contract)
+  // xyz: the card's UNMIRRORED world right (the WGSL contract). w: the event's floor height, or
+  // BLOOD_SHEET_NO_FLOOR. It rides here because a ninth vertex buffer is over WebGPU's limit of eight.
+  const aRight = inst('sheetRight', 4);
   const aUp = inst('sheetUp', 3);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -121,12 +135,15 @@ export function createBloodSheetView(
   const rigNodes = rig as unknown as { lightDir: any; keyColor: any; lightCfg: any };
   const shaded = shade({
     texel, mirrorSign: mx.w,
-    right: attribute('sheetRight', 'vec3'), up: attribute('sheetUp', 'vec3'),
+    right: (attribute('sheetRight', 'vec4') as any).xyz, up: attribute('sheetUp', 'vec3'),
     // unnormalized on purpose: bloodSheetShade normalizes its own vectors
     lightDir: vec3(rigNodes.lightDir), viewDir: (cameraPosition as any).sub(positionWorld),
     keyColor: vec3(rigNodes.keyColor), keyStrength: rigNodes.lightCfg.x,
   }) as any;
-  const alpha = softFade ? shaded.w.mul(mx.z).mul(softFade as any) : shaded.w.mul(mx.z);
+  // The liquid of a sheet falling onto a floor fades out over the last few centimetres above it.
+  const floorFade = wgslFn(BLOOD_SHEET_FLOOR_FADE_WGSL)({ worldY: (positionWorld as any).y, floorY: (attribute('sheetRight', 'vec4') as any).w }) as any;
+  const coverage = shaded.w.mul(mx.z).mul(floorFade);
+  const alpha = softFade ? coverage.mul(softFade as any) : coverage;
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
   const material = new MeshBasicNodeMaterial();
@@ -164,6 +181,7 @@ export function createBloodSheetView(
     object: mesh,
     get ready() { return loaded !== null; },
     get failed() { return failed; },
+    get sideMeta() { return loaded?.side.meta ?? null; },
     get cardCount() { return count; },
     sync(events, camera) {
       if (!loaded) { mesh.count = 0; count = 0; return; }
@@ -187,7 +205,7 @@ export function createBloodSheetView(
         aCell0.setXYZW(i, a.u0, a.v0, a.u1, a.v1);
         aCell1.setXYZW(i, b.u0, b.v0, b.u1, b.v1);
         aMix.setXYZW(i, c.blend, c.view, c.opacity, c.mirror ? -1 : 1);
-        aRight.setXYZ(i, c.right[0], c.right[1], c.right[2]);
+        aRight.setXYZW(i, c.right[0], c.right[1], c.right[2], c.floorY ?? BLOOD_SHEET_NO_FLOOR);
         aUp.setXYZ(i, c.up[0], c.up[1], c.up[2]);
       }
       mesh.count = count;

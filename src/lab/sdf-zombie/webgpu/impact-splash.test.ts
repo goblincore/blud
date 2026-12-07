@@ -30,7 +30,8 @@ import {
   type ImpactSplashFrame,
 } from './impact-splash';
 import { IMPACT_GOUT, WOUND_BLEED } from '../blood-sim';
-import { loadBloodSheets } from './blood-sheet-view';
+import { loadBloodSheets, loadBloodSheetShed } from './blood-sheet-view';
+import { BLOOD_SHEET_TUNING } from '../blood-sheet-cards';
 
 const ORIGIN = [0, 1.35, 0.55] as const;
 const UP = [0, 1, 0] as const;
@@ -489,7 +490,7 @@ describe('impact splash layer — sprite mode', () => {
   const cam = () => { const c = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); c.position.set(0, 1.3, 3); c.updateMatrixWorld(); return c; };
 
   it('defaults to the procedural sprites and builds no sheet view', () => {
-    const layer = createImpactSplashLayer({ sheetLoad: never });
+    const layer = createImpactSplashLayer({ sheetLoad: never, shedLoad: never });
     expect(layer.spriteMode).toBe('procedural');
     layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
     layer.sync(cam());
@@ -499,7 +500,7 @@ describe('impact splash layer — sprite mode', () => {
   });
 
   it('switching to sheets hides the procedural cards and shows the sheet mesh', () => {
-    const layer = createImpactSplashLayer({ sheetLoad: never });
+    const layer = createImpactSplashLayer({ sheetLoad: never, shedLoad: never });
     layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
     layer.setSpriteMode('sheets');
     layer.sync(cam());
@@ -514,7 +515,7 @@ describe('impact splash layer — sprite mode', () => {
   });
 
   it('switching back restores the procedural cards', () => {
-    const layer = createImpactSplashLayer({ sheetLoad: never });
+    const layer = createImpactSplashLayer({ sheetLoad: never, shedLoad: never });
     layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345).time = 0.3;
     layer.setSpriteMode('sheets'); layer.sync(cam());
     layer.setSpriteMode('procedural'); layer.sync(cam());
@@ -527,6 +528,7 @@ describe('impact splash layer — sprite mode', () => {
     const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
     const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
     const layer = createImpactSplashLayer({
+      shedLoad: never,
       sheetLoad: async () => ({
         side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
         front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
@@ -544,6 +546,7 @@ describe('impact splash layer — sprite mode', () => {
     const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
     const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
     const layer = createImpactSplashLayer({
+      shedLoad: never,
       sheetLoad: async () => ({
         side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
         front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
@@ -561,7 +564,7 @@ describe('impact splash layer — sprite mode', () => {
   });
 
   it('reports neither ready nor failed before the sheet view exists, and while it loads', () => {
-    const layer = createImpactSplashLayer({ sheetLoad: never });
+    const layer = createImpactSplashLayer({ sheetLoad: never, shedLoad: never });
     expect(layer.sheetsReady).toBe(false);
     expect(layer.sheetsFailed).toBe(false);
     layer.setSpriteMode('sheets');
@@ -574,6 +577,7 @@ describe('impact splash layer — sprite mode', () => {
     const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
     const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
     const layer = createImpactSplashLayer({
+      shedLoad: never,
       sheetLoad: async () => ({
         side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
         front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
@@ -589,7 +593,7 @@ describe('impact splash layer — sprite mode', () => {
   it('a rejecting loader gives sheetsFailed, logs once, and draws nothing', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const layer = createImpactSplashLayer({ sheetLoad: () => Promise.reject(new Error('HTTP 404')) });
+      const layer = createImpactSplashLayer({ shedLoad: never, sheetLoad: () => Promise.reject(new Error('HTTP 404')) });
       layer.emit([0, 1.35, 0.55], [0, 1, 0], 12345).time = 0.3;
       expect(() => layer.setSpriteMode('sheets')).not.toThrow();
       await Promise.resolve(); await Promise.resolve();
@@ -609,7 +613,7 @@ describe('impact splash layer — sprite mode', () => {
   it('a loader that throws synchronously is a failed load, not a throw out of setSpriteMode', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const layer = createImpactSplashLayer({ sheetLoad: () => { throw new Error('no loader here'); } });
+      const layer = createImpactSplashLayer({ shedLoad: never, sheetLoad: () => { throw new Error('no loader here'); } });
       expect(() => layer.setSpriteMode('sheets')).not.toThrow();
       expect(layer.spriteMode).toBe('sheets');
       await Promise.resolve(); await Promise.resolve();
@@ -618,6 +622,155 @@ describe('impact splash layer — sprite mode', () => {
       expect(spy).toHaveBeenCalledTimes(1);
       layer.dispose();
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe('impact splash layer — sheet landings', () => {
+  const meta = { version: 1 as const, burst: 'impact', cols: 8, rows: 4, cell: 256, pad: 2, frames: 32, fps: 40, worldSize: 0.9 };
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const sheetLoad = async () => ({
+    side: { tex: tex(), meta: { ...meta, view: 'side' as const, anchor: [0.5, 0.1] as const } },
+    front: { tex: tex(), meta: { ...meta, view: 'front' as const, anchor: [0.5, 0.5] as const } },
+  });
+  // two pieces that sit still for the whole flipbook: one at the wound, one 0.4 cells up a vertical spray
+  const still = (z: number) => ({ kind: 'drop' as const, r: 0.02, first: 0, path: Array.from({ length: 32 }, () => [0, 0, z]).flat() });
+  const shed = { version: 1 as const, burst: 'impact', frames: 32, fps: 40, pieces: [still(0), still(0.4)] };
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const fallTime = (h: number) => BLOOD_SHEET_TUNING.fallDelay + Math.sqrt(2 * h / BLOOD_SHEET_TUNING.fallGravity);
+
+  it('an event keeps the floor it was emitted with, and has no such key without one', () => {
+    expect(createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1, { floorY: 0.25 }).floorY).toBe(0.25);
+    expect('floorY' in createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1)).toBe(false);
+    expect('floorY' in createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1, { floorY: NaN })).toBe(false);
+  });
+
+  it('gives the landings of the live events up to each event\'s own time, stepped or scrubbed', async () => {
+    const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+    const ev = layer.emit([0, 0.5, 0], [0, 1, 0], 12345, { floorY: 0 });
+    layer.setSpriteMode('sheets');
+    await settle();
+    expect(layer.sheetLandings()).toEqual([]);                       // nothing has landed at t = 0
+    const all = layer.sheetLandingsOf(ev);
+    expect(all).toHaveLength(2);
+    expect(all[0]!.time).toBeCloseTo(fallTime(0.5), 6);
+    expect(all[0]!.pos).toEqual([0, 0, 0]);
+    expect(all[1]!.time).toBeGreaterThan(all[0]!.time);
+    // scrubbed: the lab sets the time by hand
+    ev.time = (all[0]!.time + all[1]!.time) / 2;
+    expect(layer.sheetLandings()).toEqual([all[0]]);
+    ev.time = ev.lifetime;
+    expect(layer.sheetLandings()).toEqual(all);
+    ev.time = 0.1;
+    expect(layer.sheetLandings()).toEqual([]);                       // scrubbing back takes them away
+    // stepped
+    layer.step(all[0]!.time - 0.1 + 0.01);
+    expect(layer.sheetLandings()).toEqual([all[0]]);
+    layer.step(5);                                                   // the event dies; its marks leave the list
+    expect(layer.eventCount).toBe(0);
+    expect(layer.sheetLandings()).toEqual([]);
+    layer.dispose();
+  });
+
+  it('gives none for an event without a floor, in procedural mode, or before the files arrive', async () => {
+    const never = () => new Promise<never>(() => {});
+    const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+    const noFloor = layer.emit([0, 0.5, 0], [0, 1, 0], 1); noFloor.time = 1.1;
+    const floored = layer.emit([0, 0.5, 0], [0, 1, 0], 2, { floorY: 0 }); floored.time = 1.1;
+    expect(layer.sheetLandings()).toEqual([]);                       // procedural mode: nothing is even loaded
+    layer.setSpriteMode('sheets');
+    expect(layer.sheetLandings()).toEqual([]);                       // loading
+    await settle();
+    expect(layer.sheetLandings()).toHaveLength(2);
+    expect(layer.sheetLandingsOf(noFloor)).toEqual([]);
+    layer.setSpriteMode('procedural');
+    expect(layer.sheetLandings()).toEqual([]);
+    layer.dispose();
+    const waiting = createImpactSplashLayer({ sheetLoad, shedLoad: never });
+    waiting.emit([0, 0.5, 0], [0, 1, 0], 2, { floorY: 0 }).time = 1.1;
+    waiting.setSpriteMode('sheets');
+    await settle();
+    expect(waiting.sheetsReady).toBe(true);
+    expect(waiting.sheetLandings()).toEqual([]);
+    waiting.dispose();
+  });
+
+  it('a missing shed file leaves the sheets drawing and the landings empty', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const shedLoad of [() => Promise.reject(new Error('HTTP 404')), () => { throw new Error('no loader'); }]) {
+        const layer = createImpactSplashLayer({ sheetLoad, shedLoad });
+        layer.emit([0, 0.5, 0], [0, 1, 0], 2, { floorY: 0 }).time = 0.3;
+        expect(() => layer.setSpriteMode('sheets')).not.toThrow();
+        await settle();
+        const cam = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); cam.position.set(0, 1.3, 3); cam.updateMatrixWorld();
+        layer.sync(cam);
+        expect(layer.sheetsReady).toBe(true);
+        expect(layer.sheetsFailed).toBe(false);
+        expect((layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh).count).toBe(1);
+        expect(layer.sheetLandings()).toEqual([]);
+        layer.dispose();
+      }
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally { warn.mockRestore(); }
+  });
+
+  it('drops the small droplets with the sheet in sheets mode only, and ends them at the floor', async () => {
+    const cam = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); cam.position.set(0, 1.3, 3); cam.updateMatrixWorld();
+    const ys = (mode: 'procedural' | 'sheets', floorY?: number) => {
+      const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345, floorY === undefined ? {} : { floorY }).time = 0.5;
+      layer.setSpriteMode(mode);
+      layer.sync(cam);
+      const mesh = layer.object.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).geometry.type === 'IcosahedronGeometry') as THREE.InstancedMesh;
+      const out = Array.from({ length: layer.dropletCount }, (_, i) => mesh.instanceMatrix.array[i * 16 + 13]!);
+      layer.dispose();
+      return out;
+    };
+    const base = ys('procedural'), fallen = ys('sheets');
+    expect(base.length).toBeGreaterThan(0);
+    expect(ys('procedural', 0)).toEqual(base);                       // the floor changes nothing for the procedural look
+    expect(fallen).toHaveLength(base.length);
+    const drop = 0.5 * BLOOD_SHEET_TUNING.fallGravity * (0.5 - BLOOD_SHEET_TUNING.fallDelay) ** 2;
+    fallen.forEach((y, i) => expect(base[i]! - y).toBeCloseTo(drop, 5));
+    // a floor just under the wound's fallen height swallows the lower droplets
+    const cut = ys('sheets', 1.35 - drop);
+    expect(cut.length).toBeLessThan(base.length);
+    for (const y of cut) expect(y).toBeGreaterThan(1.35 - drop);
+  });
+
+  it('passes the floor to the cards: a sheet over a floor is still drawn after its flipbook has run out', async () => {
+    const cam = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); cam.position.set(0, 1.3, 3); cam.updateMatrixWorld();
+    const count = async (floorY?: number) => {
+      const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      layer.emit([0, 5, 0], [1, 0, 0], 12345, floorY === undefined ? {} : { floorY }).time = 0.9;
+      layer.setSpriteMode('sheets');
+      await settle();
+      layer.sync(cam);
+      const mesh = layer.object.getObjectByName('blood-sheets') as THREE.InstancedMesh;
+      const n = mesh.count, floor = mesh.geometry.getAttribute('sheetRight').getW(0);
+      layer.dispose();
+      return { n, floor };
+    };
+    expect(await count()).toMatchObject({ n: 0 });
+    expect(await count(0.5)).toEqual({ n: 1, floor: 0.5 });
+  });
+});
+
+describe('blood sheets — the default shed loader', () => {
+  const good = { version: 1, burst: 'impact', frames: 32, fps: 40, pieces: [{ kind: 'lump', r: 0.02, first: 0, path: [0, 0, 0] }] };
+  it('fetches and validates <burst>-shed.json', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => { urls.push(url); return { ok: true, status: 200, json: async () => good }; });
+    try {
+      expect(await loadBloodSheetShed()).toEqual(good);
+      expect(urls).toEqual(['/assets/lab/blood-sheets/impact-shed.json']);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('rejects on a 404 and on a malformed file', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
+    try { await expect(loadBloodSheetShed()).rejects.toThrow(/404/); } finally { vi.unstubAllGlobals(); }
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ ...good, version: 9 }) }));
+    try { await expect(loadBloodSheetShed()).rejects.toThrow(/version/); } finally { vi.unstubAllGlobals(); }
   });
 });
 

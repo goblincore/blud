@@ -504,7 +504,7 @@ Blood views, the goo layer, impact splashes.
 
 - `webgpu/blood-connections.ts` — OPTIONAL connected blood for the goo layer (blood-surface comparison task, 2026-09-13).
 - `webgpu/blood-sheet-view.ts` — Draws baked blood sheets: loads the flipbook atlases and renders blood-sheet-cards.ts's card list as lit instanced quads.
-- `webgpu/blood-sheet.wgsl.ts` — The baked blood sheet's shading in WGSL: bloodSheetShade, built from blood-sheet-shade.ts's constants.
+- `webgpu/blood-sheet.wgsl.ts` — The baked blood sheet's shading in WGSL: bloodSheetShade and bloodSheetFloorFade, built from blood-sheet-shade.ts's constants.
 - `webgpu/blood-view-gpu.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
 - `webgpu/goo-layer-test-support.ts` — Recording stub renderer and fixtures for the behavioural goo-layer tests: the real createGooLayer runs its real sync()/render() against this stub…
 - `webgpu/goo-layer.ts` — Screen-space metaball blood (gobs-and-goo spec §3): the viscous goo the billboard droplets could never sell.
