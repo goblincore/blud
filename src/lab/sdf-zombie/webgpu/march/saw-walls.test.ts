@@ -82,6 +82,16 @@ describe('the generated WGSL', () => {
     expect(both).toContain('sawAtHit(');
     expect(both.match(/let crwHit =/g)).toHaveLength(1);
   });
+  it('the lobe and finger noise is seeded by nothing a regrow changes (not the half-length, which grows 30 times a second in a drag)', () => {
+    const g = sawGlobals(true);
+    const noise = g.split('\n').filter(l => l.includes('noise3('));
+    expect(noise).toHaveLength(1);
+    expect(noise[0]).not.toMatch(/\bw\.w\b|swHalf/);
+    expect(noise[0]).toContain('swSeed');
+    // The seed is the owning part's primitive span (flags.z): the same on every rewrite of one cut.
+    expect(g).toContain('wCut, wFlags.z, select(');
+    expect(sawTerm(true)).toContain('wCut, wFlags.z, select(');
+  });
   it('every let it declares is prefixed sw (no clash with the cut branch\'s names)', () => {
     const names = [...(sawTerm(true) + sawGlobals(true)).matchAll(/\b(?:let|var) (\w+)/g)].map(m => m[1]!);
     expect(names.length).toBeGreaterThan(10);

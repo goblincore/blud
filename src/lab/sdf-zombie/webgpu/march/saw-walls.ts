@@ -94,8 +94,19 @@ const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
  * it). `live` is 1 while the saw is in the wound. As crownWall: when a cheap lower bound (the wall's slab either
  * side of the centre line, its top, the slot's ends) is already past dNow + 4 kB the smin would return dNow exactly,
  * so it returns (1e9, 0, 0) before the noise and the cosine.
+ *
+ * THE NOISE'S SEED. A live cut is rewritten 30 times a second with a longer half-length and a moved midpoint
+ * (game-chainsaw.ts writeCut), so the half-length (what the cut branch and the craters seed their noise with) would
+ * deal new fingers on every rewrite. No wound row carries a per-wound constant: `swSeed` is the owning part's
+ * primitive span start (ROW_WOUND_FLAGS.z; 0 for an unowned wound), which a rewrite keeps unless the slot's midpoint
+ * crosses onto another part. Two saw cuts on one part therefore share a seed, as two cuts of one length did before.
+ * THE ALONG COORDINATE is still measured from the slot's midpoint. In a one-way drag one end of the slot stays put
+ * (saw-cut.ts biteSeg: the entry end) and the other grows, but the harness orders the ends by the chain, not by which
+ * one grows, so the shader cannot tell which end is the fixed one; and a drag back past the entry moves both. From the
+ * midpoint the fingers SLIDE along a growing cut at half the drag's speed. Stopping that needs one more bit on the
+ * cut's record (which end holds still), which is not there.
  */
-const SAW_WALL_FN = (c: typeof SAW_WALL, m: typeof SAW_WALL_MOTION, age: number | null) => /* wgsl */ `fn sawWall(p: vec3<f32>, dIn: f32, w: vec4<f32>, wCap: vec4<f32>, wMeta: vec4<f32>, wCut: vec4<f32>, live: f32, dNow: f32, kB: f32) -> vec3<f32> {
+const SAW_WALL_FN = (c: typeof SAW_WALL, m: typeof SAW_WALL_MOTION, age: number | null) => /* wgsl */ `fn sawWall(p: vec3<f32>, dIn: f32, w: vec4<f32>, wCap: vec4<f32>, wMeta: vec4<f32>, wCut: vec4<f32>, swSeed: f32, live: f32, dNow: f32, kB: f32) -> vec3<f32> {
   // The slot's frame, re-orthogonalised as the cut branch does.
   let swIn = wCap.xyz / max(length(wCap.xyz), 1e-6);
   let swAl0 = wCut.xyz - swIn * dot(wCut.xyz, swIn);
@@ -127,9 +138,10 @@ const SAW_WALL_FN = (c: typeof SAW_WALL, m: typeof SAW_WALL_MOTION, age: number 
   let swTn = clamp(swA / swHalf, -1.0, 1.0);
   let swProf = 1.0 - swTn * swTn;
   let swSgn = select(-1.0, 1.0, swU >= 0.0);
-  // Lobes and fingers ALONG the cut (the crown's run round the rim), different on the two sides.
+  // Lobes and fingers ALONG the cut (the crown's run round the rim), different on the two sides. Seeded by swSeed and
+  // the kerf, which a regrow does not change; never by the half-length (see the note above SAW_WALL_FN).
   let swS0 = swA / swKerf;
-  let swLobe = noise3(vec3<f32>(swS0 * ${f(c.lobeFreq)}, swSgn * 3.7, w.w * 917.0)) * 0.5 + 0.5;
+  let swLobe = noise3(vec3<f32>(swS0 * ${f(c.lobeFreq)}, swSgn * 3.7, swSeed * 7.31 + swKerf * 977.0)) * 0.5 + 0.5;
   let swF = 0.5 + 0.5 * cos(swS0 * ${f(c.fingerFreq)} + swLobe * 3.0 + swSgn * 1.3);
   let swFlut = 1.0 + live * ${f(c.flutter)} * sin(swAge * ${f(2 * Math.PI * c.flutterHz)} + swS0 * 2.0);
   let swH = swKerf * ${f(c.height)} * swGrow * swFlut * swProf * (1.0 + ${f(c.throwBias)} * swTn) * mix(${f(c.petalLo)}, 1.0, swLobe) * mix(0.55, 1.0, swF);
@@ -160,7 +172,7 @@ export function sawTerm(on: boolean = SAW_WALLS): string {
       // THE SAW'S WALLS (saw-walls.ts; ?saw=plain removes this): splayed lips along a chainsaw's cut.
       if ((i32(wFlags.x) & 128) != 0) {
         let swK = wCut.w * ${f(c.blend)};
-        let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), d, swK);
+        let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, wFlags.z, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), d, swK);
         d = smin(d, swW.x, swK);
         // The re-fold pre-scan's own-amp bound: the walls can lower the field by up to their peak height.
         if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + wCut.w * ${f(amp)}; }
@@ -188,7 +200,7 @@ fn sawAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f3
     let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + gBand), 0);
     let wMeta = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_META} + gBand), 0);
     let wCut = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_CUT} + gBand), 0);
-    let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), ${f(CROWN_STAIN)}, 0.0);
+    let swW = sawWall(p, dIn, w, wCap, wMeta, wCut, wFlags.z, select(0.0, 1.0, (i32(wFlags.x) & 256) != 0), ${f(CROWN_STAIN)}, 0.0);
     if (swW.x < best.x) { best = vec3<f32>(swW.xy, best.z); }
     let swOwn = wFlags.y < 0.5 || (f32(prim) >= wFlags.z && f32(prim) < wFlags.w);
     if (swOwn && swW.x < best.z) { best.z = swW.x; }
