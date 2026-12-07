@@ -29,6 +29,11 @@
 //   also photograph the dry slot from 0.4 m, looking into it (C-interior-dry, D-interior-dry): the mulch relief, and
 //   under SAW_PLAIN=1 the page's own relief, the control.
 //   GATE_QUERY="crown&pom=wound" (env) adds to the page's query (the flag-variant boots).
+// BLOOD ON THE SAW (milestone 2c, the same plan's Task 7), scenario K, after B and before the wet scenarios:
+//   K. (The saw boots clean: checked at boot.) sawSetBlood(1) reddens the bar (photos at rest and revved, clean and soaked: the bar's face
+//      only shows revved); a 2 s bite with the level reset soaks it to SAW_BLOOD.perSec's share; 10 s let go dries it by
+//      exp(-10/120). The level is put back to 0 at the end, so the scenarios after start as they would without K
+//      (their own bites then bloody the saw, as in play).
 // ONLY=R,B (env) runs just those scenarios.
 // MID=1 (env) adds two photos inside D's dry drag (D-dragged-bite-dry-mid5, -mid6).
 // Usage (bash, not zsh):
@@ -503,6 +508,21 @@ async function sawLight(img) {
   return { ...r, offscreen: false, tipInFrame: inFrame(t), gripPx: g.map(Math.round), tipPx: t.map(Math.round), lengthPx: Math.round(L),
     n, clipped: n ? +(clip / n).toFixed(3) : null, meanLuma: n ? +(lum / n).toFixed(1) : null };
 }
+/** How red the bar is on screen: the mean of (red - green) over the pixels within 6 px of the grip-to-nose line, from
+ *  45% of the way out to 97% (the bar; nearer than that is the engine and the hands). 8-bit units. */
+async function barRedness(img) {
+  const rig = (await evaluate("__sdfGame.saw()")).rig;
+  const g = await toPx(rig.grip), t = await toPx(rig.tip);
+  if (!g || !t) return null;
+  const dx = t[0] - g[0], dy = t[1] - g[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  let n = 0, sum = 0;
+  for (let i = 45; i <= 97; i++) for (let k = -6; k <= 6; k++) {
+    const x = Math.round(g[0] + dx * i / 100 + nx * k), y = Math.round(g[1] + dy * i / 100 + ny * k);
+    if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+    const c = px(img, x, y); sum += c[0] - c[1]; n++;
+  }
+  return n ? +(sum / n).toFixed(2) : null;
+}
 /** Wait (stepping) until the saw's GLB and both hands are in, up to ~10 s of wall clock. */
 async function sawLoaded() {
   for (let i = 0; i < 100; i++) {
@@ -531,6 +551,7 @@ try {
   check(sel?.ok, `slot 9 selectable (${J(sel)})`);
   await stepN(40);
   check(await sawLoaded(), "the saw's GLB and both hands load");
+  { const b = (await evaluate("__sdfGame.saw()")).blood; check(b === 0, `the saw boots clean (blood ${b})`); }
 
   // -------- R. at rest.
   if (run("R")) {
@@ -599,6 +620,60 @@ try {
     out.bBite = await sawLight(img);
     check(d.bites >= 1, `B: a bite was counted (${d.bites})`);
     await letGo();
+  }
+
+  // -------- K. blood on the bar and the chain.
+  if (run("K")) {
+    // Measured 2026-12-07 (SAW_BLOOD_LOOK as committed): 0.27 clean, 13.38 soaked.
+    const K_RED_MARGIN = 8;
+    const blood = async () => (await evaluate("__sdfGame.saw()")).blood;
+    note(`K: blood ${(await blood()).toFixed(3)} on the bar from the bites before`);
+    await evaluate("__sdfGame.sawSetBlood(0)");
+    const z = bystander(); const t = await torsoOf(z.id), f = await frontOf(z.id);
+    await look(t, 3.0, f);
+    await stepN(4);
+    check(await blood() === 0, `K: sawSetBlood(0) cleans it (${await blood()})`);
+    const restClean = await barRedness(await capture("K-saw-clean"));
+    await evaluate("__sdfGame.sawPress()"); await stepN(30);
+    const revClean = await barRedness(await capture("K-rev-clean"));
+    await evaluate("__sdfGame.sawRelease()"); await stepN(40);
+    await evaluate("__sdfGame.sawSetBlood(1)");
+    await stepN(4);
+    const restSoaked = await barRedness(await capture("K-saw-soaked"));
+    await evaluate("__sdfGame.sawPress()"); await stepN(30);
+    await evaluate("__sdfGame.sawSetBlood(1)");   // the half second of rev dried a hair of it
+    await stepN(2);
+    const revSoaked = await barRedness(await capture("K-chain-a"));
+    await stepN(3);
+    await capture("K-chain-b");
+    await evaluate("__sdfGame.sawRelease()"); await stepN(40);
+    out.k = { redness: { restClean, restSoaked, revClean, revSoaked } };
+    note(`K: the bar's red minus green: ${J(out.k.redness)}`);
+    check(revClean !== null && revSoaked !== null && revSoaked - revClean > K_RED_MARGIN, `K: a soaked bar is redder, revved, its face to the eye (red minus green ${revClean} clean -> ${revSoaked} soaked, a rise of ${(revSoaked - revClean).toFixed(2)} > ${K_RED_MARGIN})`);
+    check(restClean !== null && restSoaked !== null && restSoaked > restClean, `K: and at rest, the bar edge-on (${restClean} -> ${restSoaked})`);
+    // THE SOAK AND THE DRYING: a fresh body from another room (the pool's six are spoken for), the level from 0.
+    await evaluate("__sdfGame.sawSetBlood(0)");
+    let zb = null, st = null;
+    for (;;) { zb = freshSpare(); if (!zb) break; st = await holdOn(zb, { rise: CHEST_RISE, press: false }); if (Math.abs(st.dist - BITE_D) <= 0.06) break; }
+    if (!zb) fail("K: no spare zombie gives the bite's stance: the soak is not measured");
+    else {
+      await evaluate("__sdfGame.sawPress()");
+      const trace = [];
+      for (let i = 0; i < 4; i++) { await stepN(30); const d = await evaluate("__sdfGame.saw()"); trace.push({ blood: +d.blood.toFixed(3), biteSec: +d.biteSec.toFixed(2), event: d.cut?.eventId ?? null }); }
+      const wet = await blood();
+      await capture("K-ground");
+      await evaluate("__sdfGame.sawRelease()");
+      const wet1 = await blood();
+      for (let i = 0; i < 10; i++) await evaluate("__sdfGame.step(60, 1 / 60)");
+      const dry = await blood();
+      out.k.soak = { zombie: zb.id, trace, wet, dry, ratio: dry / wet1, phase: await actorPhase(zb.id) };
+      note(`K: the soak: ${J(out.k.soak)}`);
+      check(wet >= 0.4 && wet <= 0.65, `K: two seconds of grinding soak the saw about half (blood ${wet.toFixed(3)} in 0.4..0.65; 0.3 a second from the moment the cut opens)`);
+      check(Math.abs(dry / wet1 - Math.exp(-10 / 120)) < 0.01, `K: ten seconds let go dry it by exp(-10/120) (${wet1.toFixed(4)} -> ${dry.toFixed(4)}, ratio ${(dry / wet1).toFixed(4)} vs ${Math.exp(-10 / 120).toFixed(4)})`);
+      await letGo();
+    }
+    await evaluate("__sdfGame.sawSetBlood(0)");
+    await stepN(2);
   }
 
   // -------- C. a still bite is ONE cut that grows.
