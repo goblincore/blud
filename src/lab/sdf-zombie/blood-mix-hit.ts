@@ -46,13 +46,21 @@ export function bloodMixForHit(sw: BloodMixSwitch, kind: BloodHitKind): BloodMix
 }
 
 /**
- * The switch from whatever a caller has: true or '1' = on, a recipe per situation; false, null, undefined,
- * 'off', '0' or '' = off; a recipe's name, a (partial) recipe object or either as JSON = on with that one
- * recipe for every hit. Throws (parseBloodMix) on a string that is none of these.
+ * The switch from whatever a caller has: true, 1, '1', 'true' or 'on' = on, a recipe per situation (an empty
+ * object too); false, 0, null, undefined, '0', 'false', 'off' or '' = off; a recipe's name, a (partial) recipe
+ * object or either as JSON = on with that one recipe for every hit. Case and surrounding spaces do not matter
+ * for the words. Throws (parseBloodMix) on a string that is none of these.
  */
 export function resolveBloodMixSwitch(value: unknown): BloodMixSwitch {
-  if (value === true || value === '1' || value === 'on') return { enabled: true, override: null };
-  if (value === false || value === null || value === undefined || value === 'off' || value === '0' || value === '') return makeBloodMixSwitch();
+  if (value === null || value === undefined || value === false || value === 0) return makeBloodMixSwitch();
+  if (value === true || value === 1) return { enabled: true, override: null };
+  if (typeof value === 'string') {
+    const w = value.trim().toLowerCase();
+    if (w === '' || w === '0' || w === 'false' || w === 'off') return makeBloodMixSwitch();
+    if (w === '1' || w === 'true' || w === 'on') return { enabled: true, override: null };
+  } else if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value as object).length === 0) {
+    return { enabled: true, override: null };
+  }
   return { enabled: true, override: parseBloodMix(value) };
 }
 

@@ -150,15 +150,30 @@ describe('landings', () => {
     expect(bloodMixReport(ctx).laid).toEqual({ stains: 0, splats: 8, missed: 0 });
   });
 
-  it('decals off on a sector level: a splat sits on the floor under it, and one off the map is skipped', () => {
-    ground.current = { floorAt: (x: number) => (x < 2.5 ? -0.5 : NaN), bounce: () => null };
+  it('decals off on a sector level: a splat goes only on a floor within 2 cm of the burst\'s, else it is missed', () => {
+    // marks of the eight largest sit at x = 2.2 .. 2.9: the burst's own floor to 2.35, a ledge 0.5 m up to 2.65, then off the map
+    ground.current = { floorAt: (x: number) => (x < 2.35 ? 0.01 : x < 2.65 ? 0.5 : NaN), bounce: () => null };
     const { ctx, sim } = fakeCtx({ landings: marks(30) });
     emitBloodMixHit(ctx, BLOOD_MIX_RECIPES.slug, [0, 1.4, 0], [0, 0, 1], 5, 0);
     stepBloodMixMarks(ctx, 2);
-    expect(sim.splats.length).toBeGreaterThan(0);
-    expect(sim.splats.length).toBeLessThan(8);
-    for (const s of sim.splats) expect(s.pos[1]).toBe(-0.5);
-    expect(bloodMixReport(ctx).laid.missed).toBe(8 - sim.splats.length);
+    expect(sim.splats).toHaveLength(2);
+    for (const s of sim.splats) { expect(s.pos[1]).toBe(0); expect(s.pos[0]).toBeLessThan(2.35); }
+    expect(bloodMixReport(ctx).laid).toEqual({ stains: 0, splats: 2, missed: 6 });
+  });
+
+  it('decals on, both sweeps miss: the mark falls back to a floor splat, under the same floor rule', () => {
+    const { ctx, sim, surfaceBlood } = fakeCtx({ decals: true, landings: marks(30), hitAt: () => null });
+    emitBloodMixHit(ctx, BLOOD_MIX_RECIPES.slug, [0, 1.4, 0], [0, 0, 1], 5, 0);
+    stepBloodMixMarks(ctx, 2);
+    expect(surfaceBlood.deposit).not.toHaveBeenCalled();
+    expect(sim.splats).toHaveLength(8);
+    expect(bloodMixReport(ctx).laid).toEqual({ stains: 0, splats: 8, missed: 0 });
+    ground.current = { floorAt: () => 0.5, bounce: () => null };
+    const again = fakeCtx({ decals: true, landings: marks(30), hitAt: () => null });
+    emitBloodMixHit(again.ctx, BLOOD_MIX_RECIPES.slug, [0, 1.4, 0], [0, 0, 1], 5, 0);
+    stepBloodMixMarks(again.ctx, 2);
+    expect(again.sim.splats).toHaveLength(0);
+    expect(bloodMixReport(again.ctx).laid).toEqual({ stains: 0, splats: 0, missed: 8 });
   });
 
   it('decals on: each mark is swept onto the level and deposited as a stain, never as a splat', () => {
@@ -176,6 +191,7 @@ describe('landings', () => {
 
   it('decals on: falls back to the ray straight down, and counts a mark that finds no surface', () => {
     let calls = 0;
+    ground.current = { floorAt: () => NaN, bounce: () => null };   // off the map: no floor splat to fall back to
     const { ctx, surfaceBlood } = fakeCtx({
       decals: true, landings: marks(30),
       // the flight ray never hits; the fall ray hits for every other mark

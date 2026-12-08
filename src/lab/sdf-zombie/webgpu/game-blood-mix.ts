@@ -27,7 +27,8 @@ export interface BloodMixPending {
 
 /** The blood view draws this many splats (blood-sim.ts MAX_SPLATS). */
 const SPLAT_CAP = 256;
-/** The layer keeps this many events; a hit pushed out of it stops drawing, and its marks stop with it. */
+/** The layer keeps this many events; a hit pushed out of it stops drawing, but its pending marks (kept here, from the
+ *  layer's landing cache) still land until their clock ends or this list's own cap drops them. */
 const PENDING_CAP = 8;
 
 export interface BloodMixReport {
@@ -68,7 +69,9 @@ export function bloodMixReport(ctx: GameContext): BloodMixReport {
 /**
  * Flip the switch. On: the splash layer is made if it is not there yet and put in sheets mode, which starts
  * the one-time fetch of the baked atlases (so the first hit is not blank). Off: the layer goes back to its
- * procedural cards and is shown only if `?impactsplash` wants it; hits already in flight finish.
+ * procedural cards and is shown only if `?impactsplash` wants it. Hits already in flight stop drawing their
+ * bursts (procedural mode draws no sheets) and, once the layer has no landings to give (it answers with none outside
+ * sheets mode), their pending marks stop too; the clocks run out and drop.
  * `value` as resolveBloodMixSwitch reads it; throws on a recipe it cannot read (the switch is then unchanged).
  */
 export function setBloodMix(ctx: GameContext, value: unknown): BloodMixReport {
@@ -123,27 +126,43 @@ export function emitBloodMixBurst(ctx: GameContext, kind: BloodHitKind, origin: 
   emitBloodMixHit(ctx, mix, origin, direction, seed, bloodMixFloorY(ctx, origin, floorHint));
 }
 
-function layMark(ctx: GameContext, origin: Vec3, mark: BloodSheetLanding): void {
+/** The sim's own tolerance (blood-sim.ts stamp): a splat sits only on a floor this close to the drop's. */
+const FLOOR_TOLERANCE = 0.02;
+
+/** DECALS OFF (or a decal sweep that missed): a floor splat in the sim's list, as the lab draws the marks. On a
+ *  sector level it is laid only if the floor under the mark is within FLOOR_TOLERANCE of the burst's own floor
+ *  (`floorY`), else it would land in the next room or on a ledge metres away; it sits at the burst's floor. */
+function layFloorSplat(ctx: GameContext, mark: BloodSheetLanding, floorY: number | undefined): boolean {
+  const ground = debrisGround(ctx);
+  let y = mark.pos[1];
+  if (ground) {
+    const under = landingFloor(ground, mark.pos[0], mark.pos[2], NaN);
+    if (!Number.isFinite(under)) return false;
+    if (floorY !== undefined && Math.abs(under - floorY) > FLOOR_TOLERANCE) return false;
+    y = floorY ?? under;
+  }
+  const splats = ctx.vfx.bloodSim.splats;
+  splats.push({ pos: [mark.pos[0], y, mark.pos[2]], size: mark.size, yaw: mark.yaw });
+  while (splats.length > SPLAT_CAP) splats.shift();
+  return true;
+}
+
+function layMark(ctx: GameContext, ev: ImpactSplashEvent, mark: BloodSheetLanding): void {
   const laid = ctx.panels.bloodMixLaid;
   const surfaces = ctx.vfx.surfaceBlood;
   if (surfaces?.enabled) {
     // BLOOD DECALS ON: the piece becomes a stain on whatever it meets, like the sim's own drops.
-    const drop = bloodMarkDrop(origin, mark);
+    const drop = bloodMarkDrop(ev.origin, mark);
     const hit = surfaces.sweep(drop.flight.from, drop.flight.to) ?? surfaces.sweep(drop.fall.from, drop.fall.to);
-    if (!hit) { laid.missed++; return; }
-    surfaces.deposit(hit, { vel: [drop.vel[0], drop.vel[1], drop.vel[2]], size: drop.size });
-    laid.stains++;
-    return;
+    if (hit) {
+      surfaces.deposit(hit, { vel: [drop.vel[0], drop.vel[1], drop.vel[2]], size: drop.size });
+      laid.stains++;
+      return;
+    }
+    // both sweeps missed: fall through to a floor splat
   }
-  // DECALS OFF: a floor splat in the sim's list, as the lab draws the marks. On a sector level it sits on the
-  // floor under the mark; a mark off the map leaves nothing.
-  const ground = debrisGround(ctx);
-  const y = ground ? landingFloor(ground, mark.pos[0], mark.pos[2], NaN) : mark.pos[1];
-  if (!Number.isFinite(y)) { laid.missed++; return; }
-  const splats = ctx.vfx.bloodSim.splats;
-  splats.push({ pos: [mark.pos[0], y, mark.pos[2]], size: mark.size, yaw: mark.yaw });
-  while (splats.length > SPLAT_CAP) splats.shift();
-  laid.splats++;
+  if (layFloorSplat(ctx, mark, ev.floorY)) laid.splats++;
+  else laid.missed++;
 }
 
 /** Advance every pending hit's clock by `dt` GAME seconds (0 while paused, scaled in bullet time) and lay the
@@ -155,7 +174,7 @@ export function stepBloodMixMarks(ctx: GameContext, dt: number): void {
   for (let i = pending.length - 1; i >= 0; i--) {
     const p = pending[i]!;
     const { due, done } = stepBloodMarkClock(p.clock, dt, () => layer?.sheetLandingsOf(p.ev) ?? []);
-    for (const mark of due) layMark(ctx, p.ev.origin, mark);
+    for (const mark of due) layMark(ctx, p.ev, mark);
     if (done) pending.splice(i, 1);
   }
 }

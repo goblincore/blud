@@ -32,6 +32,8 @@ describe('the switch', () => {
   it('reads on, off, a name, an object and JSON', () => {
     expect(resolveBloodMixSwitch('1')).toEqual({ enabled: true, override: null });
     for (const off of [false, null, undefined, 'off', '0', '']) expect(resolveBloodMixSwitch(off)).toEqual({ enabled: false, override: null });
+    for (const on of [1, 'true', 'on', ' ON ', {}]) expect(resolveBloodMixSwitch(on)).toEqual({ enabled: true, override: null });
+    for (const off of [0, 'false', 'False']) expect(resolveBloodMixSwitch(off)).toEqual({ enabled: false, override: null });
     const named = resolveBloodMixSwitch('stump');
     expect(named.override).toEqual(BLOOD_MIX_RECIPES.stump);
     expect(bloodMixForHit(named, 'pellet')).toEqual(BLOOD_MIX_RECIPES.stump);
