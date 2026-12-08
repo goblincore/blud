@@ -35,6 +35,7 @@ import { easeAimToCentre } from './aim-style';
 import { approachAngle, approachBob, approachStrafe, bobPose, pivotOffset, shotAim, strafeSpeed01, turnFromAim, viewmodelFrustum, weaponAngles, weaponSlide } from './free-aim';
 import { segmentHitsBox, type ZombieActor } from './game-actor';
 import { stepGutRopes } from './game-bleed';
+import { stepBloodMixMarks } from './game-blood-mix';
 import { drainGunGore, gunGore } from './game-gore-spread';
 import { cancelChunkBake, finishChunkBake } from './game-chunk-bake';
 import { gibBakedPiece, gibChunkMeat } from './game-chunk-pieces';
@@ -1560,6 +1561,9 @@ export function tick(ctx: GameContext, dt: number) {
     // The optional impact crown advances even with bleed off, so an event
     // already in flight finishes instead of freezing mid-burst.
     ctx.panels.impactSplashLayer?.step(cdt);
+    // BLOOD MIX (opt-in): the baked burst's pieces land as stains or splats, on the same game clock. Nothing
+    // is pending with the switch off.
+    if (ctx.panels.bloodMixPending.length > 0) stepBloodMixMarks(ctx, cdt);
   }
 
   // Melee hit feedback: the shake offsets the eye (and so the look target,

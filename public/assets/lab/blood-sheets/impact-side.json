@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "burst": "impact",
+  "view": "side",
+  "cols": 8,
+  "rows": 4,
+  "cell": 256,
+  "pad": 2,
+  "frames": 32,
+  "fps": 40,
+  "worldSize": 0.9,
+  "anchor": [
+    0.5,
+    0.1
+  ]
+}

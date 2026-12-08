@@ -24,6 +24,8 @@ import { seatBloodSpawn } from './game-hit-trace'
 import { impactSplashProfiles } from './impact-splash-profiles'
 import { rngStreams } from './rng'
 import { actorSpawnCentre } from './game-hit-trace'
+import { bloodMixForHit, bloodMixGout } from '../blood-mix-hit'
+import { bloodMixFloorY, emitBloodMixHit } from './game-blood-mix'
 
 
 /** A gut rope node's wall radius, metres: half the panel's gut thickness (the rope's edge, not its centre, meets a
@@ -145,8 +147,21 @@ export function registerBleed(ctx: GameContext,
   // Sector levels (plan 3b): the gout starts inside the level (a limb through a wall bleeds on this side) and its
   // drops know the body's floor. Room levels: the anchor itself, no floor field.
   const seat = seatBloodSpawn(ctx, a, anchor);
-  spawnImpactGout(ctx.vfx.bloodSim, kind, seat.pos, [-normal[0], -normal[1], -normal[2]], rngStreams.bleed, streamId,
-    goutPack(a.gore, kind), seat.floorY);
+  // BLOOD MIX (opt-in, ?bloodmix=1; game-blood-mix.ts): null with the switch off, and then every line below is the
+  // shipped path. With a recipe, ITS spray layer decides this hit's gout (kind and amount, or none) instead of the
+  // usual one, so the particle spray is not doubled; the wound's trickle, the cut's extra gouts and the gut spill
+  // are untouched.
+  const mix = bloodMixForHit(ctx.panels.bloodMix, kind);
+  if (!mix) {
+    spawnImpactGout(ctx.vfx.bloodSim, kind, seat.pos, [-normal[0], -normal[1], -normal[2]], rngStreams.bleed, streamId,
+      goutPack(a.gore, kind), seat.floorY);
+  } else {
+    const gout = bloodMixGout(mix, k => goutPack(a.gore, k));
+    if (gout) {
+      spawnImpactGout(ctx.vfx.bloodSim, gout.kind, seat.pos, [-normal[0], -normal[1], -normal[2]], rngStreams.bleed, streamId,
+        gout.pack, seat.floorY);
+    }
+  }
   // SUPPLEMENTARY entry splash (opt-in, ?impactsplash=1). Projectile hits
   // use the contact and incoming shot below; stumps use their outward
   // wound normal. The seed is
@@ -155,7 +170,9 @@ export function registerBleed(ctx: GameContext,
   // bit-identical.
   const shotgunShot = wound.shot?.weapon === 'shotgun' ? wound.shot.shotId : undefined;
   const repeatedPellet = shotgunShot !== undefined && ctx.vfx.lastSplashShot.get(a) === shotgunShot;
-  if (ctx.panels.impactSplashEnabled && ctx.panels.impactSplashLayer && !repeatedPellet) {
+  // One splash per shotgun shot per body, for the crown and the mix alike (a volley is one burst, not nine).
+  const splashOn = mix !== null || (ctx.panels.impactSplashEnabled && ctx.panels.impactSplashLayer !== null);
+  if (splashOn && !repeatedPellet) {
     if (shotgunShot !== undefined) ctx.vfx.lastSplashShot.set(a, shotgunShot);
     // An immediate entry splash belongs to the projectile's actual surface
     // contact, not the wound's reconstructed/carved anchor. Send it back
@@ -169,7 +186,14 @@ export function registerBleed(ctx: GameContext,
          contact.point[1] + splashDirection[1] * 0.035,
          contact.point[2] + splashDirection[2] * 0.035]
       : anchor;
-    ctx.panels.impactSplashLayer.emit(splashOrigin, splashDirection, (streamId * 2654435761) >>> 0, { profile: impactSplashProfiles[kind] });
+    const seed = (streamId * 2654435761) >>> 0;
+    if (mix) {
+      // The mix replaces the crown for this hit: the baked burst, the mist and the small droplets, falling to the
+      // floor under the hit.
+      emitBloodMixHit(ctx, mix, splashOrigin, splashDirection, seed, bloodMixFloorY(ctx, splashOrigin, seat.floorY));
+    } else {
+      ctx.panels.impactSplashLayer!.emit(splashOrigin, splashDirection, seed, { profile: impactSplashProfiles[kind] });
+    }
   }
   // Gut-rope decision for this stamped wound — placed BELOW the
   // !bleedEnabled guard on purpose: the roll spends bleedRng, and the

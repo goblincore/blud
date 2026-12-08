@@ -73,7 +73,7 @@ import { getCurlVolumeData } from './curl-volume-node';
 import type { CurlFlow } from '../curl-sample';
 import {
   createImpactSplashLayer, IMPACT_SPLASH_TUNING,
-  type ImpactSplashEvent, type ImpactSplashLayer,
+  type ImpactSplashEvent, type ImpactSplashLayer, type ImpactSplashSpriteMode,
 } from './impact-splash';
 import {
   SHUTTER_PRESETS, DEFAULT_REFERENCE_FPS, exposureMs, shutterPreset,
@@ -97,6 +97,10 @@ import {
   installPassTiming, beginPassFrame, setPassLabel, attributePassSamples,
   type PassTiming,
 } from './gpu-pass-timing';
+import {
+  BLOOD_MIX_LIMITS, BLOOD_MIX_NAMES, bloodMixHasSpray, bloodMixNameOf, bloodMixRecipe, bloodMixSplashLayers,
+  parseBloodMix, resolveBloodMix, type BloodMix, type BloodMixInput, type BloodMixName, type BloodMixSheets, type BloodMixSpray,
+} from '../blood-mix';
 import type { Vec3 } from '../types';
 
 // -------------------------------------------------------------------------
@@ -147,6 +151,8 @@ export const SHAPES: { id: ShapeId; label: string }[] = [
  *  normal pointing off the front of the body proxy — not world-up. */
 export const SPLASH_ORIGIN: Vec3 = [0, 1.35, 0.55];
 export const SPLASH_DIRECTION: Vec3 = [0, 0, 1];
+/** The fixture's floor plane, which the baked sheets fall onto. */
+export const SPLASH_FLOOR_Y = 0;
 /** The representative crown moment the preview freezes on by default: the
  *  crown has expanded and begun to tear, before dissolve eats the sheets. */
 export const SPLASH_CROWN_SEC = 0.30;
@@ -942,14 +948,97 @@ async function bootstrap(): Promise<void> {
   let splashPreset: keyof typeof impactSplashPresets = 'spurt';
   let splashFrozen = true;
   let splashEvent: ImpactSplashEvent | null = null;
+  // The splash shape's big elements: the procedural sprite cards, or baked blood sheets.
+  let splashSprites: ImpactSplashSpriteMode = 'procedural';
+  // benchSplash's baseline: the splash layer hidden for the length of one run (draw() reads it).
+  let benchHideSplash = false;
+  function setSplashSprites(mode: ImpactSplashSpriteMode): void {
+    splashSprites = mode === 'sheets' ? 'sheets' : 'procedural';
+    // a mix always plays the baked sheets; the choice made here comes back when the mix is switched off
+    splashLayer.setSpriteMode(mix ? 'sheets' : splashSprites);
+    if (splashSpritesSelect) splashSpritesSelect.value = splashSprites;
+    watchSheetLoad();
+  }
+  // The atlases load in the background and the layer has no load event, so a PAUSED page would keep showing
+  // the frame drawn before they arrived. One redraw the first time they are seen loaded fixes that; the
+  // watch below polls for it, and anything that reads readiness calls noteSheetsLoaded itself.
+  let sheetsShown = false;
+  let sheetWatch: ReturnType<typeof setInterval> | null = null;
+  function noteSheetsLoaded(): boolean {
+    if (splashLayer.sheetsReady && !sheetsShown) {
+      sheetsShown = true;
+      if (!playing) handle.drawOnce();
+    }
+    return splashLayer.sheetsReady;
+  }
+  function watchSheetLoad(): void {
+    if (sheetWatch !== null || sheetsShown || splashLayer.spriteMode !== 'sheets') return;
+    sheetWatch = setInterval(() => {
+      if (!noteSheetsLoaded() && !splashLayer.sheetsFailed) return;
+      clearInterval(sheetWatch!); sheetWatch = null;
+    }, 100);
+  }
+
+  // --- MIX: several blood looks layered on the one hit (blood-mix.ts) -----
+  // A mode of the 'splash' shape, not a third shape: null is off, and the splash shape is then exactly what
+  // it was. With a recipe, the one hit drives every enabled layer from the same origin, direction, seed and
+  // event time: the baked burst, the small droplets, the mist cloud and the burst's floor marks through the
+  // splash layer (an event carrying the recipe's `layers`, the layer in sheets mode), and the particle spray
+  // through the page's sim, drawn by the blood view and the goo surface as the Current shape draws it.
+  let mix: BloodMix | null = null;
+  /** The mix recipes always start from the slug's splash profile, so a recipe means the same picture whatever
+   *  the panel's impact preset is; the recipe's own sheet size scales the baked card from there. */
+  const MIX_SPLASH_PROFILE = impactSplashPresets.spurt;
+  /** What the mix draws: the sim's droplets, and its splats together with the baked burst's marks. A second
+   *  list on purpose, rebuilt every draw, so neither kind of mark wipes the other and the sim's own list is
+   *  only ever written by the sim. (A literal, like the other scratch sims: one createBloodSim call site.) */
+  const mixDrawSim: BloodSim = { droplets: sim.droplets, splats: [], clocks: sim.clocks };
+  const MIX_MAX_SPLATS = 256; // the blood view's splat instances
+
+  /**
+   * The mix's particle spray at `seconds` after the hit. The sim is stepped, not closed-form, so every change
+   * of the event time rebuilds it from the hit, as the Current shape does: clear, reseed, fire the one gout,
+   * then whole 1/60 s steps and ONE last partial step to the exact time (so a quarter-speed scrub moves the
+   * spray every frame instead of every fourth). Same seed and time in, same droplets and splats out.
+   */
+  function simulateMixTo(seconds: number): void {
+    clearSim();
+    if (!mix || !bloodMixHasSpray(mix) || mix.spray.kind === 'off') return;
+    const r = makeSeededRng(seed);
+    // dirN is the incoming shot: the gout sprays back along it, i.e. out along the splash direction
+    spawnImpactGout(sim, mix.spray.kind, SPLASH_ORIGIN, [-SPLASH_DIRECTION[0], -SPLASH_DIRECTION[1], -SPLASH_DIRECTION[2]], r, 1, { countMul: mix.spray.amount });
+    const t = Math.max(0, seconds);
+    const whole = Math.floor(t * 60 + 1e-9);
+    for (let i = 0; i < whole; i++) stepBlood(sim, 1 / 60, r);
+    const rest = t - whole / 60;
+    if (rest > 1e-6) stepBlood(sim, rest, r);
+  }
+
+  /** The sim of the splash shape at rest: empty, or the mix's spray at the shared event time. */
+  function restSplashSim(): void {
+    if (mix) simulateMixTo(eventTime); else clearSim();
+  }
+
+  /** Switch the mix on (a recipe) or off (null) and rebuild the hit. */
+  function applyMix(next: BloodMix | null): void {
+    mix = next;
+    splashLayer.setSpriteMode(mix ? 'sheets' : splashSprites);
+    watchSheetLoad();
+    if (shape === 'splash') { clearSim(); syncSplashTo(eventTime); }
+    refreshMixControls();
+  }
 
   /** (Re)build the splash event and pose it at the shared event time. */
   function syncSplashTo(seconds: number): void {
     splashLayer.clear();
-    splashEvent = splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: impactSplashPresets[splashPreset] });
+    // floorY: the fixture's floor plane. Only the baked sheets read it (they fall onto it and land).
+    splashEvent = mix
+      ? splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: MIX_SPLASH_PROFILE, floorY: SPLASH_FLOOR_Y, layers: bloodMixSplashLayers(mix) })
+      : splashLayer.emit(SPLASH_ORIGIN, SPLASH_DIRECTION, seed, { profile: impactSplashPresets[splashPreset], floorY: SPLASH_FLOOR_Y });
     // Freeze on the representative crown moment by default; when the reviewer
     // unfreezes, the shared event clock loops the bounded lifetime.
     splashEvent.time = Math.max(0, Math.min(splashEvent.lifetime, seconds));
+    if (mix) simulateMixTo(seconds);
   }
 
   function resetSplash(): void {
@@ -963,6 +1052,7 @@ async function bootstrap(): Promise<void> {
     if (eventTime >= LOOP_SEC) eventTime = eventTime % LOOP_SEC;
     if (shape === 'splash') {
       if (splashEvent) splashEvent.time = Math.min(splashEvent.lifetime, eventTime);
+      if (mix) simulateMixTo(eventTime);
     } else {
       // Re-simulate from 0 to the exact event time: no drift, no stale state.
       simulateCurrentTo(eventTime);
@@ -971,6 +1061,7 @@ async function bootstrap(): Promise<void> {
 
   function setShape(next: ShapeId): void {
     shape = next;
+    if (shapeSelect) shapeSelect.value = shape;
     if (shape === 'splash') {
       // The splash is its own event, not a re-render of the sim: clear the
       // sim so the current slug's droplets, mist and floor splats cannot be
@@ -1422,10 +1513,40 @@ async function bootstrap(): Promise<void> {
       updateDiag();
       return;
     }
-    splashLayer.setVisible(shape === 'splash');
+    splashLayer.setVisible(shape === 'splash' && !benchHideSplash);
+    if (shape === 'splash' && mix) {
+      // MIX: the splash layer's parts and the sim's spray in one frame. The floor shows the sim's own splats
+      // AND the baked burst's marks: both go into the draw list, the sim's first, and over the view's cap the
+      // sim's oldest go (which is what the sim itself drops).
+      const marks = splashLayer.sheetLandings();
+      const own = sim.splats.slice(Math.max(0, sim.splats.length + marks.length - MIX_MAX_SPLATS));
+      mixDrawSim.splats.length = 0;
+      for (const sp of own) mixDrawSim.splats.push(sp);
+      for (const l of marks) mixDrawSim.splats.push({ pos: [l.pos[0], l.pos[1], l.pos[2]], size: l.size, yaw: l.yaw });
+      splashLayer.setSoftFade(softFadeM);
+      splashLayer.sync(camera);
+      renderer.setClearColor(background);
+      if (bloodMixHasSpray(mix)) {
+        // the spray is drawn as the game draws it: the goo surface over the fixture scene (which holds the
+        // splash layer), with the shipped fusion
+        renderVariant(variantById(variant), null, mixDrawSim, softFadeM, SHIPPED_GOO);
+      } else {
+        bloodView.setSoftFade(softFadeM);
+        bloodView.sync(mixDrawSim, camera);
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+      }
+      updateDiag();
+      return;
+    }
     if (shape === 'splash') {
       // The sim is empty here, so the mist fade does nothing, but the
       // splash layer's own cards/membranes/mist carry the fade.
+      // The baked sheets' landings are drawn as the blood view's floor splats, rebuilt from the event's
+      // time on every draw: scrubbing back removes them, and they stay while the event sits at its end.
+      // Procedural sprites have no landings, so the sim stays empty there as before.
+      sim.splats.length = 0;
+      for (const l of splashLayer.sheetLandings()) sim.splats.push({ pos: [l.pos[0], l.pos[1], l.pos[2]], size: l.size, yaw: l.yaw });
       bloodView.setSoftFade(softFadeM);
       bloodView.sync(sim, camera);
       splashLayer.setSoftFade(softFadeM);
@@ -1538,6 +1659,24 @@ async function bootstrap(): Promise<void> {
       events: splashLayer.eventCount,
       vertices: splashLayer.vertexCount,
       droplets: splashLayer.dropletCount,
+      sprites: splashSprites,
+    };
+  }
+
+  /** The mix as it stands: the recipe, and what each layer is drawing at this event time. */
+  function mixState(): Record<string, unknown> {
+    return {
+      active: mix !== null && shape === 'splash' && compareMode === 'surface',
+      name: mix ? bloodMixNameOf(mix) : 'off',
+      recipe: mix ? resolveBloodMix(mix, mix) : null,
+      names: [...BLOOD_MIX_NAMES],
+      eventTime,
+      sheetsReady: splashLayer.sheetsReady,
+      sprayDroplets: mix ? sim.droplets.length : 0,
+      spraySplats: mix ? sim.splats.length : 0,
+      sheetMarks: mix ? splashLayer.sheetLandings().length : 0,
+      mistPuffs: splashLayer.mistPuffCount,
+      splashDroplets: splashLayer.dropletCount,
     };
   }
 
@@ -1573,7 +1712,7 @@ async function bootstrap(): Promise<void> {
   function candidateState(): Record<string, unknown> {
     return {
       seed, frame, scenario, playing, speed, splashPreset,
-      shape, eventTime, splash: splashState(),
+      shape, eventTime, splash: splashState(), mix: mixState(),
       compare: compareMode,
       shutter: shutterState(),
       variant, wipe, wipeA, wipeB, wipePos,
@@ -1660,6 +1799,7 @@ async function bootstrap(): Promise<void> {
       ? [
         `seed ${seed}  shape ${shape}  scenario ${scenario} (unused by splash)`,
         splashLegend(),
+        ...(mix ? [`MIX ${bloodMixNameOf(mix)}: sheets ${mix.sheets.kind} x${mix.sheets.size.toFixed(2)}  spray ${mix.spray.kind} x${mix.spray.amount.toFixed(2)}  mist ${mix.mist.toFixed(2)}  droplets ${mix.droplets ? 'on' : 'off'}  marks ${mix.marks ? 'on' : 'off'}  (sim droplets ${sim.droplets.length}, splats ${sim.splats.length})`] : []),
         `EVENT TIME t ${eventTime.toFixed(2)}s shared by both shapes; Current is re-simulated to this exact t`,
         `splash origin [${SPLASH_ORIGIN.join(', ')}]  dir [${SPLASH_DIRECTION.join(', ')}] (outward, not world-up)`,
         `splash frozen ${splashFrozen ? 'YES at crown' : 'no (looping)'}  reset to ${SPLASH_CROWN_SEC.toFixed(2)}s`,
@@ -1751,10 +1891,16 @@ async function bootstrap(): Promise<void> {
     controlsEl.appendChild(d);
   }
 
+  // The mix rows' refresh, set where the rows are built (refreshMixControls is called before that, at boot).
+  let mixControls: (() => void) | null = null;
+  function refreshMixControls(): void { mixControls?.(); }
   let wipeASelect: HTMLSelectElement | null = null;
   let wipeBSelect: HTMLSelectElement | null = null;
   let filterSelect: HTMLSelectElement | null = null;
   let scenarioSelect: HTMLSelectElement | null = null;
+  let splashSpritesSelect: HTMLSelectElement | null = null;
+  let shapeSelect: HTMLSelectElement | null = null;
+  let modeSelect: HTMLSelectElement | null = null;
 
   // --- comparison MODE: surface/shape (existing) vs shutter (task 1) ------
   let shutterRefSelect: HTMLSelectElement | null = null;
@@ -1775,19 +1921,22 @@ async function bootstrap(): Promise<void> {
     if (fpsRow) fpsRow.style.display = exposureMode === 'angle' ? '' : 'none';
   }
 
-  row('mode', select(
+  /** Switch the comparison axis (state, labels and the panel's select; the caller redraws). */
+  function setCompareMode(m: CompareMode): void {
+    compareMode = m === 'shutter' ? 'shutter' : 'surface';
+    // The shutter reference resolves the CURRENT sim; the splash is a
+    // separate shape, so entering shutter mode selects Current.
+    if (compareMode === 'shutter' && shape === 'splash') setShape('current');
+    if (modeSelect) modeSelect.value = compareMode;
+    refreshShutterLabels();
+    updateDiag();
+  }
+  modeSelect = select(
     [{ id: 'surface', label: 'Surface / shape (existing)' }, { id: 'shutter', label: 'Shutter (exposure)' }],
     compareMode,
-    (m) => {
-      compareMode = m as CompareMode;
-      // The shutter reference resolves the CURRENT sim; the splash is a
-      // separate shape, so entering shutter mode selects Current.
-      if (compareMode === 'shutter' && shape === 'splash') setShape('current');
-      refreshShutterLabels();
-      updateDiag();
-      if (!playing) handle.drawOnce();
-    },
-  ));
+    (m) => { setCompareMode(m as CompareMode); if (!playing) handle.drawOnce(); },
+  );
+  row('mode', modeSelect);
 
   // SHUTTER AXIS — independent of surface/shape/filter. Sharp, the sampled
   // oracle and the efficient candidate are all selectable; selection is never
@@ -1903,9 +2052,85 @@ async function bootstrap(): Promise<void> {
   // SHAPE first: Current slug vs the procedural Impact splash. This is a shape
   // choice, not a filter choice, and it is independent of the reconstruction
   // variants below it.
-  row('shape', select(SHAPES, shape, (s) => {
+  shapeSelect = select(SHAPES, shape, (s) => {
     setShape(s); if (!playing) handle.drawOnce();
-  }));
+  });
+  row('shape', shapeSelect);
+  // The splash shape's big elements: the procedural sprite cards, or baked blood sheets
+  // (spec 2026-12-07-blood-sheet-flipbooks). Applies to shape 'splash' only.
+  splashSpritesSelect = select(
+    [{ id: 'procedural' as const, label: 'Procedural sprites' }, { id: 'sheets' as const, label: 'Baked sheets (flipbook)' }],
+    splashSprites,
+    (s) => { setSplashSprites(s); if (!playing) handle.drawOnce(); },
+  );
+  row('sprites', splashSpritesSelect);
+  // MIX (blood-mix.ts): layer the looks on the one hit. 'off' is the splash shape as it always was; a named
+  // recipe is a starting combination for a situation; the rows under it edit the recipe layer by layer.
+  type MixChoice = BloodMixName | 'off' | 'custom';
+  const mixSelect = select<MixChoice>(
+    [{ id: 'off', label: 'Off (one look at a time)' },
+      ...BLOOD_MIX_NAMES.map(n => ({ id: n as MixChoice, label: `Recipe: ${n}` })),
+      { id: 'custom', label: 'Custom (edited)' }],
+    'off',
+    (v) => {
+      if (v === 'custom') { refreshMixControls(); return; }
+      if (v !== 'off' && shape !== 'splash') setShape('splash');
+      applyMix(v === 'off' ? null : bloodMixRecipe(v));
+      if (!playing) handle.drawOnce();
+    },
+  );
+  row('mix (splash shape)', mixSelect);
+  /** Edit the live recipe from a panel control. Starts from 'sheets-only' if the mix was off. */
+  function editMix(patch: BloodMixInput): void {
+    if (shape !== 'splash') setShape('splash');
+    applyMix(resolveBloodMix(patch, mix ?? bloodMixRecipe('sheets-only')));
+    if (!playing) handle.drawOnce();
+  }
+  const mixRange = (limits: readonly [number, number], onInput: (v: number) => void): HTMLInputElement => {
+    const el = document.createElement('input');
+    el.type = 'range'; el.min = String(limits[0]); el.max = String(limits[1]); el.step = '0.05';
+    el.style.width = '90px';
+    el.addEventListener('input', () => onInput(Number(el.value)));
+    return el;
+  };
+  const pair = (...els: HTMLElement[]): HTMLDivElement => {
+    const d = document.createElement('div');
+    d.style.display = 'flex'; d.style.gap = '6px'; d.style.alignItems = 'center';
+    for (const el of els) d.appendChild(el);
+    return d;
+  };
+  const mixSheetsSelect = select<BloodMixSheets>(
+    [{ id: 'off', label: 'No baked burst' }, { id: 'single', label: 'One card' }, { id: 'heavy', label: 'Doubled (heavy)' }],
+    'single', (v) => editMix({ sheets: { kind: v } }));
+  const mixSheetSize = mixRange(BLOOD_MIX_LIMITS.sheetSize, (v) => editMix({ sheets: { size: v } }));
+  mixSheetSize.title = 'baked burst size multiplier';
+  row('mix: baked burst', pair(mixSheetsSelect, mixSheetSize));
+  const mixSpraySelect = select<BloodMixSpray>(
+    [{ id: 'off', label: 'No spray' }, { id: 'pellet', label: 'Pellet gout' }, { id: 'slug', label: 'Slug gout' }, { id: 'stump', label: 'Stump gout' }],
+    'off', (v) => editMix({ spray: { kind: v } }));
+  const mixSprayAmount = mixRange(BLOOD_MIX_LIMITS.sprayAmount, (v) => editMix({ spray: { amount: v } }));
+  mixSprayAmount.title = 'particle spray droplet-count multiplier';
+  row('mix: particle spray', pair(mixSpraySelect, mixSprayAmount));
+  const mixMist = mixRange(BLOOD_MIX_LIMITS.mist, (v) => editMix({ mist: v }));
+  mixMist.title = 'mist cloud strength (0 = none)';
+  const mixMistLabel = document.createElement('span');
+  row('mix: mist', pair(mixMist, mixMistLabel));
+  const mixDroplets = checkbox('small droplets', true, (v) => editMix({ droplets: v }));
+  const mixMarks = checkbox('burst floor marks', true, (v) => editMix({ marks: v }));
+  row('mix: layers', pair(mixDroplets, mixMarks));
+  mixControls = () => {
+    const shown = mix ?? bloodMixRecipe('sheets-only');
+    mixSelect.value = mix ? bloodMixNameOf(mix) : 'off';
+    mixSheetsSelect.value = shown.sheets.kind; mixSheetSize.value = String(shown.sheets.size);
+    mixSpraySelect.value = shown.spray.kind; mixSprayAmount.value = String(shown.spray.amount);
+    mixMist.value = String(shown.mist);
+    mixMistLabel.textContent = mix
+      ? `mist ${shown.mist.toFixed(2)}  burst x${shown.sheets.size.toFixed(2)}  spray x${shown.spray.amount.toFixed(2)}`
+      : '(mix off)';
+    mixDroplets.querySelector('input')!.checked = shown.droplets;
+    mixMarks.querySelector('input')!.checked = shown.marks;
+  };
+  refreshMixControls();
   // The reconstruction/filter variants apply to the Current slug render only.
   // The label and the disabled state make that explicit rather than leaving a
   // control that silently does nothing in splash mode.
@@ -1930,6 +2155,7 @@ async function bootstrap(): Promise<void> {
     if (shape === 'splash') {
       splashFrozen = true; splashFreezeToggle.querySelector('input')!.checked = true;
       if (splashEvent) splashEvent.time = eventTime;
+      if (mix) simulateMixTo(eventTime);
     } else {
       simulateCurrentTo(eventTime);
     }
@@ -2118,7 +2344,7 @@ async function bootstrap(): Promise<void> {
     scenario = s;
     // Keep the event-time contract: the Current side is rebuilt at the shared
     // time, and in splash mode the sim stays empty.
-    if (shape === 'current') simulateCurrentTo(eventTime); else clearSim();
+    if (shape === 'current') simulateCurrentTo(eventTime); else restSplashSim();
     if (!playing) handle.drawOnce();
   });
   row('scenario', scenarioSelect);
@@ -2232,6 +2458,7 @@ async function bootstrap(): Promise<void> {
     'drag orbit · wheel zoom',
     'mode: Surface/shape (existing) vs Shutter (exposure) — independent axes',
     'shape: Current slug (sim + filter) vs Impact splash (layered sprites)',
+    'mix: layers the baked burst, the particle spray, a mist cloud, the small droplets and the floor marks on ONE hit (splash shape); recipes are starting points, the mix rows edit them',
     'splash opens FROZEN at the crown moment; Play loops it, Reset splash re-freezes',
     'filter (Original/Smooth) is independent of shape and applies to Current only',
     'SHUTTER: reference Sharp vs Sampled vs the efficient candidate; presets 1/240…1/30 show ms;',
@@ -2422,6 +2649,101 @@ async function bootstrap(): Promise<void> {
     };
   }
 
+  /** Resolves once the baked sheets' atlases are loaded. Rejects at once if the load failed, or after
+   *  `timeoutMs` if it has not finished. Only meaningful after a switch to 'sheets' (which starts the load). */
+  async function whenSheetsLoaded(timeoutMs: number): Promise<void> {
+    const t0 = performance.now();
+    for (;;) {
+      if (splashLayer.sheetsFailed) throw new Error('blood sheets: the atlases failed to load (see the console error)');
+      if (noteSheetsLoaded()) return;
+      if (performance.now() - t0 > timeoutMs) throw new Error(`blood sheets: the atlases did not load within ${timeoutMs} ms`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  /** Frame time of the splash shape with `events` live events, for the given sprite mode. The events
+   *  share the wound origin and fan their directions, so cards overlap as a firefight's would.
+   *
+   *  Two clocks per frame. `medianMs`/`p90Ms` are the fenced wall time (draw to timestamp resolve), which in
+   *  headless Chrome is mostly the resolve's own latency and does not move with the cards. `gpu` is the scene
+   *  pass's GPU timestamp pair (schedule to completion), which does; it is null without the timestamp feature.
+   *  `layer: false` hides the whole splash layer for the run: the baseline to subtract.
+   *
+   *  It times the SURFACE comparison's splash shape, paused, so it forces those for the run, and it puts the
+   *  lab back as it found it (comparison mode, shape, scenario, sprite mode, transport, the panel's selects)
+   *  whether it resolves or rejects. With sprites 'sheets' it waits for the atlases first (`loadTimeoutMs`,
+   *  default 5000) and rejects if they failed or never arrived, rather than time zero cards. */
+  async function benchSplash(o: { sprites?: ImpactSplashSpriteMode; events?: number; frames?: number; eventTime?: number; loadTimeoutMs?: number; layer?: boolean } = {}): Promise<Record<string, unknown>> {
+    const before = { compareMode, shape, scenario, sprites: splashSprites, playing, mix };
+    try {
+      playing = false;
+      handle.setLoopRunning(false);
+      // the bench times the splash shape's own events, never a mix
+      if (mix) applyMix(null);
+      // Shutter mode draws the Current sim's exposure references and hides the splash layer entirely.
+      if (compareMode !== 'surface') setCompareMode('surface');
+      if (shape !== 'splash') setShape('splash');
+      if (o.sprites) setSplashSprites(o.sprites);
+      const sprites = splashSprites;
+      if (sprites === 'sheets') await whenSheetsLoaded(Math.max(0, o.loadTimeoutMs ?? 5000));
+      const n = Math.max(1, Math.min(8, Math.floor(o.events ?? 8)));
+      const t = Math.max(0, o.eventTime ?? SPLASH_CROWN_SEC);
+      // draw() re-syncs the layer from its own event list and never re-emits, so these stay posed at `t`.
+      splashLayer.clear();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const ev = splashLayer.emit(SPLASH_ORIGIN, [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 1], seed + i * 101, { profile: impactSplashPresets[splashPreset] });
+        ev.time = Math.min(ev.lifetime, t);
+      }
+      benchHideSplash = o.layer === false;
+      const gpuMs: number[] = [];
+      const timed = async (count: number, keep: boolean): Promise<number[]> => {
+        const out: number[] = [];
+        for (let i = 0; i < count; i++) {
+          beginPassFrame();
+          const t0 = performance.now();
+          handle.drawOnce();
+          // collect() is the fence (the same timestamp resolve) and hands back the frame's pass samples
+          const samples = await passTiming.collect();
+          out.push(performance.now() - t0);
+          if (keep && samples.length > 0) gpuMs.push(samples.reduce((a, smp) => a + smp.ms, 0));
+        }
+        return out;
+      };
+      await passTiming.collect();
+      await timed(8, false);
+      const ms = (await timed(Math.max(1, Math.floor(o.frames ?? 60)), true)).sort((x, y) => x - y);
+      const median = ms[Math.floor(ms.length / 2)]!;
+      gpuMs.sort((x, y) => x - y);
+      const q = (p: number): number => +gpuMs[Math.min(gpuMs.length - 1, Math.floor(gpuMs.length * p))]!.toFixed(4);
+      const gpu = gpuMs.length > 0 ? { frames: gpuMs.length, medianMs: q(0.5), p25Ms: q(0.25), p75Ms: q(0.75), minMs: q(0) } : null;
+      // the sheet mesh keeps its last count while hidden, so only sheets mode has sheet cards to report
+      const sheetCards = sprites === 'sheets'
+        ? (splashLayer.object.getObjectByName('blood-sheets') as unknown as { count: number } | undefined)?.count ?? 0
+        : 0;
+      return { sprites, layer: !benchHideSplash, events: n, sheetCards, frames: ms.length, medianMs: +median.toFixed(3), p90Ms: +ms[Math.floor(ms.length * 0.9)]!.toFixed(3), gpu };
+    } finally {
+      benchHideSplash = false;
+      // Back to the one lab event, then every piece of state the run touched, in dependency order: the
+      // sprite mode, the shape (which re-simulates Current and forces the burst scenario), the scenario it
+      // forced, the comparison mode (shutter needs the Current shape, which `before` then had), the transport.
+      resetSplash();
+      setSplashSprites(before.sprites);
+      if (before.mix) applyMix(before.mix);
+      if (shape !== before.shape) setShape(before.shape);
+      if (scenario !== before.scenario) {
+        scenario = before.scenario;
+        if (scenarioSelect) scenarioSelect.value = scenario;
+        if (shape === 'current') simulateCurrentTo(eventTime); else restSplashSim();
+      }
+      if (compareMode !== before.compareMode) setCompareMode(before.compareMode);
+      playing = before.playing;
+      handle.setLoopRunning(playing);
+      updateDiag();
+      if (!playing) handle.drawOnce();
+    }
+  }
+
   // --- global API --------------------------------------------------------
   const api = {
     state: candidateState,
@@ -2437,13 +2759,23 @@ async function bootstrap(): Promise<void> {
       if (!playing) handle.drawOnce();
     },
     setShape: (s: ShapeId) => { setShape(s); if (!playing) handle.drawOnce(); },
+    /** The splash shape's sprite mode: 'procedural' cards or baked 'sheets'. The atlases load on the first
+     *  switch to 'sheets'; poll `splashSheetsReady()` (and `splashSheetsFailed()`) before capturing. */
+    setSplashSprites: (m: ImpactSplashSpriteMode) => { setSplashSprites(m); if (!playing) handle.drawOnce(); },
+    /** True once the baked sheets' atlases are loaded (false before the first switch to 'sheets'). It says
+     *  nothing about whether a card is on screen: that also needs the splash shape, the surface comparison
+     *  mode and an event inside the flipbook's run. A paused page is redrawn once when the atlases arrive. */
+    splashSheetsReady: () => noteSheetsLoaded(),
+    /** True once the atlas load has failed (404, bad sidecar; the error is in the console). Not retried. */
+    splashSheetsFailed: () => splashLayer.sheetsFailed,
+    benchSplash,
     setSplashTime: (t: number) => {
       if (!Number.isFinite(t)) return;
       eventTime = Math.max(0, Math.min(IMPACT_SPLASH_TUNING.lifetimeSec, t));
       eventTimeInput.value = String(eventTime);
       if (shape === 'splash') {
         if (!splashEvent) resetSplash();
-        else splashEvent.time = eventTime;
+        else { splashEvent.time = eventTime; if (mix) simulateMixTo(eventTime); }
         splashFrozen = true;
         splashFreezeToggle.querySelector('input')!.checked = true;
       } else {
@@ -2462,6 +2794,26 @@ async function bootstrap(): Promise<void> {
       resetSplash(); if (!playing) handle.drawOnce();
     },
     splashState,
+    /**
+     * MIX: layer several blood looks on the one hit (blood-mix.ts). Give a recipe's name ('pellet', 'slug',
+     * 'stump', 'sheets-only'), a recipe object (any subset of the fields; `base` names the recipe the rest
+     * comes from, default 'sheets-only'), either of those as JSON text, or 'off' / null to go back to one look
+     * at a time. Switches to the surface comparison's splash shape, which the mix is a mode of. The baked
+     * atlases load on the first use: poll `splashSheetsReady()` before capturing. Returns `mixState()`.
+     * Throws on a name or JSON it cannot read (the mix is then unchanged).
+     */
+    setMix: (m: BloodMixName | BloodMixInput | string | null) => {
+      const next = m === null || m === 'off' ? null : parseBloodMix(m);
+      if (next) {
+        if (compareMode !== 'surface') setCompareMode('surface');
+        if (shape !== 'splash') setShape('splash');
+      }
+      applyMix(next);
+      updateDiag();
+      if (!playing) handle.drawOnce();
+      return mixState();
+    },
+    mixState,
     setVariant: (v: VariantId) => { variant = v; if (!playing) handle.drawOnce(); },
     setWipe: (on: boolean, a?: VariantId, b?: VariantId, pos?: number) => {
       wipe = on; if (a) wipeA = a; if (b) wipeB = b;
@@ -2527,7 +2879,7 @@ async function bootstrap(): Promise<void> {
     setScenario: (s: ScenarioId) => {
       scenario = s;
       if (scenarioSelect) scenarioSelect.value = s;
-      if (shape === 'current') simulateCurrentTo(eventTime); else clearSim();
+      if (shape === 'current') simulateCurrentTo(eventTime); else restSplashSim();
       if (!playing) handle.drawOnce();
     },
     setDensityScale: (v: number) => { gooLayer.setDensityScale(v); if (!playing) handle.drawOnce(); },
@@ -2558,9 +2910,7 @@ async function bootstrap(): Promise<void> {
     },
     /** Switch the comparison axis. 'shutter' resolves the Current sim. */
     setMode: (m: CompareMode) => {
-      compareMode = m;
-      if (compareMode === 'shutter' && shape === 'splash') setShape('current');
-      refreshShutterLabels(); updateDiag();
+      setCompareMode(m);
       if (!playing) handle.drawOnce();
     },
     /**
@@ -2652,6 +3002,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('pagehide', () => {
     bloodView.dispose();
     gooLayer.dispose();
+    if (sheetWatch !== null) { clearInterval(sheetWatch); sheetWatch = null; }
     splashLayer.dispose();
     rtA.dispose(); rtB.dispose();
     refAccum.dispose(); refScene.dispose();

@@ -22,6 +22,7 @@ import { spawnChunkPiece } from './game-chunk-pieces';
 import { spawnAssetGibPiece, spawnSpriteGibPiece } from './game-gib-pieces';
 import { ensureCarvedLibrary, gibAllowance, gibAssetArchetypeOf, gibBudget, gibDebit, retireActor, spawnCarvedPiece } from './game-gib-spawn';
 import { actorSpawnCentre, seatBloodSpawn } from './game-hit-trace';
+import { emitBloodMixBurst } from './game-blood-mix';
 import { rngStreams } from './rng';
 
 
@@ -375,6 +376,13 @@ export function gibActor(ctx: GameContext,
     const seat = seatBloodSpawn(ctx, a, at);   // sector levels: inside the level, on the body's floor (plan 3b)
     spawnImpactGout(ctx.vfx.bloodSim, 'slug', seat.pos, [0, 1, 0], rngStreams.bleed, ctx.boot.nextEmitterStream++,
       undefined, seat.floorY);
+  }
+  // BLOOD MIX (opt-in, ?bloodmix=1; game-blood-mix.ts): a body blown apart plays the stump recipe's baked burst and
+  // mist once, out of the torso, away from the blast and up. Nothing with the switch off. The gout above is the
+  // game's own and stays exactly as it is: the recipe's spray layer is not added on top of it.
+  if (ctx.panels.bloodMix.enabled) {
+    emitBloodMixBurst(ctx, 'stump', torsoC, [torsoC[0] - at[0], Math.abs(torsoC[1] - at[1]) + 0.6, torsoC[2] - at[2]],
+      (a.id * 2654435761) >>> 0, seatBloodSpawn(ctx, a, torsoC).floorY);
   }
   // THE KIT AND THE GUN GO WITH THE GIBS (`?gibkit=0`: they vanish), on the same launch as the pieces. Out of the view
   // before retireActor below disposes what the view still holds.

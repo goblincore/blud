@@ -21,6 +21,10 @@ describe('makePanelsState', () => {
     // And the two boolean literals.
     expect(s.hidden).toBe(false);
     expect(s.impactSplashEnabled).toBe(false);
+    // The blood mix is off, with nothing pending, and each state has its own lists.
+    expect(s.bloodMix).toEqual({ enabled: false, override: null });
+    expect(s.bloodMixPending).toEqual([]);
+    expect(s.bloodMixPending).not.toBe(makePanelsState().bloodMixPending);
   });
 });
 
