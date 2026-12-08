@@ -437,18 +437,27 @@ export function buildBloodSheetCards(
         });
       }
       if (frontW > 0.01) {
-        const roll = hash01(ev.seed, 3) * Math.PI * 2 + layer * 1.3;
-        const c = Math.cos(roll), s = Math.sin(roll);
-        const right = unit(mad([cam.right[0] * c, cam.right[1] * c, cam.right[2] * c], cam.up, s));
-        const up = unit(mad([-cam.right[0] * s, -cam.right[1] * s, -cam.right[2] * s], cam.up, c));
+        // The front bake looks down the axis from the tip (+Z): the atlas's right is the burst's +X (lat, times the
+        // mirroring) and its up is +Y (dep), the frame the landings use, so marks fall where the picture shows the
+        // pieces. The card still faces the camera: right is lat flattened onto the view plane. Seen from behind the
+        // wound (camera on the -axis side), facing the camera means right = -lat, so the card reads the other way
+        // (mirror flipped): the burst's back. A heavy hit's second card is the same burst mirrored, smaller, later.
+        const { lat } = burstFrame(ev, vr);
+        const behind = dot(w, toCam) < 0;
+        const along = behind ? [-lat[0], -lat[1], -lat[2]] as Vec3 : lat;
+        const flat = sub(along, [toCam[0] * dot(along, toCam), toCam[1] * dot(along, toCam), toCam[2] * dot(along, toCam)]);
+        const right = len(flat) > 1e-6 ? unit(flat) : unit(cross(toCam, cam.up));
+        const up = unit(cross(toCam, right));
+        const cardMirror = behind ? !mirror : mirror;
+        const csx = cardMirror ? -1 : 1;
         const f = sheetFrameAt(vr.offset + age * vr.rate, front);
-        let center = mad(ev.origin, w, dot(w, toCam) < 0 ? -T.frontPush : T.frontPush);
-        center = mad(center, right, (0.5 - front.anchor[0]) * size * sx);
+        let center = mad(ev.origin, w, behind ? -T.frontPush : T.frontPush);
+        center = mad(center, right, (0.5 - front.anchor[0]) * size * csx);
         center = mad(center, up, (0.5 - front.anchor[1]) * size);
         center = [center[0], center[1] - drop, center[2]];
         push({
           center, right, up, size, frame0: f.frame0, frame1: f.frame1, blend: f.blend,
-          view: 1, mirror, opacity: ev.opacity * fade * frontW, depth: len(sub(cam.position, center)),
+          view: 1, mirror: cardMirror, opacity: ev.opacity * fade * frontW, depth: len(sub(cam.position, center)),
         });
       }
     }

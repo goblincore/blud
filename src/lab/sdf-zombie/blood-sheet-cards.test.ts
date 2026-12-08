@@ -457,3 +457,32 @@ describe('multi-angle side views', () => {
     expect(cards[0]!.opacity + cards[1]!.opacity).toBeCloseTo(1, 6);
   });
 });
+
+describe('the front card follows the burst frame', () => {
+  const dot3 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const add = (a: readonly number[], b: readonly number[], k: number) => [a[0]! + b[0]! * k, a[1]! + b[1]! * k, a[2]! + b[2]! * k];
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const behind of [false, true]) {
+      it(`a burst point lands on the card where the front bake drew it (seed ${seed}, ${behind ? 'from behind' : 'from the tip'})`, () => {
+        const e = ev({ seed, origin: [0, 1, 0], direction: [0, 1, 0] });
+        const { lat, dep, w } = burstFrame(e, variationOf(e, false));
+        const cam = { position: [0, behind ? -3 : 4, 0] as [number, number, number], right: [1, 0, 0] as const, up: [0, 0, -1] as const };
+        const cards = buildBloodSheetCards([e], cam, metas, FLAT);
+        expect(cards).toHaveLength(1);
+        const c = cards[0]!;
+        expect(c.view).toBe(1);
+        const ms = buildBloodSheetCards([e], sideCam, metas, FLAT)[0]!.mirror ? -1 : 1;   // the event's own mirroring
+        const toCam = behind ? [0, -1, 0] : [0, 1, 0];
+        expect(dot3(c.right, toCam)).toBeCloseTo(0, 9);
+        expect(dot3(c.up, toCam)).toBeCloseTo(0, 9);
+        for (const [px, py] of [[0.3, 0.1], [-0.2, 0.25]] as const) {
+          // the landings' placement of a burst point, and the front bake's image of it: x = px, y = py
+          const P = add(add([0, 0, 0], lat, px * ms * c.size), dep, py * c.size);
+          expect(dot3(P, c.right) * (c.mirror ? -1 : 1) / c.size).toBeCloseTo(px, 6);
+          expect(dot3(P, c.up) / c.size).toBeCloseTo(py, 6);
+        }
+        expect(Math.abs(dot3(w, [0, 1, 0]))).toBeCloseTo(1, 9);
+      });
+    }
+  }
+});
