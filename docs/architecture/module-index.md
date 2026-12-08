@@ -360,7 +360,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-bench-scenario.ts` — The scripted firefight, as DATA.
 - `webgpu/game-bench.ts` — Runs a Scenario against the page and reports per-segment frame cost.
 - `webgpu/game-bleed.ts` — Gut rope stepping, and registering wound and cut bleeds on actors.
-- `webgpu/game-blood-mix.ts` — The blood mix in the game (opt-in, `?bloodmix=1` / `__sdfGame.setBloodMix`): a hit's baked burst, mist and small droplets through the impact splash…
+- `webgpu/game-blood-mix.ts` — The blood mix in the game (on by default since 2026-12-08; `?bloodmix=0` or `__sdfGame.setBloodMix(false)` turns it off): a hit's baked burst, mist…
 - `webgpu/game-bone-cull.ts` — Toggling bone culling, and re-stamping the level probes.
 - `webgpu/game-brain-gib.ts` — THE BRAIN MESH (melee head damage, plan Task 11; spec §14 decision 3).
 - `webgpu/game-bullet-time.ts` — BULLET TIME's in-game looks (bullet-time.ts holds the state and the math), lifted beside game-tick.ts rather than into it.

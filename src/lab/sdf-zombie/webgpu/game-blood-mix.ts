@@ -1,9 +1,9 @@
 // src/lab/sdf-zombie/webgpu/game-blood-mix.ts
 //
-// The blood mix in the game (opt-in, `?bloodmix=1` / `__sdfGame.setBloodMix`): a hit's baked burst, mist and small droplets through the impact splash layer, and the burst's landings as surface stains or floor splats.
+// The blood mix in the game (on by default since 2026-12-08; `?bloodmix=0` or `__sdfGame.setBloodMix(false)` turns it off): a hit's baked burst, mist and small droplets through the impact splash layer, and the burst's landings as surface stains or floor splats.
 //
-// OFF BY DEFAULT, and nothing here runs or is created until the switch is on: no splash layer, no sheet view,
-// no atlas fetch, no mist view. The recipes and every decision are in ../blood-mix.ts and ../blood-mix-hit.ts
+// Nothing here runs or is created while the switch is off (`?bloodmix=0`): no splash layer, no sheet view, no
+// atlas fetch, no mist view. The recipes and every decision are in ../blood-mix.ts and ../blood-mix-hit.ts
 // (pure, tested); this file only hands them to the layer, the blood sim and the surface-stain view.
 import type { GameContext } from './game-context';
 import { bloodMixSplashLayers, bloodMixNameOf, type BloodMix } from '../blood-mix';

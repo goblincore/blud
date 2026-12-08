@@ -5,13 +5,15 @@ stand and what to do next.
 
 ## Where it stands
 
-- Pull request [goblincore/blud#150](https://github.com/goblincore/blud/pull/150), branch
-  `claude/blood-effects-visual-refinement-8f0f6a`, open against `main`. Check its CI before anything else: the
-  full suite had never run on this branch when the PR was opened (only `test:changed` and typecheck locally).
-- Everything is OFF by default. `npm run dev:blood` opens the arena with the blood mix (`?bloodmix=1`) and the
-  blood decals (`?surfaceblood=1`) both on.
-- The owner played it and said: the general feeling is good and an improvement; details can be tweaked; the
-  one they named is parts of the burst going BEHIND the body when they should be in front.
+- **Merged 2026-12-08** as [goblincore/blud#150](https://github.com/goblincore/blud/pull/150) (merge commit
+  `df69471`; all six CI checks green). The "Update 2026-12-08" section at the bottom is the newest state; the
+  numbered "Next" list below is kept for its history, with what was done marked.
+- **Everything is ON by default** on `main`: the blood mix and the blood decals. `?bloodmix=0` / `?surfaceblood=0`
+  turn them off; `npm run dev:blood` is the arena with them as shipped.
+- Owner's word after the first play: the general feeling is good and an improvement. After the behind-the-body fix:
+  better, but the repeated card showed, which led to the variation, the extra bursts and the multi-angle views.
+- **Still open:** the decals (on by default, still the paint-pool look described below; the owner has not ruled),
+  the rigid fall, the cost of the whole mix (never measured), bake polish.
 
 ## What was built
 
@@ -41,7 +43,7 @@ stand and what to do next.
 
 ## Next, in the order I would do it
 
-1. **Burst behind the body.** The card stands at the wound and is depth-tested against the body. Cheapest fix:
+1. **DONE 2026-12-08 (see the update): it was draw order, not depth.** Burst behind the body. The card stands at the wound and is depth-tested against the body. Cheapest fix:
    bias each pixel toward the camera for the depth test only, shrinking as the burst leaves the wound. Better:
    bake a depth channel so each pixel knows how far in front of the card it is (the atlas has no spare channel:
    R,G normal, B thickness, A coverage; it would need a third texture or a repack).
@@ -51,11 +53,11 @@ stand and what to do next.
    a switch"). My read: rework, not tune; the per-droplet staining and the minimum size cause the paint pool.
 3. **Rigid fall.** The burst drops as one picture, and the baked sag points along the spray axis (sideways for a
    horizontal hit). The explosion's burst stays where the torso was while the pieces fly off.
-4. **Front and three-quarter views.** Side and front cards both show mid hand-over; from the front the marks land
+4. **DONE 2026-12-08: four side angles per burst and a front card that turns with the burst frame.** Front and three-quarter views. Side and front cards both show mid hand-over; from the front the marks land
    in front of the falling picture.
 5. **Cost.** Only the fluid-era sheets were measured (1.39 ms GPU against 0.96 ms for procedural sprites, eight
    hits). Not measured: the rope burst, the mist, the mix. Each pixel samples both atlases where one would do.
-6. **Bake polish.** First two frames are a knobbly cluster; crowded films at the root late on; no clear tail;
+6. **Variety DONE 2026-12-08 (impact-b/c/d and per-hit variation); the polish is still open.** Bake polish. First two frames are a knobbly cluster; crowded films at the root late on; no clear tail;
    the big scrap has a heart-like outline. More bursts (`fountain`, `fling`) for variety.
 
 ## Things that will bite you
@@ -106,3 +108,35 @@ stand and what to do next.
   All four bursts carry the four angles. The front card also turns with `burstFrame` now (its right is the
   burst's lat flattened onto the view plane; mirrored when seen from behind the wound), so marks match the picture
   from every direction.
+
+## What will bite you next (learned 2026-12-08)
+
+- **Anything drawn with `depthWrite: false` in the main scene goes BEHIND the SDF bodies**, whatever its depth: the
+  bodies are composited over the polygonal scene afterwards. Put such effects in `ctx.render.sdfLayer.lateScene`
+  (drawn after the composite, depth-tested against the flesh). The late scene takes UNLIT materials only; light
+  them from uniforms, the way the splash shares the flesh rig's `lightDir` / `keyColor` / `lightCfg` nodes.
+- **Adding a burst** takes five steps: a recipe in `scripts/blood-sheet-bake.py` (`RECIPES`, `rope_variant` for a
+  turned copy of the authored fan); bake it, then bake its turned side views with `--angles 4 --angles-only --out
+  <dir>`; `scripts/blood-sheet-downscale.py <burst> --pack-angles 4 --angles-src <dir>` to write the 128 px set;
+  add its name to `BLOOD_SHEET_BURSTS` (`webgpu/blood-sheet-view.ts`). The `<burst>-shed.json` stays in the
+  256 px folder: it is in cells, so the game reads it from there whatever `?sheetres` says. Rebake = rerun the
+  downscale; the 128 px atlases are derived, never edited.
+- **The bake's angle convention, which the runtime mirrors:** side camera k sits toward (sin θ, −cos θ) about the
+  spray axis with image right (cos θ, sin θ), θ = 2πk/N; angle k is rows k·rows onward of the packed atlas.
+  `sheetAngleOf` reads it back from the camera's position in the burst's frame (`burstFrame`). Change one side and
+  the marks stop matching the picture; the tests in `blood-sheet-cards.test.ts` ("multi-angle") pin both mirrorings.
+- **Seed salts in `blood-sheet-cards.ts` are taken:** 1 size, 2 mirror, 4 roll, 10..14 variation, 20 burst choice,
+  200+i / 400+i marks. A new random draw takes a new salt, or every existing hit reshuffles.
+- **Tests pin geometry with `FLAT = { camSlide: 0, vary: false }`.** Any new per-hit randomness needs an off switch
+  the same way, or the old geometry tests turn into snapshot churn.
+- **Captures:** the game's render lock skips the splash sync, so a frozen frame shows a stale burst. Use
+  `__sdfGame.step(1, 0)` (re-render without advancing time). The closeup rig is `scripts/lib/sdf-closeup-stage.mjs`
+  behind `scripts/lab-servers.sh`; still headless Chrome only.
+- **TypeScript narrows `ctx.panels.impactSplashLayer` to `never`** inside parts of `game-main.ts` (after a guard
+  that returns). Route new splash calls through a helper in `game-blood-mix.ts` (as `setBloodMixSheetSlide` does)
+  rather than fighting the narrowing.
+- **The sheet view is still at WebGPU's eight vertex buffers.** The per-card stretch rides in the matrix, not a new
+  attribute; do the same for anything else per card.
+- **Texture memory:** one 128 px four-angle side atlas is the size of one old 256 px single-angle atlas (8 MB
+  decoded). Four bursts, side + front: about 40 MB. Going to eight angles or more bursts doubles it; consider
+  compressed textures first.
