@@ -87,6 +87,15 @@ export function setBloodMix(ctx: GameContext, value: unknown): BloodMixReport {
 }
 
 /** The floor under a hit: the sector floor there on a sector level (`fallback` off the map), y = 0 on a room level. */
+/** The baked burst's camera slide in metres (../blood-sheet-cards.ts camSlide; 0 = off). Returns the value the
+ *  splash layer kept, or null when there is no layer yet. `?sheetslide=` and `__sdfGame.setSheetSlide`. */
+export function setBloodMixSheetSlide(ctx: GameContext, metres: number): number | null {
+  const layer = ctx.panels.impactSplashLayer;
+  if (!layer) return null;
+  layer.setSheetCamSlide(metres);
+  return layer.sheetCamSlide;
+}
+
 export function bloodMixFloorY(ctx: GameContext, at: Vec3, fallback: number | undefined): number {
   const ground = debrisGround(ctx);
   if (!ground) return 0;

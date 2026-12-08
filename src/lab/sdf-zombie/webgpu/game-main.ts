@@ -368,7 +368,7 @@ import { createFaceSeams } from './game-seams-face';
 import { EARLYZ_FLAG } from './earlyz/flag';
 import { bootEarlyz, applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earlyz-boot';
 import { ensureImpactSplashLayer } from './game-wound-vfx';
-import { setBloodMix } from './game-blood-mix';
+import { setBloodMix, setBloodMixSheetSlide } from './game-blood-mix';
 import { laySpriteBench, sizeSdfLayer } from './game-render-controls';
 import { withCtx } from './game-context';
 import { crowdTypeFor } from './game-crowd-types';
@@ -1499,6 +1499,8 @@ async function main() {
   //                       existing slug gout (does not replace it)
   //   ?bloodmix=1         the blood mix: baked burst + mist + droplets per hit
   //                       (game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
+  //   ?sheetslide=<m>     with ?bloodmix: the burst card's camera slide (0 = off,
+  //                       default 0.25; __sdfGame.setSheetSlide)
   // Live equivalents: __sdfGame.setGooCandidate, __sdfGame.setImpactSplash,
   // __sdfGame.setBloodMix.
   ctx.goo.reconstruction = 'smooth';
@@ -5389,6 +5391,9 @@ async function main() {
     const bloodMixBoot = gooCandidateBoot.get('bloodmix');
     if (bloodMixBoot) {
       try { setBloodMix(ctx, bloodMixBoot); } catch (err) { console.warn('[sdf-game] ?bloodmix ignored:', err); }
+      // ?sheetslide=<metres>: the baked burst's camera slide (0 = off; default BLOOD_SHEET_TUNING.camSlide).
+      const sheetSlideBoot = gooCandidateBoot.get('sheetslide');
+      if (sheetSlideBoot !== null) setBloodMixSheetSlide(ctx, Number(sheetSlideBoot));
     }
 
     // Live tuning panel (owner ask, 2026-08-31: "add a ui i can tune the goo

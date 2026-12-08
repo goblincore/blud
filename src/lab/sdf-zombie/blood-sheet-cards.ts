@@ -142,6 +142,16 @@ export const BLOOD_SHEET_TUNING = {
    *  read as a bunch of grapes, not as what fell. */
   markPerRadius: 10,
   markSize: [0.045, 0.30] as readonly [number, number],
+  /** CAMERA SLIDE (2026-12-08): a card stands in a plane through the wound, so for a sideways hit that plane
+   *  cuts through the torso and the near half of the body hides the burst's root. Each card is slid this many
+   *  metres toward the camera and shrunk by the same ratio, so its picture on screen is unchanged and only its
+   *  depth moves: about a torso's half-depth. buildBloodSheetCards' `camSlide` option overrides it (0 = off). */
+  camSlide: 0.25,
+  /** The slide is scaled by smoothstep(from, to, dot(outward wound normal, toward camera)): full for a wound
+   *  facing the camera or side-on, none for one facing away, whose burst the body SHOULD hide. */
+  camSlideFacing: [-0.4, 0.0] as readonly [number, number],
+  /** Never slide a card more than this fraction of its distance from the camera (near plane, huge cards). */
+  camSlideMaxFrac: 0.5,
 };
 
 /** Metres the burst has fallen `age` seconds after it left the wound. A closed form, so time can be scrubbed. */
@@ -259,8 +269,10 @@ export function buildBloodSheetCards(
   events: readonly BloodSheetEventIn[],
   cam: BloodSheetCamera,
   metas: { side: BloodSheetMeta; front: BloodSheetMeta },
+  opts: { camSlide?: number } = {},
 ): BloodSheetCard[] {
   const T = BLOOD_SHEET_TUNING;
+  const slideM = isNum(opts.camSlide) ? Math.max(0, opts.camSlide) : T.camSlide;
   const { side, front } = metas;
   const cards: BloodSheetCard[] = [];
   const duration = side.frames / side.fps;
@@ -284,7 +296,19 @@ export function buildBloodSheetCards(
     const floorY = hasFloor(ev) ? ev.floorY : undefined;
     const fade = 1 - smooth(floorY === undefined ? T.fadeFrom : T.landFadeFrom, 1, ev.time / life);
     const { size: size0, mirror: mirror0 } = firstCard(ev, side);
+    const slide = onOrigin ? 0 : slideM * smooth(T.camSlideFacing[0], T.camSlideFacing[1], dot(w, toCam));
     const push = (card: BloodSheetCard): void => {
+      // The camera slide (BLOOD_SHEET_TUNING.camSlide): scale the card about the camera, so it draws the same
+      // pixels nearer. The floor test below uses the slid card, as the shader's floor fade does.
+      if (slide > 0) {
+        const d = card.depth;
+        if (d > 1e-6) {
+          const k = (d - Math.min(slide, d * T.camSlideMaxFrac)) / d;
+          card.center = mad(cam.position, sub(card.center, cam.position), k);
+          card.size *= k;
+          card.depth = d * k;
+        }
+      }
       // wholly under the floor: nothing of it is left to draw
       if (floorY !== undefined && card.center[1] + (Math.abs(card.right[1]) + Math.abs(card.up[1])) * card.size / 2 <= floorY) return;
       if (floorY !== undefined) card.floorY = floorY;

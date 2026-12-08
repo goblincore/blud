@@ -126,7 +126,12 @@ export function ensureImpactSplashLayer(ctx: GameContext): void {
       lightCfg: v.uniforms.lightCfg,
     },
   });
-  ctx.boot.handle.scene.add(ctx.panels.impactSplashLayer.object);
+  // AFTER THE FLESH (2026-12-08): the bodies are composited over the polygonal scene, and the splash writes no
+  // depth, so in the main scene every splash pixel a body covers was painted over by the body whatever its own
+  // depth: the baked burst went "behind the body". The SDF layer's late scene draws after the composite and
+  // depth-tests against the flesh, so a burst in front of the body is drawn in front. Every splash material is
+  // unlit (the rig is uniforms), which the late scene requires. No SDF layer (legacy rendering): the main scene.
+  (ctx.render.sdfLayer?.lateScene ?? ctx.boot.handle.scene).add(ctx.panels.impactSplashLayer.object);
 }
 
 export const TRAIL_STREAM_BASE = 0x40000000;

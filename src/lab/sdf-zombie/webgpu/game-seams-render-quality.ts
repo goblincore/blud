@@ -12,7 +12,7 @@ import * as THREE from 'three/webgpu';
 import { clampFovDeg } from './fisheye';
 import { applySdfScale, applyViewmodelFovScale, enableTrainedUpscale, fisheyeReport, sizeSdfLayer, updateUpscaleAbLabel } from './game-render-controls';
 import { ensureImpactSplashLayer } from './game-wound-vfx';
-import { bloodMixReport, setBloodMix } from './game-blood-mix';
+import { bloodMixReport, setBloodMix, setBloodMixSheetSlide } from './game-blood-mix';
 import type { BloodMixInput } from '../blood-mix';
 import { shellAmpOf } from './game-hit-trace';
 import { impactSplashPresets, impactSplashProfiles, resolveImpactSplashProfile, type ImpactSplashProfile, type ImpactSplashWeapon } from './impact-splash-profiles';
@@ -68,6 +68,10 @@ export function createRenderQualitySeams(ctx: GameContext) {
      */
     setBloodMix: (value: boolean | string | BloodMixInput | null = true) => setBloodMix(ctx, value),
     bloodMixState: () => bloodMixReport(ctx),
+    /** The baked burst's CAMERA SLIDE in metres (2026-12-08; ../blood-sheet-cards.ts camSlide, default 0.25):
+     *  the card draws the same on screen but that much nearer, so a sideways burst is not hidden by the near
+     *  half of the body. 0 = off (the plane through the wound, as before). Also `?sheetslide=<metres>`. */
+    setSheetSlide: (metres: number) => setBloodMixSheetSlide(ctx, metres),
     /** The outer-hull shell march (shell-hull-outer.ts). Ships ON —
      *  owner-passed 2026-08-31 after the stale-hull mask fix; -40%/-54%
      *  frame time at real-render parity. This is the kill switch. */

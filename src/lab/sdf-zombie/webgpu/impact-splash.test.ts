@@ -783,6 +783,7 @@ describe('impact splash layer — an event\'s mix layers', () => {
   it('sheets off draws no card, single one, heavy two, and the size multiplier scales the card', async () => {
     const run = async (layers: typeof all | { sheets: 'off' | 'single' | 'heavy'; sheetScale: number; droplets: boolean; mist: number; marks: boolean }) => {
       const layer = createImpactSplashLayer({ sheetLoad, shedLoad: async () => shed });
+      layer.setSheetCamSlide(0); // the slide scales each card by its own distance; this compares sizes
       layer.emit([0, 1.35, 0.55], [0, 0, 1], 12345, { floorY: 0, layers }).time = 0.3;
       layer.setSpriteMode('sheets');
       await settle();

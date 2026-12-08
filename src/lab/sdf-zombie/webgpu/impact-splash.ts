@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import { impactSplashProfiles, resolveImpactSplashProfile, type ImpactSplashProfile } from './impact-splash-profiles';
 import { createImpactSplashSprites } from './impact-splash-sprites';
 import { createBloodSheetView, loadBloodSheetShed, type BloodSheetLoader, type BloodSheetShedLoader, type BloodSheetView } from './blood-sheet-view';
-import { buildBloodSheetLandings, sheetFallDrop, type BloodSheetEventIn, type BloodSheetLanding, type BloodSheetShed } from '../blood-sheet-cards';
+import { BLOOD_SHEET_TUNING, buildBloodSheetLandings, sheetFallDrop, type BloodSheetEventIn, type BloodSheetLanding, type BloodSheetShed } from '../blood-sheet-cards';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, cos, dot, faceDirection, float, linearDepth, max,
@@ -985,6 +985,10 @@ export interface ImpactSplashLayer {
    *  they fall with the sheet (sheetFallDrop) and stop at the event's floor. */
   readonly spriteMode: ImpactSplashSpriteMode;
   setSpriteMode(mode: ImpactSplashSpriteMode): void;
+  /** The baked sheets' camera slide in metres (BLOOD_SHEET_TUNING.camSlide; 0 = off): each card is drawn the
+   *  same on screen but nearer, so a sideways burst is not cut by the near half of the body. Clamped 0..1. */
+  readonly sheetCamSlide: number;
+  setSheetCamSlide(metres: number): void;
   /** The baked sheets' atlases are loaded, so 'sheets' mode draws cards. False before the first switch to
    *  'sheets' (no view yet), while loading, and after a failed load. */
   readonly sheetsReady: boolean;
@@ -1177,6 +1181,7 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig; s
   group.add(sprites.object);
   let spriteMode: ImpactSplashSpriteMode = 'procedural';
   let sheets: BloodSheetView | null = null;
+  let sheetCamSlide = BLOOD_SHEET_TUNING.camSlide;
   const sheetEvents: BloodSheetEventIn[] = [];
   // The paths of the burst's pieces, loaded with the atlases on the first switch to 'sheets'. Null while
   // loading and if it failed: the sheets still draw, they just leave no landings.
@@ -1248,7 +1253,7 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig; s
         // is the order buildBloodSheetCards assumes when it keeps the newest over its cap.
         sheetEvents.length = 0;
         for (const ev of events) if (ev.layers?.sheets !== 'off') sheetEvents.push(sheetEventOf(ev));
-        sheets.sync(sheetEvents, _camera);
+        sheets.sync(sheetEvents, _camera, { camSlide: sheetCamSlide });
       }
     }
     // The mist cloud (impact-mist.ts): only events that ask for one have it, and the view is made by the first.
@@ -1383,6 +1388,10 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig; s
       uSoftFade.value = Number.isFinite(metres) ? Math.max(0, Math.min(4, metres)) : 0;
     },
     get spriteMode() { return spriteMode; },
+    get sheetCamSlide() { return sheetCamSlide; },
+    setSheetCamSlide(metres: number) {
+      sheetCamSlide = Number.isFinite(metres) ? Math.max(0, Math.min(1, metres)) : BLOOD_SHEET_TUNING.camSlide;
+    },
     setSpriteMode(mode: ImpactSplashSpriteMode) {
       spriteMode = mode === 'sheets' ? 'sheets' : 'procedural';
       if (spriteMode === 'sheets' && !sheets) {

@@ -78,7 +78,8 @@ export interface BloodSheetView {
   readonly sideMeta: BloodSheetMeta | null;
   /** Cards drawn by the last sync. */
   readonly cardCount: number;
-  sync(events: readonly BloodSheetEventIn[], camera: THREE.Camera): void;
+  /** `camSlide`: buildBloodSheetCards' camera slide in metres (absent: its tuned default, 0: off). */
+  sync(events: readonly BloodSheetEventIn[], camera: THREE.Camera, opts?: { camSlide?: number }): void;
   dispose(): void;
 }
 
@@ -183,14 +184,14 @@ export function createBloodSheetView(
     get failed() { return failed; },
     get sideMeta() { return loaded?.side.meta ?? null; },
     get cardCount() { return count; },
-    sync(events, camera) {
+    sync(events, camera, opts = {}) {
       if (!loaded) { mesh.count = 0; count = 0; return; }
       // World pose, as the sprite cards read it (matrixWorld is current by the time the layer syncs).
       camera.matrixWorld.extractBasis(camRight, camUp, camFwd);
       camPos.setFromMatrixPosition(camera.matrixWorld);
       const cards = buildBloodSheetCards(events,
         { position: [camPos.x, camPos.y, camPos.z], right: [camRight.x, camRight.y, camRight.z], up: [camUp.x, camUp.y, camUp.z] },
-        { side: loaded.side.meta, front: loaded.front.meta });
+        { side: loaded.side.meta, front: loaded.front.meta }, opts);
       count = Math.min(N, cards.length);
       for (let i = 0; i < count; i++) {
         const c = cards[i]!;
