@@ -3,7 +3,7 @@
 // Tests for the blood sheet card logic: sidecar parsing, frame choice, cell UVs, the card list, the fall and the landings.
 import { describe, expect, it } from 'vitest';
 import {
-  BLOOD_SHEET_MAX_CARDS, BLOOD_SHEET_MAX_EVENTS, BLOOD_SHEET_TUNING, buildBloodSheetCards, variationOf, buildBloodSheetLandings, parseBloodSheetMeta,
+  BLOOD_SHEET_MAX_CARDS, BLOOD_SHEET_MAX_EVENTS, BLOOD_SHEET_TUNING, buildBloodSheetCards, variationOf, burstFrame, buildBloodSheetLandings, parseBloodSheetMeta,
   parseBloodSheetShed, sheetCellUv, sheetFallDrop, sheetFrameAt,
   type BloodSheetEventIn, type BloodSheetMeta, type BloodSheetShed,
 } from './blood-sheet-cards';
@@ -400,5 +400,60 @@ describe('the per-hit variation', () => {
       expect(buildBloodSheetCards([ev({ seed, lifetime: 10, time: end - 0.02 })], sideCam, metas)).toHaveLength(1);
       expect(buildBloodSheetCards([ev({ seed, lifetime: 10, time: end + 0.02 })], sideCam, metas)).toHaveLength(0);
     }
+  });
+});
+
+describe('multi-angle side views', () => {
+  const N = 4;
+  const multi = { side: { ...side, rows: side.rows * N, angles: N }, front };
+  const dot3 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const add = (a: readonly number[], b: readonly number[], k: number) => [a[0]! + b[0]! * k, a[1]! + b[1]! * k, a[2]! + b[2]! * k];
+  // a seed whose first card is mirrored and one whose is not
+  const seedWith = (m: boolean) => Array.from({ length: 64 }, (_, i) => i).find(i => buildBloodSheetCards([ev({ seed: i })], sideCam, metas, FLAT)[0]!.mirror === m)!;
+
+  it('parses angles on a side sidecar only, and counts them against the grid', () => {
+    expect(parseBloodSheetMeta({ ...side, rows: 16, angles: 4 }).angles).toBe(4);
+    expect(parseBloodSheetMeta({ ...side }).angles).toBeUndefined();
+    expect(() => parseBloodSheetMeta({ ...side, angles: 4 })).toThrow(/frames/);
+    expect(() => parseBloodSheetMeta({ ...front, rows: 16, angles: 4 })).toThrow(/angles/);
+  });
+
+  for (const mirror of [false, true]) {
+    it(`a camera standing at baked angle k sees angle k, and a burst point lands where the bake drew it (mirror ${mirror})`, () => {
+      const seed = seedWith(mirror);
+      const e = ev({ seed, origin: [0, 1, 0], direction: [0, 1, 0] });
+      const { lat, dep, w } = burstFrame(e, variationOf(e, false));
+      const ms = mirror ? -1 : 1;
+      for (let k = 0; k < N; k++) {
+        const th = 2 * Math.PI * k / N;
+        // where bake camera k stands, in the world: burst x is lat * ms (the landings' mirroring), y is dep
+        const toCam = add(add([0, 0, 0], lat, Math.sin(th) * ms), dep, -Math.cos(th));
+        const cam = { position: add(e.origin, toCam, 3) as [number, number, number], right: [1, 0, 0] as const, up: [0, 1, 0] as const };
+        const cards = buildBloodSheetCards([e], cam, multi, FLAT);
+        expect(cards).toHaveLength(1);
+        const c = cards[0]!;
+        expect(Math.floor(c.frame0 / side.frames)).toBe(k);
+        expect(c.mirror).toBe(mirror);
+        // a point of the burst (cells): bake camera k draws it at image x = (cos th, sin th) . (x, y)
+        for (const [px, py] of [[0.3, 0.1], [-0.2, 0.25], [0.05, -0.3]] as const) {
+          const P = add(add([0, 0, 0], lat, px * ms * c.size), dep, py * c.size);
+          const imgX = Math.cos(th) * px + Math.sin(th) * py;
+          // the card reads u right to left when mirrored, so image x runs along -right then
+          expect(dot3(P, c.right) / c.size).toBeCloseTo(imgX * ms, 6);
+        }
+        expect(Math.abs(dot3(c.up, w))).toBeCloseTo(1, 9);
+      }
+    });
+  }
+
+  it('cross-fades two neighbouring angles half-way between them, weights summing to the card opacity', () => {
+    const e = ev({ seed: seedWith(false), direction: [0, 1, 0] });
+    const { lat, dep } = burstFrame(e, variationOf(e, false));
+    const th = Math.PI / 4;                                     // half-way between angle 0 and angle 1
+    const toCam = add(add([0, 0, 0], lat, Math.sin(th)), dep, -Math.cos(th));
+    const cards = buildBloodSheetCards([e], { position: add(e.origin, toCam, 3) as [number, number, number], right: [1, 0, 0], up: [0, 1, 0] }, multi, FLAT);
+    expect(cards).toHaveLength(2);
+    expect(cards.map(c => Math.floor(c.frame0 / side.frames)).sort()).toEqual([0, 1]);
+    expect(cards[0]!.opacity + cards[1]!.opacity).toBeCloseTo(1, 6);
   });
 });

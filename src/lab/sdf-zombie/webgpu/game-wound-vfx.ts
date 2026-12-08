@@ -120,10 +120,11 @@ export function ensureImpactSplashLayer(ctx: GameContext): void {
   if (ctx.panels.impactSplashLayer) return;
   const v = ctx.world.actors[0]?.view;
   if (!v) return;
-  // ?sheetres=128: the half-resolution atlases (scripts/blood-sheet-downscale.py), a quarter of the texture
-  // memory, for comparing by eye. The shed files are resolution-free (cells), so they load from the usual place.
+  // The 128 px atlases are the default (owner, 2026-12-08: no visible loss, a quarter of the memory; they carry
+  // the multi-angle side views, scripts/blood-sheet-downscale.py). ?sheetres=256 loads the full-size single-angle
+  // set. The shed files are resolution-free (cells), so they load from the usual place.
   const sheetRes = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sheetres') : null;
-  const sheetBase = sheetRes === '128' ? '/assets/lab/blood-sheets/128' : '/assets/lab/blood-sheets';
+  const sheetBase = sheetRes === '256' ? '/assets/lab/blood-sheets' : '/assets/lab/blood-sheets/128';
   ctx.panels.impactSplashLayer = createImpactSplashLayer({
     bursts: BLOOD_SHEET_BURSTS,
     sheetLoad: (name) => loadBloodSheets(name, sheetBase),

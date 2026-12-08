@@ -1497,11 +1497,12 @@ async function main() {
   //   ?goosheets=1        experimental stream-grid sheets
   //   ?impactsplash=1     SUPPLEMENTARY procedural impact crown on top of the
   //                       existing slug gout (does not replace it)
-  //   ?bloodmix=1         the blood mix: baked burst + mist + droplets per hit
-  //                       (game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
+  //   ?bloodmix=0         turns OFF the blood mix (on by default: baked burst + mist +
+  //                       droplets per hit, game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
+  //   ?surfaceblood=0     turns OFF the blood decals (on by default)
   //   ?sheetslide=<m>     with ?bloodmix: the burst card's camera slide (0 = off,
   //                       default 0.25; __sdfGame.setSheetSlide)
-  //   ?sheetres=128       with ?bloodmix: the half-resolution burst atlases
+  //   ?sheetres=256       the full-resolution burst atlases (default 128, multi-angle)
   // Live equivalents: __sdfGame.setGooCandidate, __sdfGame.setImpactSplash,
   // __sdfGame.setBloodMix.
   ctx.goo.reconstruction = 'smooth';
@@ -5179,7 +5180,8 @@ async function main() {
     roomFor: mesh => typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z),
     lightsFor: mesh => ctx.world.levelLightLists.get(typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z)) ?? null,
   });
-  ctx.vfx.surfaceBlood.setEnabled(new URLSearchParams(location.search).get('surfaceblood') === '1');
+  // ON by default since 2026-12-08 (owner: all blood fx default on this branch); ?surfaceblood=0 turns it off.
+  ctx.vfx.surfaceBlood.setEnabled(new URLSearchParams(location.search).get('surfaceblood') !== '0');
   ctx.boot.deferredApi?.router.register(ctx.vfx.surfaceBlood.group, 'forward');
   import.meta.hot?.dispose(() => ctx.vfx.surfaceBlood?.dispose());
   ctx.vfx.bleed = new BleedRegistry();
@@ -5387,10 +5389,10 @@ async function main() {
     // is independent of the goo candidates above.
     ctx.panels.impactSplashEnabled = gooCandidateBoot.get('impactsplash') === '1';
     if (ctx.panels.impactSplashEnabled) ensureImpactSplashLayer(ctx);
-    // BLOOD MIX boot flag (game-blood-mix.ts): ?bloodmix=1 plays a recipe per hit kind, ?bloodmix=<recipe name>
-    // that one recipe for every hit. Absent: nothing is created or fetched. Combines with ?surfaceblood=1.
-    const bloodMixBoot = gooCandidateBoot.get('bloodmix');
-    if (bloodMixBoot) {
+    // BLOOD MIX boot flag (game-blood-mix.ts): ON by default since 2026-12-08 (a recipe per hit kind);
+    // ?bloodmix=<recipe name> plays that one recipe for every hit, ?bloodmix=0 (or off) is the shipped blood.
+    const bloodMixBoot = gooCandidateBoot.get('bloodmix') ?? '1';
+    if (bloodMixBoot !== '0' && bloodMixBoot !== 'off') {
       try { setBloodMix(ctx, bloodMixBoot); } catch (err) { console.warn('[sdf-game] ?bloodmix ignored:', err); }
       // ?sheetslide=<metres>: the baked burst's camera slide (0 = off; default BLOOD_SHEET_TUNING.camSlide).
       const sheetSlideBoot = gooCandidateBoot.get('sheetslide');

@@ -34,6 +34,10 @@ export interface BloodSheetMeta {
   worldSize: number;
   /** Where the wound sits in a cell, 0..1 from the left and from the BOTTOM. */
   anchor: readonly [number, number];
+  /** MULTI-ANGLE (side view only; absent = 1): the atlas holds this many side views, each `frames` long one after
+   *  another, angle k from the bake's side camera turned k * 360/angles degrees about the spray axis
+   *  (blood-sheet-bake.py --angles, packed by blood-sheet-downscale.py --pack-angles). */
+  angles?: number;
 }
 
 export interface BloodSheetEventIn {
@@ -112,7 +116,7 @@ export interface BloodSheetLanding {
 
 export const BLOOD_SHEET_MAX_EVENTS = 8;
 /** Two views in a hand-over, two layers on a heavy hit. */
-export const BLOOD_SHEET_MAX_CARDS = BLOOD_SHEET_MAX_EVENTS * 4;
+export const BLOOD_SHEET_MAX_CARDS = BLOOD_SHEET_MAX_EVENTS * 6;   // 2 layers x (2 side angles + front)
 
 export const BLOOD_SHEET_TUNING = {
   /** A sheet is far larger than the old sprite cards the profiles' `scale` was tuned for. */
@@ -163,6 +167,9 @@ export const BLOOD_SHEET_TUNING = {
   startOffset: [0, 0.06] as readonly [number, number],
   stretch: [0.8, 1.25] as readonly [number, number],
   tilt: 0.25,
+  /** Multi-angle: the cross-fade between two neighbouring baked angles covers this fraction of the step either side
+   *  of the half-way point (0.2 of a 90 degree step = 18 degrees each side); elsewhere the nearest angle alone. */
+  angleBlend: 0.2,
 };
 
 /** One event's seeded variation (BLOOD_SHEET_TUNING.rate .. tilt): the cards and the landings both use it. */
@@ -193,7 +200,9 @@ export function parseBloodSheetMeta(json: unknown): BloodSheetMeta {
   if (j.view !== 'side' && j.view !== 'front') bad('view');
   for (const k of ['cols', 'rows', 'cell', 'frames'] as const) if (!isCount(j[k])) bad(k);
   if (!isNum(j.pad) || !Number.isInteger(j.pad) || j.pad < 0 || j.pad * 2 >= (j.cell as number)) bad('pad');
-  if ((j.frames as number) > (j.cols as number) * (j.rows as number)) bad('frames');
+  if (j.angles !== undefined && (!isCount(j.angles) || j.view !== 'side')) bad('angles');
+  const angles = (j.angles as number | undefined) ?? 1;
+  if ((j.frames as number) * angles > (j.cols as number) * (j.rows as number)) bad('frames');
   if (!isNum(j.fps) || j.fps <= 0) bad('fps');
   if (!isNum(j.worldSize) || j.worldSize <= 0) bad('worldSize');
   const a = j.anchor;
@@ -204,6 +213,7 @@ export function parseBloodSheetMeta(json: unknown): BloodSheetMeta {
     cols: j.cols as number, rows: j.rows as number, cell: j.cell as number, pad: j.pad as number,
     frames: j.frames as number, fps: j.fps as number, worldSize: j.worldSize as number,
     anchor: [anchor[0]!, anchor[1]!],
+    ...(angles > 1 ? { angles } : {}),
   };
 }
 
@@ -245,7 +255,7 @@ export function sheetFrameAt(age: number, meta: BloodSheetMeta): { frame0: numbe
 
 /** A frame's UV rectangle inside its gutter, for a texture uploaded with flipY (v = 1 is the image's top). */
 export function sheetCellUv(frame: number, meta: BloodSheetMeta): { u0: number; v0: number; u1: number; v1: number } {
-  frame = Math.max(0, Math.min(meta.frames - 1, Math.floor(frame)));
+  frame = Math.max(0, Math.min(meta.frames * (meta.angles ?? 1) - 1, Math.floor(frame)));
   const col = frame % meta.cols, row = Math.floor(frame / meta.cols);
   const w = meta.cols * meta.cell, h = meta.rows * meta.cell;
   return {
@@ -291,6 +301,30 @@ export function variationOf(ev: Pick<BloodSheetEventIn, 'direction' | 'seed'>, v
     stretch: lerp(T.stretch, hash01(ev.seed, 12)),
     axis,
   };
+}
+
+/** The burst's own frame in the world: `lat` is the bake's +X (the atlas's right before mirroring), `dep` its +Y
+ *  (away from the side camera), `w` the spray axis (+Z). Rolled about the axis by a seeded angle (salt 4); the cards
+ *  (multi-angle) and the landings both use it, so a mark lands under the piece the card shows. */
+export function burstFrame(ev: Pick<BloodSheetEventIn, 'seed'>, vr: Pick<BloodSheetVariation, 'axis'>): { lat: Vec3; dep: Vec3; w: Vec3 } {
+  const { u, v, w } = basisFromAxis(vr.axis);
+  const roll = hash01(ev.seed, 4) * Math.PI * 2;
+  const c = Math.cos(roll), s = Math.sin(roll);
+  const lat = mad([u[0] * c, u[1] * c, u[2] * c], v, s);
+  return { lat, dep: cross(w, lat), w };
+}
+
+/**
+ * Multi-angle: where the camera stands around a burst, as a position among `n` baked angles (0..n, wrapping): baked
+ * camera k sits toward (sin th, -cos th) in the burst's (x, y) at th = 2 pi k / n (blood-sheet-bake.py). `mirror`
+ * reflects x (the card reads the atlas right to left), so the burst seen is the mirrored one. `toCam` is unit.
+ */
+export function sheetAngleOf(toCam: Vec3, lat: Vec3, dep: Vec3, mirror: boolean, n: number): number {
+  const bx = dot(toCam, lat) * (mirror ? -1 : 1), by = dot(toCam, dep);
+  if (!(Math.hypot(bx, by) > 1e-9)) return 0;
+  const th = Math.atan2(bx, -by);
+  const p = (th / (Math.PI * 2)) * n;
+  return ((p % n) + n) % n;
 }
 
 /** Which of `n` baked bursts an event plays, from its seed (salt 20). 0 when n <= 1. */
@@ -365,7 +399,30 @@ export function buildBloodSheetCards(
       const size = layer === 0 ? size0 : size0 * T.secondSize;
       const sx = mirror ? -1 : 1;
       const drop = sheetFallDrop(age);
-      if (sideW > 0.01) {
+      const angles = side.angles ?? 1;
+      if (sideW > 0.01 && angles > 1) {
+        // MULTI-ANGLE: the card faces the camera about the axis as before, and shows the baked angle nearest to
+        // where the camera stands around the burst (sheetAngleOf), cross-fading into the next near the half-way
+        // point. The second layer sees the burst from secondTurn further round, so it shows another angle.
+        const right = unit(cross(w, toCam));
+        const { lat, dep } = burstFrame(ev, vr);
+        const pos = (sheetAngleOf(toCam, lat, dep, mirror, angles) + layer * T.secondTurn / (Math.PI * 2) * angles) % angles;
+        const k0 = Math.floor(pos), t = pos - k0;
+        const wt = smooth(0.5 - T.angleBlend, 0.5 + T.angleBlend, t);
+        const f = sheetFrameAt(vr.offset + age * vr.rate, side);
+        let base = mad(ev.origin, w, (0.5 - side.anchor[1]) * size * vr.stretch);
+        base = mad(base, right, (0.5 - side.anchor[0]) * size * sx);
+        base = [base[0], base[1] - drop, base[2]];
+        for (const [k, kw] of [[k0, 1 - wt], [(k0 + 1) % angles, wt]] as const) {
+          if (kw <= 0.01) continue;
+          const center: Vec3 = [base[0], base[1], base[2]];
+          push({
+            center, right, up: w, size, stretch: vr.stretch,
+            frame0: f.frame0 + k * side.frames, frame1: f.frame1 + k * side.frames, blend: f.blend,
+            view: 0, mirror, opacity: ev.opacity * fade * sideW * kw, depth: len(sub(cam.position, center)),
+          });
+        }
+      } else if (sideW > 0.01) {
         const right0 = unit(cross(w, toCam));
         // the second layer is turned about the axis; right stays unit and up stays on the axis
         const turn = layer === 0 ? 0 : T.secondTurn;
@@ -418,11 +475,7 @@ export function buildBloodSheetLandings(
   const floorY = ev.floorY;
   const { size, mirror } = firstCard(ev, meta);
   const vr = variationOf(ev, opts.vary !== false);
-  const { u, v, w } = basisFromAxis(vr.axis);
-  const roll = hash01(ev.seed, 4) * Math.PI * 2;
-  const c = Math.cos(roll), s = Math.sin(roll);
-  const lat = mad([u[0] * c, u[1] * c, u[2] * c], v, s);        // the atlas's x
-  const dep = cross(w, lat);                                    // its depth
+  const { lat, dep, w } = burstFrame(ev, vr);                   // the atlas's x, its depth, the axis
   const sx = mirror ? -size : size;
   const out: BloodSheetLanding[] = [];
   shed.pieces.forEach((piece, i) => {

@@ -39,7 +39,7 @@ export interface PanelsState {
   impactSplashEnabled: boolean;
   /** Lazily created on first use by `ensureImpactSplashLayer`. */
   impactSplashLayer: ImpactSplashLayer | null;
-  /** The blood mix switch (game-blood-mix.ts); off unless `?bloodmix=1` or `__sdfGame.setBloodMix`. */
+  /** The blood mix switch (game-blood-mix.ts); ON at boot since 2026-12-08 unless `?bloodmix=0`; `__sdfGame.setBloodMix`. */
   bloodMix: BloodMixSwitch;
   /** Blood mix hits whose baked pieces have not all landed yet. Empty with the switch off. */
   bloodMixPending: BloodMixPending[];

@@ -58,7 +58,7 @@ export function createRenderQualitySeams(ctx: GameContext) {
       };
     },
     /**
-     * BLOOD MIX (2026-12-07; game-blood-mix.ts, ../blood-mix.ts). OFF unless this is called or ?bloodmix=1 is
+     * BLOOD MIX (2026-12-07; game-blood-mix.ts, ../blood-mix.ts). ON at boot since 2026-12-08 unless ?bloodmix=0 is
      * present. `true`: every blood hit plays the recipe for its situation (a pellet, a solid hit, a stump) through
      * the splash layer's baked sheets, with its mist and small droplets, and the recipe's spray replaces that
      * hit's usual gout. A recipe's name ('pellet', 'slug', 'stump', 'sheets-only'), a partial recipe object or

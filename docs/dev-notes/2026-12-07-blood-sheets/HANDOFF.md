@@ -96,3 +96,13 @@ stand and what to do next.
   2x2), a quarter of the texture memory (2 MB per atlas instead of 8). `?sheetres=128`. Rerun the script after any
   rebake. If it holds up, it makes multi-angle side views (4 azimuths per burst, picked by camera azimuth like a
   rotation sprite) affordable: the next idea the owner raised.
+- **Multi-angle, and the defaults (later 2026-12-08).** The owner judged 128 px fine, so it is the DEFAULT set
+  (`?sheetres=256` for the full one), and the blood mix and the decals are ON by default on this branch
+  (`?bloodmix=0`, `?surfaceblood=0` to turn them off). `impact` and `impact-b` now carry four side views each (the
+  bake's `--angles 4 --angles-only`: the side camera turned 90/180/270 degrees about the spray axis), packed into one
+  128 px atlas per burst (`blood-sheet-downscale.py --pack-angles 4 --angles-src <dir>`; sidecar `angles: 4`). The
+  card picks the angle from where the camera stands around the burst's seeded frame (`burstFrame`, the same one the
+  landings use, so marks match the picture) and cross-fades neighbours near the half-way point (`angleBlend`).
+  `impact-c/d` are still single-angle: bake them with `--angles 4 --angles-only --out <dir>` and repack. The front
+  card's roll is still its own seeded angle, not `burstFrame`, so from straight down the axis marks and picture
+  still disagree.

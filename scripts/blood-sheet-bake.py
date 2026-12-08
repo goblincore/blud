@@ -31,6 +31,12 @@ PREVIEW = args[args.index('--preview') + 1] if '--preview' in args else None
 SPHERE = '--sphere' in args
 OUT = args[args.index('--out') + 1] if '--out' in args else 'public/assets/lab/blood-sheets'
 SHED_ONLY = '--shed-only' in args
+# --angles N (2026-12-08, multi-angle): also render the side view from N-1 more cameras turned about the spray axis
+# (+Z) by k * 360/N degrees, as <burst>-side-a<k>.png/.json (k = 1..N-1; a0 is the plain side view). The game packs
+# a burst's angles into one atlas (blood-sheet-downscale.py --pack-angles) and picks by the camera's azimuth around
+# the burst. --angles-only renders just those extra views (side and front, and the shed, already exist).
+ANGLES = int(args[args.index('--angles') + 1]) if '--angles' in args else 1
+ANGLES_ONLY = '--angles-only' in args
 
 SIM_SCALE = 5.0            # sim metres per game metre
 WORLD_SIZE = 0.9           # game metres one cell covers
@@ -647,6 +653,15 @@ CAMS = {
     'side': camera('side', (0, -20, (0.5 - ANCHOR['side'][1]) * view_m), (math.pi / 2, 0, 0)),   # looks +Y, +Z up
     'front': camera('front', (0, 0, 20), (0, 0, 0)),                                              # looks -Z, +Y up
 }
+# The turned side cameras: the side camera rotated by th about +Z. Camera k sits toward (sin th, -cos th) from the
+# axis and its image's right is (cos th, sin th): blood-sheet-cards.ts sheetAngleOf assumes exactly this.
+for k in range(1, ANGLES):
+    th = 2 * math.pi * k / ANGLES
+    CAMS[f'side-a{k}'] = camera(f'side-a{k}', (20 * math.sin(th), -20 * math.cos(th), (0.5 - ANCHOR['side'][1]) * view_m),
+                                (math.pi / 2, 0, th))
+if ANGLES_ONLY:
+    CAMS = {v: c for v, c in CAMS.items() if v.startswith('side-a')}
+ANCHOR.update({v: ANCHOR['side'] for v in CAMS if v.startswith('side-a')})
 
 INNER = CELL - 2 * PAD
 sc.render.engine = 'CYCLES'
@@ -690,7 +705,9 @@ for view, cam in CAMS.items():
     img.filepath_raw = os.path.abspath(f'{OUT}/{BURST}-{view}.png'); img.file_format = 'PNG'; img.save()
     with open(f'{OUT}/{BURST}-{view}.json', 'w') as fh:
         json.dump({'version': 1, 'burst': BURST, 'view': view, 'cols': COLS, 'rows': ROWS, 'cell': CELL, 'pad': PAD,
-                   'frames': FRAMES, 'fps': FPS, 'worldSize': WORLD_SIZE, 'anchor': list(ANCHOR[view])}, fh, indent=2)
+                   'frames': FRAMES, 'fps': FPS, 'worldSize': WORLD_SIZE, 'anchor': list(ANCHOR[view]),
+                   **({'view': 'side', 'angle': int(view[6:]), 'angles': ANGLES} if view.startswith('side-a') else {})},
+                  fh, indent=2)
         fh.write('\n')
 
 # --- optional lit strip for looking at --------------------------------------------------------------------------
