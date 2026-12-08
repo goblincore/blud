@@ -22,6 +22,7 @@ import { rngStreams } from './rng';
 import { type WoundTuningValues } from './wound-panel';
 import { type ZombieGpuView } from './zombie-gpu';
 import { createImpactSplashLayer } from './impact-splash';
+import { BLOOD_SHEET_BURSTS, loadBloodSheets } from './blood-sheet-view';
 
 export function faceFor(ctx: GameContext, name: string) {
   const hit = ctx.vfx.faceCache.get(name);
@@ -119,7 +120,13 @@ export function ensureImpactSplashLayer(ctx: GameContext): void {
   if (ctx.panels.impactSplashLayer) return;
   const v = ctx.world.actors[0]?.view;
   if (!v) return;
+  // ?sheetres=128: the half-resolution atlases (scripts/blood-sheet-downscale.py), a quarter of the texture
+  // memory, for comparing by eye. The shed files are resolution-free (cells), so they load from the usual place.
+  const sheetRes = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sheetres') : null;
+  const sheetBase = sheetRes === '128' ? '/assets/lab/blood-sheets/128' : '/assets/lab/blood-sheets';
   ctx.panels.impactSplashLayer = createImpactSplashLayer({
+    bursts: BLOOD_SHEET_BURSTS,
+    sheetLoad: (name) => loadBloodSheets(name, sheetBase),
     rig: {
       lightDir: v.uniforms.lightDir,
       keyColor: v.uniforms.keyColor,

@@ -639,6 +639,27 @@ describe('impact splash layer — sheet landings', () => {
   const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
   const fallTime = (h: number) => BLOOD_SHEET_TUNING.fallDelay + Math.sqrt(2 * h / BLOOD_SHEET_TUNING.fallGravity);
 
+  it('plays each event on one of several bursts, by seed, loading each by name and skipping a failed one', async () => {
+    const asked: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const load = async (name?: string) => { asked.push(name!); if (name === 'gone') throw new Error('no atlas'); return sheetLoad(); };
+      const layer = createImpactSplashLayer({ sheetLoad: load, shedLoad: async () => shed, bursts: ['impact', 'b', 'gone'] });
+      for (let seed = 0; seed < 24; seed++) layer.emit([0, 1.35, 0.55], [0, 0, 1], seed, { floorY: 0 }).time = 0.3;
+      layer.setSpriteMode('sheets');
+      await settle();
+      expect(asked).toEqual(['impact', 'b', 'gone']);
+      const c = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 50); c.position.set(0, 1.3, 3); c.updateMatrixWorld();
+      layer.sync(c);
+      const count = (name: string) => (layer.object.getObjectByName(name) as THREE.InstancedMesh).count;
+      const a = count('blood-sheets'), b = count('blood-sheets-b');
+      expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(0);
+      expect(count('blood-sheets-gone')).toBe(0);
+      expect(layer.sheetsReady).toBe(true); expect(layer.sheetsFailed).toBe(false);
+      layer.dispose();
+    } finally { spy.mockRestore(); }
+  });
+
   it('an event keeps the floor it was emitted with, and has no such key without one', () => {
     expect(createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1, { floorY: 0.25 }).floorY).toBe(0.25);
     expect('floorY' in createImpactSplashEvent([0, 1, 0], [0, 1, 0], 1)).toBe(false);

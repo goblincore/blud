@@ -79,3 +79,20 @@ stand and what to do next.
 - **Known small gaps in the game wiring:** the burst seed depends on the session's hit count (same shot after a
   respawn gives a different burst); a burst evicted from the layer's eight-event queue stops drawing but its
   marks still land; sector levels and walls were never played, only unit-tested.
+
+## Update 2026-12-08
+
+- **Behind the body: fixed.** The cause was draw order, not depth: the bodies are composited over the polygonal
+  scene and the splash writes no depth, so the body painted over every splash pixel it covered. The splash layer
+  now lives in the SDF layer's `lateScene` (game-wound-vfx.ts). A 0.25 m camera slide sits on top (each card drawn
+  nearer and shrunk, same pixels; `?sheetslide=<m>`, `__sdfGame.setSheetSlide`); its effect is small.
+- **Repetition.** With the whole burst now visible, one bake on every hit read as "the same card". Two answers:
+  - Per-hit variation from the seed (`variationOf`, BLOOD_SHEET_TUNING rate / startOffset / stretch / tilt):
+    playback rate, start offset, stretch along the spray, axis tilt. The landings use the same numbers.
+  - Three more bursts, `impact-b/c/d` (`rope_variant` in the bake: the authored fan turned and jittered per seed).
+    The game loads `BLOOD_SHEET_BURSTS` and plays one per hit by seed (`sheetBurstIndex`); the lab and tests keep
+    the single `impact`.
+- **128 px set.** `public/assets/lab/blood-sheets/128/` from `scripts/blood-sheet-downscale.py` (coverage-weighted
+  2x2), a quarter of the texture memory (2 MB per atlas instead of 8). `?sheetres=128`. Rerun the script after any
+  rebake. If it holds up, it makes multi-angle side views (4 azimuths per burst, picked by camera azimuth like a
+  rotation sprite) affordable: the next idea the owner raised.

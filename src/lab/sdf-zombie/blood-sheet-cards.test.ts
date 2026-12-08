@@ -3,7 +3,7 @@
 // Tests for the blood sheet card logic: sidecar parsing, frame choice, cell UVs, the card list, the fall and the landings.
 import { describe, expect, it } from 'vitest';
 import {
-  BLOOD_SHEET_MAX_CARDS, BLOOD_SHEET_MAX_EVENTS, BLOOD_SHEET_TUNING, buildBloodSheetCards, buildBloodSheetLandings, parseBloodSheetMeta,
+  BLOOD_SHEET_MAX_CARDS, BLOOD_SHEET_MAX_EVENTS, BLOOD_SHEET_TUNING, buildBloodSheetCards, variationOf, buildBloodSheetLandings, parseBloodSheetMeta,
   parseBloodSheetShed, sheetCellUv, sheetFallDrop, sheetFrameAt,
   type BloodSheetEventIn, type BloodSheetMeta, type BloodSheetShed,
 } from './blood-sheet-cards';
@@ -14,8 +14,8 @@ const side: BloodSheetMeta = {
 };
 const front: BloodSheetMeta = { ...side, view: 'front', anchor: [0.5, 0.5] };
 const metas = { side, front };
-// The geometry tests below pin the card's own plane; the camera slide has its own block.
-const NO_SLIDE = { camSlide: 0 };
+// The geometry tests below pin the card's own plane, unvaried; the camera slide and the variation have their own blocks.
+const FLAT = { camSlide: 0, vary: false };
 const ev = (o: Partial<BloodSheetEventIn> = {}): BloodSheetEventIn => ({
   origin: [0, 1, 0], direction: [0, 1, 0], seed: 7, time: 0.3, lifetime: 1.15,
   scale: 1, opacity: 1, heavy: false, ...o,
@@ -72,7 +72,7 @@ describe('sheetCellUv', () => {
 
 describe('buildBloodSheetCards', () => {
   it('makes one side card standing on the spray axis, facing the camera', () => {
-    const cards = buildBloodSheetCards([ev()], sideCam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([ev()], sideCam, metas, FLAT);
     expect(cards).toHaveLength(1);
     const c = cards[0]!;
     expect(c.view).toBe(0);
@@ -85,27 +85,27 @@ describe('buildBloodSheetCards', () => {
     expect(c.frame0).toBe(12);
   });
   it('hands over to the front view when the camera is on the axis', () => {
-    const cards = buildBloodSheetCards([ev()], axisCam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([ev()], axisCam, metas, FLAT);
     expect(cards).toHaveLength(1);
     expect(cards[0]!.view).toBe(1);
   });
   it('shows both views, weights summing to the event opacity, part-way round', () => {
     const cam = { position: [0, 1 + 2.1, 2.1] as const, right: [1, 0, 0] as const, up: [0, 0.7071, -0.7071] as const };
-    const cards = buildBloodSheetCards([ev()], cam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([ev()], cam, metas, FLAT);
     expect(cards.map(c => c.view).sort()).toEqual([0, 1]);
     expect(cards[0]!.opacity + cards[1]!.opacity).toBeCloseTo(1, 6);
   });
   it('is the same for the same seed and time, and differs across seeds', () => {
-    const a = buildBloodSheetCards([ev()], sideCam, metas, NO_SLIDE);
-    expect(buildBloodSheetCards([ev()], sideCam, metas, NO_SLIDE)).toEqual(a);
-    const sizes = new Set([1, 2, 3, 4, 5, 6].map(s => buildBloodSheetCards([ev({ seed: s })], sideCam, metas, NO_SLIDE)[0]!.size));
+    const a = buildBloodSheetCards([ev()], sideCam, metas, FLAT);
+    expect(buildBloodSheetCards([ev()], sideCam, metas, FLAT)).toEqual(a);
+    const sizes = new Set([1, 2, 3, 4, 5, 6].map(s => buildBloodSheetCards([ev({ seed: s })], sideCam, metas, FLAT)[0]!.size));
     expect(sizes.size).toBeGreaterThan(3);
-    const mirrors = new Set(Array.from({ length: 32 }, (_, s) => buildBloodSheetCards([ev({ seed: s })], sideCam, metas, NO_SLIDE)[0]!.mirror));
+    const mirrors = new Set(Array.from({ length: 32 }, (_, s) => buildBloodSheetCards([ev({ seed: s })], sideCam, metas, FLAT)[0]!.mirror));
     expect(mirrors.size).toBe(2);
   });
   it('gives a heavy hit a second, lagging, mirrored, turned card', () => {
     const T = BLOOD_SHEET_TUNING;
-    const cards = buildBloodSheetCards([ev({ heavy: true })], sideCam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([ev({ heavy: true })], sideCam, metas, FLAT);
     expect(cards).toHaveLength(2);
     expect(cards[0]!.mirror).not.toBe(cards[1]!.mirror);
     expect(Math.min(cards[0]!.frame0, cards[1]!.frame0)).toBeLessThan(12);
@@ -124,31 +124,31 @@ describe('buildBloodSheetCards', () => {
     expect(Math.acos(Math.min(1, cosAng))).toBeCloseTo(T.secondTurn, 6);
   });
   it('shows only one card of a heavy hit until the second lag has passed', () => {
-    expect(buildBloodSheetCards([ev({ heavy: true, time: BLOOD_SHEET_TUNING.secondLag * 0.5 })], sideCam, metas, NO_SLIDE)).toHaveLength(1);
+    expect(buildBloodSheetCards([ev({ heavy: true, time: BLOOD_SHEET_TUNING.secondLag * 0.5 })], sideCam, metas, FLAT)).toHaveLength(1);
   });
   it('fades out toward the end and drops dead or unborn events', () => {
-    const late = buildBloodSheetCards([ev({ time: 0.78 })], sideCam, metas, NO_SLIDE)[0]!;
+    const late = buildBloodSheetCards([ev({ time: 0.78 })], sideCam, metas, FLAT)[0]!;
     expect(late.opacity).toBeLessThan(0.2);
-    expect(buildBloodSheetCards([ev({ time: 0 })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
-    expect(buildBloodSheetCards([ev({ time: 0.9 })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
-    expect(buildBloodSheetCards([ev({ time: 0.3, lifetime: 0.2 })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ time: 0 })], sideCam, metas, FLAT)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ time: 0.9 })], sideCam, metas, FLAT)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ time: 0.3, lifetime: 0.2 })], sideCam, metas, FLAT)).toHaveLength(0);
   });
   it('skips events with a zero-length direction or a NaN or non-positive lifetime', () => {
-    expect(buildBloodSheetCards([ev({ direction: [0, 0, 0] })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
-    expect(buildBloodSheetCards([ev({ lifetime: NaN })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
-    expect(buildBloodSheetCards([ev({ lifetime: 0 })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
-    expect(buildBloodSheetCards([ev({ lifetime: -1 })], sideCam, metas, NO_SLIDE)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ direction: [0, 0, 0] })], sideCam, metas, FLAT)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: NaN })], sideCam, metas, FLAT)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: 0 })], sideCam, metas, FLAT)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ lifetime: -1 })], sideCam, metas, FLAT)).toHaveLength(0);
   });
   it('falls back to the front card alone when the camera is at the event origin', () => {
     const cam = { position: [0, 1, 0] as const, right: [1, 0, 0] as const, up: [0, 0, -1] as const };
-    const cards = buildBloodSheetCards([ev()], cam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([ev()], cam, metas, FLAT);
     expect(cards).toHaveLength(1);
     expect(cards[0]!.view).toBe(1);
     expect(cards[0]!.opacity).toBeCloseTo(1, 6);
     for (const v of [...cards[0]!.center, ...cards[0]!.right, ...cards[0]!.up]) expect(Number.isFinite(v)).toBe(true);
   });
   it('builds a front card that is unit, faces the camera and stands out of the wound toward it', () => {
-    const c = buildBloodSheetCards([ev()], axisCam, metas, NO_SLIDE)[0]!;
+    const c = buildBloodSheetCards([ev()], axisCam, metas, FLAT)[0]!;
     expect(Math.hypot(...c.right)).toBeCloseTo(1, 6);
     expect(Math.hypot(...c.up)).toBeCloseTo(1, 6);
     const view = [0, 1, 0]; // origin (0,1,0) to camera (0,4,0)
@@ -160,20 +160,20 @@ describe('buildBloodSheetCards', () => {
   });
   it('sorts far to near', () => {
     const near = ev({ origin: [0, 1, 2] }); const far = ev({ origin: [0, 1, -2] });
-    const cards = buildBloodSheetCards([near, far], sideCam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([near, far], sideCam, metas, FLAT);
     expect(cards[0]!.depth).toBeGreaterThan(cards[1]!.depth);
   });
   it('caps events at the newest live ones, after dropping the dead', () => {
     // 5 dead events at the head, then 12 live ones; the list is oldest first, so the last MAX survive
     const dead = Array.from({ length: 5 }, () => ev({ time: 0 }));
     const live = Array.from({ length: 12 }, (_, i) => ev({ seed: i, origin: [i * 0.01, 1, 0] }));
-    const cards = buildBloodSheetCards([...dead, ...live], sideCam, metas, NO_SLIDE);
+    const cards = buildBloodSheetCards([...dead, ...live], sideCam, metas, FLAT);
     expect(cards).toHaveLength(BLOOD_SHEET_MAX_EVENTS);
     const sizes = cards.map(c => c.size).sort();
-    const expected = live.slice(-BLOOD_SHEET_MAX_EVENTS).map(e => buildBloodSheetCards([e], sideCam, metas, NO_SLIDE)[0]!.size).sort();
+    const expected = live.slice(-BLOOD_SHEET_MAX_EVENTS).map(e => buildBloodSheetCards([e], sideCam, metas, FLAT)[0]!.size).sort();
     expect(sizes).toEqual(expected);
     const many = Array.from({ length: 40 }, (_, i) => ev({ seed: i, heavy: true }));
-    expect(buildBloodSheetCards(many, sideCam, metas, NO_SLIDE).length).toBeLessThanOrEqual(BLOOD_SHEET_MAX_CARDS);
+    expect(buildBloodSheetCards(many, sideCam, metas, FLAT).length).toBeLessThanOrEqual(BLOOD_SHEET_MAX_CARDS);
   });
 });
 
@@ -191,18 +191,18 @@ describe('the fall', () => {
   it('drops every card along world -Y whatever the spray axis, side and front alike', () => {
     const dir = [0, 0, 1] as const;               // a horizontal spray
     const cam = { position: [3, 1, 0] as const, right: [0, 0, -1] as const, up: [0, 1, 0] as const };
-    const early = buildBloodSheetCards([ev({ direction: dir, time: 0.01 })], cam, metas, NO_SLIDE)[0]!;
-    const late = buildBloodSheetCards([ev({ direction: dir, time: 0.5 })], cam, metas, NO_SLIDE)[0]!;
+    const early = buildBloodSheetCards([ev({ direction: dir, time: 0.01 })], cam, metas, FLAT)[0]!;
+    const late = buildBloodSheetCards([ev({ direction: dir, time: 0.5 })], cam, metas, FLAT)[0]!;
     expect(late.center[0]).toBeCloseTo(early.center[0], 9);
     expect(late.center[2]).toBeCloseTo(early.center[2], 9);
     expect(early.center[1] - late.center[1]).toBeCloseTo(sheetFallDrop(0.5), 9);
-    const f0 = buildBloodSheetCards([ev({ time: 0.01 })], axisCam, metas, NO_SLIDE)[0]!;
-    const f1 = buildBloodSheetCards([ev({ time: 0.5 })], axisCam, metas, NO_SLIDE)[0]!;
+    const f0 = buildBloodSheetCards([ev({ time: 0.01 })], axisCam, metas, FLAT)[0]!;
+    const f1 = buildBloodSheetCards([ev({ time: 0.5 })], axisCam, metas, FLAT)[0]!;
     expect(f0.center[1] - f1.center[1]).toBeCloseTo(sheetFallDrop(0.5), 9);
   });
   it('drops a heavy hit\'s second card by its own, later, age', () => {
     const cards = buildBloodSheetCards([ev({ heavy: true, direction: [0, 0, 1], time: 0.5 })],
-      { position: [3, 1, 0], right: [0, 0, -1], up: [0, 1, 0] }, metas, NO_SLIDE);
+      { position: [3, 1, 0], right: [0, 0, -1], up: [0, 1, 0] }, metas, FLAT);
     const ys = cards.map(c => c.center[1]).sort((a, b) => a - b);
     expect(ys[1]! - ys[0]!).toBeCloseTo(sheetFallDrop(0.5) - sheetFallDrop(0.5 - T.secondLag), 9);
   });
@@ -214,33 +214,33 @@ describe('a sheet over a floor', () => {
   const cam = { position: [3, 1, 0] as const, right: [0, 0, -1] as const, up: [0, 1, 0] as const };
   const over = (o: Partial<BloodSheetEventIn> = {}) => ev({ direction: dir, floorY: 0, ...o });
   it('does not fade in the air: past the flipbook it holds the last frame at full opacity', () => {
-    const c = buildBloodSheetCards([over({ time: 0.78 })], cam, metas, NO_SLIDE)[0]!;
+    const c = buildBloodSheetCards([over({ time: 0.78 })], cam, metas, FLAT)[0]!;
     expect(c.opacity).toBe(1);
-    const held = buildBloodSheetCards([over({ time: 0.9, origin: [0, 3, 0] })], cam, metas, NO_SLIDE);
+    const held = buildBloodSheetCards([over({ time: 0.9, origin: [0, 3, 0] })], cam, metas, FLAT);
     expect(held).toHaveLength(1);
     expect(held[0]!.frame0).toBe(31); expect(held[0]!.frame1).toBe(31);
     expect(held[0]!.opacity).toBe(1);
     expect(held[0]!.floorY).toBe(0);
   });
   it('without a floor still fades with its flipbook, and carries no floor', () => {
-    const c = buildBloodSheetCards([ev({ direction: dir, time: 0.78 })], cam, metas, NO_SLIDE)[0]!;
+    const c = buildBloodSheetCards([ev({ direction: dir, time: 0.78 })], cam, metas, FLAT)[0]!;
     expect(c.opacity).toBeLessThan(0.2);
     expect(c.floorY).toBeUndefined();
-    expect(buildBloodSheetCards([ev({ direction: dir, time: 0.9 })], cam, metas, NO_SLIDE)).toHaveLength(0);
+    expect(buildBloodSheetCards([ev({ direction: dir, time: 0.9 })], cam, metas, FLAT)).toHaveLength(0);
   });
   it('fades over the last of its lifetime if it is still in the air (a high wound)', () => {
-    const high = (time: number) => buildBloodSheetCards([over({ time, origin: [0, 30, 0] })], cam, metas, NO_SLIDE);
+    const high = (time: number) => buildBloodSheetCards([over({ time, origin: [0, 30, 0] })], cam, metas, FLAT);
     expect(high(1.15 * T.landFadeFrom)[0]!.opacity).toBe(1);
     expect(high(1.13)[0]!.opacity).toBeLessThan(0.2);
     expect(high(1.15)).toHaveLength(0);
   });
   it('is gone once the whole card is under the floor', () => {
-    const size = buildBloodSheetCards([over()], cam, metas, NO_SLIDE)[0]!.size;
+    const size = buildBloodSheetCards([over()], cam, metas, FLAT)[0]!.size;
     // the card stands on a horizontal axis here, so its half height is half its size
     const tUnder = T.fallDelay + Math.sqrt(2 * (1 + size / 2) / T.fallGravity);
     expect(tUnder).toBeLessThan(1.15);
-    expect(buildBloodSheetCards([over({ time: tUnder - 0.02 })], cam, metas, NO_SLIDE)).toHaveLength(1);
-    expect(buildBloodSheetCards([over({ time: tUnder + 0.02 })], cam, metas, NO_SLIDE)).toHaveLength(0);
+    expect(buildBloodSheetCards([over({ time: tUnder - 0.02 })], cam, metas, FLAT)).toHaveLength(1);
+    expect(buildBloodSheetCards([over({ time: tUnder + 0.02 })], cam, metas, FLAT)).toHaveLength(0);
   });
 });
 
@@ -270,22 +270,22 @@ describe('buildBloodSheetLandings', () => {
   const T = BLOOD_SHEET_TUNING;
   // A spray straight up from 1 m: the piece's z is height, so its landing can be worked by hand.
   const up = (o: Partial<BloodSheetEventIn> = {}) => ev({ floorY: 0, ...o });
-  const size = buildBloodSheetCards([ev()], sideCam, metas, NO_SLIDE)[0]!.size;
+  const size = buildBloodSheetCards([ev()], sideCam, metas, FLAT)[0]!.size;
   const shedOf = (...pieces: BloodSheetShed['pieces'][number][]): BloodSheetShed => ({ version: 1, burst: 'impact', frames: 32, fps: 40, pieces });
   // a piece that sits still on the axis, 0.2 cells out, for the whole flipbook
   const still = { kind: 'drop' as const, r: 0.02, first: 0, path: Array.from({ length: 32 }, () => [0, 0, 0.2]).flat() };
 
   it('gives none without a floor, a direction or a life', () => {
-    expect(buildBloodSheetLandings(ev(), shedOf(still), side)).toEqual([]);
-    expect(buildBloodSheetLandings(up({ direction: [0, 0, 0] }), shedOf(still), side)).toEqual([]);
-    expect(buildBloodSheetLandings(up({ lifetime: 0 }), shedOf(still), side)).toEqual([]);
-    expect(buildBloodSheetLandings(up(), shedOf(), side)).toEqual([]);
+    expect(buildBloodSheetLandings(ev(), shedOf(still), side, FLAT)).toEqual([]);
+    expect(buildBloodSheetLandings(up({ direction: [0, 0, 0] }), shedOf(still), side, FLAT)).toEqual([]);
+    expect(buildBloodSheetLandings(up({ lifetime: 0 }), shedOf(still), side, FLAT)).toEqual([]);
+    expect(buildBloodSheetLandings(up(), shedOf(), side, FLAT)).toEqual([]);
   });
   it('lands a held piece when free fall has covered its height: hold, then keep falling', () => {
     const h = 1 + 0.2 * size;
     const t = T.fallDelay + Math.sqrt(2 * h / T.fallGravity);
     expect(t).toBeGreaterThan(31 / 40);                       // after the last frame: this is the held part
-    const [l] = buildBloodSheetLandings(up(), shedOf(still), side);
+    const [l] = buildBloodSheetLandings(up(), shedOf(still), side, FLAT);
     expect(l!.time).toBeCloseTo(t, 6);
     expect(l!.pos[0]).toBeCloseTo(0, 6); expect(l!.pos[1]).toBe(0); expect(l!.pos[2]).toBeCloseTo(0, 6);
     expect(sheetFallDrop(l!.time)).toBeCloseTo(h, 6);         // the same fall the card has had
@@ -293,7 +293,7 @@ describe('buildBloodSheetLandings', () => {
   it('lands a piece inside the flipbook where its path and the fall meet, off the axis where it was', () => {
     // from a wound 0.3 m up; the piece moves out along +x of the atlas at 1 cell/s
     const path = Array.from({ length: 32 }, (_, k) => [k / 40, 0, 0]).flat();
-    const [l] = buildBloodSheetLandings(up({ origin: [0, 0.3, 0] }), shedOf({ kind: 'rope', r: 0.02, first: 0, path }), side);
+    const [l] = buildBloodSheetLandings(up({ origin: [0, 0.3, 0] }), shedOf({ kind: 'rope', r: 0.02, first: 0, path }), side, FLAT);
     const t = T.fallDelay + Math.sqrt(2 * 0.3 / T.fallGravity);
     expect(t).toBeLessThan(31 / 40);
     expect(l!.time).toBeCloseTo(t, 5);
@@ -301,28 +301,28 @@ describe('buildBloodSheetLandings', () => {
   });
   it('drops a piece that is gone before it gets there, and one that would land after the lifetime', () => {
     const gone = { ...still, path: still.path.slice(0, 30) };             // ends at frame 9
-    expect(buildBloodSheetLandings(up(), shedOf(gone), side)).toEqual([]);
-    expect(buildBloodSheetLandings(up({ origin: [0, 30, 0] }), shedOf(still), side)).toEqual([]);
+    expect(buildBloodSheetLandings(up(), shedOf(gone), side, FLAT)).toEqual([]);
+    expect(buildBloodSheetLandings(up({ origin: [0, 30, 0] }), shedOf(still), side, FLAT)).toEqual([]);
   });
   it('lands at once a piece that is born under the floor', () => {
-    const [l] = buildBloodSheetLandings(up({ origin: [0, -0.5, 0] }), shedOf({ ...still, first: 4, path: still.path.slice(0, 84) }), side);
+    const [l] = buildBloodSheetLandings(up({ origin: [0, -0.5, 0] }), shedOf({ ...still, first: 4, path: still.path.slice(0, 84) }), side, FLAT);
     expect(l!.time).toBeCloseTo(4 / 40, 9);
   });
   it('is deterministic by seed, sorted by time, camera-free, and sized by the piece', () => {
     const small = { ...still, r: 0.001 }, big = { ...still, r: 0.5, path: still.path.map((v, i) => (i % 3 === 2 ? 0.4 : i % 3 === 0 ? 0.3 : v)) };
-    const a = buildBloodSheetLandings(up(), shedOf(big, small), side);
-    expect(buildBloodSheetLandings(up(), shedOf(big, small), side)).toEqual(a);
+    const a = buildBloodSheetLandings(up(), shedOf(big, small), side, FLAT);
+    expect(buildBloodSheetLandings(up(), shedOf(big, small), side, FLAT)).toEqual(a);
     expect(a).toHaveLength(2);
     expect(a[0]!.time).toBeLessThan(a[1]!.time);                          // the lower one first
     expect(a[1]!.size).toBeGreaterThan(a[0]!.size * 2);
     for (const l of a) { expect(l.size).toBeGreaterThanOrEqual(T.markSize[0] * 0.8); expect(l.size).toBeLessThanOrEqual(T.markSize[1] * 1.25); }
-    const other = buildBloodSheetLandings(up({ seed: 8 }), shedOf(big, small), side);
+    const other = buildBloodSheetLandings(up({ seed: 8 }), shedOf(big, small), side, FLAT);
     expect(other[1]!.yaw).not.toBeCloseTo(a[1]!.yaw, 6);
     // the off-axis piece lands the card's size times its offset from the wound, whichever way the seed rolls it
     expect(Math.hypot(a[1]!.pos[0], a[1]!.pos[2]) / size).toBeCloseTo(0.3, 5);
   });
   it('maps the axis onto the spray direction: a horizontal spray lands its pieces out along it', () => {
-    const [l] = buildBloodSheetLandings(up({ direction: [0, 0, 1], origin: [0, 1.35, 0.55] }), shedOf(still), side);
+    const [l] = buildBloodSheetLandings(up({ direction: [0, 0, 1], origin: [0, 1.35, 0.55] }), shedOf(still), side, FLAT);
     expect(l!.pos[2]).toBeCloseTo(0.55 + 0.2 * size, 6);
     expect(l!.time).toBeCloseTo(T.fallDelay + Math.sqrt(2 * 1.35 / T.fallGravity), 6);
   });
@@ -339,8 +339,8 @@ describe('the camera slide', () => {
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [0, 1, 2].map(i => c.center[i]! + (c.right[i]! * a! + c.up[i]! * b!) * c.size / 2));
 
   it('is on by default and draws the card nearer by camSlide without moving it on screen', () => {
-    const flat = buildBloodSheetCards([ev()], sideCam, metas, NO_SLIDE)[0]!;
-    const slid = buildBloodSheetCards([ev()], sideCam, metas)[0]!;
+    const flat = buildBloodSheetCards([ev()], sideCam, metas, FLAT)[0]!;
+    const slid = buildBloodSheetCards([ev()], sideCam, metas, { vary: false })[0]!;
     expect(slid.depth).toBeCloseTo(flat.depth - T.camSlide, 6);
     expect(slid.size).toBeCloseTo(flat.size * slid.depth / flat.depth, 6);
     const a = corners(flat).map(p => proj(sideCam, p)), b = corners(slid).map(p => proj(sideCam, p));
@@ -349,8 +349,8 @@ describe('the camera slide', () => {
 
   it('slides a wound facing the camera or side-on fully, and one facing away not at all', () => {
     const slideOf = (direction: [number, number, number]) => {
-      const flat = buildBloodSheetCards([ev({ direction })], sideCam, metas, NO_SLIDE);
-      const slid = buildBloodSheetCards([ev({ direction })], sideCam, metas, { camSlide: 0.3 });
+      const flat = buildBloodSheetCards([ev({ direction })], sideCam, metas, FLAT);
+      const slid = buildBloodSheetCards([ev({ direction })], sideCam, metas, { camSlide: 0.3, vary: false });
       return flat.map((c, i) => c.depth - slid[i]!.depth);
     };
     for (const d of slideOf([1, 0, 0])) expect(d).toBeCloseTo(0.3, 6);   // side-on: the case the body was hiding
@@ -360,8 +360,45 @@ describe('the camera slide', () => {
 
   it('never slides a card more than camSlideMaxFrac of its distance', () => {
     const near = { position: [0, 1.2, 0.3] as const, right: [1, 0, 0] as const, up: [0, 1, 0] as const };
-    const flat = buildBloodSheetCards([ev()], near, metas, NO_SLIDE)[0]!;
-    const slid = buildBloodSheetCards([ev()], near, metas, { camSlide: 5 })[0]!;
+    const flat = buildBloodSheetCards([ev()], near, metas, FLAT)[0]!;
+    const slid = buildBloodSheetCards([ev()], near, metas, { camSlide: 5, vary: false })[0]!;
     expect(slid.depth).toBeCloseTo(flat.depth * (1 - T.camSlideMaxFrac), 6);
+  });
+});
+
+describe('the per-hit variation', () => {
+  const T = BLOOD_SHEET_TUNING;
+  const dot3 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  it('draws rate, offset, stretch and tilt from the seed, inside their ranges, and is deterministic', () => {
+    const vs = Array.from({ length: 64 }, (_, seed) => variationOf({ direction: [0, 1, 0], seed }));
+    for (const v of vs) {
+      expect(v.rate).toBeGreaterThanOrEqual(T.rate[0]); expect(v.rate).toBeLessThanOrEqual(T.rate[1]);
+      expect(v.offset).toBeGreaterThanOrEqual(T.startOffset[0]); expect(v.offset).toBeLessThanOrEqual(T.startOffset[1]);
+      expect(v.stretch).toBeGreaterThanOrEqual(T.stretch[0]); expect(v.stretch).toBeLessThanOrEqual(T.stretch[1]);
+      expect(Math.hypot(...v.axis)).toBeCloseTo(1, 9);
+      expect(Math.acos(Math.min(1, v.axis[1]))).toBeLessThanOrEqual(T.tilt + 1e-9);
+    }
+    expect(new Set(vs.map(v => v.rate.toFixed(3))).size).toBeGreaterThan(32);
+    expect(variationOf({ direction: [0, 1, 0], seed: 5 })).toEqual(variationOf({ direction: [0, 1, 0], seed: 5 }));
+    expect(variationOf({ direction: [0, 1, 0], seed: 5 }, false)).toEqual({ rate: 1, offset: 0, stretch: 1, axis: [0, 1, 0] });
+  });
+  it('plays the flipbook at the rate from the offset, and stands the side card on the tilted axis, stretched', () => {
+    const e = ev({ seed: 11 });
+    const v = variationOf(e);
+    const c = buildBloodSheetCards([e], sideCam, metas, { camSlide: 0 })[0]!;
+    const f = (v.offset + e.time * v.rate) * side.fps;
+    expect(c.frame0).toBe(Math.floor(f));
+    expect(c.blend).toBeCloseTo(f - Math.floor(f), 6);
+    expect(dot3(c.up, v.axis)).toBeCloseTo(1, 9);
+    expect(c.stretch).toBe(v.stretch);
+  });
+  it('ends an unfloored sheet when its own, faster or slower, flipbook runs out', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const e = ev({ seed, lifetime: 10 });
+      const v = variationOf(e);
+      const end = (side.frames / side.fps - v.offset) / v.rate;
+      expect(buildBloodSheetCards([ev({ seed, lifetime: 10, time: end - 0.02 })], sideCam, metas)).toHaveLength(1);
+      expect(buildBloodSheetCards([ev({ seed, lifetime: 10, time: end + 0.02 })], sideCam, metas)).toHaveLength(0);
+    }
   });
 });

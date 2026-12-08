@@ -101,8 +101,33 @@ ROPES = {
     'burst_clusters': 7, 'burst_loners': 8, 'break_sites': 2,
     'scraps': (0.30, 0.16, 0.24, 0.13, 0.20, 0.34, 0.15),
 }
+def rope_variant(base, seed, turn):
+    """A seeded VARIANT of an authored ropes recipe (2026-12-08: one burst on every hit read as 'the same card').
+    The strand table is hand-tuned, so a new seed alone only reshuffles noise and debris; the fan itself moves here:
+    the whole fan turns `turn` degrees about the axis, each strand's polar angle and azimuth are jittered, speeds and
+    radii are scaled per strand (so different ropes are the long heavy ones), and the scrap sizes are shuffled. Every
+    draw is from its own stream (seed + 10), so the variant's noise/debris streams (seed, seed+1..3) stay as they are."""
+    rng = np.random.default_rng(seed + 10)
+    strands = []
+    for theta, phi, V, S, rad, blob in base['strands']:
+        k = rng.uniform(0.8, 1.25)
+        strands.append((
+            float(np.clip(theta + rng.uniform(-10, 10), 4, 64)), float(phi + turn + rng.uniform(-25, 25)),
+            float(V * k), float(S * rng.uniform(0.85, 1.15)), float(rad * k ** 0.5 * rng.uniform(0.9, 1.1)),
+            float(np.clip(blob * rng.uniform(0.7, 1.3), 0.15, 0.5)),
+        ))
+    scraps = list(base['scraps'])
+    rng.shuffle(scraps)
+    return {**base, 'seed': seed, 'strands': strands, 'scraps': tuple(float(x) for x in scraps)}
+
+
+# The bursts the game picks between per hit (blood-sheet-view.ts BLOOD_SHEET_BURSTS): the authored one and three
+# seeded variants of it. Change one and rebake it; the others keep their assets.
 RECIPES = {
     'impact': ROPES,
+    'impact-b': rope_variant(ROPES, 19, 115),
+    'impact-c': rope_variant(ROPES, 31, 235),
+    'impact-d': rope_variant(ROPES, 53, 60),
     'impact-fluid': {
         'res': 120, 'time_scale': 0.21, 'gravity': 3.0, 'mesh_radius': 2.5, 'particles': 3, 'velocity_random': 3.0,
         'sources': [

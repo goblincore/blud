@@ -61,8 +61,10 @@ export interface BloodSheetCard {
   /** World axes of the card; right x up faces the viewer. Unit length. */
   right: Vec3;
   up: Vec3;
-  /** Edge length in metres. */
+  /** Edge length in metres (along `right`; along `up` it is size * stretch). */
   size: number;
+  /** The up edge's length over `size`; absent = 1. */
+  stretch?: number;
   frame0: number;
   frame1: number;
   blend: number;
@@ -152,7 +154,25 @@ export const BLOOD_SHEET_TUNING = {
   camSlideFacing: [-0.4, 0.0] as readonly [number, number],
   /** Never slide a card more than this fraction of its distance from the camera (near plane, huge cards). */
   camSlideMaxFrac: 0.5,
+  /** PER-HIT VARIATION (2026-12-08): with the burst always in front of the body, one bake on every hit read as
+   *  the same card. Each event draws, from its seed: a playback rate (the flipbook and the shed paths run this
+   *  much faster), a start offset in seconds of flipbook (skips the knobbly first frames on some hits), a stretch
+   *  along the spray axis (side card and landings; the front card looks down the axis, so it is not stretched),
+   *  and a tilt of the spray axis in radians, about a seeded direction across it. variationOf has them. */
+  rate: [0.8, 1.25] as readonly [number, number],
+  startOffset: [0, 0.06] as readonly [number, number],
+  stretch: [0.8, 1.25] as readonly [number, number],
+  tilt: 0.25,
 };
+
+/** One event's seeded variation (BLOOD_SHEET_TUNING.rate .. tilt): the cards and the landings both use it. */
+export interface BloodSheetVariation {
+  rate: number;
+  offset: number;
+  stretch: number;
+  /** The tilted spray axis, unit. */
+  axis: Vec3;
+}
 
 /** Metres the burst has fallen `age` seconds after it left the wound. A closed form, so time can be scrubbed. */
 export function sheetFallDrop(age: number): number {
@@ -255,6 +275,29 @@ const len = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mad = (a: Vec3, b: Vec3, s: number): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const hasFloor = (ev: BloodSheetEventIn): ev is BloodSheetEventIn & { floorY: number } => isNum(ev.floorY);
+const lerp = (r: readonly [number, number], t: number): number => r[0] + (r[1] - r[0]) * t;
+/** An event's seeded variation. Salts 10..14 are its own; a zero-length direction gives a zero axis.
+ *  `vary: false` is none at all (rate 1, no offset or stretch, the untilted axis), for tests and comparisons. */
+export function variationOf(ev: Pick<BloodSheetEventIn, 'direction' | 'seed'>, vary = true): BloodSheetVariation {
+  const T = BLOOD_SHEET_TUNING;
+  const { u, v, w } = basisFromAxis(ev.direction);
+  if (!vary) return { rate: 1, offset: 0, stretch: 1, axis: len(ev.direction) > 1e-9 ? w : [0, 0, 0] };
+  const a = hash01(ev.seed, 13) * Math.PI * 2, t = T.tilt * Math.sqrt(hash01(ev.seed, 14));
+  const across = mad([u[0] * Math.cos(a), u[1] * Math.cos(a), u[2] * Math.cos(a)], v, Math.sin(a));
+  const axis = len(ev.direction) > 1e-9 ? unit(mad([w[0] * Math.cos(t), w[1] * Math.cos(t), w[2] * Math.cos(t)], across, Math.sin(t))) : [0, 0, 0] as Vec3;
+  return {
+    rate: lerp(T.rate, hash01(ev.seed, 10)),
+    offset: lerp(T.startOffset, hash01(ev.seed, 11)),
+    stretch: lerp(T.stretch, hash01(ev.seed, 12)),
+    axis,
+  };
+}
+
+/** Which of `n` baked bursts an event plays, from its seed (salt 20). 0 when n <= 1. */
+export function sheetBurstIndex(seed: number, n: number): number {
+  return n > 1 ? Math.min(n - 1, Math.floor(hash01(seed, 20) * n)) : 0;
+}
+
 /** The edge length and mirroring of an event's first card: the landings use the same. */
 const firstCard = (ev: BloodSheetEventIn, side: BloodSheetMeta): { size: number; mirror: boolean } => ({
   size: side.worldSize * ev.scale * BLOOD_SHEET_TUNING.sizeMul * (0.85 + 0.3 * hash01(ev.seed, 1)),
@@ -269,25 +312,25 @@ export function buildBloodSheetCards(
   events: readonly BloodSheetEventIn[],
   cam: BloodSheetCamera,
   metas: { side: BloodSheetMeta; front: BloodSheetMeta },
-  opts: { camSlide?: number } = {},
+  opts: { camSlide?: number; vary?: boolean } = {},
 ): BloodSheetCard[] {
   const T = BLOOD_SHEET_TUNING;
   const slideM = isNum(opts.camSlide) ? Math.max(0, opts.camSlide) : T.camSlide;
   const { side, front } = metas;
   const cards: BloodSheetCard[] = [];
-  const duration = side.frames / side.fps;
-  const live: { ev: BloodSheetEventIn; life: number }[] = [];
+  const live: { ev: BloodSheetEventIn; life: number; vr: BloodSheetVariation }[] = [];
   for (const ev of events) {
     // Over a floor the sheet lives its whole lifetime (it holds its last frame and falls); without one it
     // goes with its flipbook.
-    const life = hasFloor(ev) ? ev.lifetime : Math.min(ev.lifetime, duration);
+    const vr = variationOf(ev, opts.vary !== false);
+    const life = hasFloor(ev) ? ev.lifetime : Math.min(ev.lifetime, (side.frames / side.fps - vr.offset) / vr.rate);
     if (!(life > 0) || !(ev.time > 0) || ev.time >= life) continue;
     if (!(len(ev.direction) > 1e-9)) continue;
-    live.push({ ev, life });
+    live.push({ ev, life, vr });
   }
   // The list is oldest first (the layer appends), so over the cap the NEWEST hits win.
-  for (const { ev, life } of live.slice(-BLOOD_SHEET_MAX_EVENTS)) {
-    const w = basisFromAxis(ev.direction).w;
+  for (const { ev, life, vr } of live.slice(-BLOOD_SHEET_MAX_EVENTS)) {
+    const w = vr.axis;
     const camDist = len(sub(cam.position, ev.origin));
     const onOrigin = !(camDist > 1e-6);
     const toCam = onOrigin ? w : unit(sub(cam.position, ev.origin));
@@ -327,12 +370,12 @@ export function buildBloodSheetCards(
         // the second layer is turned about the axis; right stays unit and up stays on the axis
         const turn = layer === 0 ? 0 : T.secondTurn;
         const right = turn === 0 ? right0 : unit(mad([right0[0] * Math.cos(turn), right0[1] * Math.cos(turn), right0[2] * Math.cos(turn)], cross(w, right0), Math.sin(turn)));
-        const f = sheetFrameAt(age, side);
-        let center = mad(ev.origin, w, (0.5 - side.anchor[1]) * size);
+        const f = sheetFrameAt(vr.offset + age * vr.rate, side);
+        let center = mad(ev.origin, w, (0.5 - side.anchor[1]) * size * vr.stretch);
         center = mad(center, right, (0.5 - side.anchor[0]) * size * sx);
         center = [center[0], center[1] - drop, center[2]];
         push({
-          center, right, up: w, size, frame0: f.frame0, frame1: f.frame1, blend: f.blend,
+          center, right, up: w, size, stretch: vr.stretch, frame0: f.frame0, frame1: f.frame1, blend: f.blend,
           view: 0, mirror, opacity: ev.opacity * fade * sideW, depth: len(sub(cam.position, center)),
         });
       }
@@ -341,7 +384,7 @@ export function buildBloodSheetCards(
         const c = Math.cos(roll), s = Math.sin(roll);
         const right = unit(mad([cam.right[0] * c, cam.right[1] * c, cam.right[2] * c], cam.up, s));
         const up = unit(mad([-cam.right[0] * s, -cam.right[1] * s, -cam.right[2] * s], cam.up, c));
-        const f = sheetFrameAt(age, front);
+        const f = sheetFrameAt(vr.offset + age * vr.rate, front);
         let center = mad(ev.origin, w, dot(w, toCam) < 0 ? -T.frontPush : T.frontPush);
         center = mad(center, right, (0.5 - front.anchor[0]) * size * sx);
         center = mad(center, up, (0.5 - front.anchor[1]) * size);
@@ -367,12 +410,15 @@ export function buildBloodSheetCards(
  * falling. No landings without a floor, for a piece that is gone before it gets there, or for one that
  * would land after the event's lifetime. A heavy hit's second card adds none.
  */
-export function buildBloodSheetLandings(ev: BloodSheetEventIn, shed: BloodSheetShed, meta: BloodSheetMeta): BloodSheetLanding[] {
+export function buildBloodSheetLandings(
+  ev: BloodSheetEventIn, shed: BloodSheetShed, meta: BloodSheetMeta, opts: { vary?: boolean } = {},
+): BloodSheetLanding[] {
   const T = BLOOD_SHEET_TUNING;
   if (!hasFloor(ev) || !(ev.lifetime > 0) || !(len(ev.direction) > 1e-9)) return [];
   const floorY = ev.floorY;
   const { size, mirror } = firstCard(ev, meta);
-  const { u, v, w } = basisFromAxis(ev.direction);
+  const vr = variationOf(ev, opts.vary !== false);
+  const { u, v, w } = basisFromAxis(vr.axis);
   const roll = hash01(ev.seed, 4) * Math.PI * 2;
   const c = Math.cos(roll), s = Math.sin(roll);
   const lat = mad([u[0] * c, u[1] * c, u[2] * c], v, s);        // the atlas's x
@@ -383,22 +429,24 @@ export function buildBloodSheetLandings(ev: BloodSheetEventIn, shed: BloodSheetS
     const n = piece.path.length / 3;
     const at = (k: number): Vec3 => {
       const o = k * 3;
-      return mad(mad(mad(ev.origin, lat, piece.path[o]! * sx), dep, piece.path[o + 1]! * size), w, piece.path[o + 2]! * size);
+      return mad(mad(mad(ev.origin, lat, piece.path[o]! * sx), dep, piece.path[o + 1]! * size), w, piece.path[o + 2]! * size * vr.stretch);
     };
     // the piece's place at `t` seconds, before the fall: between its frames, then held at its last
     const placeAt = (t: number): Vec3 => {
-      const f = Math.max(0, Math.min(n - 1, t * shed.fps - piece.first));
+      const f = Math.max(0, Math.min(n - 1, (vr.offset + t * vr.rate) * shed.fps - piece.first));
       const k = Math.min(n - 2, Math.floor(f));
       if (k < 0) return at(0);
       const a = at(k), b = at(k + 1), m = f - k;
       return [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m];
     };
     const above = (t: number): number => placeAt(t)[1] - sheetFallDrop(t) - floorY;
-    const tFirst = piece.first / shed.fps, tLast = (piece.first + n - 1) / shed.fps;
+    // flipbook frame -> the event's own seconds (the variation's offset and rate), never before the hit
+    const toT = (frame: number): number => Math.max(0, (frame / shed.fps - vr.offset) / vr.rate);
+    const tFirst = toT(piece.first), tLast = toT(piece.first + n - 1);
     let time = -1;
     if (above(tFirst) <= 0) time = tFirst;
     for (let k = 1; k < n && time < 0; k++) {
-      let t0 = (piece.first + k - 1) / shed.fps, t1 = (piece.first + k) / shed.fps;
+      let t0 = toT(piece.first + k - 1), t1 = toT(piece.first + k);
       if (above(t1) > 0) continue;
       for (let it = 0; it < 24; it++) { const tm = (t0 + t1) / 2; if (above(tm) > 0) t0 = tm; else t1 = tm; }
       time = t1;

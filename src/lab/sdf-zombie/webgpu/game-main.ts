@@ -1501,6 +1501,7 @@ async function main() {
   //                       (game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
   //   ?sheetslide=<m>     with ?bloodmix: the burst card's camera slide (0 = off,
   //                       default 0.25; __sdfGame.setSheetSlide)
+  //   ?sheetres=128       with ?bloodmix: the half-resolution burst atlases
   // Live equivalents: __sdfGame.setGooCandidate, __sdfGame.setImpactSplash,
   // __sdfGame.setBloodMix.
   ctx.goo.reconstruction = 'smooth';

@@ -23,7 +23,11 @@ export interface LoadedBloodSheets {
   side: { tex: THREE.Texture; meta: BloodSheetMeta };
   front: { tex: THREE.Texture; meta: BloodSheetMeta };
 }
-export type BloodSheetLoader = () => Promise<LoadedBloodSheets>;
+export type BloodSheetLoader = (burst?: string) => Promise<LoadedBloodSheets>;
+
+/** The bursts the game picks between per hit (scripts/blood-sheet-bake.py RECIPES): the authored one and three
+ *  seeded variants of it. Each is two atlases and a shed file in public/assets/lab/blood-sheets. */
+export const BLOOD_SHEET_BURSTS: readonly string[] = ['impact', 'impact-b', 'impact-c', 'impact-d'];
 
 /** The default loader: one burst's two atlases and sidecars from public/assets/lab/blood-sheets. */
 export function loadBloodSheets(burst = 'impact', base = '/assets/lab/blood-sheets'): Promise<LoadedBloodSheets> {
@@ -59,7 +63,7 @@ export function loadBloodSheets(burst = 'impact', base = '/assets/lab/blood-shee
   });
 }
 
-export type BloodSheetShedLoader = () => Promise<BloodSheetShed>;
+export type BloodSheetShedLoader = (burst?: string) => Promise<BloodSheetShed>;
 
 /** The default shed loader: the paths of one burst's pieces, written by the bake beside its atlases. */
 export async function loadBloodSheetShed(burst = 'impact', base = '/assets/lab/blood-sheets'): Promise<BloodSheetShed> {
@@ -199,7 +203,7 @@ export function createBloodSheetView(
         // The quad's x and y edges are the card's axes at its size; a mirrored card keeps the same matrix.
         vr.set(c.right[0], c.right[1], c.right[2]); vu.set(c.up[0], c.up[1], c.up[2]);
         vf.crossVectors(vr, vu);
-        m.makeBasis(vr.multiplyScalar(c.size), vu.multiplyScalar(c.size), vf);
+        m.makeBasis(vr.multiplyScalar(c.size), vu.multiplyScalar(c.size * (c.stretch ?? 1)), vf);
         m.setPosition(c.center[0], c.center[1], c.center[2]);
         mesh.setMatrixAt(i, m);
         const a = sheetCellUv(c.frame0, meta), b = sheetCellUv(c.frame1, meta);
