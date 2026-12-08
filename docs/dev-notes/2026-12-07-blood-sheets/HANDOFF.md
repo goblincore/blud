@@ -103,6 +103,6 @@ stand and what to do next.
   128 px atlas per burst (`blood-sheet-downscale.py --pack-angles 4 --angles-src <dir>`; sidecar `angles: 4`). The
   card picks the angle from where the camera stands around the burst's seeded frame (`burstFrame`, the same one the
   landings use, so marks match the picture) and cross-fades neighbours near the half-way point (`angleBlend`).
-  `impact-c/d` are still single-angle: bake them with `--angles 4 --angles-only --out <dir>` and repack. The front
-  card's roll is still its own seeded angle, not `burstFrame`, so from straight down the axis marks and picture
-  still disagree.
+  All four bursts carry the four angles. The front card also turns with `burstFrame` now (its right is the
+  burst's lat flattened onto the view plane; mirrored when seen from behind the wound), so marks match the picture
+  from every direction.

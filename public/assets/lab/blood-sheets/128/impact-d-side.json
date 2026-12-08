@@ -1,1 +1,1 @@
-{"version": 1, "burst": "impact-d", "view": "side", "cols": 8, "rows": 4, "cell": 128, "pad": 1, "frames": 32, "fps": 40, "worldSize": 0.9, "anchor": [0.5, 0.1]}
+{"version": 1, "burst": "impact-d", "view": "side", "cols": 8, "rows": 16, "cell": 128, "pad": 1, "frames": 32, "fps": 40, "worldSize": 0.9, "anchor": [0.5, 0.1], "angles": 4}
