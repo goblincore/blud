@@ -19,16 +19,30 @@ Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gear
 - [ ] Open before the game switch: card size (`BLOOD_SHEET_TUNING.sizeMul`), the bake's missing fingers and tail, the
   side/front cross-fade at three-quarter view, the shader's four samples where two would do, no mips.
 - [ ] Later specs: arcing ropes; stains where a sheet lands.
-- [~] **In the game behind a switch, off by default, awaiting the owner's manual review (2026-12-07).**
-  `npm run dev:blood` opens `/sdf-game.html?level=arena&spawn=zombie&bloodmix=1&surfaceblood=1`; live:
-  `__sdfGame.setBloodMix(true | false | 'pellet' | 'slug' | 'stump' | 'sheets-only' | {...})`, `bloodMixState()`.
-  `?bloodmix=1` plays a recipe per hit kind (`blood-mix-hit.ts`: pellet, slug, stump; a body blown apart plays the
-  stump burst once); `?bloodmix=<recipe>` plays that one for every hit. The recipe's spray replaces that hit's usual
-  gout. The burst falls to the level's floor; its landings become blood decals with `?surfaceblood=1` and floor
-  splats without, at most 3 / 8 / 16 per hit (largest first) and 48 in flight. Wiring in `webgpu/game-blood-mix.ts`.
-  With the switch off nothing is created or fetched (checked by a network log).
-- [ ] Owner's call after the review: fix the blood mix and the decals, or spike the decals again. What the decals
-  look like in game, and the list of what to fix, is in the notes ("Update: in the game, behind a switch").
+- [x] **In the game behind a switch (2026-12-07), then ON BY DEFAULT and merged (2026-12-08, PR
+  goblincore/blud#150).** `npm run dev:blood` opens the arena as shipped; `?bloodmix=0` and `?surfaceblood=0` turn
+  the mix and the decals off; live: `__sdfGame.setBloodMix(true | false | 'pellet' | 'slug' | 'stump' |
+  'sheets-only' | {...})`, `bloodMixState()`, `setSurfaceBlood(bool)`. Each hit plays a recipe by hit kind
+  (`blood-mix-hit.ts`), the recipe's spray replaces that hit's usual gout, the burst falls to the floor and its
+  landings become blood decals (or floor splats with decals off), at most 3 / 8 / 16 per hit and 48 in flight.
+  Wiring in `webgpu/game-blood-mix.ts`.
+- [x] **Burst behind the body (2026-12-08): draw order, not depth.** The splash layer now draws in the SDF layer's
+  `lateScene` after the bodies are composited (`webgpu/game-wound-vfx.ts`), plus a small camera slide
+  (`?sheetslide=<m>`).
+- [x] **Variety (2026-12-08).** Four baked bursts (`impact`, `impact-b/c/d`, `BLOOD_SHEET_BURSTS`), one per hit by
+  seed, and per-hit rate, start offset, stretch and axis tilt (`variationOf`); the landings follow the same numbers.
+- [x] **Multi-angle and 128 px (2026-12-08).** Four side views per burst, picked by where the camera stands around
+  the burst (`burstFrame`, `sheetAngleOf`, cross-faded), packed into 128 px atlases (the default; `?sheetres=256`
+  for the old single-angle set). The front card turns with the burst frame, so marks land under the picture.
+  How to add a burst, the angle convention and the salts in use: the
+  [handoff](../dev-notes/2026-12-07-blood-sheets/HANDOFF.md) ("What will bite you next").
+- [ ] **Decals: owner's call, still open.** On by default but still the look first seen in game: every droplet a
+  stain at least ~17 cm, one slug a flat red pool ~1.5 m across, popping in at full strength, the 192 cap full after
+  about three hits. Fix or re-spike; the list is in the notes ("Update: in the game, behind a switch").
+- [ ] Rigid fall: the burst drops as one picture, and an explosion's burst stays where the torso was.
+- [ ] Cost of the whole mix (rope burst, mist, four bursts, the angle cross-fade) never measured; use
+  `benchSplash`'s GPU pass time, not frame time.
+- [ ] Bake polish: knobbly first two frames, crowded root late on, no clear tail.
 
 ## Melt death in the game — 2026-11-14
 
