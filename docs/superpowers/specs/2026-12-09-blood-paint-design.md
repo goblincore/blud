@@ -51,32 +51,47 @@ Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tange
 
 ### 2. Paint tiles (pure, tested): `blood-paint.ts`
 
-- **Tile keys.** The level is cut into 1 m squares on the plane the surface lies in:
-  - floor: `(floor(x), floor(z))` plus the plane height bucketed to 5 cm, so sector floors at different heights
-    get different tiles;
-  - x-facing wall: `(floor(z), floor(y))` plus `x` bucketed to 5 cm and the facing sign; z-facing likewise.
-- **Tile texels.** 256 × 256 per tile (~3.9 mm per texel). Two channels, half float: **R thickness** (added by
-  stamps, saturating at 1), **G wet time**: when blood last landed on that texel, in seconds relative to the
-  tile's own time base (`base[layer]`, a per-layer uniform). Half floats are only precise near zero (0.125 s
-  steps past 256 s), so when a tile is painted more than 64 s after its base, the base moves up and the tile's G
-  values are shifted down by the same amount on the CPU (one 256 KB upload, at most once a minute per tile being
-  painted). The shader reads `clock - (base + G)`. Old texels go negative and coarse, which drying does not mind.
-- **Stamping.** A stamp paints into every tile it overlaps (up to four). The splat mask is the brush: a dark
+- **Tile keys.** The level is cut into 0.5 m squares on the plane the surface lies in (`T = 0.5`):
+  - floor: `(floor(x/T), floor(z/T))` plus the plane height bucketed to 5 cm, so sector floors at different
+    heights get different tiles;
+  - x-facing wall: `(floor(z/T), floor(y/T))` plus `x` bucketed to 5 cm and the facing sign; z-facing likewise.
+  Half-metre tiles follow the clusters spatter lands in more tightly than 1 m ones, so less of each tile is
+  empty.
+- **Tile texels.** 128 × 128 per tile (~3.9 mm per texel, so a 1 cm drop is still ~2.5 texels across). Two
+  8-bit channels, 32 KB per tile: **R thickness** (added by stamps, saturating at 255), **G wet time**: when
+  blood last landed on that texel, in 0.25 s steps after the tile's own time base (`base[layer]`, a per-layer
+  value in a storage buffer). `G = 0` is reserved for **dry** (older than `drySeconds`); `1..255` covers
+  0.25 to 63.75 s after the base. When a tile is painted more than 63 s after its base, the base moves to
+  `t - 62 s` and the tile's G values are shifted down on the CPU; any that reach 0 or below become 0, which is
+  right, since they are then more than 62 s old and already dry (one 32 KB upload, at most about once a minute
+  per tile being painted). The shader reads age as `clock - (base + G × 0.25)`, or "dry" for `G = 0`. Painting
+  rounds G up, so a fresh texel's age starts at or just below zero.
+- **Stamping.** A stamp paints into every tile it overlaps (one to four for a drop; a long burst streak, up
+  to 0.8 m, a few more). The splat mask is the brush: a dark
   thick core falling to a thin rim, a ragged edge from seeded noise, and two to five seeded satellites; a streak
   is the same brush stretched along `slide` with thickness tapering head to tail. Painting writes thickness with
   `max(old, new) + 0.25 × min(old, new)` (overlaps read thicker, never a flat block) and sets wet time where the
   new thickness is above a small threshold.
-- **Budget.** At most `maxTiles` (256 to start: 64 MB at RG16F) live tiles. When a new tile is needed and the
-  budget is full, the tile painted least recently starts a 10 s fade-out, and its layer is reused when the fade
-  ends. In practice a level's fights touch far fewer tiles than this.
+- **Budget.** At most `maxTiles` (1,024 to start: 32 MB, the same 256 m² of painted surface the 1 m plan had)
+  live tiles. Nothing is reserved up front: the store starts at 64 layers (2 MB) and doubles when full (see the
+  texture below), so a typical fight's 40 to 120 half-metre tiles cost 1.3 to 4 MB. When a new tile is needed and
+  the budget is full, the tile painted least recently starts a 10 s fade-out, and its layer is reused when the
+  fade ends. The CPU keeps a copy of every tile (stamping and rebasing work on it), so its memory matches the
+  texture's.
 - **Output to the view.** The set of tiles changed since the last frame (dirty layers), the layer table
   (key → layer), and each layer's fade state. Pure data; no Three.
 
 ### 3. Drawing: `webgpu/blood-paint-view.ts` and `webgpu/blood-paint.wgsl.ts`
 
-- **Texture.** One `DataArrayTexture` (RG, `HalfFloatType`, linear filtering, no mips), `maxTiles` layers. Each
-  frame the dirty layers are marked with `addLayerUpdate` (Three r187's WebGPU backend uploads only those
-  layers; 256 KB each). Stamping is batched per frame.
+- **Texture.** One `DataArrayTexture` (`RGFormat`, `UnsignedByteType`, linear filtering, no mips), starting at
+  64 layers. Each frame the dirty layers are marked with `addLayerUpdate` (Three r187's WebGPU backend uploads
+  only those layers; 32 KB each). Stamping is batched per frame. **Growing:** an array texture's depth is fixed,
+  so when the pure store asks for more layers (64 → 128 → … → 1,024) the view builds a new texture from the CPU
+  copy, swaps it into the overlay material's texture node and disposes the old one. That is one full upload
+  (at most 32 MB, a few ms) and happens at most four times a level. Linear filtering of the G channel blends
+  wet times between texels; at 0.25 s steps that only softens the wet edge, which is wanted. The one exception
+  is `G = 0` next to a wet texel: the shader treats a filtered G below 1 as "drying", fading to dry, not as a
+  0 s age.
 - **Overlay meshes, not the level's materials.** The level has several material kinds (room levels, sector
   meshes with node graphs, panels, the deferred path); none of them is touched. For each receiver with paint,
   an overlay mesh holds that receiver's triangles **clipped to each painted tile** (the clipper of
@@ -85,7 +100,7 @@ Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tange
   offset, `forward` on the deferred path, as the current decals are.
 - **Shading.** Thickness → coverage (thin edges partly transparent, so the floor shows through) and colour (thin:
   dark brown-red; thick: deeper saturated red). Wetness from `clock - G`: glossy and bright for the first
-  seconds, darker and matte after `drySeconds` (60 to start), never fully gone. New paint fades in over 0.15 s
+  seconds, darker and matte after `drySeconds` (60 to start), never fully gone. New paint fades in over 0.25 s
   (also from G). A fading tile multiplies its coverage by its fade. Normal: a slight bump from the thickness
   gradient so wet blood catches the light at its rim. The highlight shoulder of `sbFinish` is kept.
 - **Seams.** `__sdfGame.bloodPaint()` reports tiles live / fading / budget, stamps this level, dirty layers last
@@ -127,8 +142,10 @@ runs down walls (a possible later addition to wall tiles); saving paint across l
 - **Texture filtering across tile edges.** Each layer is sampled with clamp-to-edge; a stamp that straddles a
   tile boundary is painted into both tiles, so the seam has paint on both sides. A one-texel seam may still show
   at grazing angles; a one-texel border per tile is the fallback.
-- **Half-float wet time** is the reason for the per-tile time base (part 2). Without it the 0.15 s fade-in
-  would break after about four minutes of play. A test pins the rebase: same shaded wetness before and after.
+- **8-bit wet time** is the reason for the per-tile time base and the reserved dry value (part 2): 255 steps
+  of 0.25 s only reach 63.75 s. A test pins the rebase: same shaded wetness before and after, and texels shifted
+  below the base read as dry. If 0.25 s steps make the fade-in or the gloss fall-off visibly stepped, the
+  fallback is RG16 (64 KB per tile, budget 512).
 - **CPU stamping cost.** A 6 cm splat is ~30 × 30 texels; a slug's 25 stamps are a few tens of thousands of
   texel writes. Measured in phase A; if it shows, stamps move to a GPU pass with the same brush.
 - **Look.** The whole point of phase A. If the baked spatter does not read well, the brush and shading change
@@ -138,7 +155,8 @@ runs down walls (a possible later addition to wall tiles); saving paint across l
 
 - Unit tests: who stamps (share, sizes, burst pieces always), streak vs splat and streak length against speed,
   surface kind from normals, tile keys (floor heights, wall facing, negative coordinates), a stamp across a
-  tile corner painting four tiles, the thickness blend, wet time and its rebase, budget fade and reuse, dirty-layer reporting.
+  tile corner painting four tiles, the thickness blend, wet time and its rebase (dry texels
+  stay dry), the store growing 64 → 128 layers with tiles intact, budget fade and reuse, dirty-layer reporting.
 - Headless captures (`scripts/lib/sdf-closeup-stage.mjs`, `__sdfGame.step(1, 0)` for frozen frames) of the
   arena floor after each hit kind and after 60 s of drying; `bloodPaint()` read back for counts and memory.
 - Phase C: GPU pass time from the frame timings, stamping time per hit, upload bytes per frame.
