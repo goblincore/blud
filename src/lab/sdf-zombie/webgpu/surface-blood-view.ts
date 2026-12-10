@@ -8,6 +8,8 @@ import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
 import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
   type SurfaceHit, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
+import { spatterStamp } from '../blood-spatter';
+import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 import { SBHASH_WGSL, SBMASK_WGSL, SBSURFACE_WGSL, SBROUGHNESS_WGSL, SBNORMAL_WGSL, SBFINISH_WGSL } from './surface-blood.wgsl';
 
 const hashFn = wgslFn(SBHASH_WGSL);
@@ -26,15 +28,18 @@ export interface SurfaceBloodView {
   enabled: boolean;
   look: StainLook;
   group: THREE.Group;
+  /** Blood paint (null without the `paint` option). Floor landings are baked into it while it is enabled. */
+  paint: BloodPaintView | null;
+  setPaint(on: boolean): void;
   setEnabled(on: boolean): void;
   setLook(look: StainLook): void;
   clear(): void;
   advance(dt: number): void;
   sync(): void;
   sweep(from: Vec3, to: Vec3): SurfaceHit | null;
-  deposit(hit: SurfaceHit, d: Pick<Droplet, 'vel' | 'size'>): void;
+  deposit(hit: SurfaceHit, d: Pick<Droplet, 'vel' | 'size'> & { burst?: boolean }): void;
   burst(from: Vec3, to: Vec3, count?: number): boolean;
-  stats(): { enabled: boolean; stains: number; vertices: number; receivers: number; triangles: number; merged: number; evicted: number; clipped: number; clock: number; look: StainLook };
+  stats(): { enabled: boolean; stains: number; vertices: number; receivers: number; triangles: number; merged: number; evicted: number; clipped: number; clock: number; look: StainLook; paint: BloodPaintStats | null };
   snapshot(): { id: number; receiver: string; pos: Vec3; normal: Vec3; look: string }[];
   precompile(camera: THREE.Camera): Promise<void>;
   panelVisible(on: boolean): void;
@@ -73,10 +78,18 @@ export function createSurfaceBloodView(opts: {
   scene: THREE.Scene; level: THREE.Group; sim: BloodSim; renderer: THREE.WebGPURenderer;
   lightsFor(mesh: THREE.Mesh): THREE.MeshStandardNodeMaterial['lightsNode'];
   roomFor(mesh: THREE.Mesh): number;
+  /** Bake floor landings into blood paint (phase A); `initialLayers` sizes its texture at the start. */
+  paint?: boolean | { initialLayers?: number };
 }): SurfaceBloodView {
   const state = createStains(), receivers: Receiver[] = [], group = new THREE.Group();
   group.name = 'persistent-surface-blood'; group.visible = false; opts.scene.add(group);
   const clock = uniform(0), drySeconds = uniform(120);
+  // the paint overlays are world space under `group`, which stays at the identity (never moved or parented)
+  const paint: BloodPaintView | null = opts.paint
+    ? createBloodPaintView({ parent: group, renderer: opts.renderer, clock, lightsFor: opts.lightsFor,
+      initialLayers: typeof opts.paint === 'object' ? opts.paint.initialLayers : undefined })
+    : null;
+  let landings = 0;
   const materials = new Map<number, THREE.MeshStandardNodeMaterial>();
   let built = false, revision = -1, vertices = 0, clipped = 0;
   const cached = new Map<number, { signature: string; soup: DecalSoup }>();
@@ -113,6 +126,13 @@ export function createSurfaceBloodView(opts: {
       decal.receiveShadow = mesh.receiveShadow;
       decal.visible = false; group.add(decal);
       receivers.push({ id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room });
+      if (paint) {
+        // snapshotted in world space at build: paint does not follow a receiver that moves later (phase A)
+        mesh.updateWorldMatrix(true, false);
+        const world = new Float32Array(positions.length), v = new THREE.Vector3();
+        for (let k = 0; k < positions.length; k += 3) v.fromArray(positions, k).applyMatrix4(mesh.matrixWorld).toArray(world, k);
+        paint.addReceiver(mesh, world, room);
+      }
     });
     transforms();
   }
@@ -133,13 +153,14 @@ export function createSurfaceBloodView(opts: {
   document.body.append(panel);
   const checkbox = panel.querySelector('input')!, select = panel.querySelector('select')!;
   const view: SurfaceBloodView = {
-    enabled: false, look: 'auto', group,
+    enabled: false, look: 'auto', group, paint,
+    setPaint(on) { paint?.setEnabled(on); }, // the group's own visibility still hides it when decals are off
     setEnabled(on) {
       view.enabled = on; checkbox.checked = on;
       if (on) build(); group.visible = on;
     },
     setLook(look) { view.look = look; select.value = look; },
-    clear() { clearStains(state); clock.value = state.clock; cached.clear(); view.sync(); },
+    clear() { clearStains(state); clock.value = state.clock; cached.clear(); paint?.clear(); landings = 0; view.sync(); },
     advance(dt) {
       if (view.enabled) { state.clock += Math.max(0, dt); clock.value = state.clock; transforms(); }
     },
@@ -159,6 +180,12 @@ export function createSurfaceBloodView(opts: {
       return best;
     },
     deposit(hit, d) {
+      if (paint?.enabled) {
+        // Blood paint (phase A): spatter rules first; floors are baked, ceilings dropped, the rest stay stains.
+        const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++);
+        if (!stamp || stamp.kind === 'ceiling') return;
+        if (stamp.kind === 'floor') { paint.stamp(stamp, state.clock); return; }
+      }
       const r = receivers[hit.receiver]; if (!r) return;
       const at = fromV.fromArray(hit.pos).applyMatrix4(r.inverse).toArray() as unknown as Vec3;
       const normal = normalV.fromArray(hit.normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(r.inverse)).normalize().toArray() as unknown as Vec3;
@@ -182,6 +209,7 @@ export function createSurfaceBloodView(opts: {
       return true;
     },
     sync() {
+      paint?.sync(); // every frame, before the stains' revision check
       if (!built || revision === state.revision) return;
       revision = state.revision; vertices = 0; clipped = 0;
       const ids = new Set(state.stains.map(s => s.id)); for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id);
@@ -203,7 +231,8 @@ export function createSurfaceBloodView(opts: {
       }
     },
     stats: () => ({ enabled: view.enabled, stains: state.stains.length, vertices, receivers: receivers.length,
-      triangles: receivers.reduce((n, r) => n + r.index.triangles, 0), merged: state.merged, evicted: state.evicted, clipped, clock: state.clock, look: view.look }),
+      triangles: receivers.reduce((n, r) => n + r.index.triangles, 0), merged: state.merged, evicted: state.evicted, clipped, clock: state.clock, look: view.look,
+      paint: paint?.stats() ?? null }),
     snapshot: () => state.stains.map(d => {
       const r = receivers[d.receiver]!;
       return { id: d.id, receiver: r.mesh.name, pos: new THREE.Vector3().fromArray(d.pos).applyMatrix4(r.mesh.matrixWorld).toArray() as unknown as Vec3,
@@ -218,10 +247,11 @@ export function createSurfaceBloodView(opts: {
         const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; warmScene.add(mesh);
       }
       try { await opts.renderer.compileAsync(warmScene, camera); } finally { g.dispose(); }
+      await paint?.precompile(camera);
     },
     panelVisible(on) { panel.style.display = on ? '' : 'none'; },
     dispose() {
-      panel.remove(); group.removeFromParent(); for (const r of receivers) r.decal.geometry.dispose();
+      paint?.dispose(); panel.remove(); group.removeFromParent(); for (const r of receivers) r.decal.geometry.dispose();
       for (const m of materials.values()) m.dispose(); receivers.length = 0; materials.clear(); cached.clear();
     },
   };

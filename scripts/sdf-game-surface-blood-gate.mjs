@@ -110,7 +110,8 @@ try{
    metrics.boot=await boot(process.env.BOOT_QUERY??'level=night-train');
  }else{
  for(const mode of (process.env.RENDERERS ?? 'legacy').split(',')){
-  metrics[mode]={boot:await boot(`level=night-train&surfaceblood=1&renderer=${mode}`)};
+  // this gate checks the geometry stains: blood paint off (it has its own capture, scripts/blood-paint-capture.mjs)
+  metrics[mode]={boot:await boot(`level=night-train&surfaceblood=1&bloodpaint=0&renderer=${mode}`)};
   await prepare([0,-6,0,-0.6]);
   await evaluate('__sdfGame.setBleed(false);__sdfGame.setRenderLock(true)');
   const before=await shot(`${mode}-floor-before`);

@@ -50,3 +50,47 @@ describe('surface blood receiver bridge', () => {
     expect(view.snapshot()[0]!.pos[1]).toBeCloseTo(3); view.dispose();
   });
 });
+
+describe('blood paint routing', () => {
+  function paintFixture(paint: boolean) {
+    const scene = new THREE.Scene(), level = new THREE.Group(), sim = createBloodSim();
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial());
+    wall.position.set(0, 1, -2); level.add(floor, wall); scene.add(level);
+    const view = createSurfaceBloodView({ scene, level, sim, renderer: {} as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null, paint });
+    view.setEnabled(true); view.advance(0);
+    return view;
+  }
+  it('floor landings are baked, wall landings stay geometry stains', () => {
+    const view = paintFixture(true);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    view.deposit(view.sweep([0, 1, 0], [0, 1, -3])!, { vel: [0, 0, -3], size: 0.05 });
+    view.sync();
+    expect(view.stats().stains).toBe(1);
+    expect(view.stats().paint!.stamps).toBe(1); expect(view.stats().paint!.tiles).toBeGreaterThan(0);
+    view.dispose();
+  });
+  it('burst landings always stamp; small drops are thinned', () => {
+    const view = paintFixture(true);
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    for (let k = 0; k < 30; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.01, burst: true });
+    for (let k = 0; k < 30; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.01 });
+    const stamps = view.stats().paint!.stamps;
+    expect(stamps).toBeGreaterThan(30); expect(stamps).toBeLessThan(60);
+    view.dispose();
+  });
+  it('setPaint(false) sends floor landings back to geometry stains (the A/B)', () => {
+    const view = paintFixture(true);
+    view.setPaint(false);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    expect(view.stats().stains).toBe(1); expect(view.stats().paint!.stamps).toBe(0);
+    view.dispose();
+  });
+  it('without the paint option nothing changes', () => {
+    const view = paintFixture(false);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.01 });
+    expect(view.stats().stains).toBe(1); expect(view.stats().paint).toBeNull();
+    view.dispose();
+  });
+});

@@ -21,6 +21,7 @@ import { type GooReconstruction } from './goo-layer';
 import { parseBlastFx } from '../blast-fx';
 import { applyBlastFx } from './game-dynamite-tuning';
 import type { StainLook } from '../blood-surface';
+import { SPATTER } from '../blood-spatter';
 
 export function createFxSeams(ctx: GameContext) {
   const { scene, camera } = ctx.boot.handle;
@@ -31,6 +32,12 @@ export function createFxSeams(ctx: GameContext) {
       ctx.vfx.surfaceBlood?.setLook(look);
     },
     surfaceBloodStats: () => ctx.vfx.surfaceBlood?.stats(),
+    /** Blood paint stats (null with ?bloodpaint=0): tiles, capacity, stamps, dropped, uploads, memory, stampMs. */
+    bloodPaint: () => ctx.vfx.surfaceBlood?.stats().paint ?? null,
+    /** Live A/B: false sends floor landings back to geometry stains and hides the paint. */
+    setBloodPaint(on: boolean) { ctx.vfx.surfaceBlood?.setPaint(on); return ctx.vfx.surfaceBlood?.stats().paint ?? null; },
+    /** Phase A tuning: merge numbers into the spatter rules (blood-spatter.ts SPATTER) and return them. */
+    setSpatter(partial: Partial<typeof SPATTER>) { Object.assign(SPATTER, partial); return { ...SPATTER }; },
     surfaceBloodStains: () => ctx.vfx.surfaceBlood?.snapshot(),
     surfaceBloodTrace: (from: Vec3, to: Vec3) => ctx.vfx.surfaceBlood?.sweep(from, to),
     clearSurfaceBlood: () => ctx.vfx.surfaceBlood?.clear(),
