@@ -3,6 +3,7 @@
 // reuse is phase B). The texel store is the CPU copy the view uploads from: R thickness, G wet time
 // (0 = dry, 1..255 = base + G x 0.25 s).
 import type { Vec3 } from './types';
+import { spatterHash, type Stamp } from './blood-spatter';
 
 export const PAINT = {
   tile: 0.5, res: 128, heightStep: 0.05, timeStep: 0.25,
@@ -103,4 +104,83 @@ export function takeChanges(s: PaintStore): { added: Tile[]; dirty: number[]; gr
 export function clearPaint(s: PaintStore): void {
   s.texels.fill(0); s.base.fill(0); s.tiles.clear(); s.byLayer.length = 0;
   s.dirty.clear(); s.added = []; s.grew = false; s.stamps = 0; s.dropped = 0; s.texelWrites = 0;
+}
+
+/** Thickness profile of a disc at distance d (in radii): a soft rim, a thick core. 0 outside. */
+function blob(d: number): number {
+  const e = 1 - d;
+  if (e <= 0) return 0;
+  return Math.min(1, e / 0.12) * (0.35 + 0.65 * Math.sqrt(e));
+}
+
+/** Thickness 0..1 of a stamp at (a, b) metres from its impact point: a along `dir`, b across it. */
+export function brushAt(s: Pick<Stamp, 'radius' | 'shape' | 'length' | 'seed'>, a: number, b: number): number {
+  const r = s.radius, seed = s.seed, key = seed * 9973;
+  const theta = Math.atan2(b, a);
+  const ragged = 1 + 0.12 * Math.sin(theta * 5 + seed * 40) + 0.07 * Math.sin(theta * 9 - seed * 23)
+    + 0.035 * Math.sin(theta * 17 + seed * 7);
+  let value = blob(Math.hypot(a, b) / (r * ragged));
+  const streak = s.shape === 'streak';
+  if (streak && a > 0 && a < s.length) {
+    const p = a / s.length;
+    const w = r * (1 - 0.75 * p) * (1 + 0.1 * Math.sin((a / r) * 7 + seed * 31));
+    value = Math.max(value, blob(Math.abs(b) / w) * (1 - 0.6 * p));
+  }
+  const count = 2 + Math.floor(spatterHash(key, 3) * 4); // 2..5 satellites
+  for (let k = 0; k < count; k++) {
+    const h1 = spatterHash(key + k, 5), h2 = spatterHash(key + k, 6), h3 = spatterHash(key + k, 7);
+    // a splat throws them all round; a streak throws them on ahead, within ±0.5 rad of dir
+    const ang = streak ? (h1 - 0.5) : h1 * Math.PI * 2;
+    const dist = streak ? s.length + r * (0.3 + h2) : r * (1.3 + 0.9 * h2);
+    const sr = r * (0.12 + 0.18 * h3);
+    value = Math.max(value, 0.5 * blob(Math.hypot(a - Math.cos(ang) * dist, b - Math.sin(ang) * dist) / sr));
+  }
+  return value;
+}
+
+/** Furthest the brush reaches from the impact point, metres (rim 1.225 r; satellites to 2.5 r, or L + 1.6 r). */
+export function brushExtent(s: Pick<Stamp, 'radius' | 'shape' | 'length'>): number {
+  return (s.shape === 'streak' ? s.length : 0) + 2.6 * s.radius;
+}
+
+export function blendThickness(old: number, add: number): number {
+  return Math.min(255, Math.round(Math.max(old, add) + 0.25 * Math.min(old, add)));
+}
+
+/** Bake one stamp. Phase A paints floors only; returns false (nothing done) for any other kind. */
+export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean {
+  if (stamp.kind !== 'floor') return false;
+  s.stamps++;
+  const T = s.tileSize, res = s.res, E = brushExtent(stamp);
+  const [px, py, pz] = stamp.pos;
+  const dl = Math.hypot(stamp.dir[0], stamp.dir[2]) || 1, ux = stamp.dir[0] / dl, uz = stamp.dir[2] / dl;
+  for (let i = Math.floor((px - E) / T); i <= Math.floor((px + E) / T); i++) {
+    for (let j = Math.floor((pz - E) / T); j <= Math.floor((pz + E) / T); j++) {
+      const x0 = i * T, z0 = j * T;
+      const tx0 = Math.max(0, Math.floor(((px - E - x0) / T) * res)), tx1 = Math.min(res - 1, Math.floor(((px + E - x0) / T) * res));
+      const tz0 = Math.max(0, Math.floor(((pz - E - z0) / T) * res)), tz1 = Math.min(res - 1, Math.floor(((pz + E - z0) / T) * res));
+      let tile: Tile | null | undefined, g = 0, rowBase = 0;
+      for (let tz = tz0; tz <= tz1 && tile !== null; tz++) {
+        const wz = z0 + ((tz + 0.5) / res) * T - pz;
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const wx = x0 + ((tx + 0.5) / res) * T - px;
+          const v = brushAt(stamp, wx * ux + wz * uz, -wx * uz + wz * ux);
+          const add = Math.round(v * 255);
+          if (add <= 0) continue;
+          if (tile === undefined) {
+            // made on the first texel that gets paint, so a corner of the bounds costs no tile
+            tile = ensureTile(s, floorFrameAt(i, j, py, T), clock);
+            if (tile === null) break;
+            tile.lastPainted = clock; g = encodeWet(s, tile.layer, clock); rowBase = tile.layer * res * res;
+            s.dirty.add(tile.layer);
+          }
+          const k = (rowBase + tz * res + tx) * 2;
+          s.texels[k] = blendThickness(s.texels[k]!, add);
+          if (add >= PAINT.wetThreshold) s.texels[k + 1] = g;
+          s.texelWrites++;
+        }
+      }
+    }
+  }
+  return true;
 }
