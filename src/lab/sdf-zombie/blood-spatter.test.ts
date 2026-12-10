@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { SPATTER, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
+import { dot, len } from './vec';
+
+const floorHit = (vel: [number, number, number], size = 0.05, burst = false): Landing =>
+  ({ pos: [0.2, 0, 0.3], normal: [0, 1, 0], vel, size, burst });
+
+describe('surface kind', () => {
+  it('sorts normals into floor, wall, other and ceiling', () => {
+    expect(surfaceKind([0, 1, 0])).toBe('floor');
+    expect(surfaceKind([0, -1, 0])).toBe('ceiling');
+    expect(surfaceKind([1, 0, 0])).toBe('wall');
+    expect(surfaceKind([0, 0.2, -0.98])).toBe('wall');
+    expect(surfaceKind([0.6, 0.6, 0.53])).toBe('other');
+  });
+});
+
+describe('who stamps', () => {
+  it('burst pieces and big drops always stamp; about a third of small drops do', () => {
+    expect(spatterStamp(floorHit([0, -3, 0], 0.01, true), 7)).not.toBeNull();
+    expect(spatterStamp(floorHit([0, -3, 0], SPATTER.bigDrop), 7)).not.toBeNull();
+    let kept = 0;
+    for (let n = 0; n < 3000; n++) if (spatterStamp(floorHit([0, -3, 0], 0.03), n)) kept++;
+    expect(kept).toBeGreaterThan(900); expect(kept).toBeLessThan(1100);
+  });
+  it('is deterministic per landing number', () => {
+    expect(spatterStamp(floorHit([1, -3, 0], 0.03), 42)).toEqual(spatterStamp(floorHit([1, -3, 0], 0.03), 42));
+    expect(spatterHash(3, 1)).toBe(spatterHash(3, 1));
+  });
+});
+
+describe('size and shape', () => {
+  it('clamps drop and burst radii', () => {
+    expect(spatterStamp(floorHit([0, -3, 0], 0.0001, true), 1)!.radius).toBe(SPATTER.burstRadius[0]);
+    expect(spatterStamp(floorHit([0, -3, 0], 1, true), 1)!.radius).toBe(SPATTER.burstRadius[1]);
+    expect(spatterStamp(floorHit([0, -3, 0], 1), 1)!.radius).toBe(SPATTER.dropRadius[1]);
+  });
+  it('a straight fall is a splat; a fast glancing slide is a streak along the slide', () => {
+    const splat = spatterStamp(floorHit([0.2, -4, 0]), 1)!;
+    expect(splat.shape).toBe('splat'); expect(splat.length).toBe(0);
+    const streak = spatterStamp(floorHit([4, -1, 0]), 1)!;
+    expect(streak.shape).toBe('streak');
+    expect(streak.dir[0]).toBeCloseTo(1, 6);
+    expect(streak.length).toBeGreaterThan(streak.radius);
+  });
+  it('streak length grows with speed and stops at maxStreak radii', () => {
+    const slow = spatterStamp(floorHit([2, -1, 0]), 1)!, fast = spatterStamp(floorHit([6, -1, 0]), 1)!;
+    expect(fast.length / fast.radius).toBeGreaterThan(slow.length / slow.radius);
+    const wild = spatterStamp(floorHit([200, -1, 0]), 1)!;
+    expect(wild.length / wild.radius).toBeCloseTo(SPATTER.maxStreak, 6);
+  });
+  it('a burst piece is always a streak of at least burstMinStreak radii, along its flight', () => {
+    const s = spatterStamp(floorHit([0, -5, -0.5], 0.05, true), 3)!;
+    expect(s.shape).toBe('streak');
+    expect(s.length / s.radius).toBeGreaterThanOrEqual(SPATTER.burstMinStreak);
+    expect(s.dir[2]).toBeCloseTo(-1, 6);
+  });
+  it('dir is a unit vector in the surface plane even with no slide', () => {
+    const s = spatterStamp(floorHit([0, -4, 0]), 9)!;
+    expect(len(s.dir)).toBeCloseTo(1, 6); expect(dot(s.dir, s.normal)).toBeCloseTo(0, 6);
+  });
+});
