@@ -5184,7 +5184,8 @@ async function main() {
     // BLOOD PAINT (phase A): floor landings baked into a texture. The renderer has finished init() above
     // (createLabRenderer), so the paint view's tile budget is clamped to the real device limit.
     paint: new URLSearchParams(location.search).get('bloodpaint') === '0' ? false
-      : { initialLayers: Number(new URLSearchParams(location.search).get('bloodpaintlayers')) || undefined },
+      : { initialLayers: ((n: number) => (Number.isFinite(n) && n >= 1 ? n : undefined))(
+        Math.floor(Number(new URLSearchParams(location.search).get('bloodpaintlayers') ?? NaN))) },
   });
   // ON by default since 2026-12-08 (owner: all blood fx default on this branch); ?surfaceblood=0 turns it off.
   ctx.vfx.surfaceBlood.setEnabled(new URLSearchParams(location.search).get('surfaceblood') !== '0');

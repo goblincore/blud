@@ -21,7 +21,7 @@ import { type GooReconstruction } from './goo-layer';
 import { parseBlastFx } from '../blast-fx';
 import { applyBlastFx } from './game-dynamite-tuning';
 import type { StainLook } from '../blood-surface';
-import { SPATTER } from '../blood-spatter';
+import { SPATTER, mergeSpatter } from '../blood-spatter';
 
 export function createFxSeams(ctx: GameContext) {
   const { scene, camera } = ctx.boot.handle;
@@ -34,10 +34,12 @@ export function createFxSeams(ctx: GameContext) {
     surfaceBloodStats: () => ctx.vfx.surfaceBlood?.stats(),
     /** Blood paint stats (null with ?bloodpaint=0): tiles, capacity, stamps, dropped, uploads, memory, stampMs. */
     bloodPaint: () => ctx.vfx.surfaceBlood?.stats().paint ?? null,
-    /** Live A/B: false sends floor landings back to geometry stains and hides the paint. */
+    /** Live A/B: false sends floor landings back to geometry stains and hides the paint. Stains laid while paint
+     *  was off stay visible after it is turned back on (paint and stains then overlap); clearSurfaceBlood() resets both. */
     setBloodPaint(on: boolean) { ctx.vfx.surfaceBlood?.setPaint(on); return ctx.vfx.surfaceBlood?.stats().paint ?? null; },
-    /** Phase A tuning: merge numbers into the spatter rules (blood-spatter.ts SPATTER) and return them. */
-    setSpatter(partial: Partial<typeof SPATTER>) { Object.assign(SPATTER, partial); return { ...SPATTER }; },
+    /** Phase A tuning: merge numbers into the spatter rules (blood-spatter.ts SPATTER) and return a copy. Only known
+     *  keys with finite numbers (a finite pair for the *Radius keys) are taken; anything else is ignored. */
+    setSpatter(partial: Partial<typeof SPATTER>) { return mergeSpatter(SPATTER, partial); },
     surfaceBloodStains: () => ctx.vfx.surfaceBlood?.snapshot(),
     surfaceBloodTrace: (from: Vec3, to: Vec3) => ctx.vfx.surfaceBlood?.sweep(from, to),
     clearSurfaceBlood: () => ctx.vfx.surfaceBlood?.clear(),

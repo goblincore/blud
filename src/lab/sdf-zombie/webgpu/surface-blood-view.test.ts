@@ -87,6 +87,15 @@ describe('blood paint routing', () => {
     expect(view.stats().stains).toBe(1); expect(view.stats().paint!.stamps).toBe(0);
     view.dispose();
   });
+  it('wall landings are not thinned with paint on: every small drop stays a stain', () => {
+    const view = paintFixture(true);
+    const hit = view.sweep([0, 1, 0], [0, 1, -3])!;
+    for (let k = 0; k < 30; k++) view.deposit(hit, { vel: [0, 0, -3], size: 0.01 });
+    // drops on one spot merge into one stain: stains + merged counts every landing that reached the stain path
+    const st = view.stats();
+    expect(st.stains + st.merged).toBe(30); expect(st.paint!.stamps).toBe(0);
+    view.dispose();
+  });
   it('without the paint option nothing changes', () => {
     const view = paintFixture(false);
     view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.01 });

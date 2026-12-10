@@ -1206,7 +1206,7 @@ Expected: FAIL (`paint` option, `setPaint`, `stats().paint` unknown).
   Imports to add:
 
 ```ts
-import { spatterStamp } from '../blood-spatter';
+import { spatterStamp, surfaceKind } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 ```
 
@@ -1252,10 +1252,16 @@ import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from 
 ```ts
     deposit(hit, d) {
       if (paint?.enabled) {
-        // Blood paint (phase A): spatter rules first; floors are baked, ceilings dropped, the rest stay stains.
-        const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++);
-        if (!stamp || stamp.kind === 'ceiling') return;
-        if (stamp.kind === 'floor') { paint.stamp(stamp, state.clock); return; }
+        // Blood paint (phase A): floors are thinned and baked, ceilings dropped; walls and 'other' keep today's
+        // stains untouched (no thinning), so the kind is decided before the spatter rules run.
+        const kind = surfaceKind(hit.normal);
+        if (kind === 'ceiling') return;
+        if (kind === 'floor') {
+          const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++);
+          if (!stamp) return; // thinned
+          // false: the tile budget is full or no texel was written; keep the landing as a stain, not lose it
+          if (paint.stamp(stamp, state.clock)) return;
+        }
       }
       const r = receivers[hit.receiver]; if (!r) return;
       // … the existing body …

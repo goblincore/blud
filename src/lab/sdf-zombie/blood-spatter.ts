@@ -25,6 +25,22 @@ export const SPATTER = {
   streakSpeed: 1.5, streakRatio: 1.2, streakPerSpeed: 0.5, maxStreak: 8, burstMinStreak: 2,
 };
 
+export type SpatterTuning = typeof SPATTER;
+
+/** Merge a console partial into the tuning `t` (the `__sdfGame.setSpatter` seam): only keys `t` already has; numbers
+ *  must be finite, the `*Radius` keys a pair of finite numbers; anything else is ignored. Returns a copy. */
+export function mergeSpatter(t: SpatterTuning, partial: Partial<SpatterTuning>): SpatterTuning {
+  const into = t as unknown as Record<string, number | [number, number]>;
+  for (const [k, v] of Object.entries(partial as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(t, k)) continue;
+    const cur = into[k];
+    if (Array.isArray(cur)) {
+      if (Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number' && Number.isFinite(x))) into[k] = [v[0], v[1]];
+    } else if (typeof v === 'number' && Number.isFinite(v)) into[k] = v;
+  }
+  return { ...t, dropRadius: [...t.dropRadius], burstRadius: [...t.burstRadius] };
+}
+
 /** Seeded [0, 1). Salts in use: 1 share, 2 seed, 3 satellite count, 5..7 satellites (blood-paint.ts). */
 export function spatterHash(n: number, salt: number): number {
   const x = Math.sin(n * 12.9898 + salt * 78.233) * 43758.5453;
