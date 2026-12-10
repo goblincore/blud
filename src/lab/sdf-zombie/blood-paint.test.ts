@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, brushAt, brushExtent, blendThickness, paintStamp, prepareBrush, tileOverlay, emptyOverlay } from './blood-paint';
+import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, blendThickness, paintStamp, tileOverlay, emptyOverlay } from './blood-paint';
+import { maskSprite, sampleSprite } from './blood-paint-mask';
 import { indexTriangles } from './blood-surface';
 import type { Stamp } from './blood-spatter';
 
@@ -88,55 +89,68 @@ describe('wet time', () => {
 
 const stamp = (over: Partial<Stamp> = {}): Stamp => ({
   pos: [0.25, 0, 0.25], normal: [0, 1, 0], kind: 'floor', dir: [1, 0, 0],
-  radius: 0.05, shape: 'splat', length: 0, seed: 0.37, ...over,
+  width: 0.0575, height: 0.05, look: 'wet', seed: 0.37, ...over,
 });
 
-describe('the brush', () => {
-  it('a splat is thickest at the core and empty well outside', () => {
-    const s = stamp();
-    expect(brushAt(s, 0, 0)).toBeGreaterThan(0.95);
-    expect(brushAt(s, 0.5 * s.radius, 0)).toBeLessThan(brushAt(s, 0, 0));
-    expect(brushAt(s, 3 * s.radius, 0)).toBe(0);
-    expect(brushAt(s, 0, -3 * s.radius)).toBe(0);
-  });
-  it('a streak runs forward along dir, thinning to the tail, with nothing behind the head', () => {
-    const s = stamp({ shape: 'streak', length: 0.2 });
-    expect(brushAt(s, 0.1, 0)).toBeGreaterThan(0);
-    expect(brushAt(s, 0.18, 0)).toBeLessThan(brushAt(s, 0.02, 0));
-    expect(brushAt(s, -0.12, 0)).toBe(0);
-  });
-  it('stays inside brushExtent', () => {
-    for (const s of [stamp(), stamp({ shape: 'streak', length: 0.3, seed: 0.9 })]) {
-      const e = brushExtent(s);
-      for (let k = 0; k < 64; k++) {
-        const a = Math.cos(k) * e * 1.01, b = Math.sin(k) * e * 1.01;
-        expect(brushAt(s, a, b)).toBe(0);
-      }
-    }
-  });
-});
+/** Every painted texel of a store as world (x, z) and R. */
+function painted(s: ReturnType<typeof createPaintStore>): { x: number; z: number; r: number }[] {
+  const out: { x: number; z: number; r: number }[] = [];
+  for (const t of s.byLayer) for (let y = 0; y < s.res; y++) for (let x = 0; x < s.res; x++) {
+    const r = s.texels[texel(s, t.layer, x, y)]!;
+    if (r) out.push({ x: t.frame.origin[0] + ((x + 0.5) / s.res) * s.tileSize, z: t.frame.origin[2] + ((y + 0.5) / s.res) * s.tileSize, r });
+  }
+  return out;
+}
 
-describe('brush reach', () => {
-  it('a splat reaches its far satellites, beyond 2.2 radii', () => {
-    let best = 0;
-    for (const seed of [0.05, 0.2, 0.37, 0.5, 0.63, 0.8, 0.95]) {
-      const s = stamp({ seed });
-      for (let k = 0; k < 720; k++) for (let q = 20; q <= 25; q++) {
-        const ang = (k / 720) * Math.PI * 2, d = (q / 10) * s.radius;
-        best = Math.max(best, brushAt(s, Math.cos(ang) * d, Math.sin(ang) * d));
-      }
+describe('the old stain brush', () => {
+  it('writes the mask sprite in the old decal frame: x along dir over width, y across (cross(up, dir)) over height', () => {
+    const st = stamp({ pos: [0.2, 0, 0.3], dir: [0.6, 0, 0.8], width: 0.3, height: 0.12, seed: 0.81 });
+    const s = createPaintStore(); paintStamp(s, st, 0);
+    const sprite = maskSprite(st.seed, 'wet'), [ux, , uz] = st.dir;
+    let checked = 0;
+    for (const p of painted(s)) {
+      const wx = p.x - 0.2, wz = p.z - 0.3;
+      // within 1: stamping steps the sprite coordinates along the row, so a value on a .5 can round the other way
+      expect(Math.abs(p.r - Math.round(255 * sampleSprite(sprite, (wx * ux + wz * uz) / st.width, (wx * uz - wz * ux) / st.height)))).toBeLessThanOrEqual(1);
+      checked++;
     }
-    expect(best).toBeGreaterThan(0);
+    expect(checked).toBeGreaterThan(1000);
   });
-  it('prepareBrush\'s box holds everything the brush paints', () => {
-    for (const s of [stamp(), stamp({ shape: 'streak', length: 0.4, seed: 0.81 })]) {
-      const p = prepareBrush(s), e = brushExtent(s);
-      for (let a = -e; a <= e; a += e / 40) for (let b = -e; b <= e; b += e / 40) {
-        const v = p.value(a, b);
-        if (v > 0) { expect(a).toBeGreaterThanOrEqual(p.box.a0); expect(a).toBeLessThanOrEqual(p.box.a1);
-          expect(b).toBeGreaterThanOrEqual(p.box.b0); expect(b).toBeLessThanOrEqual(p.box.b1); }
-      }
+  it('stays inside the stamp\'s rotated width x height rectangle', () => {
+    const st = stamp({ dir: [0.8, 0, -0.6], width: 0.4, height: 0.17, look: 'smear', seed: 0.2 });
+    const s = createPaintStore(); paintStamp(s, st, 0);
+    const slack = s.tileSize / s.res;
+    for (const p of painted(s)) {
+      const wx = p.x - 0.25, wz = p.z - 0.25;
+      expect(Math.abs(wx * 0.8 - wz * 0.6)).toBeLessThanOrEqual(0.4 + slack);
+      expect(Math.abs(-wx * 0.6 - wz * 0.8)).toBeLessThanOrEqual(0.17 + slack);
     }
+  });
+  it('a smear stamp reaches ~2.1x as far along its slide as a wet one of the same radius, and is longer than wide', () => {
+    const r = 0.2, reach = (look: 'wet' | 'smear') => {
+      const s = createPaintStore();
+      paintStamp(s, stamp({ look, width: r * (look === 'smear' ? 2.4 : 1.15), height: r, seed: 0.55 }), 0);
+      let along = 0, across = 0;
+      for (const p of painted(s)) if (p.r > 30) { along = Math.max(along, Math.abs(p.x - 0.25)); across = Math.max(across, Math.abs(p.z - 0.25)); }
+      return { along, across };
+    };
+    const wet = reach('wet'), smear = reach('smear');
+    expect(smear.along / wet.along).toBeGreaterThan(1.9); expect(smear.along / wet.along).toBeLessThan(2.3);
+    expect(smear.along / smear.across).toBeGreaterThan(2);
+  });
+  it('is opaque inside the rim and thickest at the centre', () => {
+    const s = createPaintStore(); paintStamp(s, stamp({ width: 0.23, height: 0.2 }), 0);
+    const at = (x: number, z: number) => s.texels[texel(s, 0, Math.floor((x / 0.5) * 128), Math.floor((z / 0.5) * 128))]!;
+    expect(at(0.25, 0.25)).toBeGreaterThan(250);
+    const mid = at(0.25 + 0.3 * 0.23, 0.25);           // p = (0.3, 0): thickness 0.49
+    expect(mid).toBeGreaterThan(180); expect(mid).toBeLessThan(at(0.25, 0.25));
+  });
+  it('spends its evaluations on texels it may paint (the reach ellipse, no square scan)', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp({ width: 0.39, height: 0.34, dir: [0.8, 0, 0.6], seed: 0.61 }), 0);
+    expect(s.texelWrites).toBeGreaterThan(5000);
+    expect(s.brushEvals).toBeLessThanOrEqual(Math.ceil((2 * 0.39 * 128 / 0.5 + 2) * (2 * 0.34 * 128 / 0.5 + 2)));
+    expect(s.texelWrites / s.brushEvals).toBeGreaterThanOrEqual(0.33); // the bounding rectangle measured 0.24
   });
 });
 
@@ -166,6 +180,12 @@ describe('painting', () => {
     const s = createPaintStore();
     for (const kind of ['wall', 'other', 'ceiling'] as const) expect(paintStamp(s, stamp({ kind }), 0)).toBe(false);
     expect(s.tiles.size).toBe(0); expect(s.stamps).toBe(0);
+  });
+  it('keeps writing into the grown buffer when a new tile grows the store', () => {
+    const s = createPaintStore({ initialLayers: 1 });
+    paintStamp(s, stamp({ pos: [0, 0, 0] }), 0);                    // four tiles from one layer: grows twice
+    expect(s.capacity).toBe(4);
+    for (const t of s.byLayer) expect(s.texels.subarray(t.layer * s.res * s.res * 2, (t.layer + 1) * s.res * s.res * 2).some(v => v > 0)).toBe(true);
   });
   it('a full budget drops the tiles it cannot make and paints the rest', () => {
     const s = createPaintStore({ initialLayers: 1, maxTiles: 1 });
@@ -213,12 +233,6 @@ describe('painting', () => {
     ensureTile(s2, floorFrame([9.1, 0, 9.1]), 0);                    // budget used up elsewhere
     expect(paintStamp(s2, stamp(), 0)).toBe(false);
     expect(s2.stamps).toBe(0); expect(s2.texelWrites).toBe(0);
-  });
-  it('a long burst streak spends its evaluations on texels it paints', () => {
-    const s = createPaintStore();
-    paintStamp(s, stamp({ shape: 'streak', radius: 0.06, length: 0.48, dir: [0.8, 0, 0.6], seed: 0.61 }), 0);
-    expect(s.texelWrites).toBeGreaterThan(1000);
-    expect(s.texelWrites / s.brushEvals).toBeGreaterThanOrEqual(0.15); // the full-square scan this replaced measured about 0.03
   });
 });
 

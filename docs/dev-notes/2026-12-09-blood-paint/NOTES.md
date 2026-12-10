@@ -131,6 +131,31 @@ Best for the owner: `slug-paint1.png` / `slug-paint0.png`, `volley-paint1.png` /
   watch it if counts grow.
 - The branch's synchronous boot is about 0.7 s longer than main's, independent of paint (see Boot time).
 
+## Revision 1 (task R1, 2026-12-10): bake the old look
+
+The plan's Task R1, implemented; the GPU capture (old stains vs baked old look) is still to be rerun.
+
+- Every floor landing stamps the old stain: radius, width, height and the smear rule as `depositStain`;
+  `blood-paint-mask.ts` ports `sbMask` and the thickness profile, rasterised once per seed bucket (16) and look into
+  128 x 128 sprites that stamping samples (bilinear) in the old decal's frame. R = coverage x (0.55 + 0.45 x
+  thickness); the paint shader reads back the old wet colour, roughness 0.19, the R-gradient relief plus `sbNormal`'s
+  waves (keyed on world x, z) and `sbFinish`. G is only the 0.25 s fade-in clock: no drying.
+- Old stains (walls, other, `?bloodpaint=0`) no longer dry; the explicit `'dry'` look keeps its dry shading.
+- Floor landings queue and are stamped in `sync()` up to `stampBudgetMs` (1 ms, at least one a frame); stats
+  `paint.queued`, `paint.stampMsLastFrame`. A stamp the paint refuses still becomes a stain, decided when drained.
+
+Stamping cost (scratch tsx bench on the dev Mac, Node 22, CPU only):
+
+| Stamp | Median | p95 | Texels scanned / written |
+| --- | --- | --- | --- |
+| 0.075 m wet | 0.02 ms | 0.28 ms | 1,177 / 408 |
+| 0.34 m wet | 0.30 ms | 0.47 ms | 24,185 / 8,390 |
+| 0.34 m smear | 0.75 ms | 1.21 ms | 50,472 / 22,687 |
+| one slug, 50 stamps (radius 0.16 to 0.34, 15 smears) | 23 ms total | | |
+
+A sprite costs about 2 ms to rasterise (8 to 13 ms for the very first, JIT included; all 32 about 60 ms). At a 1 ms
+budget a slug's paint arrives over roughly 20 frames, each stamp fading in from when it is drawn.
+
 ## Owner's verdict
 
 _(open)_

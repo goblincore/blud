@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FLOOR_MIN_NY, SPATTER, mergeSpatter, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
+import { createStains, depositStain } from './blood-surface';
 import { dot, len } from './vec';
 
-/** A landing; the default size is a big drop (over bigDrop), which always stamps, so shape tests are not thinned. */
-const floorHit = (vel: [number, number, number], size = 0.2, burst = false): Landing =>
+const floorHit = (vel: [number, number, number], size = 0.05, burst = false): Landing =>
   ({ pos: [0.2, 0, 0.3], normal: [0, 1, 0], vel, size, burst });
 
 describe('surface kind', () => {
@@ -20,71 +20,78 @@ describe('surface kind', () => {
 });
 
 describe('who stamps', () => {
-  it('burst pieces and big drops always stamp; smallShare (0.3) of the rest do', () => {
-    expect(SPATTER.bigDrop).toBe(0.16); expect(SPATTER.smallShare).toBe(0.3);
-    expect(spatterStamp(floorHit([0, -3, 0], 0.01, true), 7)).not.toBeNull();
-    expect(spatterStamp(floorHit([0, -3, 0], SPATTER.bigDrop), 7)).not.toBeNull();
-    // the game's wound drops (0.05..0.18 m) are mostly under bigDrop: they stamp by the share
-    for (const size of [0.03, 0.1]) {
-      let kept = 0;
-      for (let n = 0; n < 3000; n++) if (spatterStamp(floorHit([0, -3, 0], size), n)) kept++;
-      expect(kept).toBeGreaterThan(800); expect(kept).toBeLessThan(1000);
+  it('every landing stamps: small drops, big drops and burst pieces (no thinning)', () => {
+    for (let n = 0; n < 200; n++) {
+      expect(spatterStamp(floorHit([0, -3, 0], 0.01), n)).not.toBeNull();
+      expect(spatterStamp(floorHit([0, -3, 0], 0.2), n)).not.toBeNull();
+      expect(spatterStamp(floorHit([0, -3, 0], 0.01, true), n)).not.toBeNull();
     }
   });
   it('is deterministic per landing number', () => {
     expect(spatterStamp(floorHit([1, -3, 0], 0.03), 42)).toEqual(spatterStamp(floorHit([1, -3, 0], 0.03), 42));
     expect(spatterHash(3, 1)).toBe(spatterHash(3, 1));
+    const seed = spatterStamp(floorHit([0, -3, 0]), 7).seed;
+    expect(seed).toBeGreaterThanOrEqual(0); expect(seed).toBeLessThan(1);
   });
 });
 
-describe('size and shape', () => {
-  it('clamps drop and burst radii', () => {
-    expect(spatterStamp(floorHit([0, -3, 0], 0.0001, true), 1)!.radius).toBe(SPATTER.burstRadius[0]);
-    expect(spatterStamp(floorHit([0, -3, 0], 1, true), 1)!.radius).toBe(SPATTER.burstRadius[1]);
-    expect(spatterStamp(floorHit([0, -3, 0], 1), 1)!.radius).toBe(SPATTER.dropRadius[1]);
+describe('size and look (the old stain rules)', () => {
+  it('radius is clamp(size x 2.8 + |v| x 0.009, 0.075, 0.34); width 1.15 r wet, height r', () => {
+    const s = spatterStamp(floorHit([0, -4, 0], 0.05), 1);
+    const r = 0.05 * 2.8 + 4 * 0.009;
+    expect(s.look).toBe('wet'); expect(s.height).toBeCloseTo(r, 12); expect(s.width).toBeCloseTo(r * 1.15, 12);
+    expect(spatterStamp(floorHit([0, -1, 0], 0.001), 1).height).toBe(0.075);
+    expect(spatterStamp(floorHit([0, -1, 0], 1), 1).height).toBe(0.34);
+    expect(SPATTER.radius).toEqual([0.075, 0.34]);
   });
-  it('a straight fall is a splat; a fast glancing slide is a streak along the slide', () => {
-    const splat = spatterStamp(floorHit([0.2, -4, 0]), 1)!;
-    expect(splat.shape).toBe('splat'); expect(splat.length).toBe(0);
-    const streak = spatterStamp(floorHit([4, -1, 0]), 1)!;
-    expect(streak.shape).toBe('streak');
-    expect(streak.dir[0]).toBeCloseTo(1, 6);
-    expect(streak.length).toBeGreaterThan(streak.radius);
+  it('burst pieces are sized by the same rule (the old stains ignored the flag)', () => {
+    expect(spatterStamp(floorHit([0, -4, 0], 0.05, true), 1)).toEqual(spatterStamp(floorHit([0, -4, 0], 0.05, false), 1));
   });
-  it('streak length grows with speed and stops at maxStreak radii', () => {
-    const slow = spatterStamp(floorHit([2, -1, 0]), 1)!, fast = spatterStamp(floorHit([6, -1, 0]), 1)!;
-    expect(fast.length / fast.radius).toBeGreaterThan(slow.length / slow.radius);
-    const wild = spatterStamp(floorHit([200, -1, 0]), 1)!;
-    expect(wild.length / wild.radius).toBeCloseTo(SPATTER.maxStreak, 6);
+  it('a fast glancing slide is a smear 2.4 r wide along the slide; a straight fall is wet', () => {
+    const smear = spatterStamp(floorHit([4, -1, 0]), 1);
+    expect(smear.look).toBe('smear'); expect(smear.dir[0]).toBeCloseTo(1, 6);
+    expect(smear.width / smear.height).toBeCloseTo(2.4, 12);
+    expect(spatterStamp(floorHit([0.2, -4, 0]), 1).look).toBe('wet');
+    // the rule's edges: slide over 2.5 m/s AND over 1.3 x the speed into the floor
+    expect(spatterStamp(floorHit([2.4, -0.1, 0]), 1).look).toBe('wet');
+    expect(spatterStamp(floorHit([3, -2.4, 0]), 1).look).toBe('wet');
+    expect(spatterStamp(floorHit([3, -2.2, 0]), 1).look).toBe('smear');
   });
-  it('a burst piece is always a streak of at least burstMinStreak radii, along its flight', () => {
-    const s = spatterStamp(floorHit([0, -5, -0.5], 0.05, true), 3)!;
-    expect(s.shape).toBe('streak');
-    expect(s.length / s.radius).toBeGreaterThanOrEqual(SPATTER.burstMinStreak);
-    expect(s.dir[2]).toBeCloseTo(-1, 6);
+  it('matches depositStain\'s style and size for the same landing', () => {
+    for (const vel of [[0, -4, 0], [4, -1, 0], [3, -2.2, 1], [0.5, -9, 0]] as [number, number, number][]) {
+      for (const size of [0.01, 0.05, 0.12]) {
+        const old = depositStain(createStains(), { pos: [0, 0, 0], normal: [0, 1, 0], receiver: 0, t: 0 }, vel, size);
+        const s = spatterStamp({ pos: [0, 0, 0], normal: [0, 1, 0], vel, size, burst: false }, 1);
+        expect(s.look).toBe(old.look); expect(s.width).toBeCloseTo(old.width, 12); expect(s.height).toBeCloseTo(old.height, 12);
+      }
+    }
+  });
+  it('a forced look overrides the rule', () => {
+    const s = spatterStamp(floorHit([0, -4, 0]), 1, SPATTER, 'smear');
+    expect(s.look).toBe('smear'); expect(s.width / s.height).toBeCloseTo(2.4, 12);
+    expect(spatterStamp(floorHit([4, -1, 0]), 1, SPATTER, 'wet').look).toBe('wet');
   });
   it('dir is a unit vector in the surface plane even with no slide', () => {
-    const s = spatterStamp(floorHit([0, -4, 0]), 9)!;
+    const s = spatterStamp(floorHit([0, -4, 0]), 9);
     expect(len(s.dir)).toBeCloseTo(1, 6); expect(dot(s.dir, s.normal)).toBeCloseTo(0, 6);
   });
 });
 
 describe('mergeSpatter (the setSpatter seam)', () => {
-  const fresh = () => ({ ...SPATTER, dropRadius: [...SPATTER.dropRadius] as [number, number], burstRadius: [...SPATTER.burstRadius] as [number, number] });
-  it('copies known finite numbers and finite radius pairs, ignores everything else', () => {
+  const fresh = () => ({ ...SPATTER, radius: [...SPATTER.radius] as [number, number] });
+  it('copies known finite numbers and finite pairs, ignores everything else', () => {
     const t = fresh();
-    const out = mergeSpatter(t, { bigDrop: 0.05, smallShare: NaN, maxStreak: '9', bogus: 1,
-      dropRadius: [0.02, 0.08], burstRadius: [0.03, Infinity] } as never);
-    expect(t.bigDrop).toBe(0.05); expect(t.smallShare).toBe(SPATTER.smallShare); expect(t.maxStreak).toBe(SPATTER.maxStreak);
+    const out = mergeSpatter(t, { smearSpeed: 3, smearRatio: NaN, sizeMul: '9', bogus: 1, radius: [0.05, 0.4] } as never);
+    expect(t.smearSpeed).toBe(3); expect(t.smearRatio).toBe(SPATTER.smearRatio); expect(t.sizeMul).toBe(SPATTER.sizeMul);
     expect('bogus' in t).toBe(false);
-    expect(t.dropRadius).toEqual([0.02, 0.08]); expect(t.burstRadius).toEqual(SPATTER.burstRadius);
-    expect(mergeSpatter(t, { dropRadius: [0.01] } as never).dropRadius).toEqual([0.02, 0.08]);
-    // a copy with copied arrays
-    expect(out).not.toBe(t); expect(out.dropRadius).not.toBe(t.dropRadius); expect(out.bigDrop).toBe(0.05);
+    expect(t.radius).toEqual([0.05, 0.4]);
+    expect(mergeSpatter(t, { radius: [0.01, Infinity] } as never).radius).toEqual([0.05, 0.4]);
+    expect(mergeSpatter(t, { radius: [0.01] } as never).radius).toEqual([0.05, 0.4]);
+    expect(out).not.toBe(t); expect(out.radius).not.toBe(t.radius); expect(out.smearSpeed).toBe(3);
   });
   it('does not alias the caller\'s array', () => {
     const t = fresh(), pair: [number, number] = [0.02, 0.07];
-    mergeSpatter(t, { dropRadius: pair }); pair[0] = 9;
-    expect(t.dropRadius[0]).toBe(0.02);
+    mergeSpatter(t, { radius: pair }); pair[0] = 9;
+    expect(t.radius[0]).toBe(0.02);
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { createBloodSim } from '../blood-sim';
 import { createSurfaceBloodView } from './surface-blood-view';
@@ -52,13 +52,13 @@ describe('surface blood receiver bridge', () => {
 });
 
 describe('blood paint routing', () => {
-  function paintFixture(paint: boolean) {
+  function paintFixture(paint: boolean, budget?: { stampBudgetMs?: number; now?: () => number }) {
     const scene = new THREE.Scene(), level = new THREE.Group(), sim = createBloodSim();
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial());
     wall.position.set(0, 1, -2); level.add(floor, wall); scene.add(level);
     const view = createSurfaceBloodView({ scene, level, sim, renderer: {} as THREE.WebGPURenderer,
-      roomFor: () => 1, lightsFor: () => null, paint });
+      roomFor: () => 1, lightsFor: () => null, paint, ...budget });
     view.setEnabled(true); view.advance(0);
     return view;
   }
@@ -67,17 +67,71 @@ describe('blood paint routing', () => {
     view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
     view.deposit(view.sweep([0, 1, 0], [0, 1, -3])!, { vel: [0, 0, -3], size: 0.05 });
     view.sync();
-    expect(view.stats().stains).toBe(1);
+    expect(view.stats().stains).toBe(1); expect(view.stats().paint!.queued).toBe(0);
     expect(view.stats().paint!.stamps).toBe(1); expect(view.stats().paint!.tiles).toBeGreaterThan(0);
     view.dispose();
   });
-  it('burst landings always stamp; small drops are thinned', () => {
-    const view = paintFixture(true);
+  it('every floor landing stamps: burst pieces and small drops alike (no thinning)', () => {
+    const view = paintFixture(true, { stampBudgetMs: Infinity });
     const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
     for (let k = 0; k < 30; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.01, burst: true });
     for (let k = 0; k < 30; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.01 });
-    const stamps = view.stats().paint!.stamps;
-    expect(stamps).toBeGreaterThan(30); expect(stamps).toBeLessThan(60);
+    expect(view.stats().paint!.stamps).toBe(0); expect(view.stats().paint!.queued).toBe(60); // stamped in sync()
+    view.sync();
+    expect(view.stats().paint!.stamps).toBe(60); expect(view.stats().paint!.queued).toBe(0);
+    expect(view.stats().stains).toBe(0);
+    view.dispose();
+  });
+  it('a queue longer than the budget drains over frames, in order', () => {
+    let t = 0;
+    // each stamp "takes" 0.4 ms on this clock; the budget is 1 ms: three stamps a frame (0.4, 0.8, 1.2)
+    const view = paintFixture(true, { stampBudgetMs: 1, now: () => t });
+    const order: number[] = [];
+    const real = view.paint!.stamp.bind(view.paint!);
+    vi.spyOn(view.paint!, 'stamp').mockImplementation((s, c) => { order.push(Math.round(s.pos[0] * 100)); t += 0.4; return real(s, c); });
+    for (let k = 0; k < 8; k++) view.deposit(view.sweep([k * 0.3, 1, 0.25], [k * 0.3, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    const per: number[] = [];
+    for (let f = 0; f < 4; f++) { view.sync(); per.push(view.stats().paint!.stamps); }
+    expect(per).toEqual([3, 6, 8, 8]);
+    expect(order).toEqual([0, 30, 60, 90, 120, 150, 180, 210]);
+    expect(view.stats().paint!.queued).toBe(0);
+    view.dispose();
+  });
+  it('a zero budget still stamps one landing a frame', () => {
+    const view = paintFixture(true, { stampBudgetMs: 0 });
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    for (let k = 0; k < 3; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.05 });
+    view.sync(); expect(view.stats().paint!.stamps).toBe(1); expect(view.stats().paint!.queued).toBe(2);
+    view.sync(); view.sync(); expect(view.stats().paint!.stamps).toBe(3);
+    view.dispose();
+  });
+  it('a stamp the paint refuses becomes a stain when it is drained', () => {
+    const view = paintFixture(true);
+    vi.spyOn(view.paint!, 'stamp').mockReturnValue(false);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    expect(view.stats().stains).toBe(0);
+    view.sync();
+    expect(view.stats().stains).toBe(1); expect(view.snapshot()[0]!.pos[1]).toBeCloseTo(0, 6);
+    view.dispose();
+  });
+  it('clear() empties the queue', () => {
+    const view = paintFixture(true, { stampBudgetMs: 0 });
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    for (let k = 0; k < 5; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.05 });
+    view.clear();
+    expect(view.stats().paint!.queued).toBe(0);
+    view.sync(); expect(view.stats().paint!.stamps).toBe(0); expect(view.stats().stains).toBe(0);
+    view.dispose();
+  });
+  it('the panel\'s forced look reaches the stamp', () => {
+    const view = paintFixture(true);
+    const seen: string[] = [];
+    vi.spyOn(view.paint!, 'stamp').mockImplementation(s => { seen.push(s.look); return true; });
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    view.deposit(hit, { vel: [0, -4, 0], size: 0.05 });
+    view.setLook('smear'); view.deposit(hit, { vel: [0, -4, 0], size: 0.05 });
+    view.sync();
+    expect(seen).toEqual(['wet', 'smear']);
     view.dispose();
   });
   it('setPaint(false) sends floor landings back to geometry stains (the A/B)', () => {

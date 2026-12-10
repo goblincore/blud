@@ -6,7 +6,7 @@ import { createBloodPaintView } from './blood-paint-view';
 import type { Stamp } from '../blood-spatter';
 
 const floorStamp = (x: number, z: number): Stamp => ({ pos: [x, 0, z], normal: [0, 1, 0], kind: 'floor', dir: [1, 0, 0],
-  radius: 0.05, shape: 'splat', length: 0, seed: 0.37 });
+  width: 0.0575, height: 0.05, look: 'wet', seed: 0.37 });
 
 function floorSoup(size: number): { mesh: THREE.Mesh; world: Float32Array } {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());

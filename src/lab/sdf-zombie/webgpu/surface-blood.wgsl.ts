@@ -26,18 +26,20 @@ export const SBMASK_WGSL = /* wgsl */ `fn sbMask(p: vec2<f32>, seed: f32, smear:
   return mix(coverage, max(smearBody, coverage * 0.35), smear);
 }`;
 
-export const SBSURFACE_WGSL = /* wgsl */ `fn sbSurface(p: vec2<f32>, data: vec4<f32>, clock: f32, drySeconds: f32) -> vec4<f32> {
+// Blood never dries (spec "Revision 2026-12-10: bake the old look"): a stain is wet unless its look is the explicit
+// 'dry' (data.z 1), a dev option only, which keeps the dry colour, roughness and "break" striation.
+export const SBSURFACE_WGSL = /* wgsl */ `fn sbSurface(p: vec2<f32>, data: vec4<f32>) -> vec4<f32> {
   let smear = select(0.0, 1.0, data.z > 1.5);
   let mask = sbMask(p, data.x, smear);
-  let wet = select(clamp(1.0 - (clock - data.y) / max(1.0, drySeconds), 0.0, 1.0), 0.0, data.z > 0.5 && data.z < 1.5);
+  let wet = select(1.0, 0.0, data.z > 0.5 && data.z < 1.5);
   let thickness = clamp(1.0 - length(p * vec2<f32>(1.0, mix(1.0, 2.0, smear))) * 1.7, 0.0, 1.0);
   let dryBreak = 0.82 + 0.18 * sin(p.x * 145.0 + sin(p.y * 111.0 + data.x * 50.0));
   let colour = mix(vec3<f32>(0.13, 0.009, 0.013), vec3<f32>(0.32, 0.012, 0.023), wet);
   return vec4<f32>(colour * (0.7 + 0.3 * thickness), mask * mix(dryBreak, 1.0, wet));
 }`;
 
-export const SBROUGHNESS_WGSL = /* wgsl */ `fn sbRoughness(data: vec4<f32>, clock: f32, drySeconds: f32) -> f32 {
-  let wet = select(clamp(1.0 - (clock - data.y) / max(1.0, drySeconds), 0.0, 1.0), 0.0, data.z > 0.5 && data.z < 1.5);
+export const SBROUGHNESS_WGSL = /* wgsl */ `fn sbRoughness(data: vec4<f32>) -> f32 {
+  let wet = select(1.0, 0.0, data.z > 0.5 && data.z < 1.5);
   return mix(0.88, 0.19, wet);
 }`;
 

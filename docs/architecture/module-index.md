@@ -64,7 +64,7 @@ Each line is the first sentence of the module's header comment.
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 11 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
-| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 15 | Blood simulation, probe grids, ambient. |
+| [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 16 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 33 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## webgpu/march/
@@ -505,7 +505,7 @@ Blood views, the goo layer, impact splashes.
 
 - `webgpu/blood-connections.ts` — OPTIONAL connected blood for the goo layer (blood-surface comparison task, 2026-09-13).
 - `webgpu/blood-paint-view.ts` — Blood paint view (spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 3): the only Three code of blood paint.
-- `webgpu/blood-paint.wgsl.ts` — Blood paint shading (spec part 3).
+- `webgpu/blood-paint.wgsl.ts` — Blood paint shading: the old wet stain, read back from a baked tile.
 - `webgpu/blood-sheet-view.ts` — Draws baked blood sheets: loads the flipbook atlases and renders blood-sheet-cards.ts's card list as lit instanced quads.
 - `webgpu/blood-sheet.wgsl.ts` — The baked blood sheet's shading in WGSL: bloodSheetShade and bloodSheetFloorFade, built from blood-sheet-shade.ts's constants.
 - `webgpu/blood-view-gpu.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
@@ -934,11 +934,12 @@ Blood simulation, probe grids, ambient.
 - `ambient.ts` — Analytic chromatic ambient — the CPU mirror of `AMBIENT_AT` in `webgpu/ambient.wgsl.ts`.
 - `blood-mix-hit.ts` — The game's blood mix switch: which recipe a hit plays, what its particle gout becomes, and which of the baked burst's landings leave a mark and when,…
 - `blood-mix.ts` — Blood mix recipes: which blood layers play on one hit and how strong, with a named starting recipe per situation, renderer-free.
+- `blood-paint-mask.ts` — The old stain mask as a blood paint brush: a pure port of sbMask and a bank of its sprites, renderer-free.
 - `blood-paint.ts` — Blood paint (spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 2): stamps baked into world-space tiles.
 - `blood-sheet-cards.ts` — Blood sheet cards: which flipbook frame each baked blood sheet shows, and where its card stands for a camera, renderer-free.
 - `blood-sheet-shade.ts` — Blood sheet shading: the constants of the baked-sheet look and the CPU twin of webgpu/blood-sheet.wgsl.ts, renderer-free.
 - `blood-sim.ts` — Pure droplet simulation for the lab's gib blood: FX_13-style burst at the gib instant, FX_27-style trails behind flying chunks, splat stamps on…
-- `blood-spatter.ts` — Spatter rules (blood paint, spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 1): one landing of blood on a surface becomes zero or…
+- `blood-spatter.ts` — Spatter rules (blood paint): one landing of blood on a surface becomes one stamp, sized and shaped as the old geometry stains were (blood-surface.ts…
 - `blood-surface.ts` — Renderer-free collision, projection and stain state.
 - `blood-view.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
 - `flashlight-bounce.ts` — Flashlight bounce spot — the CPU side of the beam's lit patch as a disc light.

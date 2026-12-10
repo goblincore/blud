@@ -8,7 +8,7 @@ import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
 import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
   type SurfaceHit, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
-import { spatterStamp, surfaceKind } from '../blood-spatter';
+import { spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 import { SBHASH_WGSL, SBMASK_WGSL, SBSURFACE_WGSL, SBROUGHNESS_WGSL, SBNORMAL_WGSL, SBFINISH_WGSL } from './surface-blood.wgsl';
 
@@ -20,6 +20,12 @@ const normalFn = wgslFn(SBNORMAL_WGSL, [maskFn] as never);
 const finishFn = wgslFn(SBFINISH_WGSL);
 const MAX_VERTICES = 65536;
 
+type Drop = Pick<Droplet, 'vel' | 'size'> & { burst?: boolean };
+/** A floor landing waiting for the stamp budget, kept whole so a refused stamp can still become a stain. */
+interface Landed { stamp: Stamp; hit: SurfaceHit; d: Drop }
+/** The paint's stats plus the stamp queue: landings waiting, and the ms the last sync() spent stamping. */
+export type SurfacePaintStats = BloodPaintStats & { queued: number; stampMsLastFrame: number };
+
 interface Receiver {
   id: number; mesh: THREE.Mesh; index: TriangleIndex; inverse: THREE.Matrix4;
   bounds: THREE.Box3; decal: THREE.Mesh; room: number;
@@ -30,6 +36,8 @@ export interface SurfaceBloodView {
   group: THREE.Group;
   /** Blood paint (null without the `paint` option). Floor landings are baked into it while it is enabled. */
   paint: BloodPaintView | null;
+  /** Floor landings are queued and stamped in sync() until this many ms have gone (at least one a frame). */
+  stampBudgetMs: number;
   setPaint(on: boolean): void;
   setEnabled(on: boolean): void;
   setLook(look: StainLook): void;
@@ -37,9 +45,9 @@ export interface SurfaceBloodView {
   advance(dt: number): void;
   sync(): void;
   sweep(from: Vec3, to: Vec3): SurfaceHit | null;
-  deposit(hit: SurfaceHit, d: Pick<Droplet, 'vel' | 'size'> & { burst?: boolean }): void;
+  deposit(hit: SurfaceHit, d: Drop): void;
   burst(from: Vec3, to: Vec3, count?: number): boolean;
-  stats(): { enabled: boolean; stains: number; vertices: number; receivers: number; triangles: number; merged: number; evicted: number; clipped: number; clock: number; look: StainLook; paint: BloodPaintStats | null };
+  stats(): { enabled: boolean; stains: number; vertices: number; receivers: number; triangles: number; merged: number; evicted: number; clipped: number; clock: number; look: StainLook; paint: SurfacePaintStats | null };
   snapshot(): { id: number; receiver: string; pos: Vec3; normal: Vec3; look: string }[];
   precompile(camera: THREE.Camera): Promise<void>;
   panelVisible(on: boolean): void;
@@ -80,16 +88,24 @@ export function createSurfaceBloodView(opts: {
   roomFor(mesh: THREE.Mesh): number;
   /** Bake floor landings into blood paint (phase A); `initialLayers` sizes its texture at the start. */
   paint?: boolean | { initialLayers?: number };
+  /** Per-frame stamping budget, ms (default 1). */
+  stampBudgetMs?: number;
+  /** The budget's clock (default performance.now); tests pass their own. */
+  now?: () => number;
 }): SurfaceBloodView {
   const state = createStains(), receivers: Receiver[] = [], group = new THREE.Group();
   group.name = 'persistent-surface-blood'; group.visible = false; opts.scene.add(group);
-  const clock = uniform(0), drySeconds = uniform(120);
+  const clock = uniform(0);
   // the paint overlays are world space under `group`, which stays at the identity (never moved or parented)
   const paint: BloodPaintView | null = opts.paint
     ? createBloodPaintView({ parent: group, renderer: opts.renderer, clock, lightsFor: opts.lightsFor,
       initialLayers: typeof opts.paint === 'object' ? opts.paint.initialLayers : undefined })
     : null;
   let landings = 0;
+  // floor landings waiting for the stamp budget, oldest first from `head`
+  const queue: (Landed | undefined)[] = [];
+  let head = 0, stampMsLastFrame = 0;
+  const now = opts.now ?? (() => performance.now());
   const materials = new Map<number, THREE.MeshStandardNodeMaterial>();
   let built = false, revision = -1, vertices = 0, clipped = 0;
   const cached = new Map<number, { signature: string; soup: DecalSoup }>();
@@ -100,9 +116,9 @@ export function createSurfaceBloodView(opts: {
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     m.name = 'surface-blood-wetness';
     const data = attribute('stainData', 'vec4');
-    const colour = vec4(surfaceFn({ p: uv(), data, clock, drySeconds }) as never);
+    const colour = vec4(surfaceFn({ p: uv(), data }) as never);
     m.colorNode = colour;
-    m.roughnessNode = float(roughFn({ data, clock, drySeconds }) as never);
+    m.roughnessNode = float(roughFn({ data }) as never);
     m.normalNode = transformNormalToView(normalFn({ p: uv(), data, n: normalLocal, tangent: attribute('stainTangent', 'vec3') }));
     m.outputNode = finishFn({ lit: output });
     m.lightsNode = opts.lightsFor(receiver);
@@ -147,20 +163,48 @@ export function createSurfaceBloodView(opts: {
       r.decal.visible = r.decal.geometry.getAttribute('position').count > 0 && r.mesh.visible;
     }
   }
+  /** Today's geometry stain for a landing (walls, other, paint off, or a stamp the paint refused). */
+  function stain(hit: SurfaceHit, d: Drop): void {
+    const r = receivers[hit.receiver]; if (!r) return;
+    const at = fromV.fromArray(hit.pos).applyMatrix4(r.inverse).toArray() as unknown as Vec3;
+    const normal = normalV.fromArray(hit.normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(r.inverse)).normalize().toArray() as unknown as Vec3;
+    // Linear velocity transformed without normalising away impact speed.
+    const velocity = toV.fromArray(d.vel).applyMatrix3(new THREE.Matrix3().setFromMatrix4(r.inverse)).toArray() as unknown as Vec3;
+    depositStain(state, { ...hit, pos: at, normal }, velocity, d.size, view.look);
+  }
+  /** Stamp queued floor landings, oldest first, until the budget is spent (always at least one). A stamp the paint
+   *  refuses (tile budget full, or no texel written) becomes a stain, as it did when stamping was immediate. */
+  function drain(): void {
+    stampMsLastFrame = 0;
+    if (!paint || head >= queue.length) return;
+    const t0 = now();
+    while (head < queue.length) {
+      const q = queue[head]!; queue[head++] = undefined;
+      // stamped at this frame's clock, so its 0.25 s fade-in starts when it is drawn
+      if (!paint.stamp(q.stamp, state.clock)) stain(q.hit, q.d);
+      if (now() - t0 >= view.stampBudgetMs) break;
+    }
+    stampMsLastFrame = now() - t0;
+    if (head >= queue.length) { queue.length = 0; head = 0; }
+    else if (head >= 256 && head * 2 >= queue.length) { queue.splice(0, head); head = 0; }
+  }
   const panel = document.createElement('details');
   panel.style.cssText = 'position:fixed;left:12px;bottom:85px;z-index:30;background:#171416e8;color:#ddd;padding:8px 10px;font:12px monospace;border:1px solid #653039;max-width:245px';
   panel.innerHTML = '<summary>Surface blood · candidate</summary><label style="display:block;margin:8px 0"><input type="checkbox"> Persistent stains</label><label>Look <select><option value="auto">Impact-driven</option><option value="wet">Wet splatter</option><option value="dry">Dry stain</option><option value="smear">Smear</option></select></label><div style="margin-top:8px"><button>Clear stains</button></div>';
   document.body.append(panel);
   const checkbox = panel.querySelector('input')!, select = panel.querySelector('select')!;
   const view: SurfaceBloodView = {
-    enabled: false, look: 'auto', group, paint,
+    enabled: false, look: 'auto', group, paint, stampBudgetMs: opts.stampBudgetMs ?? 1,
     setPaint(on) { paint?.setEnabled(on); }, // the group's own visibility still hides it when decals are off
     setEnabled(on) {
       view.enabled = on; checkbox.checked = on;
       if (on) build(); group.visible = on;
     },
     setLook(look) { view.look = look; select.value = look; },
-    clear() { clearStains(state); clock.value = state.clock; cached.clear(); paint?.clear(); landings = 0; view.sync(); },
+    clear() {
+      clearStains(state); clock.value = state.clock; cached.clear(); paint?.clear(); landings = 0;
+      queue.length = 0; head = 0; view.sync();
+    },
     advance(dt) {
       if (view.enabled) { state.clock += Math.max(0, dt); clock.value = state.clock; transforms(); }
     },
@@ -181,23 +225,18 @@ export function createSurfaceBloodView(opts: {
     },
     deposit(hit, d) {
       if (paint?.enabled) {
-        // Blood paint (phase A): floors are thinned and baked, ceilings dropped; walls and 'other' keep today's
-        // stains untouched (no thinning), so the kind is decided before the spatter rules run.
+        // Blood paint: floor landings are queued for the stamp budget (sync), every one of them; ceilings are
+        // dropped; walls and 'other' keep today's stains, so the kind is decided before the spatter rules run.
         const kind = surfaceKind(hit.normal);
         if (kind === 'ceiling') return;
         if (kind === 'floor') {
-          const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++);
-          if (!stamp) return; // thinned
-          // false: the tile budget is full or no texel was written; keep the landing as a stain, not lose it
-          if (paint.stamp(stamp, state.clock)) return;
+          const look = view.look === 'wet' || view.look === 'smear' ? view.look : undefined;
+          const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++, undefined, look);
+          queue.push({ stamp, hit, d });
+          return;
         }
       }
-      const r = receivers[hit.receiver]; if (!r) return;
-      const at = fromV.fromArray(hit.pos).applyMatrix4(r.inverse).toArray() as unknown as Vec3;
-      const normal = normalV.fromArray(hit.normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(r.inverse)).normalize().toArray() as unknown as Vec3;
-      // Linear velocity transformed without normalising away impact speed.
-      const velocity = toV.fromArray(d.vel).applyMatrix3(new THREE.Matrix3().setFromMatrix4(r.inverse)).toArray() as unknown as Vec3;
-      depositStain(state, { ...hit, pos: at, normal }, velocity, d.size, view.look);
+      stain(hit, d);
     },
     burst(from, to, count = 24) {
       if (!view.enabled || ![...from, ...to].every(Number.isFinite)) return false;
@@ -215,7 +254,8 @@ export function createSurfaceBloodView(opts: {
       return true;
     },
     sync() {
-      paint?.sync(); // every frame, before the stains' revision check
+      drain(); // stamps first (a refused one adds a stain), then the paint uploads, every frame
+      paint?.sync();
       if (!built || revision === state.revision) return;
       revision = state.revision; vertices = 0; clipped = 0;
       const ids = new Set(state.stains.map(s => s.id)); for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id);
@@ -238,7 +278,7 @@ export function createSurfaceBloodView(opts: {
     },
     stats: () => ({ enabled: view.enabled, stains: state.stains.length, vertices, receivers: receivers.length,
       triangles: receivers.reduce((n, r) => n + r.index.triangles, 0), merged: state.merged, evicted: state.evicted, clipped, clock: state.clock, look: view.look,
-      paint: paint?.stats() ?? null }),
+      paint: paint ? { ...paint.stats(), queued: queue.length - head, stampMsLastFrame: Math.round(stampMsLastFrame * 100) / 100 } : null }),
     snapshot: () => state.stains.map(d => {
       const r = receivers[d.receiver]!;
       return { id: d.id, receiver: r.mesh.name, pos: new THREE.Vector3().fromArray(d.pos).applyMatrix4(r.mesh.matrixWorld).toArray() as unknown as Vec3,
