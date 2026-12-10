@@ -4,7 +4,7 @@
 // The look is WGSL (blood-paint.wgsl.ts); the logic is blood-paint.ts / blood-spatter.ts.
 import * as THREE from 'three/webgpu';
 import { attribute, float, normalLocal, output, texture, transformNormalToView, uniform, uniformArray, uv, vec2, vec4, wgslFn } from 'three/tsl';
-import { clearPaint, createPaintStore, emptyOverlay, paintStamp, takeChanges, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
+import { PAINT, clearPaint, createPaintStore, emptyOverlay, paintStamp, takeChanges, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
 import type { Stamp } from '../blood-spatter';
 import { indexTriangles, type TriangleIndex } from '../blood-surface';
 import { BP_NORMAL_WGSL, BP_ROUGHNESS_WGSL, BP_SHADE_WGSL } from './blood-paint.wgsl';
@@ -54,8 +54,14 @@ export function createBloodPaintView(opts: {
   parent: THREE.Group; renderer: THREE.WebGPURenderer; clock: ReturnType<typeof uniform>;
   lightsFor(mesh: THREE.Mesh): THREE.MeshStandardNodeMaterial['lightsNode'];
   initialLayers?: number; drySeconds?: number;
+  /** Tile budget (default PAINT.maxTiles); clamped to the device's maxTextureArrayLayers when there is a device. */
+  maxTiles?: number;
 }): BloodPaintView {
-  const store = createPaintStore({ initialLayers: opts.initialLayers });
+  // a texture array deeper than the device allows fails validation (WebGPU's default is 256 layers; lab-renderer
+  // asks for up to 1,024). No device (tests): no clamp.
+  const device = (opts.renderer as unknown as { backend?: { device?: { limits?: { maxTextureArrayLayers?: number } } } }).backend?.device;
+  const maxTiles = Math.min(opts.maxTiles ?? PAINT.maxTiles, device ? device.limits?.maxTextureArrayLayers ?? 256 : Infinity);
+  const store = createPaintStore({ initialLayers: opts.initialLayers, maxTiles });
   let tex = makeTexture(store);
   // every sample below is a clone whose referenceNode is this node (TextureNode.sample / .depth, r187), so
   // setting paintTex.value after growth rebinds all of them (NodeSampledTexture.update compares by identity)
@@ -65,6 +71,13 @@ export function createBloodPaintView(opts: {
   const receivers: PaintReceiver[] = [];
   const rooms = new Map<number, RoomOverlay>();
   let dirtyLastFrame = 0, uploadBytesLastFrame = 0, stampMs = 0, overlayVertices = 0;
+  /** Set by clear(): the next upload is the whole texture, so no layer updates may narrow it. */
+  let fullUploadPending = false;
+
+  /** A new texture over the store's current texels (after growth; the store's buffer is replaced when it grows). */
+  function swapTexture(): void {
+    const old = tex; tex = makeTexture(store); paintTex.value = tex; old.dispose();
+  }
 
   function material(receiver: THREE.Mesh): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0,
@@ -86,6 +99,8 @@ export function createBloodPaintView(opts: {
   function room(r: PaintReceiver): RoomOverlay {
     let o = rooms.get(r.room);
     if (!o) {
+      // vertices are world space (tileOverlay works on world-space receiver soups) and matrixAutoUpdate is off:
+      // the parent group must keep an identity world matrix
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material(r.mesh));
       mesh.name = `blood-paint:room-${r.room}`; mesh.frustumCulled = false; mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false; mesh.receiveShadow = r.mesh.receiveShadow; mesh.visible = false;
@@ -94,19 +109,18 @@ export function createBloodPaintView(opts: {
     }
     return o;
   }
-  function addTile(t: Tile): void {
+  /** Add one receiver's clipped triangles under a tile to its room overlay (rebuilt on the next sync). */
+  function overlayTile(r: PaintReceiver, t: Tile): void {
     const T = store.tileSize, o = t.frame.origin;
-    for (const r of receivers) {
-      if (o[0] > r.max.x || o[0] + T < r.min.x || o[2] > r.max.z || o[2] + T < r.min.z
-        || o[1] > r.max.y + 0.03 || o[1] < r.min.y - 0.03) continue;
-      const soup = emptyOverlay();
-      tileOverlay(r.world, t.frame, T, soup);
-      if (!soup.positions.length) continue;
-      const ro = room(r), prev = ro.tiles.get(t.layer);
-      if (prev) for (const k of ['positions', 'normals', 'uvs', 'tangents'] as const) prev[k].push(...soup[k]);
-      else ro.tiles.set(t.layer, soup);
-      ro.stale = true;
-    }
+    if (o[0] > r.max.x || o[0] + T < r.min.x || o[2] > r.max.z || o[2] + T < r.min.z
+      || o[1] > r.max.y + 0.03 || o[1] < r.min.y - 0.03) return;
+    const soup = emptyOverlay();
+    tileOverlay(r.world, t.frame, T, soup);
+    if (!soup.positions.length) return;
+    const ro = room(r), prev = ro.tiles.get(t.layer);
+    if (prev) for (const k of ['positions', 'normals', 'uvs', 'tangents'] as const) prev[k].push(...soup[k]);
+    else ro.tiles.set(t.layer, soup);
+    ro.stale = true;
   }
   function rebuild(o: RoomOverlay): void {
     const pos: number[] = [], nor: number[] = [], uvs: number[] = [], tan: number[] = [], lay: number[] = [];
@@ -129,8 +143,11 @@ export function createBloodPaintView(opts: {
     enabled: true,
     addReceiver(mesh, world, roomId) {
       const index = indexTriangles(world);
-      receivers.push({ mesh, world: index, room: roomId,
-        min: new THREE.Vector3().fromArray(index.root.min), max: new THREE.Vector3().fromArray(index.root.max) });
+      const r: PaintReceiver = { mesh, world: index, room: roomId,
+        min: new THREE.Vector3().fromArray(index.root.min), max: new THREE.Vector3().fromArray(index.root.max) };
+      receivers.push(r);
+      room(r); // its overlay and material now, hidden and empty, so precompile warms every room
+      for (const t of store.byLayer) overlayTile(r, t); // tiles painted before this receiver came
     },
     stamp(s, clock) {
       const t0 = performance.now();
@@ -142,16 +159,20 @@ export function createBloodPaintView(opts: {
       const c = takeChanges(store);
       dirtyLastFrame = c.dirty.length;
       for (const layer of c.dirty) bases.array[layer] = store.base[layer]!;
-      if (c.grew) {
-        // a new texture uploads every layer on first use; adding layer updates to it would upload only those
-        const old = tex; tex = makeTexture(store); paintTex.value = tex; old.dispose();
+      // after growth the store's texels are a new buffer: the texture must follow even if a clear() reset `grew`.
+      // A new texture uploads every layer on first use; adding layer updates to it would upload only those.
+      if (c.grew || tex.image.data !== store.texels) {
+        swapTexture();
         uploadBytesLastFrame = store.texels.byteLength;
+      } else if (fullUploadPending) {
+        uploadBytesLastFrame = store.texels.byteLength; // clear() asked for it; this frame's layers are in it
       } else if (c.dirty.length) {
         for (const layer of c.dirty) tex.addLayerUpdate(layer);
         tex.needsUpdate = true;
         uploadBytesLastFrame = c.dirty.length * store.res * store.res * 2;
       } else uploadBytesLastFrame = 0;
-      for (const t of c.added) addTile(t);
+      fullUploadPending = false;
+      for (const t of c.added) for (const r of receivers) overlayTile(r, t);
       overlayVertices = 0;
       for (const o of rooms.values()) { if (o.stale) rebuild(o); overlayVertices += vertexCount(o.mesh); }
     },
@@ -159,7 +180,9 @@ export function createBloodPaintView(opts: {
       clearPaint(store);
       for (const o of rooms.values()) { o.tiles.clear(); o.stale = true; }
       // the whole (now zero) texture: drop layer updates not yet uploaded, or only those layers would go
-      tex.clearLayerUpdates(); tex.needsUpdate = true;
+      if (tex.image.data !== store.texels) swapTexture();
+      else { tex.clearLayerUpdates(); tex.needsUpdate = true; }
+      fullUploadPending = true;
       stampMs = 0;
     },
     setEnabled(on) {
@@ -174,7 +197,6 @@ export function createBloodPaintView(opts: {
       stampMs: Math.round(stampMs * 100) / 100,
     }),
     async precompile(camera) {
-      if (!rooms.size && receivers.length) room(receivers[0]!); // at least one material to warm
       const warm = new THREE.Scene();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], 3));
@@ -182,7 +204,7 @@ export function createBloodPaintView(opts: {
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
       g.setAttribute('paintTangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
       g.setAttribute('paintLayer', new THREE.Float32BufferAttribute([0, 0, 0], 1));
-      for (const o of rooms.values()) { const m = new THREE.Mesh(g, o.mesh.material); m.receiveShadow = true; warm.add(m); }
+      for (const o of rooms.values()) { const m = new THREE.Mesh(g, o.mesh.material); m.receiveShadow = o.mesh.receiveShadow; warm.add(m); }
       try { await opts.renderer.compileAsync(warm, camera); } finally { g.dispose(); }
     },
     dispose() {
