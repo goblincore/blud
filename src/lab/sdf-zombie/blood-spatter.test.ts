@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FLOOR_MIN_NY, SPATTER, mergeSpatter, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
 import { dot, len } from './vec';
 
-const floorHit = (vel: [number, number, number], size = 0.05, burst = false): Landing =>
+/** A landing; the default size is a big drop (over bigDrop), which always stamps, so shape tests are not thinned. */
+const floorHit = (vel: [number, number, number], size = 0.2, burst = false): Landing =>
   ({ pos: [0.2, 0, 0.3], normal: [0, 1, 0], vel, size, burst });
 
 describe('surface kind', () => {
@@ -19,12 +20,16 @@ describe('surface kind', () => {
 });
 
 describe('who stamps', () => {
-  it('burst pieces and big drops always stamp; about a third of small drops do', () => {
+  it('burst pieces and big drops always stamp; smallShare (0.3) of the rest do', () => {
+    expect(SPATTER.bigDrop).toBe(0.16); expect(SPATTER.smallShare).toBe(0.3);
     expect(spatterStamp(floorHit([0, -3, 0], 0.01, true), 7)).not.toBeNull();
     expect(spatterStamp(floorHit([0, -3, 0], SPATTER.bigDrop), 7)).not.toBeNull();
-    let kept = 0;
-    for (let n = 0; n < 3000; n++) if (spatterStamp(floorHit([0, -3, 0], 0.03), n)) kept++;
-    expect(kept).toBeGreaterThan(900); expect(kept).toBeLessThan(1100);
+    // the game's wound drops (0.05..0.18 m) are mostly under bigDrop: they stamp by the share
+    for (const size of [0.03, 0.1]) {
+      let kept = 0;
+      for (let n = 0; n < 3000; n++) if (spatterStamp(floorHit([0, -3, 0], size), n)) kept++;
+      expect(kept).toBeGreaterThan(800); expect(kept).toBeLessThan(1000);
+    }
   });
   it('is deterministic per landing number', () => {
     expect(spatterStamp(floorHit([1, -3, 0], 0.03), 42)).toEqual(spatterStamp(floorHit([1, -3, 0], 0.03), 42));

@@ -17,9 +17,12 @@ export interface Stamp {
   seed: number;
 }
 
-/** Tuning; mutable so `__sdfGame.setSpatter` can retune it live in phase A. */
+/** Tuning; mutable so `__sdfGame.setSpatter` can retune it live in phase A.
+ *  bigDrop / smallShare retuned in the phase A look check (docs/dev-notes/2026-12-09-blood-paint/NOTES.md): the game's
+ *  wound drops are 0.05..0.18 m, so the spec's 0.045 made every one of them stamp (52 a slug, 109 a volley in 3 s);
+ *  0.16 and 0.3 give 18 and 29, inside the spec's 12..25 and 20..40. */
 export const SPATTER = {
-  bigDrop: 0.045, smallShare: 1 / 3,
+  bigDrop: 0.16, smallShare: 0.3,
   sizeMul: 0.8, dropRadius: [0.01, 0.06] as [number, number],
   burstMul: 1.2, burstRadius: [0.02, 0.1] as [number, number],
   streakSpeed: 1.5, streakRatio: 1.2, streakPerSpeed: 0.5, maxStreak: 8, burstMinStreak: 2,
