@@ -58,9 +58,10 @@ export function createBloodPaintView(opts: {
   maxTiles?: number;
 }): BloodPaintView {
   // a texture array deeper than the device allows fails validation (WebGPU's default is 256 layers; lab-renderer
-  // asks for up to 1,024). No device (tests): no clamp.
-  const device = (opts.renderer as unknown as { backend?: { device?: { limits?: { maxTextureArrayLayers?: number } } } }).backend?.device;
-  const maxTiles = Math.min(opts.maxTiles ?? PAINT.maxTiles, device ? device.limits?.maxTextureArrayLayers ?? 256 : Infinity);
+  // asks for up to 1,024). A backend with no device yet: the WebGPU default. No backend (test stubs): no clamp.
+  const backend = (opts.renderer as unknown as { backend?: { device?: { limits?: { maxTextureArrayLayers?: number } } } }).backend;
+  const layerCap = backend ? backend.device?.limits?.maxTextureArrayLayers ?? 256 : Infinity;
+  const maxTiles = Math.min(opts.maxTiles ?? PAINT.maxTiles, layerCap);
   const store = createPaintStore({ initialLayers: opts.initialLayers, maxTiles });
   let tex = makeTexture(store);
   // every sample below is a clone whose referenceNode is this node (TextureNode.sample / .depth, r187), so
@@ -147,7 +148,9 @@ export function createBloodPaintView(opts: {
         min: new THREE.Vector3().fromArray(index.root.min), max: new THREE.Vector3().fromArray(index.root.max) };
       receivers.push(r);
       room(r); // its overlay and material now, hidden and empty, so precompile warms every room
-      for (const t of store.byLayer) overlayTile(r, t); // tiles painted before this receiver came
+      // tiles painted before this receiver came; those still in store.added get theirs from the next sync
+      const pending = new Set(store.added);
+      for (const t of store.byLayer) if (!pending.has(t)) overlayTile(r, t);
     },
     stamp(s, clock) {
       const t0 = performance.now();
@@ -165,7 +168,10 @@ export function createBloodPaintView(opts: {
         swapTexture();
         uploadBytesLastFrame = store.texels.byteLength;
       } else if (fullUploadPending) {
-        uploadBytesLastFrame = store.texels.byteLength; // clear() asked for it; this frame's layers are in it
+        // clear() asked for it; this frame's layers are in it. Flag it again: a render since clear() may already
+        // have taken clear()'s upload, and this frame's layers must still go (no layer updates: all of it)
+        tex.needsUpdate = true;
+        uploadBytesLastFrame = store.texels.byteLength;
       } else if (c.dirty.length) {
         for (const layer of c.dirty) tex.addLayerUpdate(layer);
         tex.needsUpdate = true;

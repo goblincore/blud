@@ -95,4 +95,35 @@ describe('blood paint view', () => {
     const room3 = parent.children.find(c => c.name === 'blood-paint:room-3')!;
     expect(vertices(room3)).toBeGreaterThan(0); expect(room3.visible).toBe(true);
   });
+  it('overlays a tile still pending once when a receiver arrives between the stamp and sync', () => {
+    const late = floorSoup(2);
+    const a = fixture();
+    a.view.stamp(floorStamp(0.25, 0.25), 0); a.view.addReceiver(late.mesh, late.world, 3); a.view.sync();
+    const b = fixture();
+    b.view.addReceiver(late.mesh, late.world, 3); b.view.stamp(floorStamp(0.25, 0.25), 0); b.view.sync();
+    expect(a.view.stats().overlayVertices).toBe(b.view.stats().overlayVertices);
+  });
+  it('still uploads after clear when a render took the pending full upload before the next sync', () => {
+    const { view } = fixture();
+    view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
+    view.clear();
+    view.texture().clearLayerUpdates(); // a render uploaded the cleared texture
+    const version = view.texture().version;
+    view.stamp(floorStamp(0.25, 0.25), 1); view.sync();
+    expect(view.texture().version).toBeGreaterThan(version);
+  });
+  it('clamps maxTiles to the device texture array layers, and to 256 with a backend but no device yet', () => {
+    const parent = new THREE.Group(), floor = floorSoup(8);
+    const make = (renderer: unknown) => {
+      const view = createBloodPaintView({ parent, renderer: renderer as THREE.WebGPURenderer, clock: uniform(0), lightsFor: () => null, initialLayers: 1 });
+      view.addReceiver(floor.mesh, floor.world, 1);
+      return view;
+    };
+    const small = make({ backend: { device: { limits: { maxTextureArrayLayers: 2 } } } });
+    for (let i = 0; i < 4; i++) small.stamp(floorStamp(i + 0.25, 0.25), 0);
+    small.sync();
+    expect(small.stats().tiles).toBe(2); expect(small.stats().maxTiles).toBe(2);
+    expect(make({ backend: {} }).stats().maxTiles).toBe(256);
+    expect(make({}).stats().maxTiles).toBe(1024);
+  });
 });

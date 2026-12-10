@@ -237,8 +237,9 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
           s.texels[k] = blendThickness(old, add);
           // fresh paint on clean floor is wet however faint (and fades in); a weak add over old paint must not
           // re-wet it; a strong one re-wets it with an age >= 0, so it does not fade in again
+          // (paint still fading in, a later G, keeps its fade)
           if (old === 0) s.texels[k + 1] = g;
-          else if (add >= PAINT.wetThreshold) s.texels[k + 1] = gOver;
+          else if (add >= PAINT.wetThreshold) s.texels[k + 1] = Math.max(s.texels[k + 1]!, gOver);
           s.texelWrites++;
         }
       }

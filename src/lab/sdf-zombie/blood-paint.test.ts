@@ -235,6 +235,14 @@ describe('repainting', () => {
     const clean = wetAge(s, 0, s.texels[fresh + 1]!, 10.13)!;
     expect(clean).toBeLessThanOrEqual(0); expect(clean).toBeGreaterThan(-PAINT.timeStep);
   });
+  it('keeps the fade of paint still fading in when a second stamp lands on it in the same frame', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp({ pos: [0.1, 0, 0.45] }), 0.1);               // the tile, base 0.1, painted elsewhere
+    paintStamp(s, stamp(), 10.13); paintStamp(s, stamp(), 10.13);     // clean floor, twice in one frame
+    const centre = texel(s, 0, 64, 64);
+    const age = wetAge(s, 0, s.texels[centre + 1]!, 10.13)!;
+    expect(age).toBeLessThanOrEqual(0); expect(age).toBeGreaterThan(-PAINT.timeStep);
+  });
 });
 
 describe('tile overlay', () => {
