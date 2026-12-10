@@ -1,6 +1,7 @@
 // Blood paint shading (spec part 3). `paint` is the sampled RG8 tile: r thickness 0..1, g wet time
 // (g x 255: 0 = dry, else seconds after `base` in 0.25 s steps). Filtering blends g between texels; a filtered g
-// below 1 is an edge toward a dry texel and counts as dry in proportion.
+// below 1 is an edge toward a dry texel and counts as dry in proportion. Fresh paint fades in over up to 0.25 s;
+// repainted texels do not fade (blood-paint.ts encodes them with age >= 0).
 export const BP_SHADE_WGSL = /* wgsl */ `fn bpShade(paint: vec4<f32>, base: f32, clock: f32, drySeconds: f32) -> vec4<f32> {
   let thick = paint.r;
   let g = paint.g * 255.0;

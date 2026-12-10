@@ -222,6 +222,21 @@ describe('painting', () => {
   });
 });
 
+describe('repainting', () => {
+  it('rounds wet time down on texels that already have paint (no fade-in blink), up on clean floor', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp(), 0.1);                                      // tile base 0.1
+    paintStamp(s, stamp(), 10.13);                                    // the same spot, 10 s later
+    paintStamp(s, stamp({ pos: [0.1, 0, 0.45] }), 10.13);             // clean floor in the same tile
+    const centre = texel(s, 0, 64, 64), fresh = texel(s, 0, 25, 115);
+    expect(s.texels[centre]).toBeGreaterThan(0); expect(s.texels[fresh]).toBeGreaterThan(0);
+    const repainted = wetAge(s, 0, s.texels[centre + 1]!, 10.13)!;
+    expect(repainted).toBeGreaterThanOrEqual(0); expect(repainted).toBeLessThan(PAINT.timeStep);
+    const clean = wetAge(s, 0, s.texels[fresh + 1]!, 10.13)!;
+    expect(clean).toBeLessThanOrEqual(0); expect(clean).toBeGreaterThan(-PAINT.timeStep);
+  });
+});
+
 describe('tile overlay', () => {
   const floor = [-2, 0, -2, -2, 0, 2, 2, 0, 2, -2, 0, -2, 2, 0, 2, 2, 0, -2];
   const ledge = floor.map((x, k) => (k % 3 === 1 ? 0.4 : x));

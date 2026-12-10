@@ -87,10 +87,13 @@ export function rebaseTile(s: PaintStore, layer: number, clock: number): void {
   s.dirty.add(layer);
 }
 
-/** The G value for blood landing now on this layer (1..255), rebasing the tile first if it must. */
-export function encodeWet(s: PaintStore, layer: number, clock: number): number {
+/** The G value for blood landing now on this layer (1..255), rebasing the tile first if it must. Fresh paint
+ *  (`repaint` false) rounds up, so its age starts just under 0 and the shader fades it in; paint over paint
+ *  (`repaint` true) rounds down, so its age is already >= 0 and old blood does not blink out. */
+export function encodeWet(s: PaintStore, layer: number, clock: number, repaint = false): number {
   if (clock - s.base[layer]! > PAINT.rebaseAfter) rebaseTile(s, layer, clock);
-  const steps = Math.ceil((clock - s.base[layer]!) / PAINT.timeStep - 1e-9);
+  const x = (clock - s.base[layer]!) / PAINT.timeStep;
+  const steps = repaint ? Math.floor(x) : Math.ceil(x - 1e-9);
   return Math.min(255, Math.max(1, steps));
 }
 
@@ -212,7 +215,7 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
       const x0 = i * T, z0 = j * T;
       const tx0 = Math.max(0, Math.floor(((minX - x0) / T) * res)), tx1 = Math.min(res - 1, Math.floor(((maxX - x0) / T) * res));
       const tz0 = Math.max(0, Math.floor(((minZ - z0) / T) * res)), tz1 = Math.min(res - 1, Math.floor(((maxZ - z0) / T) * res));
-      let tile: Tile | null | undefined, g = 0, rowBase = 0;
+      let tile: Tile | null | undefined, g = 0, gOver = 0, rowBase = 0;
       for (let tz = tz0; tz <= tz1 && tile !== null; tz++) {
         const wz = z0 + ((tz + 0.5) / res) * T - pz;
         for (let tx = tx0; tx <= tx1; tx++) {
@@ -226,13 +229,16 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
             // made on the first texel that gets paint, so a corner of the bounds costs no tile
             tile = floorTileFor(s, i, j, py, clock);
             if (tile === null) break;
-            tile.lastPainted = clock; g = encodeWet(s, tile.layer, clock); rowBase = tile.layer * res * res;
+            tile.lastPainted = clock; g = encodeWet(s, tile.layer, clock); gOver = encodeWet(s, tile.layer, clock, true);
+            rowBase = tile.layer * res * res;
             s.dirty.add(tile.layer);
           }
           const k = (rowBase + tz * res + tx) * 2, old = s.texels[k]!;
           s.texels[k] = blendThickness(old, add);
-          // fresh paint on clean floor is wet however faint; a weak add over old paint must not re-wet it
-          if (add >= PAINT.wetThreshold || old === 0) s.texels[k + 1] = g;
+          // fresh paint on clean floor is wet however faint (and fades in); a weak add over old paint must not
+          // re-wet it; a strong one re-wets it with an age >= 0, so it does not fade in again
+          if (old === 0) s.texels[k + 1] = g;
+          else if (add >= PAINT.wetThreshold) s.texels[k + 1] = gOver;
           s.texelWrites++;
         }
       }
