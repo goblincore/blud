@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, blendThickness, paintStamp, tileOverlay, emptyOverlay } from './blood-paint';
-import { maskSprite, sampleSprite } from './blood-paint-mask';
+import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, blendThickness, paintStamp, tileOverlay, emptyOverlay, warmPaint } from './blood-paint';
+import { MASK_BANK, maskBankSize, maskSprite, sampleSprite } from './blood-paint-mask';
 import { indexTriangles } from './blood-surface';
 import type { Stamp } from './blood-spatter';
 
@@ -294,5 +294,13 @@ describe('tile overlay', () => {
     const out = emptyOverlay();
     tileOverlay(indexTriangles(new Float32Array(ledge)), floorFrame([0.1, 0, 0.1]), PAINT.tile, out);
     expect(out.positions.length).toBe(0);
+  });
+});
+
+describe('warmPaint', () => {
+  it('builds the whole sprite bank and touches no store but its own', () => {
+    warmPaint();
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    expect(createPaintStore().tiles.size).toBe(0);
   });
 });

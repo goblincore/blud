@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MASK_BANK, MASK_REACH, bucketSeed, maskBankSize, maskSprite, maskValue, rasteriseMask, sampleSprite, sbHash, sbMask, sbThickness } from './blood-paint-mask';
+import { MASK_BANK, MASK_REACH, bucketSeed, maskBankSize, warmMaskBank, maskSprite, maskValue, rasteriseMask, sampleSprite, sbHash, sbMask, sbThickness } from './blood-paint-mask';
 
 const ss = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
@@ -64,6 +64,14 @@ describe('the sprite bank', () => {
     expect(maskSprite(0.401, 'smear')).not.toBe(a);
     expect(maskBankSize()).toBeLessThanOrEqual(before + 2);
     expect(a.data.length).toBe(MASK_BANK.size ** 2);
+  });
+  it('warmMaskBank builds every sprite up front, so stamping never rasterises after it', () => {
+    warmMaskBank();
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    for (let k = 0; k < 200; k++) { maskSprite((k * 0.6180339) % 1, k % 2 ? 'wet' : 'smear'); }
+    maskSprite(0, 'wet'); maskSprite(0.99999, 'smear');
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    warmMaskBank(); expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
   });
   it('rasterises exactly maskValue at the texel centres', () => {
     for (const look of ['wet', 'smear'] as const) for (const seed of [0.03, 0.47, 0.97]) {

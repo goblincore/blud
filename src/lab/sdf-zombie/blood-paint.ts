@@ -5,7 +5,7 @@
 // which only drives the fade-in: paint never dries.
 import type { Vec3 } from './types';
 import { FLOOR_MIN_NY, type Stamp } from './blood-spatter';
-import { MASK_REACH, maskSprite, sampleSprite } from './blood-paint-mask';
+import { MASK_REACH, maskSprite, sampleSprite, warmMaskBank } from './blood-paint-mask';
 import { clipPolygon, queryTriangles, type TriangleIndex } from './blood-surface';
 import { add, cross, dot, len, normalize, scale, sub } from './vec';
 
@@ -200,6 +200,22 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
   if (writes === 0) return false;
   s.stamps++;
   return true;
+}
+
+/** Ready stamping before play: every brush sprite (warmMaskBank), then WARM_STAMPS stamps of both looks and four
+ *  sizes into a scratch store so the engine has compiled paintStamp. Scratch bench (Node 22, fix after revision 1;
+ *  the paint store allocated first, as in the game): no warm-up, the first stamp took ~15 ms and the next few 5 to
+ *  6 ms; sprites only, the first few 4.5 to 5.5 ms; sprites and 48 stamps, no stamp of the first slug over 2 ms and
+ *  steady state ~0.3 ms a stamp. Costs ~100 to 150 ms in all, inside precompile(). */
+export const WARM_STAMPS = 48;
+export function warmPaint(): void {
+  warmMaskBank();
+  const s = createPaintStore({ initialLayers: 16, maxTiles: 16 });
+  for (let k = 0; k < WARM_STAMPS; k++) {
+    const r = 0.075 + (k % 4) * 0.08, look = k % 2 ? 'smear' as const : 'wet' as const, a = k * 2.4;
+    paintStamp(s, { pos: [0.75, 0, 0.75], normal: [0, 1, 0], kind: 'floor', dir: [Math.cos(a), 0, Math.sin(a)],
+      width: r * (look === 'smear' ? 2.4 : 1.15), height: r, look, seed: (k * 0.618) % 1 }, k * 0.1);
+  }
 }
 
 export interface OverlaySoup { positions: number[]; normals: number[]; uvs: number[]; tangents: number[] }

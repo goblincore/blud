@@ -2,7 +2,8 @@
 // Spec docs/superpowers/specs/2026-12-09-blood-paint-design.md, "Revision 2026-12-10: bake the old look". A TypeScript
 // port of `sbMask` and the old thickness profile in webgpu/surface-blood.wgsl.ts, same hash and constants, plus a bank
 // of pre-rasterised sprites (one per seed bucket and look) that stamping samples instead of evaluating twelve
-// satellites per texel.
+// satellites per texel. Same formula as sbMask, but this runs in f64 where the shader ran f32 (the hash's
+// sin(x) x 43758 amplifies the difference), so a splat is not identical to the old stain of the same seed.
 //
 // Frame: p in [-1, 1]^2 is the old decal's uv, x along the stamp's dir over `width`, y across over `height`.
 import type { StampLook } from './blood-spatter';
@@ -121,6 +122,12 @@ export function maskSprite(seed: number, look: StampLook): MaskSprite {
     bank.set(key, sprite);
   }
   return sprite;
+}
+
+/** Rasterise every sprite now (16 buckets x 2 looks, ~60 ms all told), so stamping never builds one mid-game. The
+ *  paint view calls it from precompile(). */
+export function warmMaskBank(): void {
+  for (let b = 0; b < MASK_BANK.buckets; b++) for (const look of ['wet', 'smear'] as const) maskSprite((b + 0.5) / MASK_BANK.buckets, look);
 }
 
 /** How many sprites have been rasterised (the bank fills at first use). */

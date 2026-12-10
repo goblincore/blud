@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { createBloodSim } from '../blood-sim';
 import { createSurfaceBloodView } from './surface-blood-view';
+import { SBROUGHNESS_WGSL, SBSURFACE_WGSL } from './surface-blood.wgsl';
+import { BP_NORMAL_WGSL, BP_SHADE_WGSL } from './blood-paint.wgsl';
 
 describe('surface blood receiver bridge', () => {
   function fixture() {
@@ -123,6 +125,45 @@ describe('blood paint routing', () => {
     view.sync(); expect(view.stats().paint!.stamps).toBe(0); expect(view.stats().stains).toBe(0);
     view.dispose();
   });
+  it('a queue still over 48 after the budget drains the rest that frame, up to a hard 4 ms', () => {
+    let t = 0;
+    const view = paintFixture(true, { stampBudgetMs: 1, now: () => t });
+    const real = view.paint!.stamp.bind(view.paint!);
+    vi.spyOn(view.paint!, 'stamp').mockImplementation((s, c) => { t += 0.5; return real(s, c); });
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    for (let k = 0; k < 60; k++) view.deposit(hit, { vel: [0, -4, 0], size: 0.05 });
+    view.sync();
+    // 0.5 ms a stamp: the 1 ms budget takes 2, leaving 58 > 48, so it goes on to 4 ms: 8 in all
+    expect(view.stats().paint!.stamps).toBe(8); expect(view.stats().paint!.queued).toBe(52);
+    expect(view.stats().paint!.stampMsLastFrame).toBe(4);
+    view.sync(); expect(view.stats().paint!.queued).toBe(44);
+    view.sync(); expect(view.stats().paint!.queued).toBe(42); // at or under 48: the plain budget again
+    view.dispose();
+  });
+  it('turning paint off mid-queue sends the queued landings to stains, with the look they landed with', () => {
+    const view = paintFixture(true, { stampBudgetMs: 0 });
+    const hit = view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!;
+    view.setLook('smear');
+    for (let k = 0; k < 4; k++) view.deposit(view.sweep([k * 0.6, 1, 0.25], [k * 0.6, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    view.setLook('auto');
+    view.setPaint(false);
+    view.sync();
+    expect(view.stats().paint!.queued).toBe(0); expect(view.stats().paint!.stamps).toBe(0);
+    expect(view.stats().stains).toBe(4);
+    expect(view.snapshot().every(s => s.look === 'smear')).toBe(true);
+    expect(hit).not.toBeNull();
+    view.dispose();
+  });
+  it('a refused stamp\'s stain keeps the look it landed with', () => {
+    const view = paintFixture(true);
+    vi.spyOn(view.paint!, 'stamp').mockReturnValue(false);
+    view.setLook('smear');
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    view.setLook('wet');
+    view.sync();
+    expect(view.snapshot()[0]!.look).toBe('smear');
+    view.dispose();
+  });
   it('the panel\'s forced look reaches the stamp', () => {
     const view = paintFixture(true);
     const seen: string[] = [];
@@ -155,5 +196,19 @@ describe('blood paint routing', () => {
     view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.01 });
     expect(view.stats().stains).toBe(1); expect(view.stats().paint).toBeNull();
     view.dispose();
+  });
+});
+
+describe('no drying', () => {
+  it('the old stain shading has no clock: it never dries', () => {
+    expect(SBSURFACE_WGSL).not.toMatch(/clock|drySeconds/);
+    expect(SBROUGHNESS_WGSL).not.toMatch(/clock|drySeconds/);
+  });
+  it('the paint shading has no drying term and no world-keyed waves (they tiled)', () => {
+    expect(BP_SHADE_WGSL).not.toMatch(/drySeconds|wetNow/);
+    expect(BP_NORMAL_WGSL).not.toMatch(/sin\(/);
+  });
+  it('paint coverage recovers the mask (R / 0.55), so the smear\'s 0.35 halo stays translucent', () => {
+    expect(BP_SHADE_WGSL).toContain('clamp(paint.r / 0.55, 0.0, 1.0)');
   });
 });

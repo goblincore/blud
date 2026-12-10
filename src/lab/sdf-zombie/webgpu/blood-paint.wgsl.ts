@@ -8,18 +8,18 @@ export const BP_SHADE_WGSL = /* wgsl */ `fn bpShade(paint: vec4<f32>, base: f32,
   let fadeIn = select(1.0, smoothstep(-0.25, 0.0, age), g >= 1.0);
   let thickness = clamp((paint.r - 0.55) / 0.45, 0.0, 1.0);
   let colour = vec3<f32>(0.32, 0.012, 0.023) * (0.7 + 0.3 * thickness);
-  return vec4<f32>(colour, smoothstep(0.03, 0.12, paint.r) * fadeIn);
+  // coverage is the mask, recovered: R = mask x (0.55 + 0.45 x thickness) and thickness is ~0 wherever the mask is
+  // partial (the rim, the smear's 0.35 halo, the fingers' 0.9), so R / 0.55 gives it back there and is 1 inside
+  return vec4<f32>(colour, clamp(paint.r / 0.55, 0.0, 1.0) * fadeIn);
 }`;
 
 /** The old wet stain's roughness (sbRoughness at wet = 1). */
 export const BP_ROUGHNESS = 0.19;
 
 // sbNormal's relief, rebuilt for a baked tile: the slope from R differences two texels apart along the tile's u and
-// v (dx, dy; the old shader took the mask's), plus its gentle waves keyed on world position (`w`, the floor's x and
-// z) in place of the stamp's frame, at the frequency they had on a ~0.25 m stain.
-export const BP_NORMAL_WGSL = /* wgsl */ `fn bpNormal(n: vec3<f32>, tangent: vec3<f32>, dx: f32, dy: f32, w: vec2<f32>) -> vec3<f32> {
+// v (dx, dy; the old shader took the mask's). sbNormal's gentle waves are left out: they ran per stain, and keyed on
+// world position in a baked tile they read as one aligned ripple tiled over every pool (revision 1 capture).
+export const BP_NORMAL_WGSL = /* wgsl */ `fn bpNormal(n: vec3<f32>, tangent: vec3<f32>, dx: f32, dy: f32) -> vec3<f32> {
   let bitangent = cross(tangent, n);
-  let waveX = sin(w.x * 52.0 + sin(w.y * 32.0)) * 0.055;
-  let waveY = sin(w.y * 44.0 + sin(w.x * 36.0)) * 0.055;
-  return normalize(n - tangent * (dx * 0.3 + waveX) - bitangent * (dy * 0.3 + waveY));
+  return normalize(n - tangent * dx * 0.35 - bitangent * dy * 0.35);
 }`;

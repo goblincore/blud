@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { createBloodPaintView } from './blood-paint-view';
+import { MASK_BANK, maskBankSize } from '../blood-paint-mask';
 import type { Stamp } from '../blood-spatter';
 
 const floorStamp = (x: number, z: number): Stamp => ({ pos: [x, 0, z], normal: [0, 1, 0], kind: 'floor', dir: [1, 0, 0],
@@ -120,6 +121,16 @@ describe('blood paint view', () => {
     const version = view.texture().version;
     view.stamp(floorStamp(0.25, 0.25), 1); view.sync();
     expect(view.texture().version).toBeGreaterThan(version);
+  });
+  it('precompile builds the whole brush sprite bank before play', async () => {
+    const parent = new THREE.Group();
+    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => {} } as unknown as THREE.WebGPURenderer,
+      clock: uniform(0), lightsFor: () => null });
+    await view.precompile(new THREE.PerspectiveCamera());
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    view.stamp(floorStamp(0.25, 0.25), 0);
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    view.dispose();
   });
   it('clamps maxTiles to the device texture array layers, and to 256 with a backend but no device yet', () => {
     const parent = new THREE.Group(), floor = floorSoup(8);

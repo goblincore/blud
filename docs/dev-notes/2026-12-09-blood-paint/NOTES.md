@@ -229,6 +229,21 @@ PNGs still on disk are from the first run.
   would fix the hitch.
 - The wall stain from 40 stacked drops at one spot is a dense, busy blob (old-stain behaviour, unchanged).
 
+### Fixes after the revision 1 review and capture
+
+- Coverage is the mask recovered, `clamp(R / 0.55)`, so the smear's 0.35 halo and the fingers' 0.9 stay translucent.
+- `sbNormal`'s waves are gone from the paint (keyed on world x, z they tiled as one aligned ripple); the R-gradient
+  relief is a little stronger (0.35, was 0.3) in their place.
+- `precompile()` calls `warmPaint()`: all 32 sprites and 48 scratch stamps, ~100 to 150 ms. Bench, paint store
+  allocated first as in the game: without it the first stamp took ~15 ms and the next few 5 to 6 ms; with it no stamp
+  of the first slug went over 2 ms. Steady state ~0.3 ms a stamp, p99 ~0.9 ms.
+- The queue: past the 1 ms budget, more than 48 waiting drains on, all of it if it can, to 4 ms. Paint turned off
+  mid-queue sends the queue to stains; a queued landing keeps the panel look it landed under.
+- The volley run's "60 s read as 47.9 s" is not a clock bug: `surfaceBloodStats().clock` advances by the world `dt`,
+  which the adrenaline rush a hit sets off scales to 0.55 for 30 s after the last hit (then a 1.8 s ramp back). The
+  capture's 1,800 frames were ~27 s of rush plus ~33 s of normal time. Boot with `adrenaline=0` (or step more frames)
+  for 60 s of blood time.
+
 ## Owner's verdict
 
 _(open)_

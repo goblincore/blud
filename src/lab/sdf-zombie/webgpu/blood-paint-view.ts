@@ -3,8 +3,8 @@
 // a new texture when the store grows), one overlay mesh per room drawn with that room's lights, and the uniforms.
 // The look is WGSL (blood-paint.wgsl.ts); the logic is blood-paint.ts / blood-paint-mask.ts / blood-spatter.ts.
 import * as THREE from 'three/webgpu';
-import { attribute, normalLocal, output, positionWorld, texture, transformNormalToView, uniform, uniformArray, uv, vec2, vec4, wgslFn } from 'three/tsl';
-import { PAINT, clearPaint, createPaintStore, emptyOverlay, paintStamp, takeChanges, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
+import { attribute, normalLocal, output, texture, transformNormalToView, uniform, uniformArray, uv, vec2, vec4, wgslFn } from 'three/tsl';
+import { PAINT, clearPaint, createPaintStore, emptyOverlay, paintStamp, takeChanges, warmPaint, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
 import type { Stamp } from '../blood-spatter';
 import { indexTriangles, type TriangleIndex } from '../blood-surface';
 import { BP_NORMAL_WGSL, BP_ROUGHNESS, BP_SHADE_WGSL } from './blood-paint.wgsl';
@@ -103,8 +103,7 @@ export function createBloodPaintView(opts: {
     m.colorNode = vec4(shadeFn({ paint, base, clock: opts.clock }) as never);
     m.roughness = BP_ROUGHNESS; // the old wet stain's, for good: paint never dries
     const dx = at(1, 0).r.sub(at(-1, 0).r), dy = at(0, 1).r.sub(at(0, -1).r);
-    m.normalNode = transformNormalToView(normalFn({ n: normalLocal, tangent: attribute('paintTangent', 'vec3'), dx, dy,
-      w: positionWorld.xz }) as never);
+    m.normalNode = transformNormalToView(normalFn({ n: normalLocal, tangent: attribute('paintTangent', 'vec3'), dx, dy }) as never);
     m.outputNode = finishFn({ lit: output });
     m.lightsNode = opts.lightsFor(receiver);
     m.emissive.setRGB(0.018, 0.0007, 0.0012); // the stains' dark-red readability floor
@@ -210,6 +209,7 @@ export function createBloodPaintView(opts: {
       stampMs: Math.round(stampMs * 100) / 100,
     }),
     async precompile(camera) {
+      warmPaint(); // every brush sprite and a compiled paintStamp now, not inside the first frames' stamp budget
       const warm = new THREE.Scene();
       const g = overlayGeometry([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1],
         [1, 0, 0, 1, 0, 0, 1, 0, 0], [0, 0, 0]);

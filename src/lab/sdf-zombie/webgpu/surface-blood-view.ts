@@ -21,8 +21,13 @@ const finishFn = wgslFn(SBFINISH_WGSL);
 const MAX_VERTICES = 65536;
 
 type Drop = Pick<Droplet, 'vel' | 'size'> & { burst?: boolean };
-/** A floor landing waiting for the stamp budget, kept whole so a refused stamp can still become a stain. */
-interface Landed { stamp: Stamp; hit: SurfaceHit; d: Drop }
+/** A floor landing waiting for the stamp budget, kept whole (with the panel look it landed under) so a refused stamp,
+ *  or one drained after paint was turned off, can still become the stain it would have been. */
+interface Landed { stamp: Stamp; hit: SurfaceHit; d: Drop; look: StainLook }
+/** Past the budget, a queue longer than this keeps draining that frame up to STAMP_HARD_MS (or the budget, if that
+ *  is larger): blood never lags seconds behind. */
+export const STAMP_QUEUE_CAP = 48;
+export const STAMP_HARD_MS = 4;
 /** The paint's stats plus the stamp queue: landings waiting, and the ms the last sync() spent stamping. */
 export type SurfacePaintStats = BloodPaintStats & { queued: number; stampMsLastFrame: number };
 
@@ -164,25 +169,37 @@ export function createSurfaceBloodView(opts: {
     }
   }
   /** Today's geometry stain for a landing (walls, other, paint off, or a stamp the paint refused). */
-  function stain(hit: SurfaceHit, d: Drop): void {
+  function stain(hit: SurfaceHit, d: Drop, look: StainLook = view.look): void {
     const r = receivers[hit.receiver]; if (!r) return;
     const at = fromV.fromArray(hit.pos).applyMatrix4(r.inverse).toArray() as unknown as Vec3;
     const normal = normalV.fromArray(hit.normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(r.inverse)).normalize().toArray() as unknown as Vec3;
     // Linear velocity transformed without normalising away impact speed.
     const velocity = toV.fromArray(d.vel).applyMatrix3(new THREE.Matrix3().setFromMatrix4(r.inverse)).toArray() as unknown as Vec3;
-    depositStain(state, { ...hit, pos: at, normal }, velocity, d.size, view.look);
+    depositStain(state, { ...hit, pos: at, normal }, velocity, d.size, look);
   }
-  /** Stamp queued floor landings, oldest first, until the budget is spent (always at least one). A stamp the paint
-   *  refuses (tile budget full, or no texel written) becomes a stain, as it did when stamping was immediate. */
+  /** Stamp queued floor landings, oldest first, until the budget is spent (always at least one); a queue still over
+   *  STAMP_QUEUE_CAP then keeps draining, all of it if it can, until STAMP_HARD_MS. A stamp the paint refuses (tile
+   *  budget full, or no texel written) becomes a stain, as it did when stamping was immediate; with paint turned off,
+   *  every queued landing does. */
   function drain(): void {
     stampMsLastFrame = 0;
     if (!paint || head >= queue.length) return;
-    const t0 = now();
+    if (!paint.enabled) {
+      while (head < queue.length) { const q = queue[head]!; queue[head++] = undefined; stain(q.hit, q.d, q.look); }
+      queue.length = 0; head = 0; return;
+    }
+    const t0 = now(), hard = Math.max(STAMP_HARD_MS, view.stampBudgetMs);
+    let catchUp = false; // set when the budget is spent with more than STAMP_QUEUE_CAP still waiting
     while (head < queue.length) {
       const q = queue[head]!; queue[head++] = undefined;
       // stamped at this frame's clock, so its 0.25 s fade-in starts when it is drawn
-      if (!paint.stamp(q.stamp, state.clock)) stain(q.hit, q.d);
-      if (now() - t0 >= view.stampBudgetMs) break;
+      if (!paint.stamp(q.stamp, state.clock)) stain(q.hit, q.d, q.look);
+      const spent = now() - t0;
+      if (spent >= hard) break;
+      if (spent >= view.stampBudgetMs && !catchUp) {
+        if (queue.length - head <= STAMP_QUEUE_CAP) break;
+        catchUp = true;
+      }
     }
     stampMsLastFrame = now() - t0;
     if (head >= queue.length) { queue.length = 0; head = 0; }
@@ -232,7 +249,7 @@ export function createSurfaceBloodView(opts: {
         if (kind === 'floor') {
           const look = view.look === 'wet' || view.look === 'smear' ? view.look : undefined;
           const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++, undefined, look);
-          queue.push({ stamp, hit, d });
+          queue.push({ stamp, hit, d, look: view.look });
           return;
         }
       }
