@@ -86,6 +86,15 @@ describe('blood paint view', () => {
     expect(parent.children.length).toBe(2);
     expect(parent.children.every(c => !c.visible)).toBe(true);
   });
+  it('starts each empty overlay with every attribute the material reads (one program key from warm-up on)', () => {
+    const { view, parent } = fixture();
+    const names = (o: THREE.Object3D) => Object.keys((o as THREE.Mesh).geometry.attributes).sort();
+    const empty = names(parent.children[0]!);
+    expect(empty).toEqual(['normal', 'paintLayer', 'paintTangent', 'position', 'uv']);
+    expect(vertices(parent.children[0]!)).toBe(0);
+    view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
+    expect(names(parent.children[0]!)).toEqual(empty);
+  });
   it('gives a receiver added after painting overlays for the tiles already there', () => {
     const { view, parent } = fixture();
     view.stamp(floorStamp(0.25, 0.25), 0); view.sync();

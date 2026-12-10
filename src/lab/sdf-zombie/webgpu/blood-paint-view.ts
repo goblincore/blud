@@ -50,6 +50,20 @@ function makeTexture(s: PaintStore): THREE.DataArrayTexture {
 
 const vertexCount = (m: THREE.Mesh): number => m.geometry.getAttribute('position')?.count ?? 0;
 
+/** An overlay geometry with every attribute the paint material reads, empty or not. Three keys a material's program
+ *  on the geometry's attribute names, so an overlay that starts empty must still carry them all: one with none (a
+ *  bare BufferGeometry) compiled a second, broken program at warm-up ("Vertex attribute ... not found") and the
+ *  first real tiles forced a rebuild anyway. */
+export function overlayGeometry(pos: number[] = [], nor: number[] = [], uvs: number[] = [], tan: number[] = [], lay: number[] = []): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('paintTangent', new THREE.Float32BufferAttribute(tan, 3));
+  g.setAttribute('paintLayer', new THREE.Float32BufferAttribute(lay, 1));
+  return g;
+}
+
 export function createBloodPaintView(opts: {
   parent: THREE.Group; renderer: THREE.WebGPURenderer; clock: ReturnType<typeof uniform>;
   lightsFor(mesh: THREE.Mesh): THREE.MeshStandardNodeMaterial['lightsNode'];
@@ -102,7 +116,7 @@ export function createBloodPaintView(opts: {
     if (!o) {
       // vertices are world space (tileOverlay works on world-space receiver soups) and matrixAutoUpdate is off:
       // the parent group must keep an identity world matrix
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material(r.mesh));
+      const mesh = new THREE.Mesh(overlayGeometry(), material(r.mesh));
       mesh.name = `blood-paint:room-${r.room}`; mesh.frustumCulled = false; mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false; mesh.receiveShadow = r.mesh.receiveShadow; mesh.visible = false;
       opts.parent.add(mesh);
@@ -129,13 +143,7 @@ export function createBloodPaintView(opts: {
       pos.push(...s.positions); nor.push(...s.normals); uvs.push(...s.uvs); tan.push(...s.tangents);
       for (let k = 0; k < s.positions.length / 3; k++) lay.push(layer);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    g.setAttribute('paintTangent', new THREE.Float32BufferAttribute(tan, 3));
-    g.setAttribute('paintLayer', new THREE.Float32BufferAttribute(lay, 1));
-    o.mesh.geometry.dispose(); o.mesh.geometry = g;
+    o.mesh.geometry.dispose(); o.mesh.geometry = overlayGeometry(pos, nor, uvs, tan, lay);
     // a rebuild while disabled must not show the overlay
     o.mesh.visible = view.enabled && pos.length > 0; o.stale = false;
   }
@@ -204,12 +212,8 @@ export function createBloodPaintView(opts: {
     }),
     async precompile(camera) {
       const warm = new THREE.Scene();
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-      g.setAttribute('paintTangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
-      g.setAttribute('paintLayer', new THREE.Float32BufferAttribute([0, 0, 0], 1));
+      const g = overlayGeometry([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1],
+        [1, 0, 0, 1, 0, 0, 1, 0, 0], [0, 0, 0]);
       for (const o of rooms.values()) { const m = new THREE.Mesh(g, o.mesh.material); m.receiveShadow = o.mesh.receiveShadow; warm.add(m); }
       try { await opts.renderer.compileAsync(warm, camera); } finally { g.dispose(); }
     },
