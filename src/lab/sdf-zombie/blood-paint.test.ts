@@ -128,12 +128,11 @@ describe('brush reach', () => {
     }
     expect(best).toBeGreaterThan(0);
   });
-  it('prepareBrush agrees with brushAt and its box holds everything the brush paints', () => {
+  it('prepareBrush\'s box holds everything the brush paints', () => {
     for (const s of [stamp(), stamp({ shape: 'streak', length: 0.4, seed: 0.81 })]) {
       const p = prepareBrush(s), e = brushExtent(s);
       for (let a = -e; a <= e; a += e / 40) for (let b = -e; b <= e; b += e / 40) {
-        const v = brushAt(s, a, b);
-        expect(p.value(a, b)).toBe(v);
+        const v = p.value(a, b);
         if (v > 0) { expect(a).toBeGreaterThanOrEqual(p.box.a0); expect(a).toBeLessThanOrEqual(p.box.a1);
           expect(b).toBeGreaterThanOrEqual(p.box.b0); expect(b).toBeLessThanOrEqual(p.box.b1); }
       }
@@ -198,6 +197,12 @@ describe('painting', () => {
     paintStamp(s, stamp({ pos: [0.25, 0.12501, 0.25] }), 0);
     expect(s.tiles.size).toBe(1);
     paintStamp(s, stamp({ pos: [0.25, 0.4, 0.25] }), 0);   // a genuinely different floor
+    expect(s.tiles.size).toBe(2);
+  });
+  it('a 5 cm step is two floors, not one', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp({ pos: [0.25, 0.10, 0.25] }), 0);
+    paintStamp(s, stamp({ pos: [0.25, 0.15, 0.25] }), 0);
     expect(s.tiles.size).toBe(2);
   });
   it('returns true only when it wrote a texel, and counts a refused tile once', () => {

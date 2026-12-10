@@ -45,8 +45,9 @@ Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tange
   and at a glancing angle (tangential > 1.2 × normal) is a **streak**: length = radius × (1 + speed ×
   `streakPerSpeed`), at most 8 × radius, along `slide`, fat head (impact point) and thin tail. Otherwise a
   **splat**. Burst pieces are always streaks along their flight.
-- **Which surface kind.** From the hit normal: `|n.y| > 0.7` and `n.y > 0` is a **floor**; `|n.x|` or `|n.z|`
-  > 0.7 is a **wall** (x-facing or z-facing); anything else (ramps, props, ceilings, curved meshes) is **other**.
+- **Which surface kind.** From the hit normal: `n.y > 0.8` (`FLOOR_MIN_NY`, shared with the overlay's face
+  filter) is a **floor**; `|n.x|` or `|n.z|` > 0.7 is a **wall** (x-facing or z-facing); anything else (ramps
+  steeper than ~37°, props, curved meshes) is **other**.
   Ceilings (`n.y < -0.7`) are dropped in this spec.
 
 ### 2. Paint tiles (pure, tested): `blood-paint.ts`
