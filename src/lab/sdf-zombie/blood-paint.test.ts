@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, brushAt, brushExtent, blendThickness, paintStamp } from './blood-paint';
+import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, brushAt, brushExtent, blendThickness, paintStamp, tileOverlay, emptyOverlay } from './blood-paint';
+import { indexTriangles } from './blood-surface';
 import type { Stamp } from './blood-spatter';
 
 const texel = (s: ReturnType<typeof createPaintStore>, layer: number, x: number, y: number) => (layer * s.res * s.res + y * s.res + x) * 2;
@@ -147,5 +148,43 @@ describe('painting', () => {
     try { paintStamp(s, stamp(), 0); } finally { PAINT.wetThreshold = keep; }
     const t = s.tiles.get('f:0:0:0')!, c = (t.layer * s.res * s.res + 64 * s.res + 64) * 2;
     expect(s.texels[c]).toBeGreaterThan(240); expect(s.texels[c + 1]).toBe(0);
+  });
+});
+
+describe('tile overlay', () => {
+  const floor = [-2, 0, -2, -2, 0, 2, 2, 0, 2, -2, 0, -2, 2, 0, 2, 2, 0, -2];
+  const ledge = floor.map((x, k) => (k % 3 === 1 ? 0.4 : x));
+  const wall = [1, 0, -2, 1, 0, 2, 1, 3, 2, 1, 0, -2, 1, 3, 2, 1, 3, -2];
+  it('clips the floor under a tile to that 0.5 m square, uvs 0..1, normal up, tangent +x', () => {
+    const out = emptyOverlay();
+    tileOverlay(indexTriangles(new Float32Array([...floor, ...wall])), floorFrame([0.1, 0, 0.1]), PAINT.tile, out);
+    let area = 0;
+    for (let t = 0; t < out.positions.length; t += 9) {
+      const p = out.positions;
+      const ax = p[t + 3]! - p[t]!, az = p[t + 5]! - p[t + 2]!, bx = p[t + 6]! - p[t]!, bz = p[t + 8]! - p[t + 2]!;
+      area += Math.abs(ax * bz - az * bx) / 2;
+    }
+    expect(area).toBeCloseTo(0.25, 6);
+    expect(out.uvs.every(u => u >= -1e-6 && u <= 1 + 1e-6)).toBe(true);
+    for (let k = 0; k < out.normals.length; k += 3) {
+      expect(Math.abs(out.normals[k]!) + Math.abs(out.normals[k + 2]!)).toBeLessThan(1e-9);
+      expect(out.normals[k + 1]).toBeCloseTo(1, 9);
+    }
+    for (let k = 0; k < out.tangents.length; k += 3) expect(out.tangents.slice(k, k + 3)).toEqual([1, 0, 0]);
+    // lifted a hair off the floor
+    for (let k = 1; k < out.positions.length; k += 3) expect(out.positions[k]).toBeCloseTo(0.0015, 6);
+  });
+  it('keeps the front-face winding of the floor', () => {
+    const out = emptyOverlay();
+    tileOverlay(indexTriangles(new Float32Array(floor)), floorFrame([0.1, 0, 0.1]), PAINT.tile, out);
+    const p = out.positions;
+    const e1 = [p[3]! - p[0]!, p[5]! - p[2]!], e2 = [p[6]! - p[0]!, p[8]! - p[2]!];
+    // floor triangles wind so that (e1 x e2).y > 0, i.e. e1.z * e2.x - e1.x * e2.z > 0
+    expect(e1[1]! * e2[0]! - e1[0]! * e2[1]!).toBeGreaterThan(0);
+  });
+  it('ignores a floor at another height and nothing outside the square', () => {
+    const out = emptyOverlay();
+    tileOverlay(indexTriangles(new Float32Array(ledge)), floorFrame([0.1, 0, 0.1]), PAINT.tile, out);
+    expect(out.positions.length).toBe(0);
   });
 });

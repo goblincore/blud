@@ -4,6 +4,8 @@
 // (0 = dry, 1..255 = base + G x 0.25 s).
 import type { Vec3 } from './types';
 import { spatterHash, type Stamp } from './blood-spatter';
+import { clipPolygon, queryTriangles, type TriangleIndex } from './blood-surface';
+import { add, cross, dot, len, normalize, scale, sub } from './vec';
 
 export const PAINT = {
   tile: 0.5, res: 128, heightStep: 0.05, timeStep: 0.25,
@@ -183,4 +185,34 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
     }
   }
   return true;
+}
+
+export interface OverlaySoup { positions: number[]; normals: number[]; uvs: number[]; tangents: number[] }
+export const emptyOverlay = (): OverlaySoup => ({ positions: [], normals: [], uvs: [], tangents: [] });
+
+/** Append the triangles of a world-space receiver index that lie in a tile, clipped to its square: what the
+ *  view draws the tile's paint on. Faces must face the tile's normal (dot > 0.8) and lie within 3 cm of its
+ *  plane. Lifted 1.5 mm off the surface, as the geometry stains are. */
+export function tileOverlay(index: TriangleIndex, f: TileFrame, tile: number, out: OverlaySoup): void {
+  const depth = 0.03, o = f.origin;
+  const corner = add(o, add(scale(f.u, tile), scale(f.v, tile)));
+  const min: Vec3 = [Math.min(o[0], corner[0]) - depth, Math.min(o[1], corner[1]) - depth, Math.min(o[2], corner[2]) - depth];
+  const max: Vec3 = [Math.max(o[0], corner[0]) + depth, Math.max(o[1], corner[1]) + depth, Math.max(o[2], corner[2]) + depth];
+  queryTriangles(index, min, max, (a, b, c) => {
+    const norm = normalize(cross(sub(b, a), sub(c, a)));
+    if (dot(norm, f.normal) < 0.8) return;
+    const local = [a, b, c].map(p => { const r = sub(p, o); return [dot(r, f.u), dot(r, f.v), dot(r, f.normal)] as Vec3; });
+    const poly = clipPolygon(local, [0, 0, -depth], [tile, tile, depth]);
+    for (let k = 1; k + 1 < poly.length; k++) {
+      const tri = [poly[0]!, poly[k]!, poly[k + 1]!];
+      // the clipper can emit coincident or collinear points; a zero-area triangle draws nothing
+      if (len(cross(sub(tri[1]!, tri[0]!), sub(tri[2]!, tri[0]!))) < 1e-10) continue;
+      for (const p of tri) {
+        const at = add(o, add(scale(f.u, p[0]), add(scale(f.v, p[1]), scale(f.normal, p[2]))));
+        out.positions.push(...add(at, scale(norm, 0.0015)));
+        out.normals.push(...norm); out.tangents.push(...f.u);
+        out.uvs.push(p[0] / tile, p[1] / tile);
+      }
+    }
+  });
 }
