@@ -31,8 +31,11 @@ export function spatterHash(n: number, salt: number): number {
   return x - Math.floor(x);
 }
 
+/** Smallest n.y that counts as floor; the paint overlay filters its triangles by the same number. */
+export const FLOOR_MIN_NY = 0.8;
+
 export function surfaceKind(n: Vec3): SurfaceKind {
-  if (n[1] > 0.7) return 'floor';
+  if (n[1] >= FLOOR_MIN_NY) return 'floor';
   if (n[1] < -0.7) return 'ceiling';
   if (Math.abs(n[0]) > 0.7 || Math.abs(n[2]) > 0.7) return 'wall';
   return 'other';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPATTER, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
+import { FLOOR_MIN_NY, SPATTER, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
 import { dot, len } from './vec';
 
 const floorHit = (vel: [number, number, number], size = 0.05, burst = false): Landing =>
@@ -12,6 +12,9 @@ describe('surface kind', () => {
     expect(surfaceKind([1, 0, 0])).toBe('wall');
     expect(surfaceKind([0, 0.2, -0.98])).toBe('wall');
     expect(surfaceKind([0.6, 0.6, 0.53])).toBe('other');
+    expect(surfaceKind([0.6614, 0.75, 0])).toBe('other'); // 0.7..0.8 is no longer floor
+    expect(FLOOR_MIN_NY).toBe(0.8);
+    expect(surfaceKind([0, 0.81, 0.586])).toBe('floor');
   });
 });
 

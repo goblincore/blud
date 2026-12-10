@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, brushAt, brushExtent, blendThickness, paintStamp, tileOverlay, emptyOverlay } from './blood-paint';
+import { PAINT, createPaintStore, ensureTile, floorFrame, frameKey, encodeWet, wetAge, takeChanges, clearPaint, brushAt, brushExtent, blendThickness, paintStamp, prepareBrush, tileOverlay, emptyOverlay } from './blood-paint';
 import { indexTriangles } from './blood-surface';
 import type { Stamp } from './blood-spatter';
 
@@ -46,6 +46,12 @@ describe('the store', () => {
     expect(ensureTile(s, floorFrame([1.1, 0, 0.1]), 0)).toBeNull();
     expect(s.dropped).toBe(1); expect(s.capacity).toBe(2);
   });
+  it('never has zero layers, and grows by at least one', () => {
+    const s = createPaintStore({ initialLayers: 0 });
+    expect(s.capacity).toBe(1);
+    ensureTile(s, floorFrame([0.1, 0, 0.1]), 0); ensureTile(s, floorFrame([0.6, 0, 0.1]), 0);
+    expect(s.capacity).toBe(2);
+  });
   it('clears to empty', () => {
     const s = createPaintStore({ initialLayers: 1 });
     ensureTile(s, floorFrame([0.1, 0, 0.1]), 0); ensureTile(s, floorFrame([0.6, 0, 0.1]), 0);
@@ -74,6 +80,7 @@ describe('wet time', () => {
     expect(s.base[0]).toBeCloseTo(38, 6);
     expect(g).toBe(248);
     expect(s.texels[old + 1]).toBe(0);
+    expect(s.texels[texel(s, 0, 5, 5) + 1]).toBe(0); // a dry texel stays dry
     expect(wetAge(s, 0, s.texels[recent + 1]!, 100)).toBeCloseTo(before, 6);
     expect(takeChanges(s).dirty).toContain(0);
   });
@@ -98,14 +105,38 @@ describe('the brush', () => {
     expect(brushAt(s, 0.18, 0)).toBeLessThan(brushAt(s, 0.02, 0));
     expect(brushAt(s, -0.12, 0)).toBe(0);
   });
-  it('stays inside brushExtent, and is the same for the same seed', () => {
+  it('stays inside brushExtent', () => {
     for (const s of [stamp(), stamp({ shape: 'streak', length: 0.3, seed: 0.9 })]) {
       const e = brushExtent(s);
       for (let k = 0; k < 64; k++) {
         const a = Math.cos(k) * e * 1.01, b = Math.sin(k) * e * 1.01;
         expect(brushAt(s, a, b)).toBe(0);
       }
-      expect(brushAt(s, 0.01, 0.02)).toBe(brushAt({ ...s }, 0.01, 0.02));
+    }
+  });
+});
+
+describe('brush reach', () => {
+  it('a splat reaches its far satellites, beyond 2.2 radii', () => {
+    let best = 0;
+    for (const seed of [0.05, 0.2, 0.37, 0.5, 0.63, 0.8, 0.95]) {
+      const s = stamp({ seed });
+      for (let k = 0; k < 720; k++) for (let q = 20; q <= 25; q++) {
+        const ang = (k / 720) * Math.PI * 2, d = (q / 10) * s.radius;
+        best = Math.max(best, brushAt(s, Math.cos(ang) * d, Math.sin(ang) * d));
+      }
+    }
+    expect(best).toBeGreaterThan(0);
+  });
+  it('prepareBrush agrees with brushAt and its box holds everything the brush paints', () => {
+    for (const s of [stamp(), stamp({ shape: 'streak', length: 0.4, seed: 0.81 })]) {
+      const p = prepareBrush(s), e = brushExtent(s);
+      for (let a = -e; a <= e; a += e / 40) for (let b = -e; b <= e; b += e / 40) {
+        const v = brushAt(s, a, b);
+        expect(p.value(a, b)).toBe(v);
+        if (v > 0) { expect(a).toBeGreaterThanOrEqual(p.box.a0); expect(a).toBeLessThanOrEqual(p.box.a1);
+          expect(b).toBeGreaterThanOrEqual(p.box.b0); expect(b).toBeLessThanOrEqual(p.box.b1); }
+      }
     }
   });
 });
@@ -141,13 +172,48 @@ describe('painting', () => {
     const s = createPaintStore({ initialLayers: 1, maxTiles: 1 });
     paintStamp(s, stamp({ pos: [0, 0, 0] }), 0);
     expect(s.tiles.size).toBe(1); expect(s.dropped).toBeGreaterThan(0);
+    const only = s.tiles.values().next().value!;
+    expect(s.texels.subarray(only.layer * s.res * s.res * 2, (only.layer + 1) * s.res * s.res * 2).some(v => v > 0)).toBe(true);
   });
-  it('only paint at or above wetThreshold refreshes wet time (a faint fringe does not re-wet dry blood)', () => {
-    const s = createPaintStore(), keep = PAINT.wetThreshold;
-    PAINT.wetThreshold = 256;
-    try { paintStamp(s, stamp(), 0); } finally { PAINT.wetThreshold = keep; }
-    const t = s.tiles.get('f:0:0:0')!, c = (t.layer * s.res * s.res + 64 * s.res + 64) * 2;
-    expect(s.texels[c]).toBeGreaterThan(240); expect(s.texels[c + 1]).toBe(0);
+  it('wet time: fresh paint on clean floor is wet even when faint; a weak add over old paint keeps its wet time', () => {
+    const keep = PAINT.wetThreshold; PAINT.wetThreshold = 256;
+    try {
+      const s = createPaintStore(); paintStamp(s, stamp(), 0);
+      const t = s.tiles.get('f:0:0:0')!, c = (t.layer * s.res * s.res + 64 * s.res + 64) * 2;
+      expect(s.texels[c]).toBeGreaterThan(240); expect(s.texels[c + 1]).toBe(1);   // old R was 0
+      const s2 = createPaintStore(); ensureTile(s2, floorFrame([0.25, 0, 0.25]), 0);
+      s2.texels[c] = 100; s2.texels[c + 1] = 0;                                   // already thick, dry
+      paintStamp(s2, stamp(), 5);
+      expect(s2.texels[c]).toBeGreaterThan(100); expect(s2.texels[c + 1]).toBe(0);
+    } finally { PAINT.wetThreshold = keep; }
+  });
+  it('a stamp at (-0.25, 0, -0.25) is thick at the centre texel of tile f:-1:-1:0', () => {
+    const s = createPaintStore(); paintStamp(s, stamp({ pos: [-0.25, 0, -0.25] }), 0);
+    const t = s.tiles.get('f:-1:-1:0')!;
+    expect(s.texels[(t.layer * s.res * s.res + 64 * s.res + 64) * 2]).toBeGreaterThan(240);
+  });
+  it('a floor near a height-bucket edge is one tile, not two', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp({ pos: [0.25, 0.12499, 0.25] }), 0);
+    paintStamp(s, stamp({ pos: [0.25, 0.12501, 0.25] }), 0);
+    expect(s.tiles.size).toBe(1);
+    paintStamp(s, stamp({ pos: [0.25, 0.4, 0.25] }), 0);   // a genuinely different floor
+    expect(s.tiles.size).toBe(2);
+  });
+  it('returns true only when it wrote a texel, and counts a refused tile once', () => {
+    const s = createPaintStore({ initialLayers: 1, maxTiles: 1 });
+    expect(paintStamp(s, stamp({ pos: [0, 0, 0] }), 0)).toBe(true);
+    expect(s.dropped).toBe(3); expect(s.stamps).toBe(1);
+    const s2 = createPaintStore({ initialLayers: 1, maxTiles: 1 });
+    ensureTile(s2, floorFrame([9.1, 0, 9.1]), 0);                    // budget used up elsewhere
+    expect(paintStamp(s2, stamp(), 0)).toBe(false);
+    expect(s2.stamps).toBe(0); expect(s2.texelWrites).toBe(0);
+  });
+  it('a long burst streak spends its evaluations on texels it paints', () => {
+    const s = createPaintStore();
+    paintStamp(s, stamp({ shape: 'streak', radius: 0.06, length: 0.48, dir: [0.8, 0, 0.6], seed: 0.61 }), 0);
+    expect(s.texelWrites).toBeGreaterThan(1000);
+    expect(s.texelWrites / s.brushEvals).toBeGreaterThanOrEqual(0.15); // the full-square scan this replaced measured about 0.03
   });
 });
 
