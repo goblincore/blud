@@ -42,6 +42,28 @@ function visit(index: TriangleIndex, query: Bounds, fn: (id: number) => void): v
   }
   walk(index.root);
 }
+/** Every triangle whose bounds meet the box (coordinates of the index's own space). */
+export function queryTriangles(index: TriangleIndex, min: Vec3, max: Vec3, fn: (a: Vec3, b: Vec3, c: Vec3) => void): void {
+  const box: Bounds = { min, max };
+  // a leaf holds up to 12 triangles, so each is checked on its own bounds too
+  visit(index, box, id => { if (overlaps(bounds(index.positions, [id]), box)) fn(vertex(index.positions, id * 9), vertex(index.positions, id * 9 + 3), vertex(index.positions, id * 9 + 6)); });
+}
+/** Sutherland–Hodgman: clip a convex polygon to lo[k] <= p[k] <= hi[k] on each axis, keeping its winding. */
+export function clipPolygon(polygon: Vec3[], lo: Vec3, hi: Vec3): Vec3[] {
+  let out = polygon;
+  for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
+    const limit = sign > 0 ? hi[axis]! : -lo[axis]!;
+    const clipped: Vec3[] = [];
+    for (let k = 0; k < out.length; k++) {
+      const p = out[k]!, q = out[(k + 1) % out.length]!;
+      const dp = sign * p[axis]! - limit, dq = sign * q[axis]! - limit;
+      if (dp <= 0) clipped.push(p);
+      if ((dp <= 0) !== (dq <= 0)) clipped.push(add(p, scale(sub(q, p), dp / (dp - dq))));
+    }
+    out = clipped;
+  }
+  return out;
+}
 export function sweepTriangles(index: TriangleIndex, from: Vec3, to: Vec3, receiver = 0): SurfaceHit | null {
   const dir = sub(to, from);
   const query: Bounds = { min: from.map((x, k) => Math.min(x, to[k]!) - 1e-5) as unknown as Vec3,
@@ -111,17 +133,8 @@ export function projectStain(index: TriangleIndex, d: Stain): DecalSoup {
     const a = vertex(index.positions, id * 9), b = vertex(index.positions, id * 9 + 3), c = vertex(index.positions, id * 9 + 6);
     const norm = normalize(cross(sub(b, a), sub(c, a)));
     if (dot(norm, n) < 0.8) return;
-    let polygon = [a, b, c].map(p => { const r = sub(p, d.pos); return [dot(r, u), dot(r, v), dot(r, n)] as Vec3; });
-    for (const [axis, limit] of [[0, d.width], [1, d.height], [2, depth]] as const) for (const sign of [-1, 1]) {
-      const clipped: Vec3[] = [];
-      for (let k = 0; k < polygon.length; k++) {
-        const p = polygon[k]!, q = polygon[(k + 1) % polygon.length]!;
-        const dp = sign * p[axis] - limit, dq = sign * q[axis] - limit;
-        if (dp <= 0) clipped.push(p);
-        if ((dp <= 0) !== (dq <= 0)) clipped.push(add(p, scale(sub(q, p), dp / (dp - dq))));
-      }
-      polygon = clipped;
-    }
+    const local = [a, b, c].map(p => { const r = sub(p, d.pos); return [dot(r, u), dot(r, v), dot(r, n)] as Vec3; });
+    const polygon = clipPolygon(local, [-d.width, -d.height, -depth], [d.width, d.height, depth]);
     for (let k = 1; k + 1 < polygon.length; k++) for (const p of [polygon[0]!, polygon[k]!, polygon[k + 1]!]) {
       const at = add(d.pos, add(scale(u, p[0]), add(scale(v, p[1]), scale(n, p[2]))));
       // Tiny actual normal offset; no accumulating index-based floor ladder.
