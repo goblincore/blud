@@ -279,12 +279,17 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
   // (output + normal + anchor) = 48 bytes/sample, over WebGPU's default cap of 32. Ask the device for
   // the adapter's real cap (Apple silicon reports 128) — only when the adapter offers more than the
   // default, so a device that cannot simply keeps the default and the extra attachments stay off.
+  // TEXTURE ARRAY LAYERS (blood paint, 2026-12-10): the paint store grows its tile array to 1,024 layers, over
+  // WebGPU's default cap of 256. Ask for the adapter's cap up to 1,024 the same way; blood-paint-view clamps its
+  // tile budget to whatever the device ends up with.
   let requiredLimits: Record<string, number> | undefined;
   try {
-    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ limits: { maxColorAttachmentBytesPerSample?: number } } | null> } }).gpu;
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ limits: { maxColorAttachmentBytesPerSample?: number; maxTextureArrayLayers?: number } } | null> } }).gpu;
     const adapter = await gpu?.requestAdapter();
     const cap = adapter?.limits.maxColorAttachmentBytesPerSample ?? 32;
     if (cap > 32) requiredLimits = { maxColorAttachmentBytesPerSample: Math.min(cap, 64) };
+    const layers = adapter?.limits.maxTextureArrayLayers ?? 256;
+    if (layers > 256) requiredLimits = { ...requiredLimits, maxTextureArrayLayers: Math.min(layers, 1024) };
   } catch { /* leave the default */ }
   const renderer = new WebGPURenderer({
     antialias: false, trackTimestamp: true, alpha: false,
