@@ -156,6 +156,79 @@ Stamping cost (scratch tsx bench on the dev Mac, Node 22, CPU only):
 A sprite costs about 2 ms to rasterise (8 to 13 ms for the very first, JIT included; all 32 about 60 ms). At a 1 ms
 budget a slug's paint arrives over roughly 20 frames, each stamp fading in from when it is drawn.
 
+## Revision 1 captures (2026-12-10, at `71b575f57` plus the script)
+
+`bash scripts/blood-paint-capture.sh` passed: no console error, page exception, WebGPU/WGSL/pipeline warning,
+uncaptured GPU error or device loss across its 9 boots. The script now drops the drying runs and the wet/dry check
+(nothing dries), drops the `setSpatter({ bigDrop })` call (every drop stamps now), shoots the volley once more
+60 s on (`volley-paint<0|1>-60s[-top].png`), adds a wall section (`wall-paint1.png`, `wall-paint1-60s.png`: 40
+drops burst at the -z wall, old stains) and records the stamp queue per frame. The `*-dry*` and `check-wet-dry*`
+PNGs still on disk are from the first run.
+
+| run | red diag (paint / paint-0) | red top (paint / paint-0) | stamps at 3 s | tiles | stamp ms over 3 s | worst frame stamp ms | max queued | frames ending queued (last) | texel writes | paint-0 stains |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| slug | 12.15 / 13.10 | 3.38 / 3.36 | 52 | 8 | 41.0 | 4.8 | 2 | 11 (frame 98) | 368,193 | 19 |
+| volley | 13.79 / 13.99 | 5.42 / 5.72 | 109 | 25 | 71.4 | 14.6 | 2 | 5 (frame 85) | 642,693 | 40 |
+| double (stump) | 29.70 / 27.62 | 9.90 / 9.48 | 131 | 57 | 107.0 | 12.2 | 3 | 24 (frame 176) | 764,233 | 59 |
+| volley +60 s | 14.99 / 16.69 | 5.52 / 6.20 | 217 (total) | 25 | | | | | | 41 |
+| grow (`layers=2`, 4 tiles + volley) | 13.46 (volley diag) | | 174 | 29 | 90.9 | 19.0 | 3 | 10 (frame 150) | | |
+
+- Coverage now matches the old stains within a few percent (it was 3-8x less before the revision).
+- The queue barely holds anything: at most 2-3 stamps wait, and it empties the next frame. The wounds keep
+  bleeding, so it refills now and then up to frame 85-176. The 1 ms budget does **not** bound the worst frame: one
+  stamp is always drawn, and single frames cost 4.8-19 ms. Most likely that is a sprite being rasterised on first use
+  (2 ms each, 8-13 ms for the first with JIT, per the bench above) inside the stamp. The CPU bench put a whole slug at
+  23 ms; in the browser it is 41 ms.
+- Upload per frame: max 224 KB (slug), 256 KB (volley), 416 KB (double); 5.2 / 10.1 / 12.1 MB over 3 s.
+- Mean colour of the blood, top view: paint (157, 42, 51) / (140, 37, 46) / (125, 32, 40) for slug / volley / double,
+  paint-0 (153, 42, 51) / (139, 37, 46) / (125, 32, 40). The same.
+- GPU checks still pass: uploads (2 tiles on 2 frames, 32 KB each), blink (67.02 % before, min 67.02 % after,
+  rising to 73.8 %), growth (2, then 4 tiles, then 29 tiles in 32 layers, 4 grows; red 14.5 / 13.7 / 14.5 / 15.3 %
+  at the four tiles, unchanged after the volley). Seam probe: x edge share 0.54 vs 0.50 / 0.65, z edge 0.58 vs
+  0.78 / 0.39, redness 126 / 120 vs 123-124 on both sides; no seam visible top-down, mid or grazing.
+- The volley's 60 s advance shows a surface-clock delta of 47.9 s, not 60: the clock rebases at 63 s (the wall run,
+  starting near 0, shows 60.0). 1,800 frames at 1/30 s ran either way.
+
+### Boot time (cold `drawOnce`, same method as above, 3 runs)
+
+285, 627, 336 ms: median **336 ms** (the first run's branch median was 556; the spread is as wide as before).
+
+### What the images show (paint vs paint-0, same camera)
+
+- **Lone splats** (volley and double): the same splats in the same places, same size, same fingers and the satellite
+  ring around each. This is the old look. The fingertips are a little blunter and softer in the paint (the 128 px
+  sprite, bilinear) and the smallest satellites are fewer.
+- **Pools under the feet** are the big difference. The paint pool is lit by a regular wave pattern: rows of
+  wavy highlight streaks, the same orientation across the whole pool and across every splat, that read as a
+  corrugated or tiled texture (worst top-down: `volley-paint1-top.png`, `slug-paint1-top.png`,
+  `check-seams-top.png`). The old pool has a few broad soft highlights, one per overlapping stain dome, and visible
+  layered stain edges. In the old stains `sbNormal`'s waves run in each stain's own (random) frame, so they break
+  up; keyed on world x, z they line up. From the play view (`*-paint1.png`) this shows as a busy scaly sheen on the
+  pool where the old one has a smooth wet gloss.
+- **Pool outline**: the paint pool is rounder and more even, fringed with fine specks. The old pool is more ragged,
+  with sharp lobes and larger round satellite drops and teardrops near its rim (`slug-paint0.png`,
+  `double-paint0.png`). That looks like the max-merge of many stamps in one texture: overlapping stains no longer
+  show their own edges.
+- **Colour and gloss**: the same red; both are glossy.
+- **Relief**: the paint's thickness relief is about as strong as the old domes, but because it comes from the
+  merged R gradient plus world-aligned waves, it reads as texture, not as separate puddles.
+- **Seams**: none seen.
+- **60 s later** (`volley-paint1-60s*.png`): same shape, same gloss, nothing dried. The red grew a little (14.99 vs
+  13.79 %) because the wounds kept bleeding (217 stamps against 109 at 3 s). The floor around it is lit differently,
+  because the room's light clock ran on.
+- **Wall** (`wall-paint1.png` against `-60s`): identical (blood pixels differ by 0.03 on average, none by more than
+  8). Glossy, no striation.
+
+### Open (revision 1)
+
+- The world-aligned waves make pools and splats look tiled. Keying them on a per-stamp frame (as the old stains
+  did) would need a per-texel rotation or seed, or dropping the waves from the paint.
+- The merged pool loses the old layered-stain edges and the large round satellites near the rim.
+- Stamp frames are 4.8-19 ms worst case despite the 1 ms budget (one stamp always runs, and sprite rasterisation
+  sits inside it). Pre-rasterising the 32 sprites at boot (about 60 ms) or counting the raster against the budget
+  would fix the hitch.
+- The wall stain from 40 stacked drops at one spot is a dense, busy blob (old-stain behaviour, unchanged).
+
 ## Owner's verdict
 
 _(open)_

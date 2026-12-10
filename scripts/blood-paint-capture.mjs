@@ -1,25 +1,27 @@
-// Blood paint phase A look check (plan docs/superpowers/plans/2026-12-09-blood-paint-phase-a.md, task 8).
+// Blood paint phase A look check (plan docs/superpowers/plans/2026-12-09-blood-paint-phase-a.md, tasks 8 and R1).
 //
-// The arena floor after a slug, a pellet volley and a double barrel, then the volley again after drying; each with
-// ?bloodpaint=0 too (the A/B, today's geometry stains). Then the GPU checks code review could not settle without a
-// device: partial layer uploads (two tiles painted on two frames both show), texture growth under
-// ?bloodpaintlayers=2 (paint from before and after the swap both draw), a repaint blink (a second stamp over a
-// stain must not dip its red), tile seams top-down and at a grazing angle, the wet/dry edge, stamp cost per hit kind
-// and upload bytes per frame. Writes PNGs + metrics.json to OUT (PNGs under docs/dev-notes are gitignored).
+// The arena floor after a slug, a pellet volley and a double barrel; each with ?bloodpaint=0 too (the A/B, the old
+// geometry stains), from the same camera. Revision 1 bakes the old stain look and nothing dries, so the volley gets
+// one "60 s later" shot (it must stay glossy and unchanged) instead of the drying runs. Then the GPU checks: partial
+// layer uploads (two tiles painted on two frames both show), texture growth under ?bloodpaintlayers=2 (paint from
+// before and after the swap both draw), a repaint blink (a second stamp over a stain must not dip its red), tile
+// seams top-down and at a grazing angle, old stains on a wall fresh and 60 s later (wet, no drying striation), stamp
+// cost per hit kind, the stamp queue (max queued, frames to drain) and upload bytes per frame. Writes PNGs +
+// metrics.json to OUT (PNGs under docs/dev-notes are gitignored).
 //
 // Headless Chrome only (scripts/blood-paint-capture.sh starts it): the in-app browser loses the WebGPU device.
 // FAILS LOUDLY: any console error, page exception, WebGPU/WGSL/pipeline warning, uncaptured GPU error or device
 // loss stops the run (failure.json beside the PNGs says why).
 //
 // Env: GAME_OUT (output dir), SPATTER (JSON merged with __sdfGame.setSpatter before every shot: a scratch retune),
-// ONLY (comma list of sections: runs,checks,grow).
+// ONLY (comma list of sections: runs,checks,wall,grow).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { decodePng } from './lib/demo-presented.mjs';
 
 const VITE = process.env.LAB_VITE_PORT ?? '5369', CDP = process.env.LAB_CDP_PORT ?? '9369';
 const OUT = process.env.GAME_OUT ?? 'docs/dev-notes/2026-12-09-blood-paint';
 const SPATTER = process.env.SPATTER ?? '';
-const ONLY = new Set((process.env.ONLY ?? 'runs,checks,grow').split(','));
+const ONLY = new Set((process.env.ONLY ?? 'runs,checks,wall,grow').split(','));
 const W = 1000, H = 750;
 mkdirSync(OUT, { recursive: true });
 
@@ -76,7 +78,7 @@ function rednessIn(img, [x0, y0, x1, y1]) {
   }
   return { share: n ? red / n : 0, mean: red ? sum / red : 0 };
 }
-/** Mean RGB of the blood pixels in a box (the dry check: darker). */
+/** Mean RGB of the blood pixels in a box (the 60 s check: unchanged). */
 function bloodRgb(img, box) {
   const { w, ch, data } = img; const [x0, y0, x1, y1] = box; let n = 0; const s = [0, 0, 0];
   for (let y = Math.floor(y0); y < Math.ceil(y1); y++) for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
@@ -162,18 +164,25 @@ async function diagView([ex, , ez]) { await stand(ex + 1.6, ez + 1.6, ex, ez, -0
 /** Straight down from 4 m over a point just off the enemy's feet (the blood lands around them; the body is in the
  *  middle of the frame). */
 async function topView([ex, , ez]) { await overhead(ex + 0.3, ez + 0.3, 4.0); }
-/** Step `n` frames one at a time; per frame: stamp ms spent and upload bytes. */
+/** Step `n` frames one at a time; per frame: stamp ms spent (the paint's total and the queue's own
+ *  stampMsLastFrame), the stamp queue's length after the frame, and upload bytes. The queue drains `stampBudgetMs`
+ *  (1 ms) of stamps a frame; `lastQueuedFrame` is the last frame (1-based) that ended with stamps still waiting and
+ *  `framesQueued` how many frames did (the wounds keep bleeding, so the queue can refill after it empties). */
 async function stepMeasured(n, dt = 1 / 60) {
-  return evaluate(`(() => { const g = __sdfGame; let last = g.bloodPaint()?.stampMs ?? 0; const ms = [], up = [], dirty = [];
+  return evaluate(`(() => { const g = __sdfGame; let last = g.bloodPaint()?.stampMs ?? 0; const ms = [], lf = [], q = [], up = [], dirty = [];
     for (let i = 0; i < ${n}; i++) { g.step(1, ${dt}); const p = g.bloodPaint(); if (!p) continue;
-      ms.push(+(p.stampMs - last).toFixed(2)); last = p.stampMs; up.push(p.uploadBytesLastFrame); dirty.push(p.dirtyLastFrame); }
+      ms.push(+(p.stampMs - last).toFixed(2)); last = p.stampMs; lf.push(p.stampMsLastFrame); q.push(p.queued);
+      up.push(p.uploadBytesLastFrame); dirty.push(p.dirtyLastFrame); }
     const sum = a => a.reduce((s, v) => s + v, 0);
+    let lastQueuedFrame = 0; q.forEach((v, i) => { if (v > 0) lastQueuedFrame = i + 1; });
     return ms.length ? { frames: ms.length, maxStampMsFrame: Math.max(...ms), sumStampMs: +sum(ms).toFixed(2),
+      maxStampMsLastFrame: Math.max(...lf), maxQueued: Math.max(...q), framesQueued: q.filter(v => v > 0).length,
+      lastQueuedFrame, queuedAtEnd: q[q.length - 1],
       maxUploadBytesFrame: Math.max(...up), sumUploadBytes: sum(up), framesWithUpload: up.filter(Boolean).length,
       maxDirtyFrame: Math.max(...dirty) } : null; })()`);
 }
 /** Advance game time by `seconds` and return the surface-blood clock's actual advance. The game clamps a step's dt
- *  to 1/30 s, so the plan's step(120, 0.5) was 4 s, not 60: big steps do not buy time, frames do. */
+ *  to 1/30 s, so step(120, 0.5) is 4 s, not 60: big steps do not buy time, frames do. */
 async function advance(seconds) {
   return evaluate(`(() => { const g = __sdfGame, t0 = g.surfaceBloodStats().clock; g.step(${Math.ceil(seconds * 30)}, 1 / 30);
     return +(g.surfaceBloodStats().clock - t0).toFixed(2); })()`);
@@ -191,9 +200,6 @@ const SHOTS = {
   volley: { dist: 3, fire: '__sdfGame.fire(1)' },
   double: { dist: 1.5, fire: '__sdfGame.fire(2)', mix: 'stump' },
 };
-/** The checks drop 5 cm test drops (surfaceBloodBurst) one at a time and need each to stamp: the thinning
- *  (bigDrop 0.16 / smallShare 0.3) would drop most of them, so the check boots lower bigDrop under the drops. */
-const EVERY_DROP = '__sdfGame.setSpatter({ bigDrop: 0.04 })';
 const metrics = { spatter: SPATTER || null, runs: {}, checks: {} };
 const line = (k, o) => console.log(k.padEnd(18), JSON.stringify(o));
 
@@ -223,17 +229,20 @@ try {
     if (paint === '1') check(run.paint?.stamps > 0, `no paint stamps on the ${name}`);
     else check(run.paint === null, `?bloodpaint=0 still has paint: ${JSON.stringify(run.paint)}`);
     if (name === 'volley') {
-      run.dryClock = await advance(75); // dry (drySeconds 60) and past the 63 s rebase
+      // nothing dries since revision 1: 60 s on (past the old 60 s dry time and the 63 s clock rebase) the stains must
+      // look the same, still glossy. The wounds may bleed a little more meanwhile, so the red share can grow.
+      run.laterClock = await advance(60);
       await diagView(e);
-      const dry = await shot(`${key}-dry`);
+      const later = await shot(`${key}-60s`);
       await topView(e);
-      const dryTop = await shot(`${key}-dry-top`);
-      Object.assign(run, { dryRed: redIn(dry, LOWER), dryTopRed: redIn(dryTop, FULL), dryTopRgb: bloodRgb(dryTop, FULL),
-        dryPaint: await evaluate('__sdfGame.bloodPaint()') });
+      const laterTop = await shot(`${key}-60s-top`);
+      Object.assign(run, { laterRed: redIn(later, LOWER), laterTopRed: redIn(laterTop, FULL), laterTopRgb: bloodRgb(laterTop, FULL),
+        laterPaint: await evaluate('__sdfGame.bloodPaint()'), laterStains: (await evaluate('__sdfGame.surfaceBloodStats()'))?.stains });
     }
     metrics.runs[key] = run;
-    line(key, { red: run.red, topRed: run.topRed, topRgb: run.topRgb, dryTopRed: run.dryTopRed, dryTopRgb: run.dryTopRgb,
+    line(key, { red: run.red, topRed: run.topRed, topRgb: run.topRgb, laterRed: run.laterRed, laterTopRed: run.laterTopRed, laterTopRgb: run.laterTopRgb,
       stamps3s: at3s?.stamps, tiles3s: at3s?.tiles, stampMs3s: at3s?.stampMs, stamps: run.paint?.stamps, tiles: run.paint?.tiles, maxStampMsFrame: run.cost?.maxStampMsFrame,
+      maxStampMsLastFrame: run.cost?.maxStampMsLastFrame, maxQueued: run.cost?.maxQueued, framesQueued: run.cost?.framesQueued, lastQueuedFrame: run.cost?.lastQueuedFrame,
       maxUpload: run.cost?.maxUploadBytesFrame, sumUpload: run.cost?.sumUploadBytes, textureBytes: run.paint?.textureBytes,
       stains: run.stains?.stains, gibbed, bursts: mix.bursts });
   }
@@ -241,7 +250,6 @@ try {
   // ---- 2. GPU checks on one paint boot ----
   if (ONLY.has('checks')) {
     const warm = await boot('bloodpaint=1');
-    await evaluate(EVERY_DROP);
     const c = metrics.checks;
     c.drawOnce = warm?.phases?.drawOnce;
     // the device: the adapter's layer limit and the tile budget the view clamped to it
@@ -303,23 +311,40 @@ try {
     await stand(1.0, -0.5, 0, -1.5, -0.5); // a mid angle, the corner in the middle
     await shot('check-seams-mid');
     line('seams', c.seams);
-
-    // (d) wet/dry edge: dry the corner splash (75 s), paint fresh blood half over it, look close
-    c.wetDryClock = await advance(75);
-    await burstAt(0.25, -1.5, 30, 20);
-    await overhead(0.1, -1.5, 1.82);
-    img = await shot('check-wet-dry-top');
-    c.wetDry = { dryRgb: bloodRgb(img, await floorBox(-0.25, -1.5, 0.12)), wetRgb: bloodRgb(img, await floorBox(0.3, -1.5, 0.12)) };
-    await stand(1.3, -0.6, 0.1, -1.5, -0.6);
-    await shot('check-wet-dry');
-    c.wetDry.paint = await evaluate('__sdfGame.bloodPaint()');
-    line('wet/dry', { dryRgb: c.wetDry.dryRgb, wetRgb: c.wetDry.wetRgb });
   }
 
-  // ---- 3. growth: two layers to start; paint before and after the swap must both draw ----
+  // ---- 3. old stains on a wall: walls keep the geometry stains under paint; nothing dries, so 60 s later they must
+  // still be wet (gloss, no dry striation) ----
+  if (ONLY.has('wall')) {
+    await boot('bloodpaint=1');
+    const w = {};
+    // the nearest wall down -z from the empty floor behind the spawn, at chest height
+    const from = [0, 1.2, -1.0];
+    const hit = await evaluate(`__sdfGame.surfaceBloodTrace([${from}], [0, 1.2, -40])`);
+    check(hit && Math.abs(hit.normal[1]) < 0.3, `no wall down -z: ${JSON.stringify(hit)}`);
+    w.wall = { pos: hit.pos, normal: hit.normal };
+    const [wx, , wz] = hit.pos, [nx, , nz] = hit.normal;
+    // stand 1.6 m out from the wall, looking at the splash, slightly down
+    const at = (d, side = 0) => [wx + nx * d - nz * side, wz + nz * d + nx * side];
+    await stand(...at(1.6, 0.4), wx, wz, -0.15);
+    check(await evaluate(`__sdfGame.surfaceBloodBurst([${wx + nx * 0.6}, 1.2, ${wz + nz * 0.6}], [${wx - nx * 0.5}, 1.2, ${wz - nz * 0.5}], 40)`), 'the wall burst hit nothing');
+    w.cost = await stepMeasured(60);
+    const box = [W * 0.2, H * 0.1, W * 0.8, H * 0.9];
+    let img = await shot('wall-paint1');
+    w.fresh = { red: redIn(img, box), rgb: bloodRgb(img, box), stats: await evaluate('__sdfGame.surfaceBloodStats()') };
+    w.clock = await advance(60);
+    await stand(...at(1.6, 0.4), wx, wz, -0.15);
+    img = await shot('wall-paint1-60s');
+    w.later = { red: redIn(img, box), rgb: bloodRgb(img, box), stats: await evaluate('__sdfGame.surfaceBloodStats()') };
+    metrics.checks.wall = w;
+    line('wall', { wall: w.wall, fresh: { red: w.fresh.red, rgb: w.fresh.rgb, stains: w.fresh.stats.stains },
+      later: { red: w.later.red, rgb: w.later.rgb, stains: w.later.stats.stains }, clock: w.clock, paintStamps: w.later.stats.paint?.stamps });
+    check(w.fresh.stats.stains > 0, 'no wall stains');
+  }
+
+  // ---- 4. growth: two layers to start; paint before and after the swap must both draw ----
   if (ONLY.has('grow')) {
     await boot('bloodpaint=1&bloodpaintlayers=2');
-    await evaluate(EVERY_DROP);
     const g = {};
     const pts = [[-0.75, -1.25], [0.75, -1.25], [-0.75, -2.25], [0.75, -2.25]];
     await burstAt(...pts[0], 1); await burstAt(...pts[1], 1);
