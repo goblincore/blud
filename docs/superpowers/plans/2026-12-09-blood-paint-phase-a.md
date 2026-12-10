@@ -1559,3 +1559,47 @@ Wall tiles; tile fade-out and layer reuse at the budget (phase A drops new tiles
 "other" surfaces as resized, fading geometry stains without merging; sector levels (E1M1); moving receivers
 (paint is world-space and receivers are snapshotted at build: a door that moves leaves its paint behind, so
 phase C must skip or re-project moving meshes); GPU cost measured in frame timings.
+
+---
+
+## Revision 1 (2026-12-10): bake the old look
+
+The owner's verdict on the phase A captures: the old stains look better; keep everything glossy. Spec section
+"Revision 2026-12-10: bake the old look" is the design. Same rules as above. This is one task for one implementer,
+reviewed, then Task 8's capture is rerun (old stains vs baked old look).
+
+### Task R1: Old-look brush, old sizes, no drying, a stamp budget
+
+**Files:**
+- Modify: `src/lab/sdf-zombie/blood-spatter.ts` (+ test): no thinning; the old radius/width/height and smear rule;
+  `Stamp` carries `width`, `height`, `look: 'wet' | 'smear'` (and keeps `pos`, `normal`, `kind`, `dir`, `seed`).
+  `SPATTER` keeps only what is still used (`smearSpeed` 2.5, `smearRatio` 1.3, `radius` [0.075, 0.34],
+  `sizeMul` 2.8, `speedMul` 0.009, `wetAspect` 1.15, `smearAspect` 2.4); `mergeSpatter` still validates it.
+- Create: `src/lab/sdf-zombie/blood-paint-mask.ts` (+ test): a pure TypeScript port of `sbMask` (and the old
+  thickness profile) with the same hash, and a sprite bank: `MASK_BANK` buckets of the seed (16 to start) × the two
+  looks, each a `Float32Array` of N × N (64 to start) coverage × thickness, built lazily. Tests: the port matches
+  hand-evaluated values of the WGSL formula at a few points; a bank sprite matches the direct mask within 0.05
+  away from the rim; satellites exist outside the rim for some seed.
+- Modify: `src/lab/sdf-zombie/blood-paint.ts` (+ test): `paintStamp` samples the bank in the stamp frame
+  (`a` along `dir` over `width`, `b` across over `height`, bilinear), writes R = round(255 × coverage ×
+  (0.55 + 0.45 × thickness)) with the existing blend and wet-time rules; the bounding box is the stamp's rotated
+  `±width × ±height` rectangle (the mask reaches |p| ≈ 0.92 with satellites). Remove the retired rosette brush
+  (`brushAt`, `prepareBrush`, `brushExtent`) and their tests; keep `brushEvals`/`texelWrites` meaning.
+- Modify: `src/lab/sdf-zombie/webgpu/blood-paint.wgsl.ts`, `webgpu/blood-paint-view.ts`: shading reproduces the
+  old wet stain: colour `vec3(0.32, 0.012, 0.023) * (0.7 + 0.3 * thickness)` where thickness is recovered from R
+  (`(R - 0.55) / 0.45` clamped), coverage `smoothstep(0.03, 0.12, R)` × fade-in, roughness 0.19, normal from the
+  R gradient (as now) plus `sbNormal`'s waves keyed on world position, `sbFinish` kept, emissive floor kept. No
+  drying term; G is only the fade-in clock.
+- Modify: `src/lab/sdf-zombie/webgpu/surface-blood.wgsl.ts`: `sbSurface` and `sbRoughness` use wet = 1 unless the
+  look is the explicit `'dry'` (z ≈ 1), so old stains no longer dry or striate by time.
+- Modify: `src/lab/sdf-zombie/webgpu/surface-blood-view.ts`: the floor path stamps every landing (no null
+  thinning); a per-frame stamp queue drained in `sync()` up to `stampBudgetMs` (1 ms), reported in stats
+  (`queued`, `stampMsLastFrame`). Tests: a queue longer than the budget drains over frames, in order.
+- Notes: `docs/dev-notes/2026-12-09-blood-paint/NOTES.md`, "Revision 1" section.
+
+- [ ] Write the failing tests first for each pure module (spatter sizes and smear rule; mask port; bank; paint
+  sampling, including a smear stamp's footprint being ~2.1× longer than wide; the queue).
+- [ ] Implement; `npx vitest run` the touched test files; `npm run typecheck`.
+- [ ] Measure with a scratch `tsx` bench (not committed): stamping ms for a 0.075 m wet, 0.34 m wet and 0.34 m
+  smear stamp; one slug's worth (50 stamps). Target: under 1 ms for the largest single stamp.
+- [ ] Commit: `feat(blood-paint): bake the old stain look (old mask, sizes, no drying, stamp budget)`.

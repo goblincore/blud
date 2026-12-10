@@ -162,3 +162,32 @@ runs down walls (a possible later addition to wall tiles); saving paint across l
   arena floor after each hit kind and after 60 s of drying; `bloodPaint()` read back for counts and memory.
 - Phase C: GPU pass time from the frame timings, stamping time per hit, upload bytes per frame.
 - `npm run typecheck`, `npm run test:changed`; CI for the rest.
+
+## Revision 2026-12-10: bake the old look
+
+The owner played phase A (captures in [the notes](../../dev-notes/2026-12-09-blood-paint/NOTES.md)) and judged
+the old geometry stains better looking: bigger splats (15 to 35 cm), one per drop, with fingers, tendrils and
+satellites, where the paint gave 2 to 12 cm look-alike rosettes for one drop in five. The dried look of both reads
+badly (the old stains' sine "crack" striation; the paint's flat pink). Decision: **keep the baking, bake the old
+look, and never dry.**
+
+- **Shape.** The brush is the old stain mask (`sbMask` in `webgpu/surface-blood.wgsl.ts`: ragged rim at 0.47 of
+  the half-size, twelve seeded satellites and fingers out to 0.85, and the smear body), evaluated in the stamp's
+  own frame exactly as the old decal's uv was: x along the slide over `width`, y across over `height`. Thickness
+  for colour is the old `1 - |p| * 1.7` profile. Parts 1 and 2's rosette brush and streak taper are retired.
+- **Sizes and who stamps.** Every drop and burst piece stamps (no thinning); radius as the old stains:
+  `clamp(size * 2.8 + |v| * 0.009, 0.075, 0.34)`, width `radius * 1.15` (wet) or `radius * 2.4` (smear), height
+  `radius`. Smear when tangential speed > 2.5 m/s and > 1.3 × normal speed (the old rule). Old stains merged
+  nearby marks into growing pools; baked overlaps already thicken, so there is no merge.
+- **Colour and finish.** The old stain's wet colour and roughness (`sbSurface` / `sbRoughness` at wet = 1),
+  `sbNormal`'s relief from the mask gradient plus its gentle waves, and `sbFinish`. Coverage is the mask (the old
+  stains are opaque inside the rim). Fresh paint still fades in over 0.25 s.
+- **No drying, anywhere.** Paint stays wet-glossy for the level. The old stains (walls and other surfaces in this
+  phase) also stay wet: their clock-driven drying and the dry "break" striation are switched off; the explicit
+  `'dry'` look stays as a dev option only.
+- **Cost.** A 34 cm smear covers ~170 × 90 texels; one slug's ~50 drops are up to ~0.5 M texel writes. The mask is
+  rasterised once per seed bucket into a small sprite bank (pure, at first use), and stamping samples the bank
+  (rotate, scale, bilinear) instead of evaluating twelve satellites per texel. Stamping is capped per frame
+  (`stampBudgetMs`, 1 ms to start); landings beyond it wait in a queue for the next frame.
+- **Budget.** Bigger marks touch more tiles: a slug ~20 to 40 tiles. `maxTiles` stays 1,024 (clamped to the
+  device); fade and reuse is still phase B.
