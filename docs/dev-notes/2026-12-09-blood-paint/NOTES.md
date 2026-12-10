@@ -1,0 +1,136 @@
+# Blood paint phase A: look check (task 8)
+
+Plan: [`docs/superpowers/plans/2026-12-09-blood-paint-phase-a.md`](../../superpowers/plans/2026-12-09-blood-paint-phase-a.md), task 8.
+Spec: [`docs/superpowers/specs/2026-12-09-blood-paint-design.md`](../../superpowers/specs/2026-12-09-blood-paint-design.md).
+
+The first time blood paint ran on a GPU. Headless Chrome (Apple GPU, macOS), arena, one zombie, `seed=123&frozen`.
+
+```bash
+bash scripts/blood-paint-capture.sh          # PNGs + metrics.json here (PNGs are gitignored)
+ONLY=runs SPATTER='{"bigDrop":0.1}' GAME_OUT=/tmp/x bash scripts/blood-paint-capture.sh   # a scratch retune
+```
+
+The capture fails on any console error, page exception, WebGPU/WGSL/pipeline warning, uncaptured GPU error or
+device loss. The final run (2026-12-10, at `54034f7bd` plus the script) passed with none.
+
+## What is captured
+
+- **Hits**, each on a fresh page, `?bloodpaint=1` and `?bloodpaint=0` (today's geometry stains, the A/B):
+  slug and pellet volley from 3 m, double barrel from 1.5 m. Then 3 s of landing, stepped one frame at a time.
+  Two views: `<hit>-paint<0|1>.png` (the plan's view: 1.6 m off on the diagonal, pitched down 0.85) and
+  `-top.png` (straight down from 4 m over the feet). The volley also gets `-dry` / `-dry-top` after 75 s more.
+- **GPU checks** on one paint page (`check-*.png`), and **growth** on a `?bloodpaintlayers=2` page
+  (`grow-tiles*.png`, `volley-grow.png`). The check pages set `setSpatter({ bigDrop: 0.04 })` so every 5 cm
+  test drop stamps (the thinning would drop most of them; the checks test the GPU path, not the thinning).
+
+Things the plan's draft got wrong, fixed in the script:
+
+- `step(120, 0.5)` is not 60 s: the game clamps a step's dt to 1/30 s, so it was 4 s. Drying now steps
+  `75 x 30` frames at 1/30 (the surface clock advanced 62.9 s in the volley run, 75 s in the check run).
+- `freeze(true)` after boot let the zombie walk a boot-time-dependent distance first, so the same shot hit a
+  different body every run (a slug left 58 stamps on one run and 324 on another). `?frozen` pins it from frame 0;
+  runs are now repeatable to the stamp.
+- A shot right after `setPose` catches the view and flashlight still swinging to the new pose (the first blink
+  run read that as a 57 % red dip). Every view now settles 30 frames before its shot; overhead views settle on the
+  floor and are lifted only for a dt-0 frame (a stepped frame in mid-air drops the player).
+- The double barrel at 1.5 m does not gib the arena zombie (it stays in `actorTrace`), so per the plan the double
+  plays the `stump` blood mix recipe.
+- yaw: `setPose` yaw 0 looks down -z and pi/2 down +x, so the yaw toward (dx, dz) is `atan2(dx, -dz)`.
+
+## Numbers (final run, SPATTER bigDrop 0.16 / smallShare 0.3)
+
+Red coverage: share of pixels that read as blood (r > 35, r > 2.2 g, r > 1.8 b) in the lower two thirds of the
+diagonal view / in the whole top view. Stamps, tiles and stamp ms are at 3 s after the shot (the wounds keep
+bleeding afterwards). Upload bytes are per frame over those 3 s (180 frames).
+
+| run | red diag (paint / paint-0) | red top (paint / paint-0) | stamps | tiles | stamp ms (total / worst frame) | upload B/frame max | upload total 3 s | frames with upload | texture bytes | paint-0 stains |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| slug | 2.45 / 13.10 | 0.97 / 3.33 | 18 | 5 | 7.6 / 1.1 | 65,536 | 786,432 | 18 | 2,097,152 | 19 |
+| volley | 3.03 / 13.95 | 1.34 / 5.70 | 29 | 8 | 12.8 / 1.5 | 131,072 | 1,638,400 | 27 | 2,097,152 | 40 |
+| double (stump) | 3.70 / 27.65 | 1.79 / 9.38 | 46 | 20 | 18.7 / 1.9 | 229,376 | 3,112,960 | 38 | 2,097,152 | 59 |
+| volley dry (+62.9 s) | 3.45 / 16.21 | 2.00 / 3.20 | 63 (total) | 9 | | | | | | |
+| grow (`layers=2`, 4 tiles + volley, unthinned) | 4.25 | | 174 | 21 | 55.7 / 1.8 | 1,048,576 (a swap) | 7,045,120 | 75 | 1,048,576 (32 layers) | |
+
+- Texel writes at 3 s: slug 12,295, volley 24,864, double 42,305. About 0.4 ms of stamping per stamp
+  (timing varied up to 2x between identical runs; the counts did not).
+- Mean colour of the blood pixels, top view: wet volley (151, 42, 50), dry (143, 41, 48); paint-0 wet
+  (139, 38, 46), dry (128, 52, 57).
+- Before the retune (bigDrop 0.045 / smallShare 1/3, same frozen shots): slug 52 stamps, volley 109,
+  double 131 at 3 s; volley stamping 18-23 ms over 3 s, upload total 5.5 MB.
+
+## GPU checks
+
+| check | result |
+| --- | --- |
+| WGSL / pipeline errors (`bpShade`, `bpRoughness`, `bpNormal`, the array-texture sample with an int layer) | none: no console error or GPU warning, `gpuDiagnostics()` uncaptured 0, not lost, across the 8 boots of the run. Boots used to print five `Vertex attribute ... not found` warnings (fixed, below) |
+| partial layer uploads (tile A, then tile B 20 frames later) | both show: red 3.40 % at A, 3.43 % at B. Each landing frame uploaded 32,768 B (one layer, `dirty` 1) |
+| growth (`?bloodpaintlayers=2`) | 2 tiles / 2 layers, then 4 tiles / 4 layers (`grows` 1); red at the four tiles 3.47 / 3.64 / 3.61 / 3.01 %, and 3.44 / 3.65 / 3.61 / 2.98 % after a volley grew it to 32 layers (`grows` 4). No destroyed-texture errors |
+| device limits | adapter `maxTextureArrayLayers` 2,048; `bloodPaint().maxTiles` 1,024 |
+| repaint blink (12 drops, 0.5 s, 12 more on the same spot, 24 frames at 1/60) | no dip: red over the stain 13.55 % before, never below 14.20 % after (rises to 16.38 % as the new drops land) |
+| tile seams (60 drops on a tile corner, 4 tiles) | none seen top-down, at a mid angle, at 20 degrees or at 12 degrees. Probe on the projected tile edges: x edge share 0.487 vs 0.567 / 0.422 either side, redness 124.7 vs 127.7 / 126.2; z edge 0.642 vs 0.632 / 0.569, redness 126.0 vs 125.2 / 126.7 |
+| wet/dry edge (fresh drops half over a dried splash) | no ring or halo at the boundary; dry (165, 50, 60), wet (187, 57, 68); the wet side has gloss highlights |
+| stamp cost per hit | slug 7.6 ms, volley 12.8 ms, double 18.7 ms over 3 s; worst single frame 1.1 / 1.5 / 1.9 ms |
+| upload bytes per frame | slug at most 64 KB, volley 128 KB, double 224 KB; a growth swap uploads the whole new texture (1 MB at 32 layers) |
+
+## Boot time (cold `drawOnce`, `BOOT_ONLY=1 BOOT_QUERY='level=arena&spawn=zombie'`, interleaved)
+
+| | runs (ms) | median |
+| --- | --- | --- |
+| this branch | 444, 556, 586 | **556** |
+| main (`67c89dcfa`) | 464, 527, 544 | **527** |
+| this branch, `&bloodpaint=0` | 617, 618, 445 | 617 |
+| this branch, `&surfaceblood=0` | 592, 542, 469 | 542 |
+
+`drawOnce` is within the run-to-run spread (about 140 ms): paint does not show in it. The warm gate's
+`surfaceBlood` phase is 118-157 ms with paint against 77-105 ms with `bloodpaint=0` (about +40 ms, the paint
+material's precompile). Separately, the **synchronous boot before warm** (`bootBeforeWarmMs`) is 900-1,070 ms on
+this branch against 236-345 ms on main, and it is the same with `bloodpaint=0` and `surfaceblood=0` (918-1,260 ms),
+so it is not blood paint; it comes from something else on the branch and was not chased here.
+
+## What the images show
+
+- **Paint is visible** in every paint run and check. It sits on the floor at the feet and down the spray line.
+- **Spatter vs pools.** Each hit leaves a pool under the feet built from overlapping stamps (the wounds keep
+  bleeding onto one spot) and a few separate splats around it. There are no 15 cm discs. Every lone splat has the
+  same 5-6 lobed rosette outline, so repeated splats read as one stamp used many times. The paint-0 twins are
+  much bigger: one large pool plus big clip-art splatters (3-8x the red coverage).
+- **Thick/thin.** Pool cores show wet gloss and a slight raised rim where the light catches the thickness bump.
+  The edges are opaque and hard (and pixel-jagged, like the whole upscaled frame); there is no see-through thin
+  rim to speak of.
+- **Streaks.** Few. The stump recipe's burst pieces in `double-paint1-top.png` are teardrops pointing along their
+  flight; the slug's top view has a trail of small splats from the feet toward the shooter. Volley and slug drops
+  are almost all splats.
+- **Dry.** After 63-75 s the paint is matte (the gloss is gone) but barely darker: about 5 % in the volley top
+  crop, 12 % in the wet/dry check. It reads as flat, slightly pinkish red, not dark brown.
+- **Seams.** None seen in any view. At a grazing angle the paint reads as a thin flat film over the floor's shaded
+  cushion relief (the floor geometry is flat, so nothing clips).
+- **Retune.** The old defaults gave a solid pool at the feet; the new ones break it into a cluster of glossy
+  splats with a few separate ones (the before captures were scratch only; the numbers are in the table notes).
+
+Best for the owner: `slug-paint1.png` / `slug-paint0.png`, `volley-paint1.png` / `volley-paint0.png`,
+`volley-paint1-dry.png` / `volley-paint0-dry.png`, `double-paint1.png` / `double-paint0.png`, and
+`double-paint1-top.png` for the streaks.
+
+## Fixes and retunes in this task
+
+- `3eac22ce7` fix(blood-paint): empty overlays carry every paint attribute. The warm gate compiled each room's
+  empty overlay (a bare `BufferGeometry`) into a second, broken program (five `Vertex attribute ... not found`
+  warnings a boot) under a different geometry cache key, so the first real tile forced a rebuild anyway.
+- `54034f7bd` fix(blood-paint): retune spatter thinning. The game's wound drops are 0.05-0.18 m, so
+  `bigDrop` 0.045 made every one stamp (slug 52, volley 109 at 3 s against the spec's 12-25 and 20-40).
+  `bigDrop` 0.16 / `smallShare` 0.3 give 18 and 29. The spec's "0.045 m / 1 in 3" text is now stale (task 9).
+
+## Open
+
+- Dry paint is matte but hardly darker; the shader's dry factor (0.72 of the wet albedo) does not read under the
+  flashlight. A colour/drying call for the owner.
+- Every lone splat is the same rosette; the brush may want more variation in outline.
+- The paint covers 3-8x less floor than the old stains for the same hit. Expected from the thinning, but it is a
+  look change the owner should judge.
+- Stamping costs about 0.4 ms per stamp on the CPU (worst frame 1.9 ms for the double). Fine at phase A counts;
+  watch it if counts grow.
+- The branch's synchronous boot is about 0.7 s longer than main's, independent of paint (see Boot time).
+
+## Owner's verdict
+
+_(open)_
