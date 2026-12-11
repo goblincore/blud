@@ -1,5 +1,11 @@
 # Blood paint: baked spatter on floors and walls: design
 
+> **Status (2026-12-11): phase A done, look accepted.** The design below is the original of 2026-12-09. Where it
+> differs from what was built, the [revision of 2026-12-10](#revision-2026-12-10-bake-the-old-look) and the
+> [final state](#final-state-2026-12-11-after-the-revision-review) at the end win. Superseded passages are marked
+> *(superseded)* in place. In short: the old stain look is baked (no rosette brush, no thinning), **nothing dries**,
+> walls and props keep the old geometry stains, ceilings are dropped. Next is phase B.
+
 2026-12-09. Owner's direction: hits leave **spatter**, not pools; blood **stays for the whole level and dries**;
 ideally nothing ever disappears. Approach chosen by the owner: bake the blood into a texture on floors and walls
 (approach 1 of three), and keep geometry stains only where a projection cannot work. Pools under dead bodies are
@@ -33,6 +39,10 @@ both callers: the blood sim's `surfaces` hook (`blood-sim.ts`, droplets) and the
 
 ### 1. Spatter rules (pure, tested): `blood-spatter.ts`
 
+*(Superseded by the revision: every drop and burst piece stamps, with the old stain's sizes and smear rule. The
+`bigDrop` / `smallShare` thinning, the 1 to 6 cm sizes and the splat/streak shapes below were built in phase A, then
+retired. Surface kind from the normal still holds.)*
+
 Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tangential velocity), size, shape:
 'splat' | 'streak', length, seed }`.
 
@@ -59,15 +69,17 @@ Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tange
   Half-metre tiles follow the clusters spatter lands in more tightly than 1 m ones, so less of each tile is
   empty.
 - **Tile texels.** 128 × 128 per tile (~3.9 mm per texel, so a 1 cm drop is still ~2.5 texels across). Two
-  8-bit channels, 32 KB per tile: **R thickness** (added by stamps, saturating at 255), **G wet time**: when
-  blood last landed on that texel, in 0.25 s steps after the tile's own time base (`base[layer]`, a per-layer
+  8-bit channels, 32 KB per tile: **R thickness** (added by stamps, saturating at 255), **G wet time** *(nothing dries since the revision: G is only
+  the fade-in clock; the dry value and rebase below remain in the store)*: when blood last landed on that texel, in 0.25 s steps after the tile's own time base (`base[layer]`, a per-layer
   value in a storage buffer). `G = 0` is reserved for **dry** (older than `drySeconds`); `1..255` covers
   0.25 to 63.75 s after the base. When a tile is painted more than 63 s after its base, the base moves to
   `t - 62 s` and the tile's G values are shifted down on the CPU; any that reach 0 or below become 0, which is
   right, since they are then more than 62 s old and already dry (one 32 KB upload, at most about once a minute
   per tile being painted). The shader reads age as `clock - (base + G × 0.25)`, or "dry" for `G = 0`. Painting
   rounds G up, so a fresh texel's age starts at or just below zero.
-- **Stamping.** A stamp paints into every tile it overlaps (one to four for a drop; a long burst streak, up
+- **Stamping.** *(The rosette brush and streak taper here are superseded: the brush is the old stain mask from a
+  sprite bank, see the revision. The thickness blend and painting into every overlapped tile still hold.)* A stamp
+  paints into every tile it overlaps (one to four for a drop; a long burst streak, up
   to 0.8 m, a few more). The splat mask is the brush: a dark
   thick core falling to a thin rim, a ragged edge from seeded noise, and two to five seeded satellites; a streak
   is the same brush stretched along `slide` with thickness tapering head to tail. Painting writes thickness with
@@ -99,7 +111,8 @@ Turns one landing into zero or one **stamp**: `{ pos, normal, slide: Vec3 (tange
   `projectStain`, reused), each vertex carrying its tile UV and layer. Rebuilt only when a tile is created or
   freed on that receiver. Drawn after the level with the receiver's room lights, `depthWrite: false`, polygon
   offset, `forward` on the deferred path, as the current decals are.
-- **Shading.** Thickness → coverage (thin edges partly transparent, so the floor shows through) and colour (thin:
+- **Shading.** *(Superseded by the revision and the final state: old wet stain colour and finish, coverage
+  `R / 0.55`, no drying, no waves.)* Thickness → coverage (thin edges partly transparent, so the floor shows through) and colour (thin:
   dark brown-red; thick: deeper saturated red). Wetness from `clock - G`: glossy and bright for the first
   seconds, darker and matte after `drySeconds` (60 to start), never fully gone. New paint fades in over 0.25 s
   (also from G). A fading tile multiplies its coverage by its fade. Normal: a slight bump from the thickness
@@ -115,6 +128,9 @@ in the mask, a budget of 64, and the oldest fading out over 5 s instead of vanis
 
 ### 5. Burst landings
 
+*(Superseded in part: burst pieces stamp like drops, with the old smear rule, not as streaks along their flight.
+The blood mix's 3 / 8 / 16 landings per hit are unchanged.)*
+
 The blood mix's landings already carry a flight (`drop.flight.from/to`) and a velocity. They become streak
 stamps along the flight, so the baked burst's direction reads on the floor. The thinning to 3 / 8 / 16 per hit
 stays.
@@ -123,10 +139,12 @@ stays.
 
 - **A. Look check: arena floor only.** Parts 1 and 2 for floors, part 3, the burst landings (part 5). Stamps on
   walls and "other" keep going to today's geometry stains so nothing regresses. Headless captures of the arena
-  after a slug, a shotgun volley, a gib and a minute of drying; then the owner plays it. **Stop here for the
-  owner's verdict on the look**; tuning the brush, colour and drying happens in this phase.
-- **B. Walls and the budget.** Wall tiles, tile fade-out and reuse, a long-fight test that fills the budget.
-- **C. Other surfaces and sector levels.** Part 4; E1M1 checked on floors at several heights, walls and props;
+  after a slug, a shotgun volley, a gib and a minute of drying (a minute later, since the revision: nothing dries); then the owner plays it. **Stop here for the
+  owner's verdict on the look**; tuning the brush, colour and drying happens in this phase. **Done 2026-12-11** (revision 1 and the
+  fixes after it; the owner accepted the look).
+- **B. Walls and the budget.** *(Next. As now scoped: tile fade-out, layer reuse and the budget across a level;
+  walls keep the old geometry stains unless they stop being good enough.)* Wall tiles, tile fade-out and reuse, a long-fight test that fills the budget.
+- **C. Other surfaces and sector levels.** *(Also GPU compute stamping, if CPU stamping shows in a real level.)* Part 4; E1M1 checked on floors at several heights, walls and props;
   cost measured.
 - **Next spec: pools under bodies.** A pool that spreads from a corpse over several seconds, painted into the
   same tiles.
@@ -191,3 +209,23 @@ look, and never dry.**
   (`stampBudgetMs`, 1 ms to start); landings beyond it wait in a queue for the next frame.
 - **Budget.** Bigger marks touch more tiles: a slug ~20 to 40 tiles. `maxTiles` stays 1,024 (clamped to the
   device); fade and reuse is still phase B.
+
+## Final state (2026-12-11, after the revision review)
+
+What changed after the revision was built and reviewed (details and numbers in
+[the notes](../../dev-notes/2026-12-09-blood-paint/NOTES.md), "Fixes after the revision 1 review and capture" and
+"Captures after the fixes"):
+
+- **Coverage is `clamp(R / 0.55)`**, the mask recovered from R, not `smoothstep(0.03, 0.12, R)`: the smear's halo
+  and the finger tips stay translucent as in the old stains.
+- **No waves.** `sbNormal`'s waves are removed from the paint: keyed on world x, z they lined up across every splat
+  and pool and read as a tiled ripple. The R-gradient relief is a little stronger (0.35) in their place.
+- **`warmPaint()` runs at precompile**: all 32 sprites and 48 scratch stamps (~100 to 150 ms, off the cold
+  `drawOnce` path). The first stamp's 5 to 19 ms hitch is gone; the worst stamp frame is now 0.4 to 1.0 ms.
+- **The stamp queue catches up.** Stamping keeps to `stampBudgetMs` (1 ms) a frame, but with more than 48 landings
+  queued it drains on, all of it if it can, up to a 4 ms cap. Turning paint off mid-queue sends the queue to stains.
+- **Accepted as is (owner, 2026-12-11):** merged pools are flat, one even sheet where the old stains layered with
+  their own edges, highlights and translucent gaps. No per-stamp relief or layering is planned.
+- Unchanged from the revision: the old mask and sizes, every drop stamps, nothing dries (floors or walls), walls and
+  props on the old geometry stains, ceilings dropped. Switches: `?bloodpaint=0`, `?bloodpaintlayers=N`,
+  `__sdfGame.setBloodPaint(bool)`, `__sdfGame.bloodPaint()`.

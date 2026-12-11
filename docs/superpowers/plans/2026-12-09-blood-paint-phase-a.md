@@ -78,7 +78,7 @@ are there if you need to read them.
 - Modify: `src/lab/sdf-zombie/blood-surface.ts` (the `visit` helper and `projectStain`)
 - Test: `src/lab/sdf-zombie/blood-surface.test.ts`
 
-- [ ] **Step 1: Write the failing tests** (append to `blood-surface.test.ts`; add `clipPolygon, queryTriangles` to
+- [x] **Step 1: Write the failing tests** (append to `blood-surface.test.ts`; add `clipPolygon, queryTriangles` to
   its import from `./blood-surface`)
 
 ```ts
@@ -102,12 +102,12 @@ describe('shared triangle helpers', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-surface.test.ts`
 Expected: FAIL, `clipPolygon` / `queryTriangles` are not exported.
 
-- [ ] **Step 3: Implement.** In `blood-surface.ts`, after `visit`, add:
+- [x] **Step 3: Implement.** In `blood-surface.ts`, after `visit`, add:
 
 ```ts
 /** Every triangle whose bounds meet the box (coordinates of the index's own space). */
@@ -143,12 +143,12 @@ export function clipPolygon(polygon: Vec3[], lo: Vec3, hi: Vec3): Vec3[] {
 
   (The axis order and sign order are the old loop's, so the old tests' exact numbers hold.)
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-surface.test.ts`
 Expected: PASS, old tests included.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/blood-surface.ts src/lab/sdf-zombie/blood-surface.test.ts
@@ -163,7 +163,7 @@ git commit -m "refactor(blood-surface): export the triangle query and the polygo
 - Create: `src/lab/sdf-zombie/blood-spatter.ts`
 - Test: `src/lab/sdf-zombie/blood-spatter.test.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -230,12 +230,12 @@ describe('size and shape', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-spatter.test.ts`
 Expected: FAIL, module not found.
 
-- [ ] **Step 3: Implement `src/lab/sdf-zombie/blood-spatter.ts`**
+- [x] **Step 3: Implement `src/lab/sdf-zombie/blood-spatter.ts`**
 
 ```ts
 // Spatter rules (blood paint, spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 1): one landing
@@ -298,12 +298,12 @@ export function spatterStamp(l: Landing, n: number, t = SPATTER): Stamp | null {
 }
 ```
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-spatter.test.ts`
 Expected: PASS (7 tests).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/blood-spatter.ts src/lab/sdf-zombie/blood-spatter.test.ts
@@ -318,7 +318,7 @@ git commit -m "feat(blood-paint): spatter rules turn a landing into a stamp"
 - Create: `src/lab/sdf-zombie/blood-paint.ts`
 - Test: `src/lab/sdf-zombie/blood-paint.test.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -401,12 +401,12 @@ describe('wet time', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: FAIL, module not found.
 
-- [ ] **Step 3: Implement the store part of `src/lab/sdf-zombie/blood-paint.ts`**
+- [x] **Step 3: Implement the store part of `src/lab/sdf-zombie/blood-paint.ts`**
 
 ```ts
 // Blood paint (spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 2): stamps baked into
@@ -517,12 +517,12 @@ export function clearPaint(s: PaintStore): void {
 }
 ```
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: PASS (8 tests).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/blood-paint.ts src/lab/sdf-zombie/blood-paint.test.ts
@@ -537,7 +537,7 @@ git commit -m "feat(blood-paint): tile store with growth and 8-bit wet time"
 - Modify: `src/lab/sdf-zombie/blood-paint.ts`
 - Test: `src/lab/sdf-zombie/blood-paint.test.ts`
 
-- [ ] **Step 1: Write the failing tests** (append; add `brushAt, brushExtent, blendThickness, paintStamp` to the
+- [x] **Step 1: Write the failing tests** (append; add `brushAt, brushExtent, blendThickness, paintStamp` to the
   import, and `import type { Stamp } from './blood-spatter';`)
 
 ```ts
@@ -614,12 +614,12 @@ describe('painting', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: FAIL, `brushAt` etc. not exported.
 
-- [ ] **Step 3: Implement.** Append to `blood-paint.ts` (and add
+- [x] **Step 3: Implement.** Append to `blood-paint.ts` (and add
   `import { spatterHash, type Stamp } from './blood-spatter';` at the top):
 
 ```ts
@@ -703,12 +703,12 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
 }
 ```
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/blood-paint.ts src/lab/sdf-zombie/blood-paint.test.ts
@@ -723,7 +723,7 @@ git commit -m "feat(blood-paint): brush, thickness blend and stamping into floor
 - Modify: `src/lab/sdf-zombie/blood-paint.ts`
 - Test: `src/lab/sdf-zombie/blood-paint.test.ts`
 
-- [ ] **Step 1: Write the failing tests** (append; add `tileOverlay, emptyOverlay` to the import, and
+- [x] **Step 1: Write the failing tests** (append; add `tileOverlay, emptyOverlay` to the import, and
   `import { indexTriangles } from './blood-surface';`)
 
 ```ts
@@ -766,12 +766,12 @@ describe('tile overlay', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: FAIL, `tileOverlay` not exported.
 
-- [ ] **Step 3: Implement.** Append to `blood-paint.ts` (add
+- [x] **Step 3: Implement.** Append to `blood-paint.ts` (add
   `import { clipPolygon, queryTriangles, type TriangleIndex } from './blood-surface';` and
   `import { add, cross, dot, normalize, scale, sub } from './vec';`):
 
@@ -802,12 +802,12 @@ export function tileOverlay(index: TriangleIndex, f: TileFrame, tile: number, ou
 }
 ```
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/blood-paint.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/blood-paint.ts src/lab/sdf-zombie/blood-paint.test.ts
@@ -823,7 +823,7 @@ git commit -m "feat(blood-paint): overlay geometry clipped to a tile"
 - Create: `src/lab/sdf-zombie/webgpu/blood-paint-view.ts`
 - Test: `src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts` (create)
 
-- [ ] **Step 1: Write `src/lab/sdf-zombie/webgpu/blood-paint.wgsl.ts`**
+- [x] **Step 1: Write `src/lab/sdf-zombie/webgpu/blood-paint.wgsl.ts`**
 
 ```ts
 // Blood paint shading (spec part 3). `paint` is the sampled RG8 tile: r thickness 0..1, g wet time
@@ -855,7 +855,7 @@ export const BP_NORMAL_WGSL = /* wgsl */ `fn bpNormal(n: vec3<f32>, tangent: vec
 }`;
 ```
 
-- [ ] **Step 2: Write the failing view test** `src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts`
+- [x] **Step 2: Write the failing view test** `src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts`
 
 ```ts
 // @vitest-environment happy-dom
@@ -912,12 +912,12 @@ describe('blood paint view', () => {
 });
 ```
 
-- [ ] **Step 3: Run it and see it fail**
+- [x] **Step 3: Run it and see it fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts`
 Expected: FAIL, module not found.
 
-- [ ] **Step 4: Implement `src/lab/sdf-zombie/webgpu/blood-paint-view.ts`**
+- [x] **Step 4: Implement `src/lab/sdf-zombie/webgpu/blood-paint-view.ts`**
 
 ```ts
 // Blood paint view (spec docs/superpowers/specs/2026-12-09-blood-paint-design.md part 3): the only Three code
@@ -1124,12 +1124,12 @@ export function createBloodPaintView(opts: {
   - `room()` in `precompile` makes the first receiver's room overlay so its material exists; it stays hidden
     until painted.
 
-- [ ] **Step 5: Run the test and see it pass; typecheck**
+- [x] **Step 5: Run the test and see it pass; typecheck**
 
 Run: `npx vitest run src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts && npm run typecheck`
 Expected: PASS, no type errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/webgpu/blood-paint.wgsl.ts src/lab/sdf-zombie/webgpu/blood-paint-view.ts src/lab/sdf-zombie/webgpu/blood-paint-view.test.ts
@@ -1148,7 +1148,7 @@ git commit -m "feat(blood-paint): WGSL shading and the paint view (texture, room
 - Modify: `src/lab/sdf-zombie/webgpu/game-seams-fx.ts` (~line 28)
 - Modify: `scripts/sdf-game-surface-blood-gate.mjs` (the `boot(` call for each renderer)
 
-- [ ] **Step 1: Write the failing routing tests** (append to `surface-blood-view.test.ts`)
+- [x] **Step 1: Write the failing routing tests** (append to `surface-blood-view.test.ts`)
 
 ```ts
 describe('blood paint routing', () => {
@@ -1196,12 +1196,12 @@ describe('blood paint routing', () => {
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `npx vitest run src/lab/sdf-zombie/webgpu/surface-blood-view.test.ts`
 Expected: FAIL (`paint` option, `setPaint`, `stats().paint` unknown).
 
-- [ ] **Step 3: Implement in `surface-blood-view.ts`**
+- [x] **Step 3: Implement in `surface-blood-view.ts`**
 
   Imports to add:
 
@@ -1281,12 +1281,12 @@ import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from 
   add `paint?.dispose();`. The paint overlays are children of `group`, so `setEnabled(false)` already hides them
   and the deferred router's `forward` registration of `group` covers them.
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `npx vitest run src/lab/sdf-zombie/webgpu/surface-blood-view.test.ts`
 Expected: PASS, old tests included (they make the view without `paint`).
 
-- [ ] **Step 5: Burst landings say so.** In `game-blood-mix.ts` `layMark`, change the deposit to
+- [x] **Step 5: Burst landings say so.** In `game-blood-mix.ts` `layMark`, change the deposit to
 
 ```ts
       surfaces.deposit(hit, { vel: [drop.vel[0], drop.vel[1], drop.vel[2]], size: drop.size, burst: true });
@@ -1298,7 +1298,7 @@ Expected: PASS, old tests included (they make the view without `paint`).
 Run: `npx vitest run src/lab/sdf-zombie/webgpu/game-blood-mix.test.ts`
 Expected: PASS.
 
-- [ ] **Step 6: Flags in `game-main.ts`.** In the URL-flag comment block (~line 1502) under `?surfaceblood=0` add:
+- [x] **Step 6: Flags in `game-main.ts`.** In the URL-flag comment block (~line 1502) under `?surfaceblood=0` add:
 
 ```ts
   //   ?bloodpaint=0       floor blood as the old geometry stains instead of baked paint (A/B; paint on by default)
@@ -1312,7 +1312,7 @@ Expected: PASS.
       : { initialLayers: Number(new URLSearchParams(location.search).get('bloodpaintlayers')) || undefined },
 ```
 
-- [ ] **Step 7: Seams in `game-seams-fx.ts`.** Add `import { SPATTER } from '../blood-spatter';` and, next to
+- [x] **Step 7: Seams in `game-seams-fx.ts`.** Add `import { SPATTER } from '../blood-spatter';` and, next to
   `surfaceBloodStats`:
 
 ```ts
@@ -1324,18 +1324,18 @@ Expected: PASS.
     setSpatter(partial: Partial<typeof SPATTER>) { Object.assign(SPATTER, partial); return { ...SPATTER }; },
 ```
 
-- [ ] **Step 8: The old gate keeps gating the old stains.** In `scripts/sdf-game-surface-blood-gate.mjs` change
+- [x] **Step 8: The old gate keeps gating the old stains.** In `scripts/sdf-game-surface-blood-gate.mjs` change
   `boot(\`level=night-train&surfaceblood=1&renderer=${mode}\`)` to
   `boot(\`level=night-train&surfaceblood=1&bloodpaint=0&renderer=${mode}\`)`, with a comment that this gate
   checks the geometry stains and blood paint has its own capture (`scripts/blood-paint-capture.mjs`).
 
-- [ ] **Step 9: Typecheck and the changed tests**
+- [x] **Step 9: Typecheck and the changed tests**
 
 Run: `npm run typecheck && npm run test:changed`
 Expected: no type errors; changed tests PASS. If `game-context-coverage` complains, the new state is inside the
 view (not on `main()`), so read its message before changing anything.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add src/lab/sdf-zombie/webgpu/surface-blood-view.ts src/lab/sdf-zombie/webgpu/surface-blood-view.test.ts \
@@ -1352,7 +1352,7 @@ git commit -m "feat(blood-paint): floor landings baked into paint; ?bloodpaint=0
 - Create: `scripts/blood-paint-capture.mjs`, `scripts/blood-paint-capture.sh`
 - Create: `docs/dev-notes/2026-12-09-blood-paint/NOTES.md` (images beside it are gitignored)
 
-- [ ] **Step 1: Write `scripts/blood-paint-capture.sh`**
+- [x] **Step 1: Write `scripts/blood-paint-capture.sh`**
 
 ```bash
 #!/usr/bin/env bash
@@ -1369,7 +1369,7 @@ node scripts/blood-paint-capture.mjs
 
   Then `chmod +x scripts/blood-paint-capture.sh`.
 
-- [ ] **Step 2: Write `scripts/blood-paint-capture.mjs`**
+- [x] **Step 2: Write `scripts/blood-paint-capture.mjs`**
 
 ```js
 // Blood paint phase A look check: the arena floor after a slug, a pellet volley and a double barrel at 1.5 m, then
@@ -1488,13 +1488,13 @@ process.exit(0);
   - The double barrel at 1.5 m is the "gib" case; if the zombie does not gib, say so in the notes and use the
     stump recipe instead: `__sdfGame.setBloodMix('stump')` before firing.
 
-- [ ] **Step 3: Run it**
+- [x] **Step 3: Run it**
 
 Run: `bash scripts/blood-paint-capture.sh`
 Expected: one line per run, then `grow {…}`, exit 0, PNGs and `metrics.json` in
 `docs/dev-notes/2026-12-09-blood-paint/`.
 
-- [ ] **Step 4: Look at every PNG yourself** (Read each image). Check and write down:
+- [x] **Step 4: Look at every PNG yourself** (Read each image). Check and write down:
   - spatter, not a pool: separate drops, streaks pointing away from the shot, no 15 cm discs;
   - thick/thin: darker, deeper cores and see-through rims;
   - the dry shot: darker and matte, still there;
@@ -1505,7 +1505,7 @@ Expected: one line per run, then `grow {…}`, exit 0, PNGs and `metrics.json` i
   off, retune with `setSpatter` in a scratch run (e.g. `bigDrop`, `smallShare`) and put the chosen numbers
   into `SPATTER`'s defaults with a test update, then rerun the capture.
 
-- [ ] **Step 5: Boot time gate.** On this branch and on `main` (a temporary worktree:
+- [x] **Step 5: Boot time gate.** On this branch and on `main` (a temporary worktree:
   `git worktree add /private/tmp/claude-501/bp-main main`, removed after), run
 
 ```bash
@@ -1514,18 +1514,18 @@ BOOT_ONLY=1 BOOT_QUERY='level=arena&spawn=zombie' bash scripts/sdf-game-surface-
 
   three times each and record `drawOnce` (from the printed `boot.phases`). Report the medians.
 
-- [ ] **Step 6: Write `docs/dev-notes/2026-12-09-blood-paint/NOTES.md`**: what was captured, the table of
+- [x] **Step 6: Write `docs/dev-notes/2026-12-09-blood-paint/NOTES.md`**: what was captured, the table of
   numbers per run (red coverage paint vs paint-0, stamps, tiles, stampMs, upload bytes, texture bytes, the grow
   run), the boot medians, what you saw in each image, what was retuned, and an open "Owner's verdict" section.
 
-- [ ] **Step 7: Commit (no PNGs)**
+- [x] **Step 7: Commit (no PNGs)**
 
 ```bash
 git add scripts/blood-paint-capture.mjs scripts/blood-paint-capture.sh docs/dev-notes/2026-12-09-blood-paint/NOTES.md
 git commit -m "test(blood-paint): phase A look-check capture and notes"
 ```
 
-- [ ] **Step 8: STOP for the owner.** Send the owner the captures (slug, volley, volley dry, double, each with
+- [x] **Step 8: STOP for the owner.** Send the owner the captures (slug, volley, volley dry, double, each with
   its paint-0 twin) and the numbers, and ask them to play `npm run dev:blood`
   (`?bloodpaint=0` for the old look; `__sdfGame.setBloodPaint(false|true)` live). Brush, colour and drying
   changes from their verdict happen here, in this phase, before phase B.
@@ -1538,13 +1538,13 @@ git commit -m "test(blood-paint): phase A look-check capture and notes"
 - Modify: `TASKS.md`, `docs/tasks/combat-and-gore.md`, `docs/architecture/module-index.md` (generated),
   `CLAUDE.md` (the `dev:blood` row)
 
-- [ ] **Step 1:** Regenerate the module index: `npx tsx scripts/module-index.ts`, then
+- [x] **Step 1:** Regenerate the module index: `npx tsx scripts/module-index.ts`, then
   `npx vitest run scripts/module-index.test.ts` and see it pass.
-- [ ] **Step 2:** In `docs/tasks/combat-and-gore.md`, under the decals item, record phase A done (link the
+- [x] **Step 2:** In `docs/tasks/combat-and-gore.md`, under the decals item, record phase A done (link the
   spec, this plan and the notes) and phases B and C open. In `TASKS.md`, update the blood entry in "In flight".
-- [ ] **Step 3:** In `CLAUDE.md`'s Running table, add to the `dev:blood` row: floor blood is baked paint
+- [x] **Step 3:** In `CLAUDE.md`'s Running table, add to the `dev:blood` row: floor blood is baked paint
   (`?bloodpaint=0` for the old stains; `__sdfGame.bloodPaint()`, `setBloodPaint(bool)`, `setSpatter({...})`).
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add TASKS.md docs/tasks/combat-and-gore.md docs/architecture/module-index.md CLAUDE.md
@@ -1567,6 +1567,10 @@ phase C must skip or re-project moving meshes); GPU cost measured in frame timin
 The owner's verdict on the phase A captures: the old stains look better; keep everything glossy. Spec section
 "Revision 2026-12-10: bake the old look" is the design. Same rules as above. This is one task for one implementer,
 reviewed, then Task 8's capture is rerun (old stains vs baked old look).
+
+**Outcome (2026-12-11):** done in `71b575f57`, review fixes in `bafd7be6c` (coverage `R / 0.55`, waves removed,
+`warmPaint()` at precompile, queue catch-up past 48 queued to 4 ms), recaptured in `71eee1b29`; the owner accepted
+the look, flat merged pools included. Phase A is closed; phase B is next.
 
 ### Task R1: Old-look brush, old sizes, no drying, a stamp budget
 
@@ -1597,9 +1601,9 @@ reviewed, then Task 8's capture is rerun (old stains vs baked old look).
   (`queued`, `stampMsLastFrame`). Tests: a queue longer than the budget drains over frames, in order.
 - Notes: `docs/dev-notes/2026-12-09-blood-paint/NOTES.md`, "Revision 1" section.
 
-- [ ] Write the failing tests first for each pure module (spatter sizes and smear rule; mask port; bank; paint
+- [x] Write the failing tests first for each pure module (spatter sizes and smear rule; mask port; bank; paint
   sampling, including a smear stamp's footprint being ~2.1× longer than wide; the queue).
-- [ ] Implement; `npx vitest run` the touched test files; `npm run typecheck`.
-- [ ] Measure with a scratch `tsx` bench (not committed): stamping ms for a 0.075 m wet, 0.34 m wet and 0.34 m
+- [x] Implement; `npx vitest run` the touched test files; `npm run typecheck`.
+- [x] Measure with a scratch `tsx` bench (not committed): stamping ms for a 0.075 m wet, 0.34 m wet and 0.34 m
   smear stamp; one slug's worth (50 stamps). Target: under 1 ms for the largest single stamp.
-- [ ] Commit: `feat(blood-paint): bake the old stain look (old mask, sizes, no drying, stamp budget)`.
+- [x] Commit: `feat(blood-paint): bake the old stain look (old mask, sizes, no drying, stamp budget)`.

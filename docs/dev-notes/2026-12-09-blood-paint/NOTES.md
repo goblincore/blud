@@ -295,4 +295,7 @@ pool); the merged pool loses the old per-stain layering and translucency.
 
 ## Owner's verdict
 
-_(open)_
+2026-12-10, on the first captures: the old stains look better; keep everything glossy (revision 1). 2026-12-11, on
+the captures after the fixes: **look accepted**, flat merged pools included (the open note above about lost layering
+and relief is not to be worked on). Phase A is closed; phase B (tile fading, reuse and the budget across a level) is
+next.
