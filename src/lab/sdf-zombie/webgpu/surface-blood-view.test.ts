@@ -203,6 +203,20 @@ describe('blood paint routing', () => {
       view.dispose();
     });
   }
+  it('enabled after a precompile that skipped it (disabled), it compiles and warms the brush then', async () => {
+    const scene = new THREE.Scene(), level = new THREE.Group();
+    level.add(new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial())); scene.add(level);
+    let compiles = 0;
+    const view = createSurfaceBloodView({ scene, level, sim: createBloodSim(),
+      renderer: { compileAsync: async () => { compiles++; } } as unknown as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null, paint: true });
+    await view.precompile(new THREE.PerspectiveCamera());
+    expect(compiles).toBe(0); expect(view.paint!.warmed()).toBe(false);
+    view.setEnabled(true);
+    await new Promise(r => setTimeout(r, 0));
+    expect(compiles).toBeGreaterThan(0); expect(view.paint!.warmed()).toBe(true);
+    view.dispose();
+  });
   it('setPaint(false) sends floor landings back to geometry stains (the A/B)', () => {
     const view = paintFixture(true);
     view.setPaint(false);

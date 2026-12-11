@@ -123,6 +123,8 @@ export function createSurfaceBloodView(opts: {
   const now = opts.now ?? (() => performance.now());
   const materials = new Map<number, THREE.MeshStandardNodeMaterial>();
   let built = false, revision = -1, vertices = 0, clipped = 0;
+  /** The camera of a precompile that found the view disabled: a later setEnabled(true) compiles with it. */
+  let skippedCamera: THREE.Camera | null = null;
   const cached = new Map<number, { signature: string; soup: DecalSoup }>();
   const worldBox = new THREE.Box3(), fromV = new THREE.Vector3(), toV = new THREE.Vector3(), normalV = new THREE.Vector3();
   function material(receiver: THREE.Mesh, room: number): THREE.MeshStandardNodeMaterial {
@@ -227,6 +229,9 @@ export function createSurfaceBloodView(opts: {
     setEnabled(on) {
       view.enabled = on; checkbox.checked = on;
       if (on) build(); group.visible = on;
+      // boot precompiled while disabled: compile the materials and warm the brush now, off the frame (a stamp before
+      // it finishes may still build its sprite)
+      if (on && skippedCamera) { const c = skippedCamera; skippedCamera = null; void view.precompile(c); }
     },
     setLook(look) { view.look = look; select.value = look; },
     clear() {
@@ -315,7 +320,7 @@ export function createSurfaceBloodView(opts: {
         normal: new THREE.Vector3().fromArray(d.normal).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(r.mesh.matrixWorld)).normalize().toArray() as unknown as Vec3, look: d.look };
     }),
     async precompile(camera) {
-      if (!view.enabled) return;
+      if (!view.enabled) { skippedCamera = camera; return; }
       const warmScene = new THREE.Scene();
       const data = { positions: [-0.1, 0, 0, 0.1, 0, 0, 0, 0.1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [-1, -1, 1, -1, 0, 1] };
       const g = geometry(data, [1, 0, 0, 1, 0, 0, 1, 0, 0], [0.5, 0, 0, 1, 0.5, 0, 0, 1, 0.5, 0, 0, 1]);
