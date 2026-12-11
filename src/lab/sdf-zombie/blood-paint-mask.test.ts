@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MASK_BANK, MASK_REACH, bucketSeed, maskBankSize, warmMaskBank, maskSprite, maskValue, rasteriseMask, sampleSprite, sbHash, sbMask, sbThickness } from './blood-paint-mask';
+import { MASK_BANK, MASK_REACH, bucketSeed, maskBankSize, maskSprite, maskSpriteJob, maskRows, maskValue, rasteriseMask, sampleSprite, sbHash, sbMask, sbThickness } from './blood-paint-mask';
 
 const ss = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
@@ -65,13 +65,20 @@ describe('the sprite bank', () => {
     expect(maskBankSize()).toBeLessThanOrEqual(before + 2);
     expect(a.data.length).toBe(MASK_BANK.size ** 2);
   });
-  it('warmMaskBank builds every sprite up front, so stamping never rasterises after it', () => {
-    warmMaskBank();
+  it('rasterising a band of rows at a time gives the whole-sprite result', () => {
+    const N = 40, whole = rasteriseMask(0.31, 'smear', N), job = maskRows(0.31, 'smear', N);
+    for (const [a, b] of [[0, 3], [3, 4], [4, 17], [17, 100]] as const) job.rows(a, b);
+    expect(Array.from(job.data)).toEqual(Array.from(whole));
+  });
+  it('the paint warm-up builds every sprite, so stamping never rasterises after it', async () => {
+    const { warmPaint } = await import('./blood-paint');
+    warmPaint();
     expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
     for (let k = 0; k < 200; k++) { maskSprite((k * 0.6180339) % 1, k % 2 ? 'wet' : 'smear'); }
     maskSprite(0, 'wet'); maskSprite(0.99999, 'smear');
     expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
-    warmMaskBank(); expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
+    expect(maskSpriteJob(0, 'wet')).toBeNull(); // already built: no job
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
   });
   it('rasterises exactly maskValue at the texel centres', () => {
     for (const look of ['wet', 'smear'] as const) for (const seed of [0.03, 0.47, 0.97]) {

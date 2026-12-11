@@ -75,6 +75,13 @@ export function bucketSeed(seed: number): number {
 /** maskValue over a sprite's texel centres, with the seed's twelve satellites worked out once and each skipped where
  *  it cannot reach (the same arithmetic as sbMask where it does; a test holds them equal). */
 export function rasteriseMask(seed: number, look: StampLook, N: number): Float32Array {
+  const job = maskRows(seed, look, N);
+  job.rows(0, N);
+  return job.data;
+}
+
+/** rasteriseMask a band of rows at a time (the frame-sliced warm-up): rows(y0, y1) fills rows y0 <= y < y1. */
+export function maskRows(seed: number, look: StampLook, N: number): { data: Float32Array; rows(y0: number, y1: number): void } {
   const smear = look === 'smear' ? 1 : 0, data = new Float32Array(N * N);
   const cx: number[] = [], cy: number[] = [], cl: number[] = [], rad: number[] = [], sn: number[] = [], cs: number[] = [];
   for (let i = 0; i < 12; i++) {
@@ -83,7 +90,7 @@ export function rasteriseMask(seed: number, look: StampLook, N: number): Float32
     rad.push(0.022 + sbHash(h * 91) * 0.047); sn.push(Math.sin(a)); cs.push(Math.cos(a));
   }
   const reach2 = 0.92 * 0.92; // the mask is exactly 0 past 0.919 (MASK_REACH's comment)
-  for (let y = 0; y < N; y++) {
+  const rows = (y0: number, y1: number) => { for (let y = y0; y < Math.min(N, y1); y++) {
     const py = -1 + ((y + 0.5) * 2) / N;
     for (let x = 0; x < N; x++) {
       const px = -1 + ((x + 0.5) * 2) / N, d2 = px * px + py * py;
@@ -109,8 +116,8 @@ export function rasteriseMask(seed: number, look: StampLook, N: number): Float32
       }
       data[y * N + x] = m * (0.55 + 0.45 * sbThickness(px, py, smear));
     }
-  }
-  return data;
+  } };
+  return { data, rows };
 }
 
 /** The sprite for a stamp's seed and look, rasterised at first use. */
@@ -124,10 +131,24 @@ export function maskSprite(seed: number, look: StampLook): MaskSprite {
   return sprite;
 }
 
-/** Rasterise every sprite now (16 buckets x 2 looks, ~60 ms all told), so stamping never builds one mid-game. The
- *  paint view calls it from precompile(). */
-export function warmMaskBank(): void {
-  for (let b = 0; b < MASK_BANK.buckets; b++) for (const look of ['wet', 'smear'] as const) maskSprite((b + 0.5) / MASK_BANK.buckets, look);
+
+/** The sprite for (seed, look) built a row at a time within `budgetMs` (at least one row a call), registered in the
+ *  bank when whole; null if the bank already has it. step() returns true when it is done. */
+export function maskSpriteJob(seed: number, look: StampLook): { step(budgetMs: number, now: () => number): boolean } | null {
+  const s = bucketSeed(seed), key = Math.round(s * MASK_BANK.buckets * 2) + (look === 'smear' ? 1 : 0);
+  if (bank.has(key)) return null;
+  const N = MASK_BANK.size, job = maskRows(s, look, N);
+  let y = 0;
+  return {
+    step(budgetMs, now) {
+      const t0 = now();
+      do { job.rows(y, y + 1); y++; } while (y < N && now() - t0 < budgetMs);
+      if (y < N) return false;
+      // a stamp may have built it meanwhile (maskSprite): keep that one
+      if (!bank.has(key)) bank.set(key, { seed: s, look, size: N, data: job.data });
+      return true;
+    },
+  };
 }
 
 /** How many sprites have been rasterised (the bank fills at first use). */

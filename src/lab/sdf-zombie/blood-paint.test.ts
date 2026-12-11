@@ -305,6 +305,25 @@ describe('tile overlay', () => {
   });
 });
 
+describe('the frame-sliced warm-up', () => {
+  it('a zero budget still progresses (a sprite row or one stamp a step) and finishes', async () => {
+    const { createPaintWarmup } = await import('./blood-paint');
+    const w = createPaintWarmup({ budgetMs: 0 });
+    let steps = 0;
+    while (!w.step() && steps < 5000) steps++;
+    expect(w.done()).toBe(true);
+    // at most 32 sprites x 128 rows, then 48 stamps (fewer when the bank is already built)
+    expect(steps).toBeLessThanOrEqual(MASK_BANK.buckets * 2 * MASK_BANK.size + 48);
+  });
+  it('a step stops once its budget is spent', async () => {
+    const { createPaintWarmup } = await import('./blood-paint');
+    let t = 0;
+    const w = createPaintWarmup({ budgetMs: 1.5, now: () => (t += 0.25) });
+    const before = t; w.step();
+    expect(t - before).toBeLessThan(4);
+  });
+});
+
 describe('warmPaint', () => {
   it('builds the whole sprite bank and touches no store but its own', () => {
     warmPaint();

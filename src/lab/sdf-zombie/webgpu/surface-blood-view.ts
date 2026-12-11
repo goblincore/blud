@@ -111,6 +111,8 @@ export function createSurfaceBloodView(opts: {
   let head = 0, stampMsLastFrame = 0;
   const now = opts.now ?? (() => performance.now());
   const materials = new Map<number, THREE.MeshStandardNodeMaterial>();
+  /** Per room, the receiveShadow values of its receivers (precompile warms each). */
+  const shadowModes = new Map<number, Set<boolean>>();
   let built = false, revision = -1, vertices = 0, clipped = 0;
   /** The camera of a precompile that found the view disabled: a later setEnabled(true) compiles with it. */
   let skippedCamera: THREE.Camera | null = null;
@@ -135,6 +137,8 @@ export function createSurfaceBloodView(opts: {
       decal.name = `surface-blood:${mesh.name || receivers.length}`;
       decal.matrixAutoUpdate = false; decal.frustumCulled = false; decal.renderOrder = 2;
       decal.receiveShadow = mesh.receiveShadow;
+      let modes = shadowModes.get(room); if (!modes) shadowModes.set(room, modes = new Set());
+      modes.add(mesh.receiveShadow);
       decal.visible = false; group.add(decal);
       const paintable = !isDynamicReceiver(mesh);
       receivers.push({ id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room, paintable });
@@ -268,7 +272,7 @@ export function createSurfaceBloodView(opts: {
     },
     sync() {
       drain(); // stamps first (a refused one adds a stain), then the paint uploads, every frame
-      paint?.sync();
+      paint?.sync(view.enabled); // no brush warm-up while surface blood is off
       if (!built || revision === state.revision) return;
       revision = state.revision; vertices = 0; clipped = 0;
       const ids = new Set(state.stains.map(s => s.id)); for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id);
@@ -302,8 +306,10 @@ export function createSurfaceBloodView(opts: {
       const warmScene = new THREE.Scene();
       const data = { positions: [-0.1, 0, 0, 0.1, 0, 0, 0, 0.1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [-1, -1, 1, -1, 0, 1] };
       const g = geometry(data, [1, 0, 0, 1, 0, 0, 1, 0, 0], [0.5, 0, 0, 1, 0.5, 0, 0, 1, 0.5, 0, 0, 1]);
-      for (const m of materials.values()) {
-        const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; warmScene.add(mesh);
+      // one warm mesh per room material and shadow mode its receivers use (blood meshes copy the receiver's
+      // receiveShadow, and the program differs with it)
+      for (const [room, m] of materials) for (const shadow of shadowModes.get(room) ?? [true]) {
+        const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = shadow; warmScene.add(mesh);
       }
       try { await opts.renderer.compileAsync(warmScene, camera); } finally { g.dispose(); }
       await paint?.precompile(camera);

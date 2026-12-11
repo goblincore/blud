@@ -154,11 +154,16 @@ describe('blood paint view', () => {
     view.setEnabled(false);
     for (let k = 0; k < 100; k++) view.sync();
     expect(view.warmed()).toBe(false);
+    for (let k = 0; k < 100; k++) view.sync(false); // enabled, but the caller says not now
+    view.setEnabled(true);
+    for (let k = 0; k < 100; k++) view.sync(false);
+    expect(view.warmed()).toBe(false);
     view.setEnabled(true);
     let frames = 0;
-    while (!view.warmed() && frames < 200) { view.sync(); frames++; }
-    // one sprite a frame (32), then 8 scratch stamps a frame (6)
-    expect(frames).toBe(MASK_BANK.buckets * 2 + 6);
+    while (!view.warmed() && frames < 2000) { view.sync(); frames++; }
+    // ~1.5 ms a frame: well over one frame, and within the worst case of a sprite row or one stamp a step
+    expect(view.warmed()).toBe(true);
+    expect(frames).toBeGreaterThan(1); expect(frames).toBeLessThan(2000);
     expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
     view.dispose();
   });

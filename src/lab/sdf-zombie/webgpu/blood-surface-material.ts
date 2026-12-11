@@ -6,7 +6,7 @@
 // mesh carries the same six attributes (bloodSurfaceGeometry): three keys a program on the geometry's attribute
 // names, so a stain decal and a paint overlay must match to share it.
 import * as THREE from 'three/webgpu';
-import { attribute, float, normalLocal, output, transformNormalToView, uv, vec4, wgslFn } from 'three/tsl';
+import { Fn, If, attribute, float, normalLocal, output, transformNormalToView, uv, vec4, wgslFn } from 'three/tsl';
 import { BP_NORMAL_WGSL, BP_SHADE_WGSL } from './blood-paint.wgsl';
 import { BS_NORMAL_WGSL, BS_ROUGHNESS_WGSL, BS_SURFACE_WGSL, SBFINISH_WGSL, SBHASH_WGSL, SBMASK_WGSL, SBNORMAL_WGSL,
   SBROUGHNESS_WGSL, SBSURFACE_WGSL } from './surface-blood.wgsl';
@@ -24,8 +24,9 @@ const bsNormalFn = wgslFn(BS_NORMAL_WGSL, [sbNormalFn, bpNormalFn] as never);
 const finishFn = wgslFn(SBFINISH_WGSL);
 
 type Node = ReturnType<typeof float>;
-/** The paint's side of the material: its tile sample at this fragment offset by (x, y) texels, its tile base, and
- *  the clock the fade-in counts on. Fresh nodes per call (one set per material). */
+/** The paint's side of the material: its tile sample at this fragment offset by (x, y) texels (an explicit-level
+ *  sample, so it may sit in the paint-only branch), its tile base, and the clock the fade-in counts on. Fresh nodes
+ *  per call (one set per material). */
 export interface PaintSampler { at(x: number, y: number): Node; base: Node; clock: Node }
 
 /** A room's blood material. Without `paint` (?bloodpaint=0) it is the old stain material exactly. */
@@ -35,12 +36,19 @@ export function bloodSurfaceMaterial(lights: THREE.MeshStandardNodeMaterial['lig
   m.name = 'surface-blood-wetness';
   const data = attribute('stainData', 'vec4'), tangent = attribute('stainTangent', 'vec3');
   if (paint) {
-    const sample = paint.at(0, 0);
-    const dx = (paint.at(1, 0) as unknown as { r: Node }).r.sub((paint.at(-1, 0) as unknown as { r: Node }).r);
-    const dy = (paint.at(0, 1) as unknown as { r: Node }).r.sub((paint.at(0, -1) as unknown as { r: Node }).r);
-    m.colorNode = vec4(bsSurfaceFn({ p: uv(), data, paint: sample, base: paint.base, clock: paint.clock }) as never);
+    // the five tile samples only on paint vertices (stainData.w 0): (R, G, dR along u, dR along v); stains skip them
+    const r = (x: number, y: number) => (paint.at(x, y) as unknown as { r: Node }).r;
+    const packed = Fn(() => {
+      const out = vec4(0, 0, 0, 0).toVar();
+      If((data as unknown as { w: Node }).w.lessThan(0.5), () => {
+        const c = paint.at(0, 0) as unknown as { r: Node; g: Node };
+        out.assign(vec4(c.r, c.g, r(1, 0).sub(r(-1, 0)), r(0, 1).sub(r(0, -1))));
+      });
+      return out;
+    })() as unknown as { z: Node; w: Node };
+    m.colorNode = vec4(bsSurfaceFn({ p: uv(), data, paint: packed as never, base: paint.base, clock: paint.clock }) as never);
     m.roughnessNode = float(bsRoughFn({ data }) as never);
-    m.normalNode = transformNormalToView(bsNormalFn({ p: uv(), data, n: normalLocal, tangent, dx, dy }) as never);
+    m.normalNode = transformNormalToView(bsNormalFn({ p: uv(), data, n: normalLocal, tangent, dx: packed.z, dy: packed.w }) as never);
   } else {
     m.colorNode = vec4(sbSurfaceFn({ p: uv(), data }) as never);
     m.roughnessNode = float(sbRoughFn({ data }) as never);

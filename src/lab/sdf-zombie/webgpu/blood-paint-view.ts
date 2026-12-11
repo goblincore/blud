@@ -3,7 +3,7 @@
 // a new texture when the store grows), one overlay mesh per room drawn with that room's lights, and the uniforms.
 // The look is WGSL (blood-paint.wgsl.ts); the logic is blood-paint.ts / blood-paint-mask.ts / blood-spatter.ts.
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
+import { attribute, float, texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
 import { PAINT, clearPaint, createPaintStore, createPaintWarmup, emptyOverlay, paintStamp, takeChanges, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
 import type { Stamp } from '../blood-spatter';
 import { indexTriangles, type TriangleIndex } from '../blood-surface';
@@ -16,6 +16,8 @@ export interface BloodPaintStats {
   enabled: boolean; tiles: number; capacity: number; maxTiles: number; stamps: number; dropped: number;
   texelWrites: number; grows: number; dirtyLastFrame: number; uploadBytesLastFrame: number; textureBytes: number;
   overlayVertices: number; stampMs: number;
+  /** The brush warm-up is done (createPaintWarmup), and its longest step so far (ms). */
+  warmed: boolean; warmStepMs: number;
 }
 export interface BloodPaintView {
   enabled: boolean;
@@ -29,8 +31,8 @@ export interface BloodPaintView {
   tileBase(layer: number): number;
   /** Whether the brush is warm: sync() warms it a step a frame while enabled (createPaintWarmup). */
   warmed(): boolean;
-  /** Once per frame: upload dirty layers, swap the texture after growth, rebuild overlays of new tiles. */
-  sync(): void;
+  /** Once per frame (`warm` false: no brush warm-up step this frame, e.g. surface blood is off): upload dirty layers, swap the texture after growth, rebuild overlays of new tiles. */
+  sync(warm?: boolean): void;
   clear(): void;
   setEnabled(on: boolean): void;
   texture(): THREE.DataArrayTexture;
@@ -80,8 +82,9 @@ export function createBloodPaintView(opts: {
   const bases = uniformArray(Array.from({ length: store.maxTiles }, () => 0), 'float');
   const receivers: PaintReceiver[] = [];
   const rooms = new Map<number, RoomOverlay>();
-  let dirtyLastFrame = 0, uploadBytesLastFrame = 0, stampMs = 0, overlayVertices = 0;
-  // the brush warm-up, a step a frame from the first sync while enabled: off the boot, and done (~45 frames) before
+  let dirtyLastFrame = 0, uploadBytesLastFrame = 0, stampMs = 0, overlayVertices = 0, warmStepMs = 0;
+  // the brush warm-up, a step of at most ~1.5 ms a frame from the first sync while enabled and allowed (sync's `warm`):
+  // off the boot, and done (~60 frames, a second at 60 fps) before
   // blood usually lands; a stamp before then builds its own sprite
   const warmup = createPaintWarmup();
   /** Set by clear(): the next upload is the whole texture, so no layer updates may narrow it. */
@@ -95,7 +98,8 @@ export function createBloodPaintView(opts: {
   function sampler(): PaintSampler {
     const layer = attribute('paintLayer', 'float').add(0.5).toInt();
     const st = uv(), d = 1 / store.res;
-    return { at: (x, y) => paintTex.sample(st.add(vec2(x * d, y * d))).depth(layer) as never,
+    // level 0 (the texture has no mips): an explicit-level sample is allowed in the material's paint-only branch
+    return { at: (x, y) => paintTex.sample(st.add(vec2(x * d, y * d))).depth(layer).level(float(0)) as never,
       base: bases.element(layer) as never, clock: opts.clock as never };
   }
   /** Materials this view made (no materialFor): it compiles and disposes them. */
@@ -164,8 +168,10 @@ export function createBloodPaintView(opts: {
       stampMs += performance.now() - t0;
       return done;
     },
-    sync() {
-      if (view.enabled && !warmup.done()) warmup.step();
+    sync(warm = true) {
+      if (warm && view.enabled && !warmup.done()) {
+        const t0 = performance.now(); warmup.step(); warmStepMs = Math.max(warmStepMs, performance.now() - t0);
+      }
       const c = takeChanges(store);
       dirtyLastFrame = c.dirty.length;
       for (const layer of c.dirty) bases.array[layer] = store.base[layer]!;
@@ -209,7 +215,8 @@ export function createBloodPaintView(opts: {
     stats: () => ({
       enabled: view.enabled, tiles: store.tiles.size, capacity: store.capacity, maxTiles: store.maxTiles,
       stamps: store.stamps, dropped: store.dropped, texelWrites: store.texelWrites, grows: store.grows,
-      dirtyLastFrame, uploadBytesLastFrame, textureBytes: store.texels.byteLength, overlayVertices,
+      dirtyLastFrame, uploadBytesLastFrame, textureBytes: store.texels.byteLength, overlayVertices, warmed: warmup.done(),
+      warmStepMs: Math.round(warmStepMs * 100) / 100,
       stampMs: Math.round(stampMs * 100) / 100,
     }),
     async precompile(camera) {

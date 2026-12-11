@@ -5,7 +5,7 @@
 // which only drives the fade-in: paint never dries.
 import type { Vec3 } from './types';
 import { PAINT_MIN_NY, type Stamp } from './blood-spatter';
-import { MASK_BANK, MASK_REACH, maskSprite } from './blood-paint-mask';
+import { MASK_BANK, MASK_REACH, maskSprite, maskSpriteJob } from './blood-paint-mask';
 import { clipPolygon, queryTriangles, type TriangleIndex } from './blood-surface';
 import { add, cross, dot, len, normalize, scale, sub } from './vec';
 
@@ -206,36 +206,41 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
   return true;
 }
 
-/** Ready stamping before play: every brush sprite (warmMaskBank), then WARM_STAMPS stamps of both looks and four
- *  sizes into a scratch store so the engine has compiled paintStamp. Scratch bench (Node 22, fix after revision 1;
- *  the paint store allocated first, as in the game): no warm-up, the first stamp took ~15 ms and the next few 5 to
- *  6 ms; sprites only, the first few 4.5 to 5.5 ms; sprites and 48 stamps, no stamp of the first slug over 2 ms and
- *  steady state ~0.3 ms a stamp. ~75 to 150 ms in all: the game spreads it over frames (createPaintWarmup). */
+/** Ready stamping before play: every brush sprite, then WARM_STAMPS scratch stamps of both looks so the engine has
+ *  compiled paintStamp. Scratch bench (Node 22, the paint store allocated first, as in the game): no warm-up, the
+ *  first stamp took ~15 ms and the next few 5 to 6 ms; sprites only, the first few 4.5 to 5.5 ms; sprites and 48
+ *  stamps, no stamp of the first slug over 2 ms and steady state ~0.3 ms a stamp. ~75 to 150 ms in all, so the game
+ *  spreads it over frames (createPaintWarmup). */
 export const WARM_STAMPS = 48;
-/** Stamps per warm-up step once the sprites are built. */
-const WARM_STAMPS_PER_STEP = 8;
 
-/** The warm-up in small steps, one a frame after boot: each step builds one missing sprite (~2 ms), then, the bank
- *  full, does WARM_STAMPS_PER_STEP scratch stamps. step() returns true once everything is warm. */
-export function createPaintWarmup(): { step(): boolean; done(): boolean } {
-  let bucket = 0, stamped = 0, store: PaintStore | null = null;
+/** The warm-up in time-boxed steps, one a frame: each step works until `budgetMs` (1.5) has gone, building sprites a
+ *  row at a time (at least one row), then, the bank full, scratch stamps (at least one), smallest first so a
+ *  cold paintStamp's first calls are cheap. step() returns true once everything is warm. */
+export function createPaintWarmup(opts: { budgetMs?: number; now?: () => number } = {}): { step(): boolean; done(): boolean } {
+  const budgetMs = opts.budgetMs ?? 1.5, now = opts.now ?? (() => performance.now());
   const looks = ['wet', 'smear'] as const;
+  let bucket = 0, stamped = 0, store: PaintStore | null = null;
+  let job: ReturnType<typeof maskSpriteJob> = null;
   const done = () => stamped >= WARM_STAMPS;
   return {
     done,
     step() {
       if (done()) return true;
-      if (bucket < MASK_BANK.buckets * 2) {
-        // one sprite a step (maskSprite skips one already built, e.g. by an early stamp)
-        maskSprite((Math.floor(bucket / 2) + 0.5) / MASK_BANK.buckets, looks[bucket % 2]!); bucket++;
-        return false;
+      const t0 = now(), left = () => budgetMs - (now() - t0);
+      while (bucket < MASK_BANK.buckets * 2) {
+        job ??= maskSpriteJob((Math.floor(bucket / 2) + 0.5) / MASK_BANK.buckets, looks[bucket % 2]!);
+        // null: already built (by a stamp); else a band of rows within what is left of the budget
+        if (!job || job.step(Math.max(0, left()), now)) { job = null; bucket++; }
+        if (left() <= 0) return false;
       }
       store ??= createPaintStore({ initialLayers: 16, maxTiles: 16 });
-      for (let n = 0; n < WARM_STAMPS_PER_STEP && stamped < WARM_STAMPS; n++, stamped++) {
-        const k = stamped, r = 0.075 + (k % 4) * 0.08, look = looks[k % 2]!, a = k * 2.4;
+      do {
+        // sizes rise in four groups of 12 (0.075, 0.155, 0.235, 0.315 m), the looks alternate
+        const k = stamped, r = 0.075 + Math.floor((k * 4) / WARM_STAMPS) * 0.08, look = looks[k % 2]!, a = k * 2.4;
         paintStamp(store, { pos: [0.75, 0, 0.75], normal: [0, 1, 0], kind: 'floor', dir: [Math.cos(a), 0, Math.sin(a)],
           width: r * (look === 'smear' ? 2.4 : 1.15), height: r, look, seed: (k * 0.618) % 1 }, k * 0.1);
-      }
+        stamped++;
+      } while (!done() && left() > 0);
       if (done()) store = null;
       return done();
     },
@@ -244,7 +249,7 @@ export function createPaintWarmup(): { step(): boolean; done(): boolean } {
 
 /** The whole warm-up at once (tests and benches). */
 export function warmPaint(): void {
-  const w = createPaintWarmup();
+  const w = createPaintWarmup({ budgetMs: Infinity });
   while (!w.step()) { /* next step */ }
 }
 

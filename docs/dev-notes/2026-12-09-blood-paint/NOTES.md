@@ -322,3 +322,34 @@ same (red share 11.607 vs 11.616, blood RGB [158, 43, 53] both).
 the captures after the fixes: **look accepted**, flat merged pools included (the open note above about lost layering
 and relief is not to be worked on). Phase A is closed; phase B (tile fading, reuse and the budget across a level) is
 next.
+
+## Review fixes after the boot-cost change (2026-12-11)
+
+- The brush warm-up runs only while surface blood is on (`paint.sync(view.enabled)`); before, `?surfaceblood=0`
+  still paid the 75 to 150 ms over the first frames.
+- Warm-up steps are time-boxed at 1.5 ms (at least one sprite row or one stamp), not 8 stamps a step. Sprites are
+  built a row at a time (`maskSpriteJob`); `warmMaskBank` is gone (`warmPaint` runs the whole warm-up for tests).
+  `bloodPaint().warmed` and `.warmStepMs` (longest step) are in the stats.
+- The five paint samples sit in an `If` on `stainData.w`, so stain pixels skip them (explicit-level samples, no
+  derivatives there). Precompile warms each room's material once per receiveShadow value in use.
+
+Night Train, headless, frames 0 to 80 after warm-ready, hand-stepped (`step(1)` timed on the CPU, a rAF between),
+median of 3 interleaved boots each, paint on vs `?bloodpaint=0` (ms). The warm-up finished at frames 51 to 64:
+
+| frames | paint on | paint off | on - off, mean | on - off, worst |
+| --- | --- | --- | --- | --- |
+| 0 | 35.2 | 31.8 | +3.40 | +3.40 |
+| 1-4 | 46.4 | 44.6 | +1.77 | +3.50 |
+| 5-9 | 18.0 | 15.9 | +2.12 | +3.80 |
+| 10-19 | 17.9 | 16.0 | +1.89 | +4.20 |
+| 20-29 | 15.9 | 14.3 | +1.58 | +2.80 |
+| 30-39 | 15.3 | 13.2 | +2.03 | +3.20 |
+| 40-49 | 15.1 | 12.5 | +2.58 | +4.80 |
+| 50-64 | 13.6 | 11.7 | +1.91 | +4.80 |
+| 65-80 | 12.3 | 11.7 | +0.67 | +1.40 |
+
+The per-frame difference is noisy on this loaded machine (an earlier 3-pair set, with 4-row sprite bands, gave a
+warm-up mean of -0.24 ms). The direct number is the longest warm-up step, timed inside `sync()`: 1.6 ms in most
+boots, with one outlier per boot of 2.0 to 3.3 ms (6 boots), likely GC or preemption. Before, a step of 8 cold
+stamps cost 4.5 to 5.5 ms per stamp. Night Train gate: errors 0, 93 stamps, 32 tiles, 393 overlay vertices,
+surfaceBlood warm 156.5 ms.

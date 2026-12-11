@@ -1,6 +1,9 @@
 // Original procedural splatter masks, shared by the shader entrypoints.
 import { BP_ROUGHNESS } from './blood-paint.wgsl';
 
+/** A number as a WGSL f32 literal: String(x), with a '.0' on an integer so it is not an abstract int. */
+export const wgslFloat = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+
 export const SBHASH_WGSL = /* wgsl */ `fn sbHash(x: f32) -> f32 { return fract(sin(x * 78.233 + 11.7) * 43758.5453); }`;
 
 export const SBMASK_WGSL = /* wgsl */ `fn sbMask(p: vec2<f32>, seed: f32, smear: f32) -> f32 {
@@ -75,7 +78,7 @@ export const BS_SURFACE_WGSL = /* wgsl */ `fn bsSurface(p: vec2<f32>, data: vec4
 }`;
 
 export const BS_ROUGHNESS_WGSL = /* wgsl */ `fn bsRoughness(data: vec4<f32>) -> f32 {
-  if (data.w < 0.5) { return ${BP_ROUGHNESS.toFixed(2)}; }
+  if (data.w < 0.5) { return ${wgslFloat(BP_ROUGHNESS)}; }
   return sbRoughness(data);
 }`;
 

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { createBloodSim } from '../blood-sim';
 import { createSurfaceBloodView } from './surface-blood-view';
-import { SBROUGHNESS_WGSL, SBSURFACE_WGSL } from './surface-blood.wgsl';
-import { BP_NORMAL_WGSL, BP_SHADE_WGSL } from './blood-paint.wgsl';
+import { BS_ROUGHNESS_WGSL, SBROUGHNESS_WGSL, SBSURFACE_WGSL, wgslFloat } from './surface-blood.wgsl';
+import { BP_NORMAL_WGSL, BP_ROUGHNESS, BP_SHADE_WGSL } from './blood-paint.wgsl';
 
 describe('surface blood receiver bridge', () => {
   function fixture() {
@@ -215,8 +215,39 @@ describe('blood paint routing', () => {
     view.setEnabled(true);
     await new Promise(r => setTimeout(r, 0));
     expect(compiles).toBeGreaterThan(0);
-    for (let k = 0; k < 40; k++) view.sync(); // the brush warms a step a frame
+    for (let k = 0; k < 2000 && !view.paint!.warmed(); k++) view.sync(); // the brush warms ~1.5 ms a frame
     expect(view.paint!.warmed()).toBe(true);
+    view.dispose();
+  });
+  it('surface blood off: paint on, 100 syncs, the brush does not warm', () => {
+    const scene = new THREE.Scene(), level = new THREE.Group();
+    level.add(new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial())); scene.add(level);
+    const view = createSurfaceBloodView({ scene, level, sim: createBloodSim(), renderer: {} as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null, paint: true });
+    expect(view.enabled).toBe(false); expect(view.paint!.enabled).toBe(true);
+    for (let k = 0; k < 100; k++) view.sync();
+    expect(view.paint!.warmed()).toBe(false);
+    view.dispose();
+  });
+  it('a texture swap on growth reaches the shared room material', () => {
+    const scene = new THREE.Scene(), level = new THREE.Group();
+    level.add(new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial())); scene.add(level);
+    const view = createSurfaceBloodView({ scene, level, sim: createBloodSim(), renderer: {} as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null, paint: { initialLayers: 1 } });
+    view.setEnabled(true); view.advance(0);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 }); view.sync();
+    const first = view.paint!.texture();
+    const sample = view.paint!.sampler().at(1, 0) as unknown as { value: unknown }; // made before the growth
+    expect(sample.value).toBe(first);
+    view.deposit(view.sweep([2.25, 1, 0.25], [2.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 }); view.sync();
+    const now = view.paint!.texture();
+    expect(now).not.toBe(first);
+    // the paint and its stains draw with the room's one material, whose samples clone the view's texture node:
+    // a sample built from that material's sampler reads the grown texture
+    const paintMesh = view.group.children.find(c => c.name.startsWith('blood-paint:')) as THREE.Mesh;
+    const stainMeshes = view.group.children.filter(c => c !== paintMesh && (c as THREE.Mesh).isMesh) as THREE.Mesh[];
+    expect(stainMeshes.every(s => s.material === paintMesh.material)).toBe(true);
+    expect(sample.value).toBe(now);
     view.dispose();
   });
   it('paint and stains in a room share one material: one blood program per room', () => {
@@ -272,6 +303,10 @@ describe('no drying', () => {
   it('the old stain shading has no clock: it never dries', () => {
     expect(SBSURFACE_WGSL).not.toMatch(/clock|drySeconds/);
     expect(SBROUGHNESS_WGSL).not.toMatch(/clock|drySeconds/);
+  });
+  it('the paint roughness goes into the WGSL as a float literal, whole', () => {
+    expect(BS_ROUGHNESS_WGSL).toContain(`return ${String(BP_ROUGHNESS)};`);
+    expect(wgslFloat(0.19)).toBe('0.19'); expect(wgslFloat(0.125)).toBe('0.125'); expect(wgslFloat(1)).toBe('1.0');
   });
   it('the paint shading has no drying term and no world-keyed waves (they tiled)', () => {
     expect(BP_SHADE_WGSL).not.toMatch(/drySeconds|wetNow/);
