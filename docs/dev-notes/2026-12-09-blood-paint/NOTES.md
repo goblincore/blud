@@ -244,6 +244,55 @@ PNGs still on disk are from the first run.
   capture's 1,800 frames were ~27 s of rush plus ~33 s of normal time. Boot with `adrenaline=0` (or step more frames)
   for 60 s of blood time.
 
+### Captures after the fixes (2026-12-11, at `bafd7be6c` plus the script)
+
+The script now boots the volley (paint and paint-0) with `adrenaline=0` and fails unless its 60 s advance moves the
+surface clock 60 s. Without the rush the whole volley lands inside the 3 s, so its numbers are not comparable with
+the table above. The first run's `*-dry*` and `check-wet-dry*` PNGs are deleted. The run passed with no console
+error, page exception, WebGPU/WGSL/pipeline warning, uncaptured GPU error or device loss across its 9 boots.
+
+| run | red diag (paint / paint-0) | red top (paint / paint-0) | stamps at 3 s | tiles | stamp ms over 3 s | worst frame stamp ms | max queued | frames ending queued (last) | texel writes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| slug | 11.62 / 13.13 | 3.17 / 3.36 | 52 | 8 | 10.1 | 0.4 | 1 | 8 (frame 86) | 368,193 |
+| volley (`adrenaline=0`) | 14.00 / 16.56 | 4.68 / 6.19 | 217 | 25 | 35.5 | 0.9 | 0 | 0 | 1,237,801 |
+| double (stump) | 27.49 / 27.60 | 8.94 / 9.48 | 131 | 57 | 20.6 | 0.7 | 2 | 14 (frame 92) | 764,225 |
+| volley +60 s (clock +60.0 s) | 14.01 / 16.57 | 4.69 / 6.19 | 217 (total) | 25 | | | | | |
+| grow (`layers=2`) | 12.71 (volley diag) | | 174 | 29 | 22.3 | 1.0 | 0 | 0 | |
+
+- **The hitch is gone.** The worst stamp frame is 0.4 to 1.0 ms, against 4.8 to 19 ms before the warm-up. Stamping
+  per hit is 4x cheaper (slug 41 to 10 ms, double 107 to 21 ms over 3 s).
+- Coverage is a little under the old stains now: 0.89x (slug) to 1.0x (double) on the diagonal, 0.76x (volley top).
+  That is the translucent halo and finger tips falling under the red threshold.
+- 60 s later, with no rush, nothing moves: blood pixels differ by 0.6 on average (paint and paint-0 alike). The
+  lighting shift in the first revision 1 run's 60 s shot was the rush, not the paint.
+- Wall: fresh and 60 s later identical (0.02 mean difference), glossy, no striation.
+- GPU checks pass: uploads (32 KB a tile), blink (63.58 % before, min 63.57 %), growth (2, 4, then 29 tiles, 4
+  grows), seams (x edge share 0.42 vs 0.46 / 0.38, z 0.40 vs 0.41 / 0.39, redness within 1 of both sides).
+
+Boot, cold `drawOnce` x 3: 274, 268, 277 ms, median **274 ms** (336 before the fix; the spread before was 285 to
+627). The warm gate's `surfaceBlood` phase is 138 to 139 ms against 78 / 86 / 139 before: about +50 ms for
+`warmPaint()`. It does not show in `drawOnce`.
+
+What the images show:
+
+- **The tiled ripple is gone.** No wave streaks on any pool or splat, top-down or from the play view
+  (`volley-paint1-top.png`, `check-seams-top.png`).
+- **Pools read smoother and rounder than the old ones, more than before.** With the waves gone each paint pool is
+  one even sheet with a single soft highlight, almost flat and plasticky. The old pool is a patchwork of overlapping
+  stains, each with its own edge, rim and highlight, with thin translucent places where the floor shows through
+  (`volley-paint0.png`, `double-paint0-top.png`). The old one also has larger round satellites and teardrops at the
+  rim; the paint's fringe is fine specks.
+- **Smear halos:** only faintly like the old ones. A lighter, see-through band shows at the edge of the double's
+  pool, but the paint has nothing like the old translucent lobes and streaks inside the pool, because overlapping
+  stamps merge (max) into one opaque coverage.
+- **Lone splats:** same places, sizes, fingers and satellites as the old ones. They are now flat, evenly coloured
+  shapes; the old ones have a gentle per-stain mottled highlight. Fingertips a little softer.
+- **Colour:** the same; mean blood colour top-down (158, 43, 53) / (144, 36, 46) / (124, 32, 39) paint against
+  (153, 42, 51) / (143, 37, 47) / (125, 32, 40) paint-0.
+
+Open: the pool and splat relief now has too little detail (the R gradient alone is nearly flat inside a merged
+pool); the merged pool loses the old per-stain layering and translucency.
+
 ## Owner's verdict
 
 _(open)_

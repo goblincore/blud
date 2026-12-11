@@ -2,11 +2,11 @@
 //
 // The arena floor after a slug, a pellet volley and a double barrel; each with ?bloodpaint=0 too (the A/B, the old
 // geometry stains), from the same camera. Revision 1 bakes the old stain look and nothing dries, so the volley gets
-// one "60 s later" shot (it must stay glossy and unchanged) instead of the drying runs. Then the GPU checks: partial
-// layer uploads (two tiles painted on two frames both show), texture growth under ?bloodpaintlayers=2 (paint from
-// before and after the swap both draw), a repaint blink (a second stamp over a stain must not dip its red), tile
-// seams top-down and at a grazing angle, old stains on a wall fresh and 60 s later (wet, no drying striation), stamp
-// cost per hit kind, the stamp queue (max queued, frames to drain) and upload bytes per frame. Writes PNGs +
+// one "60 s later" shot (it must stay glossy and unchanged; booted with adrenaline=0 so it is 60 s of blood time)
+// instead of the drying runs. Then the GPU checks: partial layer uploads (two tiles painted on two frames both
+// show), texture growth under ?bloodpaintlayers=2 (paint from before and after the swap both draw), a repaint
+// blink (a second stamp over a stain must not dip its red), tile seams top-down and at a grazing angle, old stains
+// on a wall fresh and 60 s later (wet, no drying striation), stamp cost per hit kind, the stamp queue (max queued, frames to drain) and upload bytes per frame. Writes PNGs +
 // metrics.json to OUT (PNGs under docs/dev-notes are gitignored).
 //
 // Headless Chrome only (scripts/blood-paint-capture.sh starts it): the in-app browser loses the WebGPU device.
@@ -197,7 +197,7 @@ async function burstAt(x, z, count, frames = 20) {
 // actor stays in actorTrace), so per the plan it plays the stump recipe instead.
 const SHOTS = {
   slug: { dist: 3, fire: '__sdfGame.fireSlug()' },
-  volley: { dist: 3, fire: '__sdfGame.fire(1)' },
+  volley: { dist: 3, fire: '__sdfGame.fire(1)', adrenalineOff: true },
   double: { dist: 1.5, fire: '__sdfGame.fire(2)', mix: 'stump' },
 };
 const metrics = { spatter: SPATTER || null, runs: {}, checks: {} };
@@ -209,7 +209,9 @@ try {
 
   // ---- 1. the hits, paint and paint-0 ----
   if (ONLY.has('runs')) for (const paint of ['1', '0']) for (const [name, s] of Object.entries(SHOTS)) {
-    const warm = await boot(`bloodpaint=${paint}`);
+    // the volley carries the 60 s shot: adrenaline off, or the rush a hit sets off scales the world dt (and the
+    // surface clock) to 0.55 for 30 s and 1,800 frames are ~48 s of blood time, not 60
+    const warm = await boot(`bloodpaint=${paint}${s.adrenalineOff ? '&adrenaline=0' : ''}`);
     const e = await enemy();
     await stand(e[0], e[2] + s.dist, e[0], e[2], -0.05, 1);
     if (s.mix) await evaluate(`__sdfGame.setBloodMix('${s.mix}')`);
@@ -232,6 +234,7 @@ try {
       // nothing dries since revision 1: 60 s on (past the old 60 s dry time and the 63 s clock rebase) the stains must
       // look the same, still glossy. The wounds may bleed a little more meanwhile, so the red share can grow.
       run.laterClock = await advance(60);
+      check(Math.abs(run.laterClock - 60) < 0.5, `the 60 s advance moved the surface clock ${run.laterClock} s`);
       await diagView(e);
       const later = await shot(`${key}-60s`);
       await topView(e);
