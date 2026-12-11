@@ -4,8 +4,8 @@
 // stain's coverage x (0.55 + 0.45 x thickness), G the time it landed (0 = long ago, 1..255 = base + G x 0.25 s),
 // which only drives the fade-in: paint never dries.
 import type { Vec3 } from './types';
-import { FLOOR_MIN_NY, type Stamp } from './blood-spatter';
-import { MASK_REACH, maskSprite, sampleSprite, warmMaskBank } from './blood-paint-mask';
+import { PAINT_MIN_NY, type Stamp } from './blood-spatter';
+import { MASK_REACH, maskSprite, warmMaskBank } from './blood-paint-mask';
 import { clipPolygon, queryTriangles, type TriangleIndex } from './blood-surface';
 import { add, cross, dot, len, normalize, scale, sub } from './vec';
 
@@ -13,7 +13,9 @@ export const PAINT = {
   tile: 0.5, res: 128, heightStep: 0.05, timeStep: 0.25,
   /** A tile painted more than this long after its base is rebased to `rebaseTo` seconds before now. */
   rebaseAfter: 63, rebaseTo: 62,
-  initialLayers: 64, maxTiles: 1024,
+  /** 256 layers (8 MB, CPU and GPU) up front: a store that reaches 1,024 grows at most twice, each a whole-texture
+   *  upload (a GPU-side copy of the old layers is phase B). Clamped to maxTiles, so a 256-layer device never grows. */
+  initialLayers: 256, maxTiles: 1024,
   /** New R (0..255) at or above which a texel's landing time is refreshed. */
   wetThreshold: 13,
 };
@@ -179,6 +181,8 @@ export function paintStamp(s: PaintStore, stamp: Stamp, clock: number): boolean 
           if (tile === undefined) {
             // made on the first texel that gets paint, so a corner of the bounds costs no tile
             tile = floorTileFor(s, i, j, py, clock);
+            // budget full: this tile's part of the stamp is lost and the rest still paints (the stamp counts as
+            // painted, so it gets no stain). Acceptable in phase A; phase B fades and reuses old tiles instead
             if (tile === null) break;
             tile.lastPainted = clock; g = encodeWet(s, tile.layer, clock); gOver = encodeWet(s, tile.layer, clock, true);
             rowBase = tile.layer * res * res; texels = s.texels; // a new tile may have grown the store
@@ -222,7 +226,7 @@ export interface OverlaySoup { positions: number[]; normals: number[]; uvs: numb
 export const emptyOverlay = (): OverlaySoup => ({ positions: [], normals: [], uvs: [], tangents: [] });
 
 /** Append the triangles of a world-space receiver index that lie in a tile, clipped to its square: what the
- *  view draws the tile's paint on. Faces must face the tile's normal (dot >= FLOOR_MIN_NY) and lie within 3 cm of its
+ *  view draws the tile's paint on. Faces must face the tile's normal (dot >= PAINT_MIN_NY) and lie within 3 cm of its
  *  plane. Lifted 1.5 mm off the surface, as the geometry stains are. */
 export function tileOverlay(index: TriangleIndex, f: TileFrame, tile: number, out: OverlaySoup): void {
   const depth = 0.03, o = f.origin;
@@ -231,7 +235,7 @@ export function tileOverlay(index: TriangleIndex, f: TileFrame, tile: number, ou
   const max: Vec3 = [Math.max(o[0], corner[0]) + depth, Math.max(o[1], corner[1]) + depth, Math.max(o[2], corner[2]) + depth];
   queryTriangles(index, min, max, (a, b, c) => {
     const norm = normalize(cross(sub(b, a), sub(c, a)));
-    if (dot(norm, f.normal) < FLOOR_MIN_NY) return;
+    if (dot(norm, f.normal) < PAINT_MIN_NY) return;
     const local = [a, b, c].map(p => { const r = sub(p, o); return [dot(r, f.u), dot(r, f.v), dot(r, f.normal)] as Vec3; });
     const poly = clipPolygon(local, [0, 0, -depth], [tile, tile, depth]);
     for (let k = 1; k + 1 < poly.length; k++) {

@@ -50,7 +50,7 @@ export function sbThickness(px: number, py: number, smear: number): number {
 }
 
 /** What a stamp bakes into R (0..1): coverage x (0.55 + 0.45 x thickness). The paint shader reads coverage back as
- *  smoothstep(0.03, 0.12, R) and thickness as (R - 0.55) / 0.45. */
+ *  clamp(R / 0.55, 0, 1) and thickness as (R - 0.55) / 0.45, clamped. */
 export function maskValue(px: number, py: number, seed: number, look: StampLook): number {
   const smear = look === 'smear' ? 1 : 0;
   return sbMask(px, py, seed, smear) * (0.55 + 0.45 * sbThickness(px, py, smear));

@@ -132,6 +132,41 @@ describe('blood paint view', () => {
     expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
     view.dispose();
   });
+  it('dispose removes the overlays and disposes the texture and materials', () => {
+    const { view, parent } = fixture();
+    view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
+    const meshes = parent.children.slice() as THREE.Mesh[];
+    expect(meshes.length).toBe(1);
+    const disposed: string[] = [];
+    view.texture().addEventListener('dispose', () => disposed.push('texture'));
+    for (const m of meshes) {
+      (m.material as THREE.Material).addEventListener('dispose', () => disposed.push('material'));
+      m.geometry.addEventListener('dispose', () => disposed.push('geometry'));
+    }
+    view.dispose();
+    expect(parent.children.length).toBe(0);
+    expect(disposed.sort()).toEqual(['geometry', 'material', 'texture']);
+  });
+  it('a rebase between syncs reaches the shader\'s tile base', () => {
+    const { view } = fixture();
+    view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
+    expect(view.tileBase(0)).toBe(0);
+    view.stamp(floorStamp(0.25, 0.25), 100); // > 63 s after the base: the tile rebases to 100 - 62 (in 0.25 s steps)
+    view.sync();
+    expect(view.tileBase(0)).toBeCloseTo(38, 6);
+  });
+  it('warms the brush in precompile only while enabled, and on setEnabled(true) after', async () => {
+    const parent = new THREE.Group();
+    const compiled: number[] = [];
+    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => { compiled.push(1); } } as unknown as THREE.WebGPURenderer,
+      clock: uniform(0), lightsFor: () => null });
+    view.setEnabled(false);
+    await view.precompile(new THREE.PerspectiveCamera());
+    expect(view.warmed()).toBe(false);
+    view.setEnabled(true);
+    expect(view.warmed()).toBe(true);
+    view.dispose();
+  });
   it('clamps maxTiles to the device texture array layers, and to 256 with a backend but no device yet', () => {
     const parent = new THREE.Group(), floor = floorSoup(8);
     const make = (renderer: unknown) => {

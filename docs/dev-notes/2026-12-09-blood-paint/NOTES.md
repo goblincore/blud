@@ -293,6 +293,17 @@ What the images show:
 Open: the pool and splat relief now has too little detail (the R gradient alone is nearly flat inside a merged
 pool); the merged pool loses the old per-stain layering and translucency.
 
+### Final review fixes (2026-12-11)
+
+- Paint bakes only near-flat floor (`PAINT_MIN_NY` 0.995, about 5.7 degrees) on static receivers. Sloped "floor"
+  (Night Train's coal heap, props) and receivers that move or hide (`userData.barrel`, `userData.door`,
+  `userData.dynamic`; the merged barrel batches are now tagged dynamic) keep the old stains.
+- The store starts at 256 layers (8 MB), so reaching 1,024 grows at most twice; each growth is still a whole-texture
+  upload. A GPU-side copy of the old layers (`copyTextureToTexture`) is left for phase B.
+- `scripts/blood-paint-night-train.sh` boots Night Train with paint and checks it bakes. First run: no errors,
+  `phases.surfaceBlood` 2,318 ms (precompile: material pipelines and the brush warm-up), 8 bursts at the spawn,
+  93 stamps on 32 tiles, 393 overlay vertices, 12.8 ms stamping in all.
+
 ## Owner's verdict
 
 2026-12-10, on the first captures: the old stains look better; keep everything glossy (revision 1). 2026-12-11, on

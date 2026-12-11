@@ -8,7 +8,7 @@ import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
 import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
   type SurfaceHit, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
-import { spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
+import { PAINT_MIN_NY, spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 import { SBHASH_WGSL, SBMASK_WGSL, SBSURFACE_WGSL, SBROUGHNESS_WGSL, SBNORMAL_WGSL, SBFINISH_WGSL } from './surface-blood.wgsl';
 
@@ -34,6 +34,16 @@ export type SurfacePaintStats = BloodPaintStats & { queued: number; stampMsLastF
 interface Receiver {
   id: number; mesh: THREE.Mesh; index: TriangleIndex; inverse: THREE.Matrix4;
   bounds: THREE.Box3; decal: THREE.Mesh; room: number;
+  /** Static: paint may bake on it. Paint is a world-space copy that never follows a mesh, so a receiver that moves
+   *  or hides (isDynamicReceiver) keeps old stains, which follow its matrix and visibility. */
+  paintable: boolean;
+}
+
+/** A level mesh that moves or hides in play: a barrel (its drum, lid or stub), a door, the merged barrel batches, or
+ *  anything tagged `userData.dynamic`. */
+export function isDynamicReceiver(mesh: THREE.Object3D): boolean {
+  const u = mesh.userData;
+  return u.barrel !== undefined || u.door !== undefined || !!u.dynamic;
 }
 export interface SurfaceBloodView {
   enabled: boolean;
@@ -146,8 +156,9 @@ export function createSurfaceBloodView(opts: {
       decal.matrixAutoUpdate = false; decal.frustumCulled = false; decal.renderOrder = 2;
       decal.receiveShadow = mesh.receiveShadow;
       decal.visible = false; group.add(decal);
-      receivers.push({ id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room });
-      if (paint) {
+      const paintable = !isDynamicReceiver(mesh);
+      receivers.push({ id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room, paintable });
+      if (paint && paintable) {
         // snapshotted in world space at build: paint does not follow a receiver that moves later (phase A)
         mesh.updateWorldMatrix(true, false);
         const world = new Float32Array(positions.length), v = new THREE.Vector3();
@@ -246,7 +257,9 @@ export function createSurfaceBloodView(opts: {
         // dropped; walls and 'other' keep today's stains, so the kind is decided before the spatter rules run.
         const kind = surfaceKind(hit.normal);
         if (kind === 'ceiling') return;
-        if (kind === 'floor') {
+        // only near-flat floor on a static receiver bakes (PAINT_MIN_NY, isDynamicReceiver); the rest of the floor
+        // keeps the old stains
+        if (kind === 'floor' && hit.normal[1] >= PAINT_MIN_NY && receivers[hit.receiver]?.paintable) {
           const look = view.look === 'wet' || view.look === 'smear' ? view.look : undefined;
           const stamp = spatterStamp({ pos: hit.pos, normal: hit.normal, vel: d.vel, size: d.size, burst: !!d.burst }, landings++, undefined, look);
           queue.push({ stamp, hit, d, look: view.look });

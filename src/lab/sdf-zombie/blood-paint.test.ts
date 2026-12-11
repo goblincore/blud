@@ -17,7 +17,8 @@ describe('floor tiles', () => {
 });
 
 describe('the store', () => {
-  it('reserves 64 layers and nothing else up front', () => {
+  it('reserves 256 layers (8 MB) and nothing else up front, so a full 1,024 grows at most twice', () => {
+    expect(PAINT.initialLayers).toBe(256);
     const s = createPaintStore();
     expect(s.capacity).toBe(PAINT.initialLayers);
     expect(s.texels.length).toBe(PAINT.initialLayers * PAINT.res * PAINT.res * 2);
@@ -289,6 +290,13 @@ describe('tile overlay', () => {
     const e1 = [p[3]! - p[0]!, p[5]! - p[2]!], e2 = [p[6]! - p[0]!, p[8]! - p[2]!];
     // floor triangles wind so that (e1 x e2).y > 0, i.e. e1.z * e2.x - e1.x * e2.z > 0
     expect(e1[1]! * e2[0]! - e1[0]! * e2[1]!).toBeGreaterThan(0);
+  });
+  it('skips a 10 degree ramp (paint is only for near-flat floor, PAINT_MIN_NY)', () => {
+    const t = Math.tan((10 * Math.PI) / 180);
+    const ramp = floor.map((x, k) => (k % 3 === 1 ? floor[k - 1]! * t : x));
+    const out = emptyOverlay();
+    tileOverlay(indexTriangles(new Float32Array(ramp)), floorFrame([0.01, 0, 0.1]), PAINT.tile, out);
+    expect(out.positions.length).toBe(0);
   });
   it('ignores a floor at another height and nothing outside the square', () => {
     const out = emptyOverlay();

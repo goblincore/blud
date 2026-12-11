@@ -51,8 +51,12 @@ export function spatterHash(n: number, salt: number): number {
   return x - Math.floor(x);
 }
 
-/** Smallest n.y that counts as floor; the paint overlay filters its triangles by the same number. */
+/** Smallest n.y that counts as floor. */
 export const FLOOR_MIN_NY = 0.8;
+/** Smallest n.y blood paint bakes (about 5.7 degrees): a tile is one plane, and its overlay keeps only triangles
+ *  within 3 cm of it, so paint on a steeper slope would show as a thin strip. Floor landings steeper than this (coal
+ *  heaps, props) become old stains; the overlay filters its triangles by the same number. */
+export const PAINT_MIN_NY = 0.995;
 
 export function surfaceKind(n: Vec3): SurfaceKind {
   if (n[1] >= FLOOR_MIN_NY) return 'floor';

@@ -28,6 +28,10 @@ export interface BloodPaintView {
   addReceiver(mesh: THREE.Mesh, world: Float32Array, room: number): void;
   /** Bake a stamp now (false: not a floor stamp, or no texel written). */
   stamp(s: Stamp, clock: number): boolean;
+  /** The tile base the shader reads for a layer (the uniform array, set at sync). */
+  tileBase(layer: number): number;
+  /** Whether the brush (warmPaint) has been warmed by this view. */
+  warmed(): boolean;
   /** Once per frame: upload dirty layers, swap the texture after growth, rebuild overlays of new tiles. */
   sync(): void;
   clear(): void;
@@ -84,6 +88,9 @@ export function createBloodPaintView(opts: {
   const receivers: PaintReceiver[] = [];
   const rooms = new Map<number, RoomOverlay>();
   let dirtyLastFrame = 0, uploadBytesLastFrame = 0, stampMs = 0, overlayVertices = 0;
+  let warmedUp = false;
+  /** warmPaint once: in precompile while enabled, or when the view is enabled later. */
+  const warmBrush = () => { if (!warmedUp) { warmPaint(); warmedUp = true; } };
   /** Set by clear(): the next upload is the whole texture, so no layer updates may narrow it. */
   let fullUploadPending = false;
 
@@ -131,14 +138,18 @@ export function createBloodPaintView(opts: {
     tileOverlay(r.world, t.frame, T, soup);
     if (!soup.positions.length) return;
     const ro = room(r), prev = ro.tiles.get(t.layer);
-    if (prev) for (const k of ['positions', 'normals', 'uvs', 'tangents'] as const) prev[k].push(...soup[k]);
+    // loops, not push(...array): a big soup would overflow the call stack
+    if (prev) for (const k of ['positions', 'normals', 'uvs', 'tangents'] as const) for (const v of soup[k]) prev[k].push(v);
     else ro.tiles.set(t.layer, soup);
     ro.stale = true;
   }
   function rebuild(o: RoomOverlay): void {
     const pos: number[] = [], nor: number[] = [], uvs: number[] = [], tan: number[] = [], lay: number[] = [];
     for (const [layer, s] of o.tiles) {
-      pos.push(...s.positions); nor.push(...s.normals); uvs.push(...s.uvs); tan.push(...s.tangents);
+      for (const v of s.positions) pos.push(v);
+      for (const v of s.normals) nor.push(v);
+      for (const v of s.uvs) uvs.push(v);
+      for (const v of s.tangents) tan.push(v);
       for (let k = 0; k < s.positions.length / 3; k++) lay.push(layer);
     }
     o.mesh.geometry.dispose(); o.mesh.geometry = overlayGeometry(pos, nor, uvs, tan, lay);
@@ -199,9 +210,12 @@ export function createBloodPaintView(opts: {
     },
     setEnabled(on) {
       view.enabled = on;
+      if (on) warmBrush(); // turned on after a precompile that skipped it
       for (const o of rooms.values()) o.mesh.visible = on && vertexCount(o.mesh) > 0;
     },
     texture: () => tex,
+    tileBase: layer => bases.array[layer] as number,
+    warmed: () => warmedUp,
     stats: () => ({
       enabled: view.enabled, tiles: store.tiles.size, capacity: store.capacity, maxTiles: store.maxTiles,
       stamps: store.stamps, dropped: store.dropped, texelWrites: store.texelWrites, grows: store.grows,
@@ -209,7 +223,9 @@ export function createBloodPaintView(opts: {
       stampMs: Math.round(stampMs * 100) / 100,
     }),
     async precompile(camera) {
-      warmPaint(); // every brush sprite and a compiled paintStamp now, not inside the first frames' stamp budget
+      // every brush sprite and a compiled paintStamp now, not inside the first frames' stamp budget (disabled: when
+      // it is enabled)
+      if (view.enabled) warmBrush();
       const warm = new THREE.Scene();
       const g = overlayGeometry([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1],
         [1, 0, 0, 1, 0, 0, 1, 0, 0], [0, 0, 0]);

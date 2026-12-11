@@ -175,6 +175,34 @@ describe('blood paint routing', () => {
     expect(seen).toEqual(['wet', 'smear']);
     view.dispose();
   });
+  it('a landing on a 10 degree ramp becomes a stain, not a stamp', () => {
+    const scene = new THREE.Scene(), level = new THREE.Group();
+    const ramp = new THREE.Mesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2 + (10 * Math.PI) / 180), new THREE.MeshStandardMaterial());
+    level.add(ramp); scene.add(level);
+    const view = createSurfaceBloodView({ scene, level, sim: createBloodSim(), renderer: {} as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null, paint: true });
+    view.setEnabled(true); view.advance(0);
+    const hit = view.sweep([0.2, 2, 0.2], [0.2, -2, 0.2])!;
+    expect(hit.normal[1]).toBeCloseTo(Math.cos((10 * Math.PI) / 180), 6);
+    view.deposit(hit, { vel: [0, -4, 0], size: 0.05 }); view.sync();
+    expect(view.stats().stains).toBe(1); expect(view.stats().paint!.stamps).toBe(0); expect(view.stats().paint!.queued).toBe(0);
+    view.dispose();
+  });
+  for (const tag of ['barrel', 'door', 'dynamic'] as const) {
+    it(`a floor landing on a ${tag} receiver (it moves or hides) becomes a stain`, () => {
+      const scene = new THREE.Scene(), level = new THREE.Group();
+      const lid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());
+      lid.userData[tag] = tag === 'dynamic' ? true : 'b1';
+      level.add(lid); scene.add(level);
+      const view = createSurfaceBloodView({ scene, level, sim: createBloodSim(), renderer: {} as THREE.WebGPURenderer,
+        roomFor: () => 1, lightsFor: () => null, paint: true });
+      view.setEnabled(true); view.advance(0);
+      view.deposit(view.sweep([0.2, 1, 0.2], [0.2, -1, 0.2])!, { vel: [0, -4, 0], size: 0.05 }); view.sync();
+      expect(view.stats().stains).toBe(1); expect(view.stats().paint!.stamps).toBe(0);
+      expect(view.stats().paint!.overlayVertices).toBe(0);
+      view.dispose();
+    });
+  }
   it('setPaint(false) sends floor landings back to geometry stains (the A/B)', () => {
     const view = paintFixture(true);
     view.setPaint(false);

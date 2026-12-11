@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR_MIN_NY, SPATTER, mergeSpatter, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
+import { FLOOR_MIN_NY, PAINT_MIN_NY, SPATTER, mergeSpatter, spatterHash, spatterStamp, surfaceKind, type Landing } from './blood-spatter';
 import { createStains, depositStain } from './blood-surface';
 import { dot, len } from './vec';
 
@@ -16,6 +16,11 @@ describe('surface kind', () => {
     expect(surfaceKind([0.6614, 0.75, 0])).toBe('other'); // 0.7..0.8 is no longer floor
     expect(FLOOR_MIN_NY).toBe(0.8);
     expect(surfaceKind([0, 0.81, 0.586])).toBe('floor');
+  });
+  it('paints only near-flat floor: PAINT_MIN_NY 0.995 (about 5.7 degrees)', () => {
+    expect(PAINT_MIN_NY).toBe(0.995); expect(PAINT_MIN_NY).toBeGreaterThan(FLOOR_MIN_NY);
+    expect(Math.cos((10 * Math.PI) / 180)).toBeLessThan(PAINT_MIN_NY);
+    expect(Math.cos((5 * Math.PI) / 180)).toBeGreaterThanOrEqual(PAINT_MIN_NY);
   });
 });
 
