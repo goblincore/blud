@@ -91,7 +91,7 @@ describe('blood paint view', () => {
     const { view, parent } = fixture();
     const names = (o: THREE.Object3D) => Object.keys((o as THREE.Mesh).geometry.attributes).sort();
     const empty = names(parent.children[0]!);
-    expect(empty).toEqual(['normal', 'paintLayer', 'paintTangent', 'position', 'uv']);
+    expect(empty).toEqual(['normal', 'paintLayer', 'position', 'stainData', 'stainTangent', 'uv']);
     expect(vertices(parent.children[0]!)).toBe(0);
     view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
     expect(names(parent.children[0]!)).toEqual(empty);
@@ -122,16 +122,6 @@ describe('blood paint view', () => {
     view.stamp(floorStamp(0.25, 0.25), 1); view.sync();
     expect(view.texture().version).toBeGreaterThan(version);
   });
-  it('precompile builds the whole brush sprite bank before play', async () => {
-    const parent = new THREE.Group();
-    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => {} } as unknown as THREE.WebGPURenderer,
-      clock: uniform(0), lightsFor: () => null });
-    await view.precompile(new THREE.PerspectiveCamera());
-    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
-    view.stamp(floorStamp(0.25, 0.25), 0);
-    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
-    view.dispose();
-  });
   it('dispose removes the overlays and disposes the texture and materials', () => {
     const { view, parent } = fixture();
     view.stamp(floorStamp(0.25, 0.25), 0); view.sync();
@@ -155,17 +145,34 @@ describe('blood paint view', () => {
     view.sync();
     expect(view.tileBase(0)).toBeCloseTo(38, 6);
   });
-  it('warms the brush in precompile only while enabled, and on setEnabled(true) after', async () => {
+  it('warms the brush in sync, a step a frame, only while enabled, and not in precompile', async () => {
     const parent = new THREE.Group();
-    const compiled: number[] = [];
-    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => { compiled.push(1); } } as unknown as THREE.WebGPURenderer,
+    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => {} } as unknown as THREE.WebGPURenderer,
       clock: uniform(0), lightsFor: () => null });
-    view.setEnabled(false);
     await view.precompile(new THREE.PerspectiveCamera());
     expect(view.warmed()).toBe(false);
+    view.setEnabled(false);
+    for (let k = 0; k < 100; k++) view.sync();
+    expect(view.warmed()).toBe(false);
     view.setEnabled(true);
-    expect(view.warmed()).toBe(true);
+    let frames = 0;
+    while (!view.warmed() && frames < 200) { view.sync(); frames++; }
+    // one sprite a frame (32), then 8 scratch stamps a frame (6)
+    expect(frames).toBe(MASK_BANK.buckets * 2 + 6);
+    expect(maskBankSize()).toBe(MASK_BANK.buckets * 2);
     view.dispose();
+  });
+  it('with materialFor it draws with the given material and neither compiles nor disposes it', async () => {
+    const parent = new THREE.Group(), shared = new THREE.MeshStandardNodeMaterial();
+    let compiles = 0, disposed = 0;
+    shared.addEventListener('dispose', () => disposed++);
+    const view = createBloodPaintView({ parent, renderer: { compileAsync: async () => { compiles++; } } as unknown as THREE.WebGPURenderer,
+      clock: uniform(0), lightsFor: () => null, materialFor: () => shared });
+    const floor = floorSoup(8); view.addReceiver(floor.mesh, floor.world, 1);
+    expect((parent.children[0] as THREE.Mesh).material).toBe(shared);
+    await view.precompile(new THREE.PerspectiveCamera());
+    view.dispose();
+    expect(compiles).toBe(0); expect(disposed).toBe(0);
   });
   it('clamps maxTiles to the device texture array layers, and to 256 with a backend but no device yet', () => {
     const parent = new THREE.Group(), floor = floorSoup(8);

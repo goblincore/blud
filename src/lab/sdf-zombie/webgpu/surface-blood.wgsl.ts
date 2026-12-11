@@ -1,4 +1,6 @@
 // Original procedural splatter masks, shared by the shader entrypoints.
+import { BP_ROUGHNESS } from './blood-paint.wgsl';
+
 export const SBHASH_WGSL = /* wgsl */ `fn sbHash(x: f32) -> f32 { return fract(sin(x * 78.233 + 11.7) * 43758.5453); }`;
 
 export const SBMASK_WGSL = /* wgsl */ `fn sbMask(p: vec2<f32>, seed: f32, smear: f32) -> f32 {
@@ -60,4 +62,24 @@ export const SBNORMAL_WGSL = /* wgsl */ `fn sbNormal(p: vec2<f32>, data: vec4<f3
 export const SBFINISH_WGSL = /* wgsl */ `fn sbFinish(lit: vec4<f32>) -> vec4<f32> {
   let peak = max(lit.r, max(lit.g, lit.b));
   return vec4<f32>(lit.rgb * vec3<f32>(0.7, 0.45, 0.5) / (1.0 + peak * 0.95), lit.a);
+}`;
+
+// ONE PROGRAM PER ROOM FOR ALL SURFACE BLOOD (blood paint boot cost, 2026-12-11): the old stains and the baked paint
+// draw with the same per-room material, so paint adds no programs to compile. A vertex's stainData.w picks the look:
+// 1 an old stain (sbSurface / sbRoughness / sbNormal on its decal uv), 0 baked paint (bpShade / bpNormal on the
+// tile sample `paint`, R differences dx / dy, and its tile `base`). A mesh is all one or the other, so the branch is
+// uniform across a draw.
+export const BS_SURFACE_WGSL = /* wgsl */ `fn bsSurface(p: vec2<f32>, data: vec4<f32>, paint: vec4<f32>, base: f32, clock: f32) -> vec4<f32> {
+  if (data.w < 0.5) { return bpShade(paint, base, clock); }
+  return sbSurface(p, data);
+}`;
+
+export const BS_ROUGHNESS_WGSL = /* wgsl */ `fn bsRoughness(data: vec4<f32>) -> f32 {
+  if (data.w < 0.5) { return ${BP_ROUGHNESS.toFixed(2)}; }
+  return sbRoughness(data);
+}`;
+
+export const BS_NORMAL_WGSL = /* wgsl */ `fn bsNormal(p: vec2<f32>, data: vec4<f32>, n: vec3<f32>, tangent: vec3<f32>, dx: f32, dy: f32) -> vec3<f32> {
+  if (data.w < 0.5) { return bpNormal(n, tangent, dx, dy); }
+  return sbNormal(p, data, n, tangent);
 }`;

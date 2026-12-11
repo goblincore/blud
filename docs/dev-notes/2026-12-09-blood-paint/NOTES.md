@@ -304,6 +304,18 @@ pool); the merged pool loses the old per-stain layering and translucency.
   `phases.surfaceBlood` 2,318 ms (precompile: material pipelines and the brush warm-up), 8 bursts at the spawn,
   93 stamps on 32 tiles, 393 overlay vertices, 12.8 ms stamping in all.
 
+### Boot cost on Night Train (2026-12-11)
+
+Measured with temporary marks (8 rooms): `phases.surfaceBlood` was the stains' 8 per-room programs (165 to 250 ms)
+plus the paint's own 8 per-room programs (125 to 240 ms, 9 to 60 ms each by the room's lights) plus `warmPaint`
+(75 to 150 ms). One combined `compileAsync` saved nothing; `drawOnce` showed no paint share above noise. Fix: paint
+draws with its room's stain material (`webgpu/blood-surface-material.ts`, the look picked per vertex by
+`stainData.w`), so paint adds no programs, and the brush warms a step a frame in `sync()` from the first frame
+(32 sprites, then 6 steps of 8 scratch stamps) instead of in precompile. After, interleaved: paint on 186, 198, 177 ms
+vs off 189, 167, 170, 168 ms `surfaceBlood` (one cold-shader-cache first boot at 1,715 ms; later pairs under machine
+load 414/163 and 360/326); `drawOnce` 1,905, 1,867, 1,882 vs 1,896, 1,902, 1,874, 1,845 ms. The arena slug looks the
+same (red share 11.607 vs 11.616, blood RGB [158, 43, 53] both).
+
 ## Owner's verdict
 
 2026-12-10, on the first captures: the old stains look better; keep everything glossy (revision 1). 2026-12-11, on

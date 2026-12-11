@@ -214,7 +214,34 @@ describe('blood paint routing', () => {
     expect(compiles).toBe(0); expect(view.paint!.warmed()).toBe(false);
     view.setEnabled(true);
     await new Promise(r => setTimeout(r, 0));
-    expect(compiles).toBeGreaterThan(0); expect(view.paint!.warmed()).toBe(true);
+    expect(compiles).toBeGreaterThan(0);
+    for (let k = 0; k < 40; k++) view.sync(); // the brush warms a step a frame
+    expect(view.paint!.warmed()).toBe(true);
+    view.dispose();
+  });
+  it('paint and stains in a room share one material: one blood program per room', () => {
+    const view = paintFixture(true);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });   // floor: paint
+    view.deposit(view.sweep([0, 1, 0], [0, 1, -3])!, { vel: [0, 0, -3], size: 0.05 });               // wall: stain
+    view.sync();
+    const meshes = view.group.children.filter(c => (c as THREE.Mesh).isMesh && c.visible) as THREE.Mesh[];
+    const overlay = meshes.find(m => m.name.startsWith('blood-paint:'))!, decal = meshes.find(m => m.name.startsWith('surface-blood:'))!;
+    expect(overlay.material).toBe(decal.material);
+    const names = (m: THREE.Mesh) => Object.keys(m.geometry.attributes).sort();
+    expect(names(overlay)).toEqual(names(decal));
+    expect(new Set(view.group.children.map(c => (c as THREE.Mesh).material)).size).toBe(1); // one room here
+    view.dispose();
+  });
+  it('a paint overlay vertex is paint (stainData.w 0), a stain vertex a stain (w 1)', () => {
+    const view = paintFixture(true);
+    view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });
+    view.deposit(view.sweep([0, 1, 0], [0, 1, -3])!, { vel: [0, 0, -3], size: 0.05 });
+    view.sync();
+    const w = (name: string) => {
+      const m = view.group.children.find(c => c.name.startsWith(name) && c.visible) as THREE.Mesh;
+      const a = m.geometry.getAttribute('stainData'); return new Set(Array.from({ length: a.count }, (_, i) => a.getW(i)));
+    };
+    expect([...w('blood-paint:')]).toEqual([0]); expect([...w('surface-blood:')]).toEqual([1]);
     view.dispose();
   });
   it('setPaint(false) sends floor landings back to geometry stains (the A/B)', () => {

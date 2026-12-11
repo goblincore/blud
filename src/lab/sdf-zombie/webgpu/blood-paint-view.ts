@@ -3,16 +3,11 @@
 // a new texture when the store grows), one overlay mesh per room drawn with that room's lights, and the uniforms.
 // The look is WGSL (blood-paint.wgsl.ts); the logic is blood-paint.ts / blood-paint-mask.ts / blood-spatter.ts.
 import * as THREE from 'three/webgpu';
-import { attribute, normalLocal, output, texture, transformNormalToView, uniform, uniformArray, uv, vec2, vec4, wgslFn } from 'three/tsl';
-import { PAINT, clearPaint, createPaintStore, emptyOverlay, paintStamp, takeChanges, warmPaint, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
+import { attribute, texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
+import { PAINT, clearPaint, createPaintStore, createPaintWarmup, emptyOverlay, paintStamp, takeChanges, tileOverlay, type OverlaySoup, type PaintStore, type Tile } from '../blood-paint';
 import type { Stamp } from '../blood-spatter';
 import { indexTriangles, type TriangleIndex } from '../blood-surface';
-import { BP_NORMAL_WGSL, BP_ROUGHNESS, BP_SHADE_WGSL } from './blood-paint.wgsl';
-import { SBFINISH_WGSL } from './surface-blood.wgsl';
-
-const shadeFn = wgslFn(BP_SHADE_WGSL);
-const normalFn = wgslFn(BP_NORMAL_WGSL);
-const finishFn = wgslFn(SBFINISH_WGSL);
+import { bloodSurfaceGeometry, bloodSurfaceMaterial, type PaintSampler } from './blood-surface-material';
 
 interface PaintReceiver { mesh: THREE.Mesh; world: TriangleIndex; room: number; min: THREE.Vector3; max: THREE.Vector3 }
 interface RoomOverlay { mesh: THREE.Mesh; tiles: Map<number, OverlaySoup>; stale: boolean }
@@ -28,9 +23,11 @@ export interface BloodPaintView {
   addReceiver(mesh: THREE.Mesh, world: Float32Array, room: number): void;
   /** Bake a stamp now (false: not a floor stamp, or no texel written). */
   stamp(s: Stamp, clock: number): boolean;
+  /** The paint's nodes for a blood material (bloodSurfaceMaterial): fresh per call. */
+  sampler(): PaintSampler;
   /** The tile base the shader reads for a layer (the uniform array, set at sync). */
   tileBase(layer: number): number;
-  /** Whether the brush (warmPaint) has been warmed by this view. */
+  /** Whether the brush is warm: sync() warms it a step a frame while enabled (createPaintWarmup). */
   warmed(): boolean;
   /** Once per frame: upload dirty layers, swap the texture after growth, rebuild overlays of new tiles. */
   sync(): void;
@@ -53,24 +50,20 @@ function makeTexture(s: PaintStore): THREE.DataArrayTexture {
 
 const vertexCount = (m: THREE.Mesh): number => m.geometry.getAttribute('position')?.count ?? 0;
 
-/** An overlay geometry with every attribute the paint material reads, empty or not. Three keys a material's program
- *  on the geometry's attribute names, so an overlay that starts empty must still carry them all: one with none (a
- *  bare BufferGeometry) compiled a second, broken program at warm-up ("Vertex attribute ... not found") and the
- *  first real tiles forced a rebuild anyway. */
+/** An overlay geometry with every attribute the blood material reads, empty or not (bloodSurfaceGeometry: three keys a
+ *  program on the attribute names, so an overlay that starts empty, and a stain decal sharing its room's material,
+ *  must carry them all). The tile tangent goes in stainTangent; stainData is 0 (paint). */
 export function overlayGeometry(pos: number[] = [], nor: number[] = [], uvs: number[] = [], tan: number[] = [], lay: number[] = []): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  g.setAttribute('paintTangent', new THREE.Float32BufferAttribute(tan, 3));
-  g.setAttribute('paintLayer', new THREE.Float32BufferAttribute(lay, 1));
-  return g;
+  return bloodSurfaceGeometry({ positions: pos, normals: nor, uvs, tangents: tan, layers: lay });
 }
 
 export function createBloodPaintView(opts: {
   parent: THREE.Group; renderer: THREE.WebGPURenderer; clock: ReturnType<typeof uniform>;
   lightsFor(mesh: THREE.Mesh): THREE.MeshStandardNodeMaterial['lightsNode'];
   initialLayers?: number;
+  /** The room's blood material, shared with the old stains (surface-blood-view) so paint adds no program; the view
+   *  then neither compiles nor disposes it. Without it the view makes its own per room (tests, standalone). */
+  materialFor?(receiver: THREE.Mesh, room: number): THREE.MeshStandardNodeMaterial;
   /** Tile budget (default PAINT.maxTiles); clamped to the device's maxTextureArrayLayers when there is a device. */
   maxTiles?: number;
 }): BloodPaintView {
@@ -88,9 +81,9 @@ export function createBloodPaintView(opts: {
   const receivers: PaintReceiver[] = [];
   const rooms = new Map<number, RoomOverlay>();
   let dirtyLastFrame = 0, uploadBytesLastFrame = 0, stampMs = 0, overlayVertices = 0;
-  let warmedUp = false;
-  /** warmPaint once: in precompile while enabled, or when the view is enabled later. */
-  const warmBrush = () => { if (!warmedUp) { warmPaint(); warmedUp = true; } };
+  // the brush warm-up, a step a frame from the first sync while enabled: off the boot, and done (~45 frames) before
+  // blood usually lands; a stamp before then builds its own sprite
+  const warmup = createPaintWarmup();
   /** Set by clear(): the next upload is the whole texture, so no layer updates may narrow it. */
   let fullUploadPending = false;
 
@@ -99,29 +92,25 @@ export function createBloodPaintView(opts: {
     const old = tex; tex = makeTexture(store); paintTex.value = tex; old.dispose();
   }
 
-  function material(receiver: THREE.Mesh): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    m.name = 'blood-paint';
+  function sampler(): PaintSampler {
     const layer = attribute('paintLayer', 'float').add(0.5).toInt();
     const st = uv(), d = 1 / store.res;
-    const at = (x: number, y: number) => paintTex.sample(st.add(vec2(x * d, y * d))).depth(layer);
-    const paint = at(0, 0), base = bases.element(layer);
-    m.colorNode = vec4(shadeFn({ paint, base, clock: opts.clock }) as never);
-    m.roughness = BP_ROUGHNESS; // the old wet stain's, for good: paint never dries
-    const dx = at(1, 0).r.sub(at(-1, 0).r), dy = at(0, 1).r.sub(at(0, -1).r);
-    m.normalNode = transformNormalToView(normalFn({ n: normalLocal, tangent: attribute('paintTangent', 'vec3'), dx, dy }) as never);
-    m.outputNode = finishFn({ lit: output });
-    m.lightsNode = opts.lightsFor(receiver);
-    m.emissive.setRGB(0.018, 0.0007, 0.0012); // the stains' dark-red readability floor
-    return m;
+    return { at: (x, y) => paintTex.sample(st.add(vec2(x * d, y * d))).depth(layer) as never,
+      base: bases.element(layer) as never, clock: opts.clock as never };
+  }
+  /** Materials this view made (no materialFor): it compiles and disposes them. */
+  const own = new Set<THREE.Material>();
+  function material(r: PaintReceiver): THREE.MeshStandardNodeMaterial {
+    if (opts.materialFor) return opts.materialFor(r.mesh, r.room);
+    const m = bloodSurfaceMaterial(opts.lightsFor(r.mesh), sampler());
+    own.add(m); return m;
   }
   function room(r: PaintReceiver): RoomOverlay {
     let o = rooms.get(r.room);
     if (!o) {
       // vertices are world space (tileOverlay works on world-space receiver soups) and matrixAutoUpdate is off:
       // the parent group must keep an identity world matrix
-      const mesh = new THREE.Mesh(overlayGeometry(), material(r.mesh));
+      const mesh = new THREE.Mesh(overlayGeometry(), material(r));
       mesh.name = `blood-paint:room-${r.room}`; mesh.frustumCulled = false; mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false; mesh.receiveShadow = r.mesh.receiveShadow; mesh.visible = false;
       opts.parent.add(mesh);
@@ -176,6 +165,7 @@ export function createBloodPaintView(opts: {
       return done;
     },
     sync() {
+      if (view.enabled && !warmup.done()) warmup.step();
       const c = takeChanges(store);
       dirtyLastFrame = c.dirty.length;
       for (const layer of c.dirty) bases.array[layer] = store.base[layer]!;
@@ -210,12 +200,12 @@ export function createBloodPaintView(opts: {
     },
     setEnabled(on) {
       view.enabled = on;
-      if (on) warmBrush(); // turned on after a precompile that skipped it
       for (const o of rooms.values()) o.mesh.visible = on && vertexCount(o.mesh) > 0;
     },
     texture: () => tex,
     tileBase: layer => bases.array[layer] as number,
-    warmed: () => warmedUp,
+    sampler,
+    warmed: () => warmup.done(),
     stats: () => ({
       enabled: view.enabled, tiles: store.tiles.size, capacity: store.capacity, maxTiles: store.maxTiles,
       stamps: store.stamps, dropped: store.dropped, texelWrites: store.texelWrites, grows: store.grows,
@@ -223,9 +213,8 @@ export function createBloodPaintView(opts: {
       stampMs: Math.round(stampMs * 100) / 100,
     }),
     async precompile(camera) {
-      // every brush sprite and a compiled paintStamp now, not inside the first frames' stamp budget (disabled: when
-      // it is enabled)
-      if (view.enabled) warmBrush();
+      // shared materials are compiled by their owner; the brush warms in sync()
+      if (!own.size) return;
       const warm = new THREE.Scene();
       const g = overlayGeometry([-0.1, 0, 0, 0.1, 0, 0, 0, 0, 0.1], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1],
         [1, 0, 0, 1, 0, 0, 1, 0, 0], [0, 0, 0]);
@@ -233,7 +222,9 @@ export function createBloodPaintView(opts: {
       try { await opts.renderer.compileAsync(warm, camera); } finally { g.dispose(); }
     },
     dispose() {
-      for (const o of rooms.values()) { o.mesh.removeFromParent(); o.mesh.geometry.dispose(); (o.mesh.material as THREE.Material).dispose(); }
+      for (const o of rooms.values()) { o.mesh.removeFromParent(); o.mesh.geometry.dispose(); }
+      for (const m of own) m.dispose();
+      own.clear();
       rooms.clear(); receivers.length = 0; tex.dispose();
     },
   };

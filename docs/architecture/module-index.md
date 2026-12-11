@@ -49,7 +49,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: feature modules](#game-feature-modules) | 95 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
-| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
+| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 14 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
@@ -508,6 +508,7 @@ Blood views, the goo layer, impact splashes.
 - `webgpu/blood-paint.wgsl.ts` — Blood paint shading: the old wet stain, read back from a baked tile.
 - `webgpu/blood-sheet-view.ts` — Draws baked blood sheets: loads the flipbook atlases and renders blood-sheet-cards.ts's card list as lit instanced quads.
 - `webgpu/blood-sheet.wgsl.ts` — The baked blood sheet's shading in WGSL: bloodSheetShade and bloodSheetFloorFade, built from blood-sheet-shade.ts's constants.
+- `webgpu/blood-surface-material.ts` — The surface blood material: one lit material per room that draws both the old geometry stains and the baked blood paint, so a level compiles one…
 - `webgpu/blood-view-gpu.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
 - `webgpu/goo-layer-test-support.ts` — Recording stub renderer and fixtures for the behavioural goo-layer tests: the real createGooLayer runs its real sync()/render() against this stub…
 - `webgpu/goo-layer.ts` — Screen-space metaball blood (gobs-and-goo spec §3): the viscous goo the billboard droplets could never sell.

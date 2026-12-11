@@ -3,21 +3,14 @@
 // Persistent surface blood (opt-in, `?surfaceblood=1`): sweeps the blood sim's droplets against the level's meshes, keeps the stains as per-receiver decal geometry, and draws them lit.
 //
 import * as THREE from 'three/webgpu';
-import { attribute, normalLocal, transformNormalToView, uniform, uv, wgslFn, vec4, float, output } from 'three/tsl';
+import { uniform } from 'three/tsl';
 import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
 import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
   type SurfaceHit, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
 import { PAINT_MIN_NY, spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
-import { SBHASH_WGSL, SBMASK_WGSL, SBSURFACE_WGSL, SBROUGHNESS_WGSL, SBNORMAL_WGSL, SBFINISH_WGSL } from './surface-blood.wgsl';
-
-const hashFn = wgslFn(SBHASH_WGSL);
-const maskFn = wgslFn(SBMASK_WGSL, [hashFn] as never);
-const surfaceFn = wgslFn(SBSURFACE_WGSL, [maskFn] as never);
-const roughFn = wgslFn(SBROUGHNESS_WGSL);
-const normalFn = wgslFn(SBNORMAL_WGSL, [maskFn] as never);
-const finishFn = wgslFn(SBFINISH_WGSL);
+import { bloodSurfaceGeometry, bloodSurfaceMaterial } from './blood-surface-material';
 const MAX_VERTICES = 65536;
 
 type Drop = Pick<Droplet, 'vel' | 'size'> & { burst?: boolean };
@@ -86,13 +79,7 @@ function soup(mesh: THREE.Mesh): Float32Array {
   return out;
 }
 function geometry(data: DecalSoup, tangents: number[], params: number[]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(data.uvs, 2));
-  g.setAttribute('stainTangent', new THREE.Float32BufferAttribute(tangents, 3));
-  g.setAttribute('stainData', new THREE.Float32BufferAttribute(params, 4));
-  return g;
+  return bloodSurfaceGeometry({ positions: data.positions, normals: data.normals, uvs: data.uvs, tangents, data: params });
 }
 
 /** The only Three boundary: extract local triangles, transform queries, upload
@@ -114,7 +101,9 @@ export function createSurfaceBloodView(opts: {
   // the paint overlays are world space under `group`, which stays at the identity (never moved or parented)
   const paint: BloodPaintView | null = opts.paint
     ? createBloodPaintView({ parent: group, renderer: opts.renderer, clock, lightsFor: opts.lightsFor,
-      initialLayers: typeof opts.paint === 'object' ? opts.paint.initialLayers : undefined })
+      initialLayers: typeof opts.paint === 'object' ? opts.paint.initialLayers : undefined,
+      // the room's stain material draws its paint too: one blood program per room (boot cost)
+      materialFor: (mesh, room) => material(mesh, room) })
     : null;
   let landings = 0;
   // floor landings waiting for the stamp budget, oldest first from `head`
@@ -129,18 +118,7 @@ export function createSurfaceBloodView(opts: {
   const worldBox = new THREE.Box3(), fromV = new THREE.Vector3(), toV = new THREE.Vector3(), normalV = new THREE.Vector3();
   function material(receiver: THREE.Mesh, room: number): THREE.MeshStandardNodeMaterial {
     const old = materials.get(room); if (old) return old;
-    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    m.name = 'surface-blood-wetness';
-    const data = attribute('stainData', 'vec4');
-    const colour = vec4(surfaceFn({ p: uv(), data }) as never);
-    m.colorNode = colour;
-    m.roughnessNode = float(roughFn({ data }) as never);
-    m.normalNode = transformNormalToView(normalFn({ p: uv(), data, n: normalLocal, tangent: attribute('stainTangent', 'vec3') }));
-    m.outputNode = finishFn({ lit: output });
-    m.lightsNode = opts.lightsFor(receiver);
-    // A small dark-red readability floor, consistent with the airborne goo.
-    m.emissive.setRGB(0.018, 0.0007, 0.0012);
+    const m = bloodSurfaceMaterial(opts.lightsFor(receiver), paint?.sampler() ?? null);
     materials.set(room, m); return m;
   }
   function build() {
