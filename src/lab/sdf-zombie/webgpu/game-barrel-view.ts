@@ -477,6 +477,7 @@ export function createBarrelBatches(ctx: GameContext, zones: ReadonlyMap<number,
       z.lid.name = `barrels-lid-zone-${zoneRoom - 1}`;
       for (const m of [z.drum, z.lid]) {
         m.userData.room = zoneRoom;
+        m.userData.dynamic = true;               // rebuilt as barrels blow: surface blood keeps stains on it, not paint
         m.matrixAutoUpdate = false;
         ctx.world.levelGroup.add(m);
       }
