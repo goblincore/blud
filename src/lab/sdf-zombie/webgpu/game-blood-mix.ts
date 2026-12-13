@@ -164,7 +164,7 @@ function layMark(ctx: GameContext, ev: ImpactSplashEvent, mark: BloodSheetLandin
     const drop = bloodMarkDrop(ev.origin, mark);
     const hit = surfaces.sweep(drop.flight.from, drop.flight.to) ?? surfaces.sweep(drop.fall.from, drop.fall.to);
     if (hit) {
-      surfaces.deposit(hit, { vel: [drop.vel[0], drop.vel[1], drop.vel[2]], size: drop.size });
+      surfaces.deposit(hit, { vel: [drop.vel[0], drop.vel[1], drop.vel[2]], size: drop.size, burst: true });
       laid.stains++;
       return;
     }

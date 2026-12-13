@@ -2,6 +2,35 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Blood paint: baked floor blood — 2026-12-09
+
+Owner's direction: hits leave spatter that stays for the whole level. Floor landings are baked once into
+world-space paint tiles (0.5 m, 128 px, 8-bit RG `DataArrayTexture` that grows) instead of being geometry drawn every
+frame, so nothing has to be capped and dropped. Spec
+[`2026-12-09-blood-paint-design.md`](../superpowers/specs/2026-12-09-blood-paint-design.md) (final state: its
+"Revision 2026-12-10" section), plan [`2026-12-09-blood-paint-phase-a.md`](../superpowers/plans/2026-12-09-blood-paint-phase-a.md),
+[notes and captures](../dev-notes/2026-12-09-blood-paint/NOTES.md). Branch `claude/blood-decals-rework`.
+
+- [x] **Phase A, the arena floor: done, look accepted by the owner (2026-12-11).** The first look (small rosettes,
+  one drop in five, drying to matte) lost to the old stains, so revision 1 bakes the old stain look: the old `sbMask`
+  ported to TypeScript and rasterised into a 32-sprite bank, the old sizes (15 to 35 cm, every drop stamps, the old
+  smear rule), the old wet colour and finish, and **nothing dries**, on floors or on walls (the old stains' clock
+  drying and crack striation are off; `'dry'` stays as a dev look). After the review: coverage `R / 0.55` (the smear
+  halo stays translucent), the world-aligned waves removed (they tiled), `warmPaint()` at precompile (the first-stamp
+  hitch went from 5 to 19 ms to under 1 ms), and a stamp queue that keeps to 1 ms a frame but catches up past 48
+  queued, up to 4 ms. Final numbers (2026-12-11): worst stamp frame 0.4 to 1.0 ms; coverage 0.89x to 1.0x the old
+  stains; 60 s later identical; cold `drawOnce` median 274 ms. Flat, merged pools (one sheet where the old stains
+  layered) are accepted as they are. Walls and props keep the old geometry stains; ceilings are dropped.
+  `?bloodpaint=0` for the old stains everywhere, `?bloodpaintlayers=N` for the starting layers,
+  `__sdfGame.setBloodPaint(bool)`, `__sdfGame.bloodPaint()` for stats.
+- [ ] **Phase B: fading, reuse and the budget across a level.** At `maxTiles` (1,024, clamped to the device) phase A
+  drops new tiles and counts them; B fades the least recently painted tile and reuses its layer, plus a long-fight
+  test that fills the budget. Wall tiles (also listed under the spec's phase B) only if the old wall stains
+  stop being good enough.
+- [ ] Phase C, later: GPU compute stamping if CPU stamping shows in a real level; "other" surfaces and sector
+  levels (E1M1: floors at several heights, props, moving doors).
+- [ ] Next spec: pools that spread under dead bodies, painted into the same tiles.
+
 ## Blood sheets: baked fluid flipbooks — 2026-12-07
 
 Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gears of War series). Spec
@@ -36,9 +65,9 @@ Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gear
   for the old single-angle set). The front card turns with the burst frame, so marks land under the picture.
   How to add a burst, the angle convention and the salts in use: the
   [handoff](../dev-notes/2026-12-07-blood-sheets/HANDOFF.md) ("What will bite you next").
-- [ ] **Decals: owner's call, still open.** On by default but still the look first seen in game: every droplet a
-  stain at least ~17 cm, one slug a flat red pool ~1.5 m across, popping in at full strength, the 192 cap full after
-  about three hits. Fix or re-spike; the list is in the notes ("Update: in the game, behind a switch").
+- [x] **Decals: reworked as blood paint (2026-12-09..11).** Floor blood is now baked paint with the old stain look;
+  see [Blood paint](#blood-paint-baked-floor-blood--2026-12-09) above. Was: every droplet a stain at least ~17 cm,
+  one slug a flat red pool ~1.5 m across, popping in at full strength, the 192 cap full after about three hits.
 - [ ] Rigid fall: the burst drops as one picture, and an explosion's burst stays where the torso was.
 - [ ] Cost of the whole mix (rope burst, mist, four bursts, the angle cross-fade) never measured; use
   `benchSplash`'s GPU pass time, not frame time.

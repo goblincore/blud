@@ -1500,6 +1500,8 @@ async function main() {
   //   ?bloodmix=0         turns OFF the blood mix (on by default: baked burst + mist +
   //                       droplets per hit, game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
   //   ?surfaceblood=0     turns OFF the blood decals (on by default)
+  //   ?bloodpaint=0       floor blood as the old geometry stains instead of baked paint (A/B; paint on by default)
+  //   ?bloodpaintlayers=N blood paint's texture starts at N layers (test the growth path with 2)
   //   ?sheetslide=<m>     with ?bloodmix: the burst card's camera slide (0 = off,
   //                       default 0.25; __sdfGame.setSheetSlide)
   //   ?sheetres=256       the full-resolution burst atlases (default 128, multi-angle)
@@ -5179,6 +5181,11 @@ async function main() {
     scene, level: ctx.world.levelGroup, sim: ctx.vfx.bloodSim, renderer: ctx.boot.handle.renderer,
     roomFor: mesh => typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z),
     lightsFor: mesh => ctx.world.levelLightLists.get(typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z)) ?? null,
+    // BLOOD PAINT (phase A): floor landings baked into a texture. The renderer has finished init() above
+    // (createLabRenderer), so the paint view's tile budget is clamped to the real device limit.
+    paint: new URLSearchParams(location.search).get('bloodpaint') === '0' ? false
+      : { initialLayers: ((n: number) => (Number.isFinite(n) && n >= 1 ? n : undefined))(
+        Math.floor(Number(new URLSearchParams(location.search).get('bloodpaintlayers') ?? NaN))) },
   });
   // ON by default since 2026-12-08 (owner: all blood fx default on this branch); ?surfaceblood=0 turns it off.
   ctx.vfx.surfaceBlood.setEnabled(new URLSearchParams(location.search).get('surfaceblood') !== '0');

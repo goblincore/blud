@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createStains, depositStain, indexTriangles, projectStain, sweepTriangles, clearStains, STAIN_CAP } from './blood-surface';
+import { createStains, depositStain, indexTriangles, projectStain, sweepTriangles, clipPolygon, queryTriangles, clearStains, STAIN_CAP } from './blood-surface';
 import { createBloodSim, stepBlood, type Droplet } from './blood-sim';
 import type { Vec3 } from './types';
 
@@ -72,5 +72,24 @@ describe('stain persistence and projection', () => {
     for (let i = 0; i < STAIN_CAP + 10; i++) for (const s of [a, b]) depositStain(s, { ...hit, receiver: i }, [2, 0, 0], 0.1);
     expect(a).toEqual(b); expect(a.stains).toHaveLength(STAIN_CAP); expect(a.evicted).toBe(10);
     clearStains(a); expect(a.stains).toEqual([]);
+  });
+});
+
+describe('shared triangle helpers', () => {
+  it('clipPolygon cuts a triangle to a box and keeps winding', () => {
+    const out = clipPolygon([[0, 0, 0], [2, 0, 0], [0, 2, 0]], [0, 0, -1], [1, 1, 1]);
+    // the unit square's part of the triangle x + y <= 2 is the whole unit square
+    let area = 0;
+    for (let k = 1; k + 1 < out.length; k++) {
+      const a = out[0]!, b = out[k]!, c = out[k + 1]!;
+      area += ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+    }
+    expect(area).toBeCloseTo(1, 6); // positive: counter-clockwise kept
+    expect(clipPolygon([[5, 5, 0], [6, 5, 0], [5, 6, 0]], [0, 0, -1], [1, 1, 1])).toEqual([]);
+  });
+  it('queryTriangles visits only triangles whose bounds meet the box', () => {
+    const seen: number[] = [];
+    queryTriangles(index, [-0.5, -0.1, -0.5], [0.5, 0.1, 0.5], (a) => seen.push(a[0]));
+    expect(seen.length).toBe(2); // the two floor triangles, not the wall at x = 1
   });
 });

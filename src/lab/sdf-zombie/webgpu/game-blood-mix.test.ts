@@ -186,6 +186,7 @@ describe('landings', () => {
     expect(hit.normal).toEqual([0, 1, 0]);
     expect(drop.vel[1]).toBeLessThan(0);
     expect(drop.size).toBeGreaterThan(0);
+    expect((drop as { burst?: boolean }).burst).toBe(true);
     expect(bloodMixReport(ctx)).toMatchObject({ decals: true, laid: { stains: 16, splats: 0, missed: 0 } });
   });
 
