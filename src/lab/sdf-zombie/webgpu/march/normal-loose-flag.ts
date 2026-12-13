@@ -20,6 +20,9 @@ export function normalLooseOn(search: string): boolean {
   return new URLSearchParams(search).get('ngloose') !== '0';
 }
 
+/** ?ngfast=1 reuses the skin gradient and tracks the hit body's tile groups in a bit set. */
+export const NG_FAST = new URLSearchParams(globalThis.location?.search).get('ngfast') === '1';
+
 export const NORMAL_LOOSE: boolean = (() => {
   try {
     return normalLooseOn((globalThis as { location?: { search?: string } }).location?.search ?? '');

@@ -16,8 +16,13 @@ import { WOUND_GRID } from './march/wound-grid-flag';
 import { NG_WOUND_ANALYTIC, NG_WOUND_COMPLETE, NG_WOUND_RAGGED, NG_WOUND_RIM } from './march/normal-wound-flag';
 import { wgLoopHead } from './march/fields/wound-grid.wgsl';
 import { TILE_MAX_ENTRIES } from './tile-cull';
-import { TILE_REF as TR } from './march/tile-ref-flag';
+import { TILE_REF as TR, TILE_REF_GROUPS } from './march/tile-ref-flag';
 import { DATA_ROWS } from './march/layout';
+import { NG_FAST } from './march/normal-loose-flag';
+
+// ?ngfast=1 builds membership during the hit instance's existing tile walk. The
+// legacy tile layout has no group index, so it still compares primitive ranges.
+const NG_MASK = TR && NG_FAST;
 
 // Local diagnostic validity. The declaration follows the first function
 // because three's wgslFn parser requires every source to start at fn.
@@ -800,7 +805,8 @@ export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>
   if (gInstVolPose0.w > 0.5) { gNgReason = 6; return d; }
   if (gInstCounts2.y > 0.5) { gNgReason = 1; return d; }
   let R = 0.002598076211;
-  let useTiles = gTileActive > 0.5 && (gNgDebugMask & 16u) == 0u;
+  let useTiles = gTileActive > 0.5 && (gNgDebugMask & 16u) == 0u;${NG_MASK ? `
+  var ngListed: array<u32, ${TILE_REF_GROUPS / 32}>;` : ''}
   if (useTiles) {
     for (var e = 0; e < ${TILE_MAX_ENTRIES}; e = e + 1) {
       if (f32(e) >= gTileN) { break; }
@@ -809,7 +815,9 @@ export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>
       // this pixel's entries that belong to the hit band (gBand, pinned by
       // MARCH_TRACE_POST); other instances' entries are not part of the
       // winner's field. A per-body view has one band, so nothing changes.
-${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { continue; }
+${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { continue; }${NG_MASK ? `
+      let groupId = gTileRef[e] & 255u;
+      ngListed[groupId >> 5u] |= 1u << (groupId & 31u);` : ''}
       d = ngGroup(d, p, data, gInstCounts, gBand, tileBounds(data, e, gBand), tileRange(data, e, gBand));
 ` : `      if (gTileBand[e] != f32(gBand)) { continue; }
       d = ngGroup(d, p, data, gInstCounts, gBand, gTileBounds[e], gTileGrp[e]);
@@ -825,10 +833,13 @@ ${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { conti
     let clusterSkipped = length(p - cbounds.xyz) - cbounds.w > (d.x + gInstCounts.w * 4.0) * gspan.z;
     for (var gi = 0; gi < 64; gi = gi + 1) {
       if (gi >= i32(gspan.y)) { break; }
-      let g = i32(gspan.x) + gi;
+      let g = i32(gspan.x) + gi;${NG_MASK ? `
+      // Groups already folded above need neither another search nor another texture read.
+      if (useTiles && (ngListed[u32(g) >> 5u] & (1u << (u32(g) & 31u))) != 0u) { continue; }` : ''}
       let grp = textureLoad(data, vec2<i32>(g, ${ROW_GROUP_RANGE} + gBand), 0);
       let bounds = textureLoad(data, vec2<i32>(g, ${ROW_GROUP_BOUNDS} + gBand), 0);
-      if (useTiles) {
+${NG_MASK ? `      if (useTiles || clusterSkipped) {
+` : `      if (useTiles) {
         var listed = false;
         for (var e = 0; e < ${TILE_MAX_ENTRIES}; e = e + 1) {
           if (f32(e) >= gTileN) { break; }
@@ -839,7 +850,7 @@ ${TR ? `          if ((gTileRef[e] & 255u) == u32(g) && f32(gTileRef[e] >> 8u) *
         // include omitted candidates via their group bounds at this hit.
         if (!listed) { let excluded = ngExcluded(p, bounds, grp, data, gBand); }
       } else if (clusterSkipped) {
-        let excluded = ngExcluded(p, bounds, grp, data, gBand);
+`}        let excluded = ngExcluded(p, bounds, grp, data, gBand);
       } else { d = ngGroup(d, p, data, gInstCounts, gBand, bounds, grp); }
       // Unsupported is final throughout the group walk. Numerical reasons
       // may still be superseded by unsupported, so retain their diagnostic order.

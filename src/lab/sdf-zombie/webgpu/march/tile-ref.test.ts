@@ -17,15 +17,40 @@ async function load(search: string) {
   const lean = await import('./lean-walk.wgsl');
   const preload = await import('./body/blocks/setup/tile-preload.wgsl');
   const ng = await import('../normal-gradient.wgsl');
+  const { SHADING_NORMAL_BLOCK: shading } = await import('./body/blocks/post/shading-normal.wgsl');
   const cull = await import('../tile-cull');
   const bin = await import('../tile-bin-compute');
   const text = [groups.FOLD_GROUP, body.MAP_BODY, lean.MAP_LEAN, lean.LEAN_TEST_BLOCK, preload.TILE_PRELOAD_BLOCK, ng.NG_BODY].join('\n');
-  return { flag, text, groups, cull, bin };
+  return { flag, text, groups, cull, bin, shading, normal: ng.NG_BODY };
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe('the tile reference list', () => {
+  it('tracks only the hit band and still certifies omitted groups with ?ngfast=1', async () => {
+    const { normal, shading, flag } = await load('?ngfast=1');
+    expect(normal).toContain(`var ngListed: array<u32, ${flag.TILE_REF_GROUPS / 32}>;`);
+    expect(normal).toMatch(/!= f32\(gBand\)\) \{ continue; \}\s+let groupId = gTileRef\[e\] & 255u;/);
+    expect(normal).toContain('ngListed[groupId >> 5u] |= 1u << (groupId & 31u)');
+    expect(normal).toContain('useTiles && (ngListed[u32(g) >> 5u] & (1u << (u32(g) & 31u))) != 0u');
+    expect(normal).not.toContain('var listed = false');
+    expect(normal).toMatch(/if \(useTiles \|\| clusterSkipped\) \{\s+let excluded = ngExcluded/);
+    expect(shading.match(/ngDetail\(/g)).toHaveLength(1);
+    expect(shading).toContain('let candidate = ngLooseG;');
+    expect(shading).toContain('ng0 = ng.yzw;');
+  });
+
+  it('retains the old search by default and works without tile references or loose normals', async () => {
+    const baseline = await load('');
+    expect(baseline.normal).not.toContain('ngListed');
+    expect(baseline.normal).toContain('var listed = false');
+    const legacy = await load('?ngfast=1&tileref=0&ngloose=0');
+    expect(legacy.normal).not.toContain('ngListed');
+    expect(legacy.normal).toContain('gTileGrp[e].x == grp.x');
+    expect(legacy.shading).not.toContain('ngLooseG');
+    expect(legacy.shading.match(/ngDetail\(/g)).toHaveLength(1);
+  });
+
   it('is on without the parameter, and for any value but 0', async () => {
     for (const search of ['', '?level=arena', '?tileref', '?tileref=1']) {
       const { flag, text, groups } = await load(search);
