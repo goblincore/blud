@@ -19,10 +19,11 @@ import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, uniform, vec2, vec4, ivec2, float, select, normalize, mul, add, workgroupId, localId,
-  textureStore, textureLoad, screenCoordinate, computeKernel,
+  textureStore, textureLoad, screenCoordinate, computeKernel, wgslFn,
 } from 'three/tsl';
 import { withPassLabel } from './gpu-pass-timing';
 import { MARCH_COMPUTE_BLOCK } from './march/compute-flag';
+import { SAMPLING_PROBE } from './march/sampling-probe.wgsl';
 
 /** The nodes a compute stage supplies in place of the fragment stage's own, and where the march comes back. */
 export interface MarchStage {
@@ -66,6 +67,7 @@ export function createCrowdMarchCompute(
   buildCompute: (stage: MarchStage, ray: { worldPos: unknown; rayDir: unknown }) => void,
   quadRect: { value: THREE.Vector4 },
   quadClip: unknown,
+  name: string,
 ): CrowdMarchCompute {
   const B = MARCH_COMPUTE_BLOCK;
   // The pixel: the block's origin, the workgroup and the invocation. Its centre is the fragment's fragCoord.
@@ -111,6 +113,10 @@ export function createCrowdMarchCompute(
     t.generateMipmaps = false;
   };
   configure(tex);
+  let probe = SAMPLING_PROBE ? new THREE.StorageTexture(4, 4) : null;
+  if (probe) configure(probe);
+  const probeRead = probe && wgslFn('fn readSampling(dep: vec4<f32>) -> vec4<f32> { return gSamplingProbe; }');
+  let probeStore: { value: THREE.Texture } | null = null;
   // One node writes it, one reads it; both are rebound when the march target changes size.
   const pixI = ivec2(pix as never);
   const inRect = (pix.x as unknown as { greaterThanEqual: (v: unknown) => { and: (v: unknown) => unknown } })
@@ -124,8 +130,10 @@ export function createCrowdMarchCompute(
   const kernel = Fn(() => {
     If(inside as never, () => {
       const out = vec4(0, 0, 0, 2).toVar();
+      const evidence = probe ? vec4(0).toVar() : null;
       If((got.emptyTile as { not: () => unknown }).not() as never, () => {
         const m = (got.marched as { toVar: () => { xyz: N; w: N } }).toVar();
+        if (evidence && probeRead) evidence.assign(probeRead(m as never) as never);
         If((got.discarded(m) as { lessThan: (v: number) => unknown }).lessThan(0.5) as never, () => {
           // The fragment's depth node: the hit's clip z over w.
           const hit = add(uCamPos, mul(rayDir, m.w as never));
@@ -137,6 +145,11 @@ export function createCrowdMarchCompute(
       const store = textureStore(tex, pixI as never, out as never);
       storeNode = store as unknown as { value: THREE.Texture };
       store.toWriteOnly();
+      if (probe && evidence) {
+        const extra = textureStore(probe, pixI as never, evidence);
+        probeStore = extra as unknown as { value: THREE.Texture };
+        extra.toWriteOnly();
+      }
     });
   })();
   const node = computeKernel(kernel as never, [B, B, 1]);
@@ -169,6 +182,12 @@ export function createCrowdMarchCompute(
         tex = new THREE.StorageTexture(width, height);
         texW = width; texH = height;
         configure(tex);
+        if (probe) {
+          probe.dispose();
+          probe = new THREE.StorageTexture(width, height);
+          configure(probe);
+          if (probeStore) probeStore.value = probe;
+        }
         if (storeNode) storeNode.value = tex;
         (loadNode as unknown as { value: THREE.Texture }).value = tex;
         old.dispose();
@@ -196,9 +215,11 @@ export function createCrowdMarchCompute(
       stats.frames++;
       stats.groups = [gx, gy];
       stats.rect = [x0, y0, x1, y1];
+      if (probe) samplingFrames.push({ name, renderer, probe, tex, width, height, rect: stats.rect });
       return true;
     },
     dispose() {
+      probe?.dispose();
       tex.dispose();
       blit.dispose();
     },
@@ -211,6 +232,23 @@ export function createCrowdMarchCompute(
 // puts the march material back, so every other pass that draws the mesh (the refine, the far pass) is unchanged.
 interface Entry { mesh: THREE.Mesh; quadMaterial: THREE.Material; compute: CrowdMarchCompute }
 const entries = new Set<Entry>();
+// Frozen single-type captures only. Both textures come from the very same dispatch, before the blit.
+const samplingFrames: {
+  name: string; renderer: THREE.WebGPURenderer; probe: THREE.StorageTexture; tex: THREE.StorageTexture;
+  width: number; height: number; rect: number[];
+}[] = [];
+
+export async function readSamplingProbe(name: string) {
+  const frames = samplingFrames.filter(f => f.name === name);
+  if (frames.length !== 1) throw new Error(`expected one ${name} probe, got ${samplingFrames.map(f => f.name)}`);
+  const { renderer, probe, tex, width, height, rect } = frames[0]!;
+  // Same WebGPU readback as readRenderTargetPixelsAsync, for standalone storage textures.
+  const backend = renderer.backend as unknown as {
+    copyTextureToBuffer(t: THREE.Texture, x: number, y: number, w: number, h: number, layer: number): Promise<Float32Array>;
+  };
+  const read = (texture: THREE.Texture) => backend.copyTextureToBuffer(texture, 0, 0, width, height, 0);
+  return { width, height, rect, evidence: await read(probe), pixels: await read(tex) };
+}
 let enabled = true;
 
 export function registerMarchCompute(mesh: THREE.Mesh, quadMaterial: THREE.Material, compute: CrowdMarchCompute): () => void {
@@ -230,6 +268,7 @@ export function marchComputeInfo() {
 export function marchComputeBegin(
   renderer: THREE.WebGPURenderer, camera: THREE.Camera, width: number, height: number,
 ): () => void {
+  if (SAMPLING_PROBE) samplingFrames.length = 0;
   if (!enabled || entries.size === 0) return () => {};
   const swapped: Entry[] = [];
   for (const e of entries) {
