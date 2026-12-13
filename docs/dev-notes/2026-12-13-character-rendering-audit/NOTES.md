@@ -35,13 +35,39 @@ The [after-hit stops](../../../src/lab/sdf-zombie/webgpu/march/after-hit-flag.ts
 
 The damaged scene spends roughly 20.6 ms through the walk, another 6 ms through the analytic normal and about 3–4 ms from materials to the end of lighting and probes. Clean timings drifted substantially. Small or negative differences between stops are noise. Do not subtract these stops from the uninstrumented pass or call the entire clean-to-damaged delta the cost of the crater function. A single wounded instance in a pixel's candidate list can move that pixel from [mapLean](../../../src/lab/sdf-zombie/webgpu/march/lean-walk.wgsl.ts) to the [full field](../../../src/lab/sdf-zombie/webgpu/march/map-body.wgsl.ts).
 
-## Opt-in experiment and pause point
+## Opt-in normal optimization
 
 `?ngfast=1` replaces a repeated search in [ngBody](../../../src/lab/sdf-zombie/webgpu/normal-gradient.wgsl.ts) with eight 32-bit words local to the hit. The tile walk sets bits only for that instance. Unlisted groups still go through ngExcluded. With the loose fallback enabled, [the normal block](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/post/shading-normal.wgsl.ts) reuses the same detail gradient for successful analytic hits. The default shader is unchanged.
 
-**Paused before the reference half of the comparison.** The experiment rendered both scenes and captured colour/depth and normal diagnostics. Its first heavy run listed 417 wounds. The machine load changed significantly, so there is no speedup or parity verdict. The 37 changed tests and 10 march golden tests passed, with an existing obsolete snapshot reported. Typecheck remains outstanding.
+**Verdict for the M3.** Keep this opt-in. It reduced the march cost in all eight clean crowd pairs. The close-up result is inconclusive. The damaged crowd shows a likely march saving, though the whole-frame result changed direction between runs. The test measures both code changes together. It cannot tell us how much each change contributed.
 
-On resume, compare `FB_QUERY=ngfast=0` and `FB_QUERY=ngfast=1` with the same scenes and settings, alternating their order. Use warm pipelines, 8 skipped frames and 32 measured. Compare the nonempty raw float targets byte for byte after two reads of `__sdfGameDebug.readMarchTarget()` per capture, with normal gradient debug set to 0 and 2 separately, including reference repeats. Verify a moving and split body before considering default use.
+### Paired timings
+
+Two loaded pages on the same headless Chrome instance, same settings as above. One had `?ngfast=0`, the other `?ngfast=1`. Both reported the expected flag and had finished compiling the crowd program. Only one page stepped at a time. Each pair ran both variants, reversing order on every pair. Each block discarded 8 frames then timed 32. The shorter follow-up discarded 2 then timed 10 to reduce drift. Each cell below is the median **within-pair** time change (on minus off) across block medians. Percentages are medians of the within-pair percentages. Negative values mean faster. This method keeps adjacent samples together when the machine slows down. The first baseline above was taken separately.
+
+| Scene | March change | Faster march pairs | GPU span change | Fenced step change |
+| --- | ---: | ---: | ---: | ---: |
+| Clean crowd | −2.60 ms (−11.4%) | 8/8 | −3.16 ms | −3.33 ms |
+| Heavy damage | −1.61 ms (−3.2%) | 5/8 | +2.08 ms | +2.53 ms |
+| Heavy damage, shorter blocks | −2.66 ms (−6.3%) | 17/20 | −3.68 ms | −4.18 ms |
+| One close zombie | −0.11 ms (−3.8%) | 4/8 | +0.24 ms | −1.68 ms |
+
+The clean crowd's fenced step improved in seven pairs. During the first damaged run the reference march ranged from 35 to 53 ms. The variant was 15.5 ms slower in one pair and 6.5 ms faster in another. All pairs are retained in [the results](results.json). The two cameras cover different workloads. The close-up is room 1's first zombie, viewed from 0.9 m along +Z and pitched down 0.29 radians. This timing was taken with the head closed.
+
+The shorter damaged run favored the new shader in both orders (10/10 when off ran first and 7/10 when on ran first). It also improved the fenced step in 15/20 pairs, versus 2/8 in the first damaged run. The volatility makes a fixed frame rate promise unwarranted. These are steady-state measurements from warm shaders. No cold-start comparison was made.
+
+### Detail checks
+
+For each scene and debug mode, the two pages each took two nonempty raw captures. Each capture used the second of two consecutive `__sdfGameDebug.readMarchTarget()` calls to keep jitter on the same phase. The comparison included all 120,000 RGBA32F pixels, including depth in alpha. It covered the rendered colour, shading normal (mode 1), and reason, scalar difference and primitive owner (mode 2). The per-target SHA-256 digests and hit counts are in [results.json](results.json).
+
+- Clean and damaged mobs each covered 81,150 pixels. Damage changed the colour and normal digests. The six nearest actors listed 70, 70, 68, 70, 70 and 69 wounds in both settings.
+- On the nearest damaged actor and on the close-up, we forced the middle split to 25%, 60% and 100%. Each gave a different target. In the damaged crowd, full opening changed 12,596 depth samples relative to closed. At 0.9 m, coverage grew from 45,090 to 45,838 pixels.
+- For motion, advance the actor for ten 1/60 s steps at each of five right-arm hook phases (0.05, 0.33, 0.52, 0.75, 0.95). Freeze only for readback. Check colour/depth and normals at each pose. All five outputs were distinct. A preliminary run with the actor frozen throughout never advanced the animation and was excluded.
+- The first moving comparison had 31–81 differing colour pixels per pose around the eyes, with identical depth and normals. The [eye flicker](../../../src/lab/sdf-zombie/webgpu/march/body/blocks/surface/glow.wgsl.ts) follows actor time. Demo hold switches it to simulation time, but each page accumulated a different amount before the test. On the controlled rerun use `seed=12345` and [resetSimClock()](../../../src/lab/sdf-zombie/webgpu/sim-clock.ts) on both pages after setup. The clocks read 1.931 and 1.975 seconds before reset. All five colour differences disappeared with those controls.
+
+**All 43 controlled comparisons matched byte for byte**, with 37 distinct reference digests. The close-up with its split closed and the repeated damaged scene account for the duplicates. No nonfinite values occurred. These checks cover the march target before upscaling and postprocessing, at selected poses on one GPU. They do not establish equivalence across the cast, a full moving game replay, deferred rendering or other GPU backends.
+
+Local typecheck, 37 changed tests and 10 march golden tests passed. Vitest reported one existing obsolete snapshot. [CI passed on the measured code](https://github.com/goblincore/blud/actions/runs/49158653629). The default remains unchanged.
 
 ## Where more detail fits
 
@@ -64,4 +90,4 @@ FB_FRAMES=24 FB_SKIP=6 FB_QUERY=afterhit FB_MODES=0,30,38,31,32,34,36,0,36,34,32
   scripts/native-spike/servers.sh node scripts/native-spike/frame-breakdown.mjs 5587 9587 "$heavy"
 ```
 
-Swap `"$clean"` and `"$heavy"` to get the other runs. The helper uses a 1280 × 800 browser viewport. Check the printed canvas and upscaler dimensions before comparing numbers.
+Swap `"$clean"` and `"$heavy"` to get the other runs. For individual optimization timings use `FB_QUERY=ngfast=0` or `FB_QUERY=ngfast=1`, with `FB_MODES=0`. The helper uses a 1280 × 800 browser viewport. Check the printed canvas and upscaler dimensions before comparing numbers. The paired test used a temporary driver with the same pass accounting, two warm pages and the order above. The command here runs one page at a time.
