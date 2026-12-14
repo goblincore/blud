@@ -35,13 +35,15 @@ export async function stage(scene, query='') {
     await sleep(1000);
   }
   await evaluate('__sdfGame.setLoopRunning(false)');
-  await applyShipDefaults(evaluate);
+  await applyShipDefaults(evaluate, { checker: new URLSearchParams(query).get('accumchecker') === '1' });
   await evaluate(`__sdfGame.setFieldStyle('off'); __sdfGame.setDemoHold(true);
     __sdfGame.setLightClockFrozen(true); __sdfGame.setLightTime(0);
     __sdfGame.setProbeBlend(1); __sdfGame.setProbeFall(1);
     ${scene === 'crowd' ? setup : solo}
     __sdfGame.step(4); 1`);
   if (await evaluate('window.__warmDone?.error')) failHard('warmup error');
+  evaluate.activate = () => send('Page.bringToFront');
+  evaluate.shot = async () => (await send('Page.captureScreenshot', { format:'png' })).result.data;
   evaluate.close = () => send('Page.close');
   return evaluate;
 }

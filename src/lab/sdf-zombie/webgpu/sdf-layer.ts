@@ -39,6 +39,7 @@ import { createConeUniforms, createDepthPreUniforms, createRefineUniforms, tickM
 import { TEMPORAL_START_DEFAULTS, temporalMarginForMotion } from './temporal-start';
 import { TEMPORAL_ACCUM_DEFAULT_ALPHA, TEMPORAL_ACCUM_CONVERGED_FRAMES, accumAlpha, accumJitter } from './temporal-accum';
 import { setPassLabel } from './gpu-pass-timing';
+import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
 import { marchComputeBegin } from './march-compute';
 import { layerOn } from './light-layers';
 import { createUpscaleStage, upscaleInfoOf, type UpscaleInfo, type UpscaleStage } from './upscale/upscale-stage';
@@ -760,6 +761,16 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   // three soft fallback pixels — with WHICH pixel is exact rotating every frame — was a 4-frame
   // flicker that t16 sharpened. Now every pixel of a block takes the same path: reprojected history
   // (the fresh sample BLENDS into it, cfg.w) or, when rejected, the same soft quarter-scale fill.
+  let adaptive = edgeT.z > 0.5;
+  // The refresh path requires the motion attachment to be off, so its binding is available.
+  if (edgeT.w > 0.5 && all(sub == vec2<i32>(1) - vec2<i32>(phase.xy)) &&
+      refreshCell(curTex, c, vec2<f32>(1.0) - phase.xy * 2.0) > 0.5) {
+    let other = textureLoad(motionTex, c, 0);
+    let hit = other.w < 1.0;
+    gCkEdgeSd = vec4<f32>(select(0.5, -0.5, hit), 1.0, 0.0, 1.0);
+    if (dbg) { return vec4<f32>(0.0, 1.0, 1.0, other.w); }
+    return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), other, hit);
+  }
   let direct = phase.w < 0.5 && sub.x == i32(phase.x) && sub.y == i32(phase.y);
   let freshA = select(0.5, cfg.w, cfg.w > 0.0);
 
@@ -788,7 +799,8 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   // Fallback: this frame's quarter-scale sample, bilinear over hit taps at P's centre.
   var fb = cur;
   if (cur.w < 1.0) {
-    let f = (vec2<f32>(P) + vec2<f32>(0.5, 0.5)) * 0.5 - vec2<f32>(0.5, 0.5);
+    // The current coarse samples sit on this frame's jittered lattice.
+    let f = (vec2<f32>(P) - select(vec2<f32>(0.5), phase.xy, adaptive)) * 0.5;
     let i0 = vec2<i32>(floor(f));
     let fr = f - vec2<f32>(i0);
     let a00 = textureLoad(curTex, clamp(i0, vec2<i32>(0, 0), maxC), 0);
@@ -862,7 +874,10 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
             let tx = abs(f32(i) - ht.x);
             let wx = select(select(0.0, ((-0.5 * tx + 2.5) * tx - 4.0) * tx + 2.0, tx < 2.0), (1.5 * tx - 2.5) * tx * tx + 1.0, tx < 1.0);
             let tap = textureLoad(histTex, clamp(hb + vec2<i32>(i, j), vec2<i32>(0, 0), hMax), 0);
-            if (tap.w < 1.0) { acc = acc + tap.xyz * (wx * wy); wsum = wsum + wx * wy; }
+            // Exclude history from the opposite side of an occlusion, including negative filter lobes.
+            if (tap.w < 1.0 && (!adaptive || abs(tap.w - hist.w) < 0.05 * (1.0 - hist.w) + 0.0001)) {
+              acc = acc + tap.xyz * (wx * wy); wsum = wsum + wx * wy;
+            }
           }
         }
         if (wsum > 0.05) { hist = vec4<f32>(max(acc / wsum, vec3<f32>(0.0)), hist.w); }
@@ -917,6 +932,11 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
         let s = textureLoad(curTex, clamp(e0 + vec2<i32>(i - 1, j - 1), vec2<i32>(0, 0), maxC), 0);
         var v = -1.0;
         if (s.w >= 1.0) { v = select(edge.y, min(s.x * edge.z, edge.y), s.y < -6.5); }
+        // A missing near-miss report is a coverage bit, not proof the edge lies four
+        // texels away. Put the unknown boundary halfway between covered and empty taps.
+        if (adaptive && s.w >= 1.0) {
+          v = select(0.5, clamp(v, 0.1, 0.8), s.y < -6.5);
+        }
         bv[j * 4 + i] = v;
       }
     }
@@ -946,7 +966,8 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     // Texels with no report (edge.y) carry no slope. Falls back to the v1 field where no line is found.
     var lineSd = 0.0;
     var lineW = 0.0;
-    for (var j = 0; j < 4; j++) {
+    // Adaptive distances include estimated midpoints. Their slopes cannot define edge lines.
+    for (var j = 0; j < 4 && !adaptive; j++) {
       for (var i = 0; i < 4; i++) {
         let v = bv[j * 4 + i];
         if (v < 0.0 || v >= edge.y) { continue; }
@@ -984,10 +1005,14 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     if (histSdOk && edgeT.x < 1.0) {
       sdT = mix(clamp(histSd, edgeSd - edgeT.y, edgeSd + edgeT.y), edgeSd, edgeT.x);
     }
+    // Object vectors are unavailable on compute. A stale foreground/background label
+    // well across today's boundary is evidence of motion even with a stationary camera.
+    let stale = adaptive && histOk && ((hist.w < 1.0) != (edgeSd < 0.0)) && abs(edgeSd) > 0.32;
+    if (stale) { sdT = edgeSd; }
     if (direct) { sdT = select(max(sdT, 0.05), min(sdT, -0.05), cur.w < 1.0); }
     sdOut = sdT;
     sdSet = true;
-    let still = histOk && motionPx < edge.w;
+    let still = histOk && motionPx < edge.w && !stale;
     if (!direct && !still) { covered = sdT < 0.0; edgeDbg = select(2, 1, lineW > 1e-3); }
     else if (!direct) { edgeDbg = 3; }
   }
@@ -1005,7 +1030,16 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   if (colOk) {
     col = hist.xyz;
     if (cfg.z > 0.5) { col = clamp(col, lo, hi); }
-    if (direct && cur.w < 1.0) { col = mix(col, cur.xyz, freshA); }
+    if (adaptive) {
+      // An unchanged surface keeps detail from earlier phases. When reprojected radiance
+      // disagrees with today's neighbourhood, shorten its lifetime even without object vectors.
+      let now = select(fb.xyz, cur.xyz, direct);
+      let change = abs(col - now) / (0.08 + abs(col) + abs(now));
+      let risk = smoothstep(0.12, 0.55, max(max(change.x, change.y), change.z));
+      let moving = smoothstep(0.25, 2.0, motionPx);
+      let weight = select(0.75 * risk, mix(freshA, 1.0, max(moving, risk)), direct);
+      if (fb.w < 1.0) { col = mix(col, now, weight); }
+    } else if (direct && cur.w < 1.0) { col = mix(col, cur.xyz, freshA); }
     src = 1;
   } else if (direct && cur.w < 1.0) {
     col = cur.xyz;
@@ -1023,7 +1057,8 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   }
   return vec4<f32>(col, depth);
 }
-var<private> gCkEdgeSd: vec4<f32> = vec4<f32>(4.0, 0.0, 0.0, 1.0);`;
+var<private> gCkEdgeSd: vec4<f32> = vec4<f32>(4.0, 0.0, 0.0, 1.0);
+${CHECKER_REFRESH_WGSL}`;
 
 const composite = wgslFn(COMPOSITE_WGSL);
 const temporalAccum = wgslFn(TEMPORAL_ACCUM_WGSL);
@@ -1362,6 +1397,8 @@ export interface SdfLayer {
   /** The float target the march writes into. Exposed for MEASUREMENT
    *  readback only (the occupancy probe); do not render through it. */
   readonly marchTarget: THREE.RenderTarget;
+  /** Live pre-upscale character layer for matched checker captures. */
+  readonly checkerTarget: THREE.RenderTarget | null;
   /** The occluder pre-pass target, for MEASUREMENT readback only. */
   readonly occluderTarget: THREE.RenderTarget;
   /** The quarter-res depth-prepass target, for MEASUREMENT readback only. */
@@ -1639,8 +1676,9 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
   const ckPrev = new THREE.RenderTarget(1, 1, { ...accumOpts, count: 2 });
   const ckNext = new THREE.RenderTarget(1, 1, { ...accumOpts, count: 2 });
   for (const t of [ckPrev, ckNext]) { t.textures[0]!.name = 'output'; t.textures[1]!.name = 'ckEdge'; }
-  /** Temporal edge: x the fresh estimate's blend weight (1 = off), y the history clamp (quarter-scale px). */
-  const uCkEdgeT = uniform(new THREE.Vector4(0.35, 0.75, 0, 0));
+  /** Temporal edge: x blend, y history clamp (quarter-scale px), z adaptive mode,
+   *  w whether the opposite-phase refresh completed for this frame. */
+  const uCkEdgeT = uniform(new THREE.Vector4(0.35, 0.75, ADAPTIVE_CHECKER, 0));
   const uCkPhase = uniform(new THREE.Vector4(0, 0, 0, 1));
   /** Edge-distance coverage (checker edge experiment 2026-09-23): x on, y the distance a texel with no
    *  near-miss report stands for (quarter-scale px; the march reports only below 16 footprints = 4 px),
@@ -1745,6 +1783,9 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     count: marchAttachments.length,
   });
   marchAttachments.forEach((name, i) => { farTarget.textures[i]!.name = name; });
+  const refreshTarget = ADAPTIVE_CHECKER === 2 && marchAttachments.length === 1 ? new THREE.RenderTarget(1, 1, {
+    depthBuffer: true, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  }) : null;
   const uCkSplit = uniform(new THREE.Vector4(0, 0, 0, 0));
   /** Distance split in metres (0 = off): near pass (checker) < D <= far pass (real half-scale rays). */
   let splitM = 0;
@@ -2284,7 +2325,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
   const ckMat = new THREE.MeshBasicNodeMaterial();
   const ckOut = checkerAccum({
     curTex: texture(target.texture),
-    motionTex: texture(marchMotionTexture ?? ckMotionFallback),
+    motionTex: texture(marchMotionTexture ?? refreshTarget?.texture ?? ckMotionFallback),
     histTex: texture(ckPrev.texture),
     sdHist: texture(ckPrev.textures[1]!),
     texCoord: uv(),
@@ -2341,6 +2382,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     // would composite garbage until the next fresh march.
     forceFreshFrame = true;
     target.setSize(w, h);
+    refreshTarget?.setSize(w, h);
     prev.setSize(w, h);
     lastTex.setSize(w, h);
     // The accumulation history is OUTPUT-sized, not march-sized: accumulating a
@@ -2607,6 +2649,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       // poly pass already lines up with the woven flesh — a jittered one is
       // half a row off and the whole level crawls at field rate.
       if (fieldStyle === 'frame') applyFieldJitter();
+      (uCkEdgeT.value as THREE.Vector4).w = 0;
       const hold = isHoldFrame(frameIndex, halfRate, forceFreshFrame);
       uHoldMode.value = hold ? (halfRateMode === 1 ? 2 : 1) : 0;
       if (!hold) {
@@ -2929,6 +2972,22 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       }
       if (seed) seed.mesh.visible = false;
       endMarchCompute();
+      if (refreshTarget && accumOn && checkerOn && !splitNow && !perBodyGate && !marchMrt) {
+        // Keep the primary grid intact. Compute crowds only march cells crossing a depth
+        // break. Other drawables render normally to preserve depth competition at those cells.
+        const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
+        const dx = 1 - 2 * sx, dy = 1 - 2 * sy;
+        camera.setViewOffset(fullW, fullH, dx * fullW / (4 * target.width), dy * fullH / (4 * target.height), fullW, fullH);
+        const restoreRefresh = marchComputeBegin(renderer, camera, target.width, target.height, {
+          primary: target.texture, dx, dy,
+        });
+        try {
+          renderer.setRenderTarget(refreshTarget);
+          setPassLabel('sdf:refresh');
+          void renderer.render(scene, camera);
+          (uCkEdgeT.value as THREE.Vector4).w = 1;
+        } finally { restoreRefresh(); }
+      }
       // DISTANCE SPLIT FAR PASS: real half-scale rays from D onward, UNJITTERED, into the checker-grid
       // target the resolve merges. Near bodies discard at their proxy (tMax < D), so this costs only the
       // far bodies' pixels.
@@ -3434,6 +3493,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     get scale() { return scale; },
     get flipY() { return uFlipY.value > 0.5; },
     get marchTarget() { return target; },
+    get checkerTarget() { return accumOn && checkerOn ? ckNext : null; },
     /** The occluder pre-pass target, for diagnostics that need occT per pixel
      *  (same access the shell targets already have). */
     get occluderTarget() { return occluder; },
@@ -3463,6 +3523,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       // earlyzSeedInfo() after dispose reads like a layer that never had a seed.
       seedOnLast = false;
       seedReasonLast = 'not requested';
+      refreshTarget?.dispose();
       target.dispose();
       prev.dispose();
       coneCoarse.dispose();

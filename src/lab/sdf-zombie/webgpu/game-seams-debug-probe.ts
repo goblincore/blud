@@ -146,6 +146,12 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
           const { target, coverage } = accumulateSamples(samples, w, h);
           return { w, h, offsets, target: float32ToBase64(target), coverage: float32ToBase64(coverage) };
         },
+        /** Current frame only. Stepping here would advance checker phase and erase motion. */
+        async readCheckerInput(edge = false) {
+          await ctx.boot.handle.resolveGpu();
+          const layer = ctx.render.sdfLayer;
+          return packFloatTarget(layer.checkerTarget ?? layer.marchTarget, edge && layer.checkerTarget ? 1 : 0);
+        },
         async readMarchTarget() {
           ctx.boot.handle.setLoopRunning(false);
           ctx.boot.handle.step(0);

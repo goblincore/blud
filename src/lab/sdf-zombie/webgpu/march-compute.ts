@@ -19,8 +19,9 @@ import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, uniform, vec2, vec4, ivec2, float, select, normalize, mul, add, workgroupId, localId,
-  textureStore, textureLoad, screenCoordinate, computeKernel, wgslFn,
+  textureStore, textureLoad, texture, screenCoordinate, computeKernel, wgslFn,
 } from 'three/tsl';
+import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
 import { withPassLabel } from './gpu-pass-timing';
 import { MARCH_COMPUTE_BLOCK } from './march/compute-flag';
 import { SAMPLING_PROBE } from './march/sampling-probe.wgsl';
@@ -46,12 +47,18 @@ export interface MarchComputeNodes {
   discarded(dep: unknown): unknown;
 }
 
+export interface CheckerRefresh {
+  primary: THREE.Texture;
+  dx: number;
+  dy: number;
+}
+
 /** One crowd type's compute twin. */
 export interface CrowdMarchCompute {
   /** The material that copies the compute result. Shares the quad's clip node, so it covers the same pixels. */
   readonly blit: MeshBasicNodeMaterial;
   /** March this frame's rect into the storage texture. False when there is nothing to do (no rect on screen). */
-  run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number): boolean;
+  run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number, refresh?: CheckerRefresh): boolean;
   /** Frames dispatched, and the last one's workgroup counts: for the diagnostics seam. */
   readonly stats: { frames: number; groups: [number, number]; rect: [number, number, number, number] };
   dispose(): void;
@@ -127,11 +134,18 @@ export function createCrowdMarchCompute(
     .and((pix.y as unknown as { lessThan: (v: unknown) => unknown }).lessThan(uRect.w));
 
   let storeNode: { value: THREE.Texture } | null = null;
+  const gate = ADAPTIVE_CHECKER === 2 ? wgslFn(CHECKER_REFRESH_WGSL) : null;
+  const offset = gate ? uniform(new THREE.Vector2()) : null;
+  const dummy = gate ? new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType) : null;
+  if (dummy) dummy.needsUpdate = true;
+  const primary = dummy ? texture(dummy) : null;
   const kernel = Fn(() => {
     If(inside as never, () => {
       const out = vec4(0, 0, 0, 2).toVar();
       const evidence = probe ? vec4(0).toVar() : null;
-      If((got.emptyTile as { not: () => unknown }).not() as never, () => {
+      const nonempty = (got.emptyTile as { not: () => { and: (rhs: unknown) => unknown } }).not();
+      const active = gate ? nonempty.and((gate({ primary, cell: pixI, offset } as never) as unknown as N).greaterThan(0.5)) : nonempty;
+      If(active as never, () => {
         const m = (got.marched as { toVar: () => { xyz: N; w: N } }).toVar();
         if (evidence && probeRead) evidence.assign(probeRead(m as never) as never);
         If((got.discarded(m) as { lessThan: (v: number) => unknown }).lessThan(0.5) as never, () => {
@@ -176,7 +190,11 @@ export function createCrowdMarchCompute(
   return {
     blit,
     stats,
-    run(renderer, camera, width, height) {
+    run(renderer, camera, width, height, refresh) {
+      if (primary && offset && dummy) {
+        primary.value = refresh?.primary ?? dummy;
+        offset.value.set(refresh?.dx ?? 0, refresh?.dy ?? 0);
+      }
       if (texW !== width || texH !== height) {
         const old = tex;
         tex = new THREE.StorageTexture(width, height);
@@ -219,6 +237,7 @@ export function createCrowdMarchCompute(
       return true;
     },
     dispose() {
+      dummy?.dispose();
       probe?.dispose();
       tex.dispose();
       blit.dispose();
@@ -266,14 +285,14 @@ export function marchComputeInfo() {
 
 /** Dispatch the compute march for every type drawing its quad. Returns the function that restores the meshes. */
 export function marchComputeBegin(
-  renderer: THREE.WebGPURenderer, camera: THREE.Camera, width: number, height: number,
+  renderer: THREE.WebGPURenderer, camera: THREE.Camera, width: number, height: number, refresh?: CheckerRefresh,
 ): () => void {
   if (SAMPLING_PROBE) samplingFrames.length = 0;
   if (!enabled || entries.size === 0) return () => {};
   const swapped: Entry[] = [];
   for (const e of entries) {
     if (!e.mesh.visible || e.mesh.material !== e.quadMaterial) continue;
-    if (!e.compute.run(renderer, camera as THREE.PerspectiveCamera, width, height)) continue;
+    if (!e.compute.run(renderer, camera as THREE.PerspectiveCamera, width, height, refresh)) continue;
     e.mesh.material = e.compute.blit;
     swapped.push(e);
   }

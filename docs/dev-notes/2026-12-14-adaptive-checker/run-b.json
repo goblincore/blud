@@ -1,0 +1,484 @@
+{
+  "configs": {
+    "adaptive": {
+      "query": "accum=1&accumchecker=1&accumsplit=0&accummotion=0&accumedge=1&accumadaptive=1",
+      "w": 200,
+      "h": 150,
+      "mode": 1,
+      "info": {
+        "on": true,
+        "model": "t16",
+        "layout": "sp",
+        "inputs": "rgb",
+        "seed": 1,
+        "weightHash": "7ab8f2fe",
+        "source": "trained",
+        "run": "t16-rgb-v32",
+        "step": 11000,
+        "passes": [
+          "occupiedTiles",
+          "activeTiles",
+          "L1a",
+          "L2a",
+          "L3a",
+          "L4a",
+          "shuffle"
+        ],
+        "head": false,
+        "headInputs": null,
+        "sharpen": 0.5,
+        "sharpenMode": "cas",
+        "emptyTileCulling": true,
+        "inSize": {
+          "width": 400,
+          "height": 300
+        },
+        "outSize": {
+          "width": 800,
+          "height": 600
+        },
+        "near": 0.1,
+        "far": 200
+      },
+      "drawOnce": 1014.0999999996275,
+      "acc": true
+    },
+    "fixed": {
+      "query": "accum=1&accumchecker=1&accumsplit=0&accummotion=0&accumedge=1",
+      "w": 200,
+      "h": 150,
+      "mode": 0,
+      "info": {
+        "on": true,
+        "model": "t16",
+        "layout": "sp",
+        "inputs": "rgb",
+        "seed": 1,
+        "weightHash": "7ab8f2fe",
+        "source": "trained",
+        "run": "t16-rgb-v32",
+        "step": 11000,
+        "passes": [
+          "occupiedTiles",
+          "activeTiles",
+          "L1a",
+          "L2a",
+          "L3a",
+          "L4a",
+          "shuffle"
+        ],
+        "head": false,
+        "headInputs": null,
+        "sharpen": 0.5,
+        "sharpenMode": "cas",
+        "emptyTileCulling": true,
+        "inSize": {
+          "width": 400,
+          "height": 300
+        },
+        "outSize": {
+          "width": 800,
+          "height": 600
+        },
+        "near": 0.1,
+        "far": 200
+      },
+      "drawOnce": 1118.7999999998137,
+      "acc": true
+    },
+    "extra": {
+      "query": "accum=1&accumchecker=1&accumsplit=0&accummotion=0&accumedge=1&accumadaptive=2",
+      "w": 200,
+      "h": 150,
+      "mode": 2,
+      "info": {
+        "on": true,
+        "model": "t16",
+        "layout": "sp",
+        "inputs": "rgb",
+        "seed": 1,
+        "weightHash": "7ab8f2fe",
+        "source": "trained",
+        "run": "t16-rgb-v32",
+        "step": 11000,
+        "passes": [
+          "occupiedTiles",
+          "activeTiles",
+          "L1a",
+          "L2a",
+          "L3a",
+          "L4a",
+          "shuffle"
+        ],
+        "head": false,
+        "headInputs": null,
+        "sharpen": 0.5,
+        "sharpenMode": "cas",
+        "emptyTileCulling": true,
+        "inSize": {
+          "width": 400,
+          "height": 300
+        },
+        "outSize": {
+          "width": 800,
+          "height": 600
+        },
+        "near": 0.1,
+        "far": 200
+      },
+      "drawOnce": 1044.7999999998137,
+      "acc": true
+    },
+    "ship": {
+      "query": "",
+      "w": 400,
+      "h": 300,
+      "mode": 0,
+      "info": {
+        "on": true,
+        "model": "t16",
+        "layout": "sp",
+        "inputs": "rgb",
+        "seed": 1,
+        "weightHash": "7ab8f2fe",
+        "source": "trained",
+        "run": "t16-rgb-v32",
+        "step": 11000,
+        "passes": [
+          "occupiedTiles",
+          "activeTiles",
+          "L1a",
+          "L2a",
+          "L3a",
+          "L4a",
+          "shuffle"
+        ],
+        "head": false,
+        "headInputs": null,
+        "sharpen": 0.5,
+        "sharpenMode": "cas",
+        "emptyTileCulling": true,
+        "inSize": {
+          "width": 400,
+          "height": 300
+        },
+        "outSize": {
+          "width": 800,
+          "height": 600
+        },
+        "near": 0.1,
+        "far": 200
+      },
+      "drawOnce": 1083.5,
+      "acc": false
+    }
+  },
+  "traces": {
+    "wounds": "5f7b4de2ff073439cddab1de5614be17d03633e7f1f4ebdbe8ee986f4ec23956",
+    "staged": "b74d3dcbe057b3eeba09dd58c745ae1a913bc878f9c4915b3e70930ceddf74e5",
+    "block0": "90b9bf30f434816a7ba0ced7ff80ec028c0689570b532950bcdb163b09f6fbbc",
+    "block1": "219e61573b526f648cb6cccc87b38ac615aabf3412442a6d0e188bd438473e7d",
+    "block2": "93fa7eb58f96e27db7528363635fa9c46c6e6cc087b06f04ed338292edf3d8f9",
+    "block3": "05c02f0e96d9fb489ee54699e81630bd5bb2f87823ed7760582c1657198ade94",
+    "pan0": "f0b9af1d36b86d4e7510d285a5130e4ff4e9c23210b3f5c2d89741ba523697b9",
+    "pan1": "ca6f0c16470c9fb67856ffbbc06d7fe7c2a4561a2b94264c1d71c14e89364b48",
+    "pan2": "7011664b47afd0a872ea03df5f0c33385e52b87af8e0acf509e1f9dd28bf7688",
+    "pan3": "fd54660169deacd2a461623230cc608a3adfabfbe4312658c77fe6e14b2a736b",
+    "pan4": "73e29e0028a9009c72945b6164050c8e5768ea65d6b90a2e86786a8ba26f1b9a",
+    "pan5": "439980317e559da1c285b9142aed4c28f47dd1c60694296da8a4d0a12559d48c",
+    "pan6": "73e29e0028a9009c72945b6164050c8e5768ea65d6b90a2e86786a8ba26f1b9a",
+    "pan7": "f022412a173f995d40775bedae7aafe2de9a978af2bf64f26c590e12d5f66d2f",
+    "pan8": "7011664b47afd0a872ea03df5f0c33385e52b87af8e0acf509e1f9dd28bf7688",
+    "pan9": "ec9fdc4788972e670bf258c5ee36573eb4c56e10775d8bb60468280e01c14423",
+    "pan10": "819e4abfd2c12dc2a972a3a59c3e786ca9716860d3b88407ffb008549eba48f9",
+    "pan11": "5252f080fc633814feaaae3882830f503b3a831c1d11d1c01315e90c56c05a85",
+    "actors0": "0d80a2a6c94962f5c56c1376852119f83c47921d98befe13ff3f229745901eea",
+    "actors1": "fdbae14b91c35c23c83b869dd01ff41158e17c1175c493e1cc9098ad22324986",
+    "actors2": "d3cf481298209585b20c16a95510d7af7d30d165e9edf22ccbaa05837752fc7b",
+    "actors3": "1b2659b2f74ec156fe9cc86466dcb9731dc4a577b19e29ab504b7e21c7254e28",
+    "actors4": "7e4e7f60b37414aef6233426f7441a883e9d2b1ebd532d1d7174fcdfab88181b",
+    "actors5": "92166893e133271a1c86730de5e4aae8962461ec038fdc6e2cc19eca4f3288b9",
+    "actors6": "d192638c381fed9a128d7869f71c47c76e9a28d06bf9c78558a37d9a2fb6ee63",
+    "actors7": "d9b01efa5dc3b35cce6a0ded1b9c47675b8e465ec057f64af9f4c80ab7c43223",
+    "actors8": "b0d746553311e9245bacab83dd806eddb196a6af60dd9563e4111f59bcc62086",
+    "actors9": "659b1986df5774cdfe2c19cfedf1380178060320c9fc4674ed4f8acc04c62552",
+    "actors10": "1287755dd55271f8351fa36d1630680d9965b0b9d948655af48118c459071b24",
+    "actors11": "20cd4b15c44db71b79aec79c7c208cf8549d5f74596b0ff913a0d575b8f63739"
+  },
+  "blocks": [
+    {
+      "adaptive": {
+        "cpu": 9.549999999813735,
+        "wall": 32.1999999997206,
+        "gpu": 28.957995499999015,
+        "march": 15.758905499998946,
+        "p95": 33.40000000037253
+      },
+      "fixed": {
+        "cpu": 8.350000000093132,
+        "wall": 29.300000000279397,
+        "gpu": 26.615802500000427,
+        "march": 15.443327500001033,
+        "p95": 30.700000000186265
+      },
+      "extra": {
+        "cpu": 8.950000000186265,
+        "wall": 38.9499999997206,
+        "gpu": 35.74791250000089,
+        "march": 24.909640499999114,
+        "p95": 40.90000000037253
+      },
+      "ship": {
+        "cpu": 8.600000000093132,
+        "wall": 44.700000000186265,
+        "gpu": 41.63444800000025,
+        "march": 29.92429349999975,
+        "p95": 46.90000000037253
+      }
+    },
+    {
+      "fixed": {
+        "cpu": 8.100000000093132,
+        "wall": 29.49999999953434,
+        "gpu": 26.365514500001154,
+        "march": 15.191414000000805,
+        "p95": 30.600000000558794
+      },
+      "extra": {
+        "cpu": 9.450000000186265,
+        "wall": 39.450000000186265,
+        "gpu": 36.66989850000027,
+        "march": 24.85739249999733,
+        "p95": 41.200000000186265
+      },
+      "ship": {
+        "cpu": 9.850000000093132,
+        "wall": 47.39999999990687,
+        "gpu": 43.77722799999901,
+        "march": 31.138482999999724,
+        "p95": 49.69999999925494
+      },
+      "adaptive": {
+        "cpu": 8.449999999720603,
+        "wall": 29.800000000279397,
+        "gpu": 26.84227849999661,
+        "march": 15.579617000003054,
+        "p95": 30.700000000186265
+      }
+    },
+    {
+      "extra": {
+        "cpu": 8.100000000093132,
+        "wall": 38.700000000186265,
+        "gpu": 35.98903450000034,
+        "march": 24.951098499999716,
+        "p95": 40.10000000055879
+      },
+      "ship": {
+        "cpu": 8.800000000279397,
+        "wall": 47.60000000009313,
+        "gpu": 43.565294000000904,
+        "march": 31.65078799999992,
+        "p95": 50.09999999962747
+      },
+      "adaptive": {
+        "cpu": 7.949999999720603,
+        "wall": 29.300000000279397,
+        "gpu": 26.354952000001504,
+        "march": 15.375703000001522,
+        "p95": 30.299999999813735
+      },
+      "fixed": {
+        "cpu": 7.899999999906868,
+        "wall": 29.5,
+        "gpu": 26.57584449999922,
+        "march": 15.77613399999791,
+        "p95": 31.200000000186265
+      }
+    },
+    {
+      "ship": {
+        "cpu": 8.600000000558794,
+        "wall": 47.10000000009313,
+        "gpu": 43.78820749999977,
+        "march": 31.963220999999976,
+        "p95": 49.89999999944121
+      },
+      "adaptive": {
+        "cpu": 7.800000000279397,
+        "wall": 29.799999999813735,
+        "gpu": 27.253397000000405,
+        "march": 15.720655500001158,
+        "p95": 31.700000000186265
+      },
+      "fixed": {
+        "cpu": 7.899999999906868,
+        "wall": 29.450000000186265,
+        "gpu": 26.5821154999976,
+        "march": 15.254433999998582,
+        "p95": 32.89999999944121
+      },
+      "extra": {
+        "cpu": 9.200000000186265,
+        "wall": 41.3000000002794,
+        "gpu": 38.14318850000018,
+        "march": 26.51755449999837,
+        "p95": 43.10000000055879
+      }
+    }
+  ],
+  "timings": {
+    "adaptive": {
+      "cpu": {
+        "base": 8.700000000419095,
+        "candidate": 8.199999999720603,
+        "pairedMs": -0.8250000004190952,
+        "pct": -9.480708249586943,
+        "faster": 3,
+        "pairs": 4
+      },
+      "wall": {
+        "base": 47.25,
+        "candidate": 29.800000000046566,
+        "pairedMs": -17.449999999953434,
+        "pct": -36.93058131087695,
+        "faster": 4,
+        "pairs": 4
+      },
+      "gpu": {
+        "base": 43.67126099999996,
+        "candidate": 27.047837749998507,
+        "pairedMs": -16.734880000000885,
+        "pct": -38.22262803469553,
+        "faster": 4,
+        "pairs": 4
+      },
+      "march": {
+        "base": 31.394635499999822,
+        "candidate": 15.650136250002106,
+        "pairedMs": -15.900715749997744,
+        "pct": -50.39155110982608,
+        "faster": 4,
+        "pairs": 4
+      },
+      "p95": {
+        "base": 49.799999999348074,
+        "candidate": 31.200000000186265,
+        "pairedMs": -18.59999999916181,
+        "pct": -37.35116107347169,
+        "faster": 4,
+        "pairs": 4
+      }
+    },
+    "fixed": {
+      "cpu": {
+        "base": 8.700000000419095,
+        "candidate": 8,
+        "pairedMs": -0.8000000005122274,
+        "pct": -9.183403810976944,
+        "faster": 4,
+        "pairs": 4
+      },
+      "wall": {
+        "base": 47.25,
+        "candidate": 29.4749999998603,
+        "pairedMs": -17.7750000001397,
+        "pct": -37.618586901312725,
+        "faster": 4,
+        "pairs": 4
+      },
+      "gpu": {
+        "base": 43.67126099999996,
+        "candidate": 26.57897999999841,
+        "pairedMs": -17.097770750001928,
+        "pct": -39.14578208147188,
+        "faster": 4,
+        "pairs": 4
+      },
+      "march": {
+        "base": 31.394635499999822,
+        "candidate": 15.348880749999807,
+        "pairedMs": -15.910861500000465,
+        "pct": -50.684506964134485,
+        "faster": 4,
+        "pairs": 4
+      },
+      "p95": {
+        "base": 49.799999999348074,
+        "candidate": 30.950000000186265,
+        "pairedMs": -17.949999999720603,
+        "pct": -36.13306436132572,
+        "faster": 4,
+        "pairs": 4
+      }
+    },
+    "extra": {
+      "cpu": {
+        "base": 8.700000000419095,
+        "candidate": 9.075000000186265,
+        "pairedMs": -0.024999999906867743,
+        "pct": 0.004426869149735335,
+        "faster": 2,
+        "pairs": 4
+      },
+      "wall": {
+        "base": 47.25,
+        "candidate": 39.199999999953434,
+        "pairedMs": -6.874999999767169,
+        "pct": -14.817843287390522,
+        "faster": 4,
+        "pairs": 4
+      },
+      "gpu": {
+        "base": 43.67126099999996,
+        "candidate": 36.32946650000031,
+        "pairedMs": -6.496932499999048,
+        "pct": -15.186919185170245,
+        "faster": 4,
+        "pairs": 4
+      },
+      "march": {
+        "base": 31.394635499999822,
+        "candidate": 24.930369499999415,
+        "pairedMs": -5.863378500002,
+        "pct": -18.604380950745256,
+        "faster": 4,
+        "pairs": 4
+      },
+      "p95": {
+        "base": 49.799999999348074,
+        "candidate": 41.0500000002794,
+        "pairedMs": -7.649999998975545,
+        "pct": -15.364935099739236,
+        "faster": 4,
+        "pairs": 4
+      }
+    }
+  },
+  "refreshed": {
+    "pan0": 1598,
+    "pan1": 1580,
+    "pan2": 1558,
+    "pan3": 1543,
+    "pan4": 1545,
+    "pan5": 1542,
+    "pan6": 1539,
+    "pan7": 1543,
+    "pan8": 1554,
+    "pan9": 1581,
+    "pan10": 1604,
+    "pan11": 1604,
+    "actors0": 1582,
+    "actors1": 1553,
+    "actors2": 1566,
+    "actors3": 1728,
+    "actors4": 1794,
+    "actors5": 1820,
+    "actors6": 1887,
+    "actors7": 1937,
+    "actors8": 1904,
+    "actors9": 1882,
+    "actors10": 1903,
+    "actors11": 1934
+  }
+}

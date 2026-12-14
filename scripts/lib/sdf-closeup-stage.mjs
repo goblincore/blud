@@ -146,13 +146,15 @@ export async function bootCloseupPage({ send, evaluate, url, fail = failHard }) 
  * drops it to native (upscale-scale-guard.ts). Resolves to
  * { sdfScale, upscale: upscaleInfo().on }.
  */
-export async function applyShipDefaults(evaluate) {
+export async function applyShipDefaults(evaluate, { checker = false } = {}) {
   return evaluate(`(() => {
     const upscaleOn = __sdfGame.upscaleInfo().on;
     __sdfGame.setOccluder(false);
     __sdfGame.setCone(false);
     __sdfGame.setFxaa(true);
-    __sdfGame.setSdfScale(upscaleOn ? 0.5 : 1.0);
+    // The stacked checker supplies a reconstructed 0.5 grid to T16 at a 0.25 march.
+    const desiredScale = ${checker} ? 0.25 : (upscaleOn ? 0.5 : 1.0);
+    __sdfGame.setSdfScale(desiredScale);
     __sdfGame.setAdaptive(false);
     __sdfGame.setMarchSteps(96);
     __sdfGame.setShell(true);
@@ -165,7 +167,7 @@ export async function applyShipDefaults(evaluate) {
     __sdfGame.setWoundTuning({ spillChance: 0 });
     const info = __sdfGame.upscaleInfo();
     if (info.on !== upscaleOn) throw new Error('applyShipDefaults changed the upscale stage (' + upscaleOn + ' -> ' + info.on + ')');
-    return { sdfScale: upscaleOn ? 0.5 : 1.0, upscale: info.on };
+    return { sdfScale: desiredScale, upscale: info.on };
   })()`);
 }
 
