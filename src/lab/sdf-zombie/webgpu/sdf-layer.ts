@@ -2972,22 +2972,6 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       }
       if (seed) seed.mesh.visible = false;
       endMarchCompute();
-      if (refreshTarget && accumOn && checkerOn && !splitNow && !perBodyGate && !marchMrt) {
-        // Keep the primary grid intact. Compute crowds only march cells crossing a depth
-        // break. Other drawables render normally to preserve depth competition at those cells.
-        const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
-        const dx = 1 - 2 * sx, dy = 1 - 2 * sy;
-        camera.setViewOffset(fullW, fullH, dx * fullW / (4 * target.width), dy * fullH / (4 * target.height), fullW, fullH);
-        const restoreRefresh = marchComputeBegin(renderer, camera, target.width, target.height, {
-          primary: target.texture, dx, dy,
-        });
-        try {
-          renderer.setRenderTarget(refreshTarget);
-          setPassLabel('sdf:refresh');
-          void renderer.render(scene, camera);
-          (uCkEdgeT.value as THREE.Vector4).w = 1;
-        } finally { restoreRefresh(); }
-      }
       // DISTANCE SPLIT FAR PASS: real half-scale rays from D onward, UNJITTERED, into the checker-grid
       // target the resolve merges. Near bodies discard at their proxy (tMax < D), so this costs only the
       // far bodies' pixels.
@@ -3010,6 +2994,21 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
         renderer.autoClear = farAuto;
         camera.layers.mask = farMask;
         depthPreUniforms.cfg.value.w = 0;
+      } else if (refreshTarget && accumOn && checkerOn && !perBodyGate && !marchMrt) {
+        // Keep the primary grid intact. Compute crowds only march cells crossing a depth
+        // break. Other drawables render normally to preserve depth competition at those cells.
+        const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
+        const dx = 1 - 2 * sx, dy = 1 - 2 * sy;
+        camera.setViewOffset(fullW, fullH, dx * fullW / (4 * target.width), dy * fullH / (4 * target.height), fullW, fullH);
+        const restoreRefresh = marchComputeBegin(renderer, camera, target.width, target.height, {
+          primary: target.texture, dx, dy,
+        });
+        try {
+          renderer.setRenderTarget(refreshTarget);
+          setPassLabel('sdf:refresh');
+          void renderer.render(scene, camera);
+          (uCkEdgeT.value as THREE.Vector4).w = 1;
+        } finally { restoreRefresh(); }
       }
       (uCkSplit.value as THREE.Vector4).set(splitNow ? 1 : 0, checkerDebug ? 1 : 0, 0, 0);
       // TEMPORAL START copy (plan 2026-09-10): the marched layer, final for
