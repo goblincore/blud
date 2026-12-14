@@ -46,6 +46,28 @@ export function groupCensus(meta, walk, lean, bounds) {
   return out;
 }
 
+// Extra grid/pose trials can have different temporal starts across debug dispatches. Report
+// mode 13 by itself, with the disagreement count. Do not join these pixels to other modes.
+export function singlePassCensus(meta, walk, lean, mode61, mode68) {
+  validate(meta,[walk,lean,mode61,mode68]);
+  const [l,t,r,b] = meta.rect;
+  const totals = { walks:0, steps:0, hits:0, near:0, woundRows:0, stepDisagreements:0, rowDisagreements:0 };
+  for (let y=t; y<b; y++) for (let x=l; x<r; x++) {
+    const p=4*(y*meta.width+x), packed=walk[p+2], rows=walk[p+1];
+    const ray=decodeWalk(packed,rows,0,packed%2000);
+    if (packed%2000!==lean[p+2]) totals.stepDisagreements++;
+    if (rows!==mode61[p+1]+mode68[p]) totals.rowDisagreements++;
+    if (!ray) continue;
+    totals.walks++;
+    totals.steps+=ray.steps;
+    totals.hits+=Number(ray.hit);
+    totals.near+=Number(ray.near);
+    totals.woundRows+=rows;
+  }
+  if (!totals.walks || !totals.hits) throw Error('empty single-pass census');
+  return totals;
+}
+
 // Same order as wound-work.wgsl.ts. The first four post-reach outcomes partition the rows.
 // A row may change several effects and still leave the final field unchanged through rounding.
 const keys = [

@@ -40,7 +40,10 @@ function checkTrace(label, traces) {
   }
   replay.trace[label]=digest[0];
 }
-for (const q of queries) {
+// Swap load order on a repeat to separate tab foreground/background effects from AB/BA order.
+report.loadOrder=process.env.REVERSE_BOOT==='1' ? [1,0] : [0,1];
+for (const index of report.loadOrder) {
+  const q=queries[index];
   const ev = await stage(scene,q);
   if (q==='woundgrid=0.5') {
     const slack=await ev("import('/src/lab/sdf-zombie/webgpu/march/wound-grid-flag.ts').then(m=>m.WOUND_GRID_SLACK)");
@@ -51,8 +54,8 @@ for (const q of queries) {
       throw Error('requested variant was not enabled');
     }
   }
-  pages.push(ev);
-  report.boot.push(await ev('({drawOnce:__warmDone.phases.drawOnce, warm:__warmDone.ms})'));
+  pages[index]=ev;
+  report.boot[index]=await ev('({drawOnce:__warmDone.phases.drawOnce, warm:__warmDone.ms})');
 }
 const save = () => writeFileSync(out, JSON.stringify(report, null, 2)+'\n');
 const step = async (ev,n) => ev(`(async () => {

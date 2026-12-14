@@ -1,5 +1,5 @@
 // Generate a self-contained inspector and a JSON table after both sampling-capture runs.
-import { groupCensus, rowCensus, WORK_MODES } from './wound-work.mjs';
+import { groupCensus, rowCensus, singlePassCensus, WORK_MODES } from './wound-work.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -30,6 +30,12 @@ for (const scene of scenes) {
   // Independent debug passes. Mode 13 counts rows past the reach check, including repeated
   // visits. Mode 23 reports eligibility for the lean walk. Neither informs the sampling mask.
   const walk = floats('-mode13.bin'), lean = floats('-mode23.bin');
+  if (process.env.WOUND_MATRIX==='1' && (scene.endsWith('motion') || scene==='crowd-tight')) {
+    if (process.env.WOUND_WORK!=='1') throw Error('WOUND_MATRIX requires WOUND_WORK counters');
+    table[scene].submission=JSON.parse(file('-cpu.json'));
+    table[scene].mode13=singlePassCensus(meta,walk,lean,floats('-mode61.bin'),floats('-mode68.bin'));
+    continue;
+  }
   if (process.env.WOUND_WORK === '1') {
     const modes = Object.fromEntries([69,...WORK_MODES].map(i => [i, floats('-mode' + i + '.bin')]));
     table[scene].work = { groups:groupCensus(meta,walk,lean,modes[67]), ...rowCensus(meta, {13:walk, ...modes}) };
@@ -55,7 +61,7 @@ for (const scene of scenes) {
     cost[i] = lean[4*i] ? 1 : !rows ? 2 : rows < 32 ? 3 : rows < 96 ? 4 : 5;
   }
   table[scene].cost = total;
-  if (process.env.WOUND_MATRIX==='1' && ['crowd-heavy','crowd-motion','crowd-tight','crowd-tight-motion'].includes(scene)) {
+  if (process.env.WOUND_MATRIX==='1' && scene==='crowd-heavy') {
     table[scene].submission=JSON.parse(file('-cpu.json'));
   }
   if (scene!=='crowd-heavy' && scene!=='crowd-clean' && scene.startsWith('crowd-')) continue;

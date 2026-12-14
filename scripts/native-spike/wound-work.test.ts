@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus } from './wound-work.mjs';
+import { blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus, singlePassCensus } from './wound-work.mjs';
 
 it('distinguishes misses, culled rays and near hits and rejects mismatched modes', () => {
   expect(decodeWalk(0, 0, 0, 0)).toBeNull();
@@ -37,4 +37,16 @@ it('charges overlapping GPU passes once and keeps paired deltas together', () =>
   expect(block).toEqual({ cpu:4, wall:15, gpu:12, march:9, p95:15 });
   expect(comparePairs([[{march:20},{march:19}], [{march:15},{march:17}], [{march:8},{march:7}]])
     .march).toMatchObject({ pairedMs:-1, faster:2, pairs:3 });
+});
+
+it('keeps a single-frame total when other passes walk different samples', () => {
+  const meta = {width:2,height:1,rect:[0,0,2,1]};
+  const walk = Float32Array.of(1,3,3002,0.9, 2,4,8,1);
+  const lean = Float32Array.of(0,0,1003,0.9, 0,0,8,1);
+  const mode61 = Float32Array.of(4,2,0,0.9, 5,5,0,1);
+  const mode68 = Float32Array.of(1,0,0,0.9, 0,0,0,1);
+  expect(singlePassCensus(meta,walk,lean,mode61,mode68)).toEqual({
+    walks:2,steps:10,hits:1,near:1,woundRows:7,stepDisagreements:1,rowDisagreements:1,
+  });
+  expect(() => groupCensus(meta,walk,lean)).toThrow(/unaligned/);
 });
