@@ -1,4 +1,5 @@
 // Generate a self-contained inspector and a JSON table after both sampling-capture runs.
+import { groupCensus, rowCensus, WORK_MODES } from './wound-work.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -9,7 +10,9 @@ if (!dir || !out) throw Error('usage: node scripts/native-spike/sampling-report.
 mkdirSync(out, { recursive: true });
 const table = {}, images = {};
 const encode = a => gzipSync(a).toString('base64');
-for (const scene of ['solo-clean', 'solo-heavy', 'crowd-clean', 'crowd-heavy']) {
+const scenes = ['solo-clean', 'solo-heavy', 'crowd-clean', 'crowd-heavy'];
+if (process.env.WOUND_MATRIX==='1') scenes.push('crowd-light','crowd-concentrated','crowd-spread','crowd-motion','crowd-tight','crowd-tight-motion');
+for (const scene of scenes) {
   const file = suffix => readFileSync(join(dir, scene + suffix));
   const meta = JSON.parse(file('.json'));
   const control = JSON.parse(file('-control.json'));
@@ -27,6 +30,11 @@ for (const scene of ['solo-clean', 'solo-heavy', 'crowd-clean', 'crowd-heavy']) 
   // Independent debug passes. Mode 13 counts rows past the reach check, including repeated
   // visits. Mode 23 reports eligibility for the lean walk. Neither informs the sampling mask.
   const walk = floats('-mode13.bin'), lean = floats('-mode23.bin');
+  if (process.env.WOUND_WORK === '1') {
+    const modes = Object.fromEntries([69,...WORK_MODES].map(i => [i, floats('-mode' + i + '.bin')]));
+    table[scene].work = { groups:groupCensus(meta,walk,lean,modes[67]), ...rowCensus(meta, {13:walk, ...modes}) };
+    console.log(scene, table[scene].work.all);
+  }
   const cost = new Uint8Array(meta.width * meta.height);
   const total = { walks: 0, steps: 0, primEvals: 0, lean: 0, woundRows: 0, fullWithoutRows: 0, rowsAtNearHits: 0 };
   for (let i = 0; i < cost.length; i++) {
@@ -47,6 +55,10 @@ for (const scene of ['solo-clean', 'solo-heavy', 'crowd-clean', 'crowd-heavy']) 
     cost[i] = lean[4*i] ? 1 : !rows ? 2 : rows < 32 ? 3 : rows < 96 ? 4 : 5;
   }
   table[scene].cost = total;
+  if (process.env.WOUND_MATRIX==='1' && ['crowd-heavy','crowd-motion','crowd-tight','crowd-tight-motion'].includes(scene)) {
+    table[scene].submission=JSON.parse(file('-cpu.json'));
+  }
+  if (scene!=='crowd-heavy' && scene!=='crowd-clean' && scene.startsWith('crowd-')) continue;
   images[scene+'cost'] = encode(cost);
   const rgb = new Uint8Array(meta.width * meta.height * 3);
   for (const check of ['', 'pilot']) for (const wounds of ['wide', 'tight', 'local', 'ignore']) for (const guard of [0, 1, 2]) {
@@ -73,5 +85,11 @@ for (const scene of ['solo-clean', 'solo-heavy', 'crowd-clean', 'crowd-heavy']) 
     k + ' ' + variants[k].percent + '% (' + variants[k].nearWoundCandidates + ' near wound)'));
 }
 const template = readFileSync(new URL('sampling-view.html', import.meta.url), 'utf8');
+if (process.env.WOUND_WORK==='1') {
+  const census = Object.fromEntries(Object.entries(table).map(([k,{variants,...rest}])=>[k,rest]));
+  writeFileSync(join(out,'wound-work.json'),JSON.stringify(census,null,2)+'\n');
+}
 writeFileSync(join(out, 'results.json'), JSON.stringify(table, null, 2) + '\n');
-writeFileSync(join(out, 'sampling.html'), template.replace('/*DATA*/', JSON.stringify({ table, images })));
+// The HTML inspector only has images for the four original scenes.
+const visual = Object.fromEntries(Object.entries(table).filter(([name])=>images[name]));
+writeFileSync(join(out, 'sampling.html'), template.replace('/*DATA*/', JSON.stringify({ table:visual, images })));

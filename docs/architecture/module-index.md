@@ -35,7 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [webgpu/march/](#webgpumarch) | 85 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 86 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 29 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -156,6 +156,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/wound-grid-flag.ts` — COMPILE-TIME switch for THE CRATER GRID (2026-11-11, a spike; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stage 1).
 - `webgpu/march/wound-relief.ts` — THE WOUND RELIEF PRESETS of the POM spike (2026-12-03; `?pom=wound&wpom=<name>`, march/body/blocks/post/ wound-pom.wgsl.ts,…
 - `webgpu/march/wound-volume-flag.ts` — COMPILE-TIME switch for THE BAKED WOUND VOLUME (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").
+- `webgpu/march/wound-work.wgsl.ts` — Development-only wound counters and two independent walk experiments.
 
 ## webgpu/earlyz/
 

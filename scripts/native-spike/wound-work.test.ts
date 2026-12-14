@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest';
+import { blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus } from './wound-work.mjs';
+
+it('distinguishes misses, culled rays and near hits and rejects mismatched modes', () => {
+  expect(decodeWalk(0, 0, 0, 0)).toBeNull();
+  expect(decodeWalk(3007, 4, 0, 1007)).toEqual({ steps: 7, near: true, hit: true, generalZero: false });
+  expect(decodeWalk(6, 0, 0, 6)).toEqual({ steps: 6, near: false, hit: false, generalZero: true });
+  expect(() => decodeWalk(3007, 1, 1, 1006)).toThrow();
+  expect(() => decodeWalk(2007, 0, 0, 7)).toThrow();
+});
+
+it('counts only active lanes, including cropped and partial groups', () => {
+  const meta = { width: 10, height: 2, rect: [1, 0, 10, 2] };
+  const a = new Float32Array(80), b = a.slice();
+  for (const i of [0, 1, 8, 9]) { a[4*i+2] = 3; b[4*i+2] = 3; }
+  a[4*8+1] = 4;
+  expect(groupCensus(meta,a,b)).toMatchObject({ walks: 3, rows: 4, groups: 2, zeroGroups: 1,
+    generalZero: 2, groupedZero: 1, zeroSteps: 6, zeroMisses: 2 });
+  expect(() => groupCensus(meta,a,b.slice(4))).toThrow();
+});
+
+it('requires a complete partition even when several effects overlap', () => {
+  const meta = {width: 1, height: 1, rect: [0,0,1,1]};
+  const pass = (x: number, y: number, z: number) => new Float32Array([x,y,z,0.91]);
+  const modes = {13:pass(3,3,3002), 69:pass(3,4,3002), 68:pass(1,0,0), 61:pass(4,2,0), 62:pass(0,2,0), 63:pass(1,1,1),
+    64:pass(1,2,1), 65:pass(0,0,1), 66:pass(0,0,0), 67:pass(0,0,0)};
+  expect(rowCensus(meta,modes).all).toMatchObject({rows:2,setupRows:1,postRows:4,carve:1,rim:1,near:1,unchanged:1});
+  expect(() => rowCensus(meta,{...modes,67:pass(0,1,0)})).toThrow(/bound/);
+  expect(() => rowCensus(meta,{...modes,68:pass(1,1,1)})).toThrow(/state/);
+  expect(() => rowCensus(meta,{...modes,62:pass(0,1,0)})).toThrow();
+});
+
+it('charges overlapping GPU passes once and keeps paired deltas together', () => {
+  const block = blockCosts([{ cpu:4, wall:15, samples:[
+    { label:'compute:sdf-march', start:1, end:12 }, { label:'other', start:0, end:3 },
+  ] }]);
+  expect(block).toEqual({ cpu:4, wall:15, gpu:12, march:9, p95:15 });
+  expect(comparePairs([[{march:20},{march:19}], [{march:15},{march:17}], [{march:8},{march:7}]])
+    .march).toMatchObject({ pairedMs:-1, faster:2, pairs:3 });
+});

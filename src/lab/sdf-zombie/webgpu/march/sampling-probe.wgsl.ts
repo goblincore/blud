@@ -6,6 +6,7 @@ import { REC_ANCHOR_BAND, REC_COUNTS, REC_HEAD_WCOUNT, REC_MELT, REC_SPLIT_N, RE
 import { TILE_MAX_ENTRIES } from '../tile-cull';
 import { crownReachWgsl, woundReachFactorWgsl } from './crown-flag';
 import { RAY_CULL_SLACK, ROW_PRIM_A, ROW_PRIM_B, ROW_PRIM_SCALE, ROW_WOUND, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
+import { WOUND_WORK, workBounds } from './wound-work.wgsl';
 import { TILE_REF } from './tile-ref-flag';
 
 export const SAMPLING_PROBE = import.meta.env?.DEV && TILE_REF &&
@@ -16,7 +17,7 @@ export const SAMPLING_PROBE = import.meta.env?.DEV && TILE_REF &&
 // 32 = wound at predicted front. Upper bits
 // identify the estimated front primitive. The sign of z is reserved for a POST-walk check only.
 const probe = /* wgsl */ `
-  var flagsProbe = 0;
+  var flagsProbe = 0;${WOUND_WORK ? '\n  if (gWoundListOn < 0.5 || gWoundN == 0) { gWork[6].x = 1.0; gWork[6].y = 1.0; }' : ''}
   var frontProbe = 1e9;
   var runnerProbe = 1e9;
   var keyProbe = -1;
@@ -32,7 +33,7 @@ const probe = /* wgsl */ `
       priorProbe = slotP;
       let hP = (*inst)[recP + ${REC_HEAD_WCOUNT}];
       let dirP = hP.xyz - camPos;
-      let splitP = (*inst)[recP + ${REC_SPLIT_N}].xyz;
+      let splitP = (*inst)[recP + ${REC_SPLIT_N}].xyz;${WOUND_WORK ? workBounds : ''}
       if (length(dirP - max(dot(dirP, rd), 0.0) * rd) < 0.18 ||
           dot(splitP, splitP) > 0.5 || (*inst)[recP + ${REC_MELT}].x > 0.0) { flagsProbe |= 4; }
       // Diagnostic cost only. Intersect posed spheres directly, once per candidate slot.

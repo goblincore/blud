@@ -1,60 +1,43 @@
 // Frozen paired captures of the unchanged crowd output plus pre-walk sampling evidence.
 // Run under the GPU lock with servers.sh. Pass a scratch directory. CONTROL=1 captures hashes only.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { WORK_MODES } from './wound-work.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { applyShipDefaults, bootCloseupPage, connectGame, failHard, sleep } from '../lib/sdf-closeup-stage.mjs';
-import { waitForLoader } from '../lib/wait-loader.mjs';
+import { failHard } from '../lib/sdf-closeup-stage.mjs';
+import { stage, damageScene, profileWounds } from './sampling-stage.mjs';
 
 const out = process.argv[2];
 if (!out) failHard('usage: node scripts/native-spike/sampling-capture.mjs <scratch-directory>');
 mkdirSync(out, { recursive: true });
-const vite = Number(process.env.LAB_VITE_PORT), cdp = Number(process.env.LAB_CDP_PORT);
 const control = process.env.CONTROL === '1';
-const mob = readFileSync('docs/dev-notes/2026-11-11-wound-volume/prelude-mob-heavy.js', 'utf8');
-const [setup, damage] = mob.split('__sdfGame.step(4);');
-if (!damage) failHard('mob prelude changed');
-const solo = `(() => {
-  const b = __sdfGame.rooms.find(r => r.id === 1).bounds;
-  const cx = (b.minX + b.maxX) / 2, pz = b.minZ + 0.6;
-  __sdfGame.teleport(1);
-  __sdfGame.placePlayer({ x: cx, z: pz, yaw: Math.PI, pitch: -0.35 });
-  __sdfGame.freeze(true);
-  const ids = new Set(__sdfGame.zombies().map(z => z.id));
-  const region = { minX: cx-0.3, maxX: cx+0.3, minZ: pz+1.0, maxZ: pz+1.6 };
-  __sdfGame.spawnCrowd('zombie', 1, { region });
-  const z = __sdfGame.zombies().find(z => !ids.has(z.id));
-  __sdfGame.setHullExitBound(true);
-  window.__nearId = z.id;
-})();`;
-
-for (const scene of ['crowd', 'solo']) {
-  const { send, evaluate } = await connectGame({ vite, cdp });
-  const url = `http://localhost:${vite}/sdf-game.html?frozen=1&seed=12345${control ? '' : '&samplingprobe=1'}`;
-  console.log('Staging', scene, url);
-  await bootCloseupPage({ send, evaluate, url });
-  await waitForLoader(evaluate, { fail: failHard });
-  for (let i = 0; i < 240; i++) {
-    const status = await evaluate('__sdfGame.warmBackground().crowd');
-    if (status === 'ready') break;
-    if (status === 'failed' || i === 239) failHard('crowd warmup ' + status);
-    await sleep(1000);
-  }
-  await evaluate('__sdfGame.setLoopRunning(false)');
-  await applyShipDefaults(evaluate);
+const work = !control && process.env.WOUND_WORK === '1';
+const passes = [13,23,...WORK_MODES,69];
+const ticks = mode => mode === 23 ? 6 : 2;
+const matrix = process.env.WOUND_MATRIX === '1';
+const scenes = [['crowd',['clean','heavy',...(matrix ? ['motion'] : [])]], ['solo',['clean','heavy']]];
+if (matrix) scenes.push(['crowd',['light'],1,1], ['crowd',['concentrated'],12,1], ['crowd',['spread'],2,6],
+  ['crowd',['tight','tight-motion'],70,6,'woundgrid=0.5']);
+for (const [scene,states,count,bodies,query] of scenes) {
+  const probe = control ? '' : work ? 'samplingprobe=1&woundwork=1' : 'samplingprobe=1';
+  const evaluate = await stage(scene, [probe,query].filter(Boolean).join('&'));
   const meta = {};
-  await evaluate(`__sdfGame.setFieldStyle('off'); __sdfGame.setDemoHold(true);
-    __sdfGame.setLightClockFrozen(true); __sdfGame.setLightTime(0);
-    __sdfGame.setProbeBlend(1); __sdfGame.setProbeFall(1);
-    ${scene === 'crowd' ? setup : solo}
-    __sdfGame.step(4); 1`);
-  for (const state of ['clean', 'heavy']) {
+  for (const state of states) {
     const name = scene + '-' + state;
-    if (state === 'heavy') {
-      await evaluate(scene === 'crowd' ? damage : damage.replace('.slice(0, 6)', '.filter(z => z.id === window.__nearId)'), 300000);
-      meta.wounds = await evaluate('window.__mobWounds');
-      if (!meta.wounds?.listed.length || Math.min(...meta.wounds.listed) < 40) failHard('too few wounds');
-    }
+    const moving = state.endsWith('motion');
+    if (moving) {
+      await evaluate(`(() => {
+        const g=__sdfGame;
+        g.freeze(false);
+        for (let i=0;i<10;i++) {
+          for (const id of window.__woundIds) g.poseSwing(id,i/20,'R','hook');
+          g.step(1,1/60);
+        }
+        g.freeze(true);
+        return 1;
+      })()`);
+      meta.wounds = await evaluate('({...__mobWounds, listed:__woundIds.map(id=>__sdfGame.actorWounds(id).length)})');
+    } else if (state !== 'clean') meta.wounds = await damageScene(evaluate,scene,count,bodies);
     await evaluate(`(async () => {
       (await import('/src/lab/sdf-zombie/webgpu/sim-clock.ts')).resetSimClock();
       __sdfGame.step(12); await __sdfGame.resolveGpu();
@@ -65,6 +48,7 @@ for (const scene of ['crowd', 'solo']) {
     const bytes = Buffer.from(target.rgba32f, 'base64');
     if (target.w !== 400 || target.h !== 300 || bytes.length !== 1920000 || !bytes.some(x => x)) failHard('invalid target');
     meta.sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (matrix && control) writeFileSync(join(out,name+'-control.bin'),bytes);
     if (!control) {
       Object.assign(meta, await evaluate(`(async () => {
         const m = await import('/src/lab/sdf-zombie/webgpu/march-compute.ts');
@@ -82,10 +66,10 @@ for (const scene of ['crowd', 'solo']) {
     // Read the existing debug modes separately, only AFTER freezing the reference and the mask.
     // Even frame steps keep the same jitter phase. The report checks the per-pixel alignment.
     if (!control) {
-      for (const mode of [13, 23]) {
+      for (const mode of work ? passes : [13,23]) {
         const data = await evaluate(`(async () => {
           __sdfGame.setMarchDebugMode(${mode});
-          __sdfGame.step(${mode === 13 ? 2 : 6});
+          __sdfGame.step(${ticks(mode)});
           await __sdfGame.resolveGpu();
           const m = await import('/src/lab/sdf-zombie/webgpu/march-compute.ts');
           const { pixels } = await m.readSamplingProbe('zombie@1');
@@ -95,8 +79,15 @@ for (const scene of ['crowd', 'solo']) {
       }
       await evaluate('__sdfGame.setMarchDebugMode(0)');
     }
+    if (control && matrix && scene==='crowd' && (moving || state==='heavy' || state==='tight')) {
+      // Advance exactly as many frozen ticks as the diagnostics before the next pose.
+      const frames=moving ? 60 : passes.reduce((n,m)=>n+ticks(m),0);
+      const profile=await profileWounds(evaluate, moving, frames);
+      writeFileSync(join(out, name+'-cpu.json'),JSON.stringify(profile));
+    }
     console.log(name, meta);
     writeFileSync(join(out, name + (control ? '-control' : '') + '.json'), JSON.stringify(meta));
   }
+  await evaluate.close();
 }
 process.exit(0);
