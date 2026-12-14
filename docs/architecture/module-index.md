@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 30 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: feature modules](#game-feature-modules) | 94 | Gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 95 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 9 | Blood views, the goo layer, impact splashes. |
@@ -57,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 72 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 74 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -421,6 +421,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-player.ts` — First-person player for sdf-game.html: pointer-look state, WASD intent, gravity, and CAPSULE-vs-AABB collision against the level's collider list.
 - `webgpu/game-probe-weight.ts` — Clamped setter for the global probe-lighting weight on the game context.
 - `webgpu/game-render-controls.ts` — Render helpers: SDF scale and adaptive scaling, fisheye and viewmodel FOV, actor culling, bone cull modes and the trained upscale.
+- `webgpu/game-reprojection.ts` — Alternates full scene renders with camera-only presents in the live FPS loop.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
 - `webgpu/game-sector-light.ts` — SECTOR LIGHT AND GLOW at runtime (spec 2026-10-24 §7–§8): owns the per-sector level uniform array the sector meshes read, refreshes it every tick…
 - `webgpu/game-sector-mesh.ts` — SECTOR LEVEL MESHES (spec 2026-10-24-doom-sector-levels-design.md §6.4): floors, ceilings and walls from sector-geometry.ts, merged into one mesh per…
@@ -734,6 +735,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/normal-gradient.wgsl.ts` — WGSL for the analytic normal gradient (probe, wounds, bones and body functions) and the builders that wrap it as three wgslFn nodes.
 - `webgpu/occluder-hull.ts` — A conservative INNER hull of the bodies, rasterised so the march can stop early where something solid already covers the ray.
 - `webgpu/prewarm-order.ts` — WARM ORDER for the level pre-warm (game-level-prewarm.ts): of the meshes still to warm, the one whose bounding sphere is nearest the player goes…
+- `webgpu/reprojection.ts` — Chooses the live presentation rate and rejects stale camera history for the opt-in rotation pass.
+- `webgpu/reprojection.wgsl.ts` — Maps the latest camera direction into the last shaded post-AA source before the final canvas blit.
 - `webgpu/rocket-light.ts` — ROCKET LIGHT: a volley rocket (the tallow, rocket-view.ts) lights the level as it flies (owner, 2026-11-16: "make the rockets light the level as they…
 - `webgpu/rocket-view.ts` — ROCKET VIEW: how the tallow's volley shot draws (owner, 2026-11-15).
 - `webgpu/screen-emergence.wgsl.ts` — THE SCREEN EMERGENCE's march and shading (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 4; plan Task 6, round…

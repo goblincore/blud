@@ -78,6 +78,7 @@ import { createSegmentMeshRenderer } from './skeleton-spike/mesh-renderer';
 import { resolveOrganMode, resolveSkeletonMode } from './skeleton-spike/selector';
 import { SegmentVolumeCache, buildSegmentAtlas, boneSegmentKeyMap } from './skeleton-spike/volume';
 import { SegmentVolumeBinding, createSegmentAtlasTexture } from './skeleton-spike/volume-gpu';
+import { installReprojection } from './game-reprojection';
 import { createPostAa } from './post-aa';
 import { type VhsPreset, type VhsTerms } from './post-vhs';
 import { type SscsTerms } from './post-sscs';
@@ -6090,6 +6091,7 @@ async function main() {
   // Everything the draw callback reads now exists — let frames draw. See the
   // boot-frame gate's note at setDrawFn.
   ctx.boot.drawReady = true;
+  installReprojection(ctx);
   (window as unknown as { __sdfGame: unknown }).__sdfGame = mergeSeams(
     // mergeSeams, NOT an object spread of the factories: a spread reads every getter
     // once and copies the value, which froze 95 seam getters at their boot
