@@ -22,6 +22,7 @@ import { rngStreams } from './rng';
 import { type WoundTuningValues } from './wound-panel';
 import { type ZombieGpuView } from './zombie-gpu';
 import { createImpactSplashLayer } from './impact-splash';
+import { BLOOD_SHEET_BURSTS, loadBloodSheets } from './blood-sheet-view';
 
 export function faceFor(ctx: GameContext, name: string) {
   const hit = ctx.vfx.faceCache.get(name);
@@ -119,14 +120,26 @@ export function ensureImpactSplashLayer(ctx: GameContext): void {
   if (ctx.panels.impactSplashLayer) return;
   const v = ctx.world.actors[0]?.view;
   if (!v) return;
+  // The 128 px atlases are the default (owner, 2026-12-08: no visible loss, a quarter of the memory; they carry
+  // the multi-angle side views, scripts/blood-sheet-downscale.py). ?sheetres=256 loads the full-size single-angle
+  // set. The shed files are resolution-free (cells), so they load from the usual place.
+  const sheetRes = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sheetres') : null;
+  const sheetBase = sheetRes === '256' ? '/assets/lab/blood-sheets' : '/assets/lab/blood-sheets/128';
   ctx.panels.impactSplashLayer = createImpactSplashLayer({
+    bursts: BLOOD_SHEET_BURSTS,
+    sheetLoad: (name) => loadBloodSheets(name, sheetBase),
     rig: {
       lightDir: v.uniforms.lightDir,
       keyColor: v.uniforms.keyColor,
       lightCfg: v.uniforms.lightCfg,
     },
   });
-  ctx.boot.handle.scene.add(ctx.panels.impactSplashLayer.object);
+  // AFTER THE FLESH (2026-12-08): the bodies are composited over the polygonal scene, and the splash writes no
+  // depth, so in the main scene every splash pixel a body covers was painted over by the body whatever its own
+  // depth: the baked burst went "behind the body". The SDF layer's late scene draws after the composite and
+  // depth-tests against the flesh, so a burst in front of the body is drawn in front. Every splash material is
+  // unlit (the rig is uniforms), which the late scene requires. No SDF layer (legacy rendering): the main scene.
+  (ctx.render.sdfLayer?.lateScene ?? ctx.boot.handle.scene).add(ctx.panels.impactSplashLayer.object);
 }
 
 export const TRAIL_STREAM_BASE = 0x40000000;

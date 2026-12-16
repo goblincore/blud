@@ -12,6 +12,8 @@
 import * as THREE from 'three/webgpu';
 import { impactSplashProfiles, resolveImpactSplashProfile, type ImpactSplashProfile } from './impact-splash-profiles';
 import { createImpactSplashSprites } from './impact-splash-sprites';
+import { createBloodSheetView, loadBloodSheetShed, loadBloodSheets, type BloodSheetLoader, type BloodSheetShedLoader, type BloodSheetView } from './blood-sheet-view';
+import { BLOOD_SHEET_TUNING, buildBloodSheetLandings, sheetBurstIndex, sheetFallDrop, type BloodSheetEventIn, type BloodSheetLanding, type BloodSheetShed } from '../blood-sheet-cards';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   attribute, cameraPosition, clamp, cos, dot, faceDirection, float, linearDepth, max,
@@ -19,6 +21,9 @@ import {
   smoothstep, uniform, uv as surfaceUv, vec3, vec4,
 } from 'three/tsl';
 import { softParticleFade } from './soft-fade';
+import { createImpactMistView, type ImpactMistView } from './impact-mist-view';
+import type { ImpactMistEventIn } from '../impact-mist';
+import type { BloodMixSplashLayers } from '../blood-mix';
 import { basisFromAxis } from '../vec';
 import type { Vec3 } from '../types';
 
@@ -182,6 +187,12 @@ export interface ImpactSplashEvent {
   readonly seed: number;
   readonly lifetime: number;
   readonly profile?: ImpactSplashProfile;
+  /** World height of the floor under the hit, if the caller knows one. Only the baked sheets read it: they
+   *  fall onto it and land (see ImpactSplashLayer.sheetLandings). */
+  readonly floorY?: number;
+  /** Which of the layer's parts this event plays, for a host mixing blood looks (blood-mix.ts). Absent: all
+   *  of them as the sprite mode says, and no mist cloud, exactly as before the key existed. */
+  readonly layers?: BloodMixSplashLayers;
   time: number;
 }
 
@@ -282,6 +293,10 @@ export interface ImpactSplashEventOptions {
    *  event (step returns false, the frame is null). */
   lifetime?: number;
   profile?: Partial<ImpactSplashProfile>;
+  /** World height of the floor under the hit. Absent or non-finite: none (the default). */
+  floorY?: number;
+  /** A mix recipe's part for this layer (bloodMixSplashLayers). Absent: the event is what it always was. */
+  layers?: BloodMixSplashLayers;
 }
 
 export function createImpactSplashEvent(
@@ -295,7 +310,10 @@ export function createImpactSplashEvent(
   const lifetime = (typeof requested === 'number' && Number.isFinite(requested))
     ? Math.max(0, requested)
     : IMPACT_SPLASH_TUNING.lifetimeSec;
-  return { origin, direction, seed: seed | 0, lifetime, time: 0, profile: resolveImpactSplashProfile(options.profile ?? impactSplashProfiles.slug) };
+  const ev: ImpactSplashEvent = { origin, direction, seed: seed | 0, lifetime, time: 0, profile: resolveImpactSplashProfile(options.profile ?? impactSplashProfiles.slug) };
+  // the key exists only when a floor was given, so an event without one is exactly what it always was
+  const floored: ImpactSplashEvent = typeof options.floorY === 'number' && Number.isFinite(options.floorY) ? { ...ev, floorY: options.floorY } : ev;
+  return options.layers ? { ...floored, layers: { ...options.layers } } : floored;
 }
 
 /** Advance one event; returns false once it is at/over its lifetime (the
@@ -931,6 +949,8 @@ function buildWetShade(
   return { rgb, alpha };
 }
 
+export type ImpactSplashSpriteMode = 'procedural' | 'sheets';
+
 export interface ImpactSplashLayer {
   /** Add to the scene. A Group holding the burst geometry and the droplets. */
   readonly object: THREE.Object3D;
@@ -938,6 +958,8 @@ export interface ImpactSplashLayer {
   readonly eventCount: number;
   readonly vertexCount: number;
   readonly dropletCount: number;
+  /** Mist-cloud puffs drawn by the last sync (impact-mist.ts): 0 unless an event's `layers.mist` is above 0. */
+  readonly mistPuffCount: number;
   /** The burst material, exposed so a test/QA can pin the alpha plumbing
    *  (opacityNode + alphaTest) without a GPU. */
   readonly sheetMaterial: MeshBasicNodeMaterial;
@@ -957,6 +979,33 @@ export interface ImpactSplashLayer {
    *  meeting the floor/body ends in a gradient instead of a straight cut.
    *  0 (the default) is fully inert, i.e. today's look. */
   setSoftFade(metres: number): void;
+  /** Which big shapes an event draws: the procedural sprite cards (the default), or baked blood sheets
+   *  (blood-sheet-view.ts). The sheet view, its material and its atlases are created on the first switch to
+   *  'sheets', never before. The small droplets and the mist are drawn in both modes; in 'sheets' mode
+   *  they fall with the sheet (sheetFallDrop) and stop at the event's floor. */
+  readonly spriteMode: ImpactSplashSpriteMode;
+  setSpriteMode(mode: ImpactSplashSpriteMode): void;
+  /** The baked sheets' camera slide in metres (BLOOD_SHEET_TUNING.camSlide; 0 = off): each card is drawn the
+   *  same on screen but nearer, so a sideways burst is not cut by the near half of the body. Clamped 0..1. */
+  readonly sheetCamSlide: number;
+  setSheetCamSlide(metres: number): void;
+  /** The baked sheets' atlases are loaded, so 'sheets' mode draws cards. False before the first switch to
+   *  'sheets' (no view yet), while loading, and after a failed load. */
+  readonly sheetsReady: boolean;
+  /** The atlas load failed (logged once by the view; not retried), so 'sheets' mode draws no big shapes.
+   *  False before the first switch to 'sheets' and while loading. */
+  readonly sheetsFailed: boolean;
+  /** Where the baked sheets of the live events have met their floor SO FAR: one mark (a blood-sim Splat plus
+   *  the time it landed, seconds after its hit) per piece of every live event that was emitted with a
+   *  `floorY` and whose own clock has reached that piece's landing. Stateless: it is recomputed from each
+   *  event's current `time`, so it is right whether events are stepped or their time is set by hand, and
+   *  scrubbing back takes marks away. Empty outside 'sheets' mode, and until the atlases and the shed file
+   *  (impact-shed.json) have loaded; a missing shed file only means no landings. An event's marks leave
+   *  this list when the event dies, so a host that keeps marks copies them out (see sheetLandingsOf). */
+  sheetLandings(): readonly BloodSheetLanding[];
+  /** EVERY landing one event will make, earliest first, whatever its clock says: for a host that schedules
+   *  its own stains at emit time. Empty under the same conditions as sheetLandings. */
+  sheetLandingsOf(ev: ImpactSplashEvent): readonly BloodSheetLanding[];
   setVisible(v: boolean): void;
   dispose(): void;
 }
@@ -976,7 +1025,12 @@ function defaultRig(): ImpactSplashLightRig {
  * (`IMPACT_SPLASH_MAX_EVENTS` x `impactSplashMaxVerticesPerEvent()`) and only
  * the drawn range changes, so emitting cannot grow memory.
  */
-export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } = {}): ImpactSplashLayer {
+export function createImpactSplashLayer(options: {
+  rig?: ImpactSplashLightRig; sheetLoad?: BloodSheetLoader; shedLoad?: BloodSheetShedLoader;
+  /** The baked bursts an event may play (public/assets/lab/blood-sheets/<name>-*): default just 'impact'. The
+   *  game passes BLOOD_SHEET_BURSTS. Loaders are called with each name. */
+  bursts?: readonly string[];
+} = {}): ImpactSplashLayer {
   const rig = options.rig ?? defaultRig();
 
   // SOFT-PARTICLE DEPTH FADE (soft-fade.ts). One uniform for every translucent
@@ -1127,8 +1181,49 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
   mist.renderOrder = 3;
 
   const sprites = createImpactSplashSprites(rig, depthFade);
+  sprites.object.name = 'splash-sprites';
   const group = new THREE.Group();
   group.add(sprites.object);
+  let spriteMode: ImpactSplashSpriteMode = 'procedural';
+  // One view per baked burst (options.bursts; default the one 'impact'). Each event plays ONE of them, picked
+  // by its seed among those that have not failed to load (sheetBurstIndex), so variants break up repeats.
+  // `shed` is that burst's piece paths, loaded with its atlases on the first switch to 'sheets'. Null while
+  // loading and if it failed: the burst still draws, it just leaves no landings.
+  interface SheetBurst { name: string; view: BloodSheetView; shed: BloodSheetShed | null; events: BloodSheetEventIn[] }
+  const burstNames = options.bursts && options.bursts.length > 0 ? [...options.bursts] : ['impact'];
+  let bursts: SheetBurst[] | null = null;
+  let sheetCamSlide = BLOOD_SHEET_TUNING.camSlide;
+  const burstOf = (seed: number): SheetBurst | null => {
+    if (!bursts) return null;
+    const live = bursts.filter(b => !b.view.failed);
+    return live.length > 0 ? live[sheetBurstIndex(seed, live.length)]! : null;
+  };
+  const landingCache = new WeakMap<ImpactSplashEvent, readonly BloodSheetLanding[]>();
+  const NO_LANDINGS: readonly BloodSheetLanding[] = [];
+  const sheetEventOf = (ev: ImpactSplashEvent): BloodSheetEventIn => ({
+    origin: ev.origin, direction: ev.direction, seed: ev.seed, time: ev.time, lifetime: ev.lifetime,
+    scale: (ev.profile?.scale ?? 1) * (ev.layers?.sheetScale ?? 1), opacity: ev.profile?.opacity ?? 1,
+    heavy: ev.layers ? ev.layers.sheets === 'heavy' : ev.profile?.style === 'explosion',
+    ...(ev.floorY !== undefined ? { floorY: ev.floorY } : {}),
+  });
+  function sheetLandingsOf(ev: ImpactSplashEvent): readonly BloodSheetLanding[] {
+    const b = burstOf(ev.seed);
+    const meta = b?.view.sideMeta, shed = b?.shed;
+    if (spriteMode !== 'sheets' || !shed || !meta || ev.floorY === undefined) return NO_LANDINGS;
+    if (ev.layers && (!ev.layers.marks || ev.layers.sheets === 'off')) return NO_LANDINGS;
+    let all = landingCache.get(ev);
+    // an event's landings depend on nothing that changes over its life (its time is not read)
+    if (!all) { all = buildBloodSheetLandings(sheetEventOf(ev), shed, meta); landingCache.set(ev, all); }
+    return all;
+  }
+  function sheetLandings(): readonly BloodSheetLanding[] {
+    const out: BloodSheetLanding[] = [];
+    for (const ev of events) for (const l of sheetLandingsOf(ev)) if (l.time <= ev.time) out.push(l);
+    return out;
+  }
+  const NO_EVENTS: readonly ImpactSplashEvent[] = [];
+  let mistCloud: ImpactMistView | null = null;
+  const mistEvents: ImpactMistEventIn[] = [];
   sheet.visible = false;
   membranes.visible = false;
   group.add(sheet);
@@ -1162,7 +1257,29 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
   function clear(): void { events.length = 0; }
 
   function sync(_camera: THREE.Camera): void {
-    sprites.sync(events, _camera);
+    sprites.object.visible = spriteMode === 'procedural';
+    sprites.sync(spriteMode === 'procedural' ? events : NO_EVENTS, _camera);
+    if (bursts) {
+      for (const b of bursts) { b.view.object.visible = spriteMode === 'sheets'; b.events.length = 0; }
+      if (spriteMode === 'sheets') {
+        // `events` is oldest first (emit appends, the cap shifts the front, step splices in place), which
+        // is the order buildBloodSheetCards assumes when it keeps the newest over its cap.
+        for (const ev of events) if (ev.layers?.sheets !== 'off') burstOf(ev.seed)?.events.push(sheetEventOf(ev));
+        for (const b of bursts) b.view.sync(b.events, _camera, { camSlide: sheetCamSlide });
+      }
+    }
+    // The mist cloud (impact-mist.ts): only events that ask for one have it, and the view is made by the first.
+    mistEvents.length = 0;
+    for (const ev of events) {
+      const strength = ev.layers?.mist ?? 0;
+      if (strength > 0) mistEvents.push({ origin: ev.origin, direction: ev.direction, seed: ev.seed, time: ev.time, strength });
+    }
+    if (mistEvents.length > 0 && !mistCloud) {
+      mistCloud = createImpactMistView(rig);
+      mistCloud.object.name = 'impact-mist';
+      group.add(mistCloud.object);
+    }
+    mistCloud?.sync(mistEvents, _camera);
     const pos = posAttr.array as Float32Array;
     const nrm = nrmAttr.array as Float32Array;
     const tan = tanAttr.array as Float32Array;
@@ -1210,12 +1327,19 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
       // Droplets into the instance matrices. The loop bound is the BUFFER
       // capacity, never `droplets.count` (the previous frame's draw count,
       // which may be smaller and would silently drop this frame's droplets).
-      const dCount = Math.min(frame.dropletCount, (ev.profile?.count ?? 32) * 2, IMPACT_SPLASH_MAX_DROPLETS);
+      const dCount = ev.layers?.droplets === false ? 0 : Math.min(frame.dropletCount, (ev.profile?.count ?? 32) * 2, IMPACT_SPLASH_MAX_DROPLETS);
+      const sheetFall = spriteMode === 'sheets' ? sheetFallDrop(ev.time) : 0;
       for (let k = 0; k < dCount && dOff < droplets.instanceMatrix.count; k++) {
         const o = k * IMPACT_SPLASH_DROPLET_STRIDE;
         p.set(frame.droplets[o]!, frame.droplets[o + 1]!, frame.droplets[o + 2]!);
         const effectScale = ev.profile?.scale ?? 1;
         p.set(ev.origin[0] + (p.x - ev.origin[0]) * effectScale, ev.origin[1] + (p.y - ev.origin[1]) * effectScale, ev.origin[2] + (p.z - ev.origin[2]) * effectScale);
+        // With the baked sheets the whole burst is in free fall, so its small droplets and mist fall with it
+        // (they would otherwise hang at the wound after the sheet has landed) and end at the event's floor.
+        if (sheetFall > 0) {
+          p.y -= sheetFall;
+          if (ev.floorY !== undefined && p.y <= ev.floorY) continue;
+        }
         const sz = frame.droplets[o + 3]! * Math.sqrt(effectScale);
         vel.set(frame.droplets[o + 4]!, frame.droplets[o + 5]!, frame.droplets[o + 6]!);
         const speed = vel.length();
@@ -1264,6 +1388,7 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
     get eventCount() { return events.length; },
     get vertexCount() { return lastVertexCount; },
     get dropletCount() { return droplets.count; },
+    get mistPuffCount() { return mistCloud?.puffCount ?? 0; },
     get sheetMaterial() { return sheetMaterial; },
     emit,
     step,
@@ -1274,8 +1399,37 @@ export function createImpactSplashLayer(options: { rig?: ImpactSplashLightRig } 
       // divide-by-zero, and a huge one would erase the burst.
       uSoftFade.value = Number.isFinite(metres) ? Math.max(0, Math.min(4, metres)) : 0;
     },
+    get spriteMode() { return spriteMode; },
+    get sheetCamSlide() { return sheetCamSlide; },
+    setSheetCamSlide(metres: number) {
+      sheetCamSlide = Number.isFinite(metres) ? Math.max(0, Math.min(1, metres)) : BLOOD_SHEET_TUNING.camSlide;
+    },
+    setSpriteMode(mode: ImpactSplashSpriteMode) {
+      spriteMode = mode === 'sheets' ? 'sheets' : 'procedural';
+      if (spriteMode === 'sheets' && !bursts) {
+        bursts = burstNames.map((name, i): SheetBurst => {
+          const view = createBloodSheetView(rig, depthFade, () => (options.sheetLoad ?? loadBloodSheets)(name));
+          // the first keeps the name the tests and the lab look for
+          view.object.name = i === 0 ? 'blood-sheets' : `blood-sheets-${name}`;
+          group.add(view.object);
+          const b: SheetBurst = { name, view, shed: null, events: [] };
+          let loading: Promise<BloodSheetShed>;
+          try { loading = Promise.resolve((options.shedLoad ?? loadBloodSheetShed)(name)); } catch (err) { loading = Promise.reject(err); }
+          loading.then((s) => { b.shed = s; }).catch((err: unknown) => {
+            console.warn(`blood sheets: no shed file for ${name}; it will leave no landings`, err);
+          });
+          return b;
+        });
+      }
+    },
+    sheetLandings,
+    sheetLandingsOf,
+    get sheetsReady() { return bursts?.some(b => b.view.ready) ?? false; },
+    get sheetsFailed() { return bursts?.every(b => b.view.failed) ?? false; },
     setVisible(v: boolean) { group.visible = v; },
     dispose() {
+      for (const b of bursts ?? []) b.view.dispose();
+      mistCloud?.dispose();
       sprites.dispose();
       geometry.dispose();
       membraneGeometry.dispose();

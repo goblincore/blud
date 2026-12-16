@@ -2,6 +2,77 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Blood paint: baked floor blood — 2026-12-09
+
+Owner's direction: hits leave spatter that stays for the whole level. Floor landings are baked once into
+world-space paint tiles (0.5 m, 128 px, 8-bit RG `DataArrayTexture` that grows) instead of being geometry drawn every
+frame, so nothing has to be capped and dropped. Spec
+[`2026-12-09-blood-paint-design.md`](../superpowers/specs/2026-12-09-blood-paint-design.md) (final state: its
+"Revision 2026-12-10" section), plan [`2026-12-09-blood-paint-phase-a.md`](../superpowers/plans/2026-12-09-blood-paint-phase-a.md),
+[notes and captures](../dev-notes/2026-12-09-blood-paint/NOTES.md). Branch `claude/blood-decals-rework`.
+
+- [x] **Phase A, the arena floor: done, look accepted by the owner (2026-12-11).** The first look (small rosettes,
+  one drop in five, drying to matte) lost to the old stains, so revision 1 bakes the old stain look: the old `sbMask`
+  ported to TypeScript and rasterised into a 32-sprite bank, the old sizes (15 to 35 cm, every drop stamps, the old
+  smear rule), the old wet colour and finish, and **nothing dries**, on floors or on walls (the old stains' clock
+  drying and crack striation are off; `'dry'` stays as a dev look). After the review: coverage `R / 0.55` (the smear
+  halo stays translucent), the world-aligned waves removed (they tiled), `warmPaint()` at precompile (the first-stamp
+  hitch went from 5 to 19 ms to under 1 ms), and a stamp queue that keeps to 1 ms a frame but catches up past 48
+  queued, up to 4 ms. Final numbers (2026-12-11): worst stamp frame 0.4 to 1.0 ms; coverage 0.89x to 1.0x the old
+  stains; 60 s later identical; cold `drawOnce` median 274 ms. Flat, merged pools (one sheet where the old stains
+  layered) are accepted as they are. Walls and props keep the old geometry stains; ceilings are dropped.
+  `?bloodpaint=0` for the old stains everywhere, `?bloodpaintlayers=N` for the starting layers,
+  `__sdfGame.setBloodPaint(bool)`, `__sdfGame.bloodPaint()` for stats.
+- [ ] **Phase B: fading, reuse and the budget across a level.** At `maxTiles` (1,024, clamped to the device) phase A
+  drops new tiles and counts them; B fades the least recently painted tile and reuses its layer, plus a long-fight
+  test that fills the budget. Wall tiles (also listed under the spec's phase B) only if the old wall stains
+  stop being good enough.
+- [ ] Phase C, later: GPU compute stamping if CPU stamping shows in a real level; "other" surfaces and sector
+  levels (E1M1: floors at several heights, props, moving doors).
+- [ ] Next spec: pools that spread under dead bodies, painted into the same tiles.
+
+## Blood sheets: baked fluid flipbooks — 2026-12-07
+
+Owner's reference: viscous, ragged sheets of blood thrown into the air (the Gears of War series). Spec
+[`2026-12-07-blood-sheet-flipbooks-design.md`](../superpowers/specs/2026-12-07-blood-sheet-flipbooks-design.md), plan
+[`2026-12-07-blood-sheet-flipbooks.md`](../superpowers/plans/2026-12-07-blood-sheet-flipbooks.md),
+[notes and sheet](../dev-notes/2026-12-07-blood-sheets/NOTES.md).
+
+- [x] First slice, lab only: one baked `impact` burst played on a lit card, a sprite mode of the impact splash layer
+  (`/sdf-blood-compare.html`, sprites `Baked sheets`). Measured at 0.30 s: one connected piece (99 to 100% of the
+  blood, against 22 to 46% for the procedural sprites) with a torn outline, but small (0.66 to 0.83% of the frame; the
+  1.5% gate fails) and 0.43 ms dearer on the GPU than the procedural sprites at eight hits (1.39 against 0.96 ms; that
+  gate fails too). No strings or ropes, an even bright red, and a doubled pair at three-quarter view.
+- [ ] **Owner's call on the look.** Then, each on his word: the game switch
+  (`__sdfGame.setImpactSplash({ sprites: 'sheets' })`), a `fountain` burst for stumps, a `fling` burst.
+- [ ] Open before the game switch: card size (`BLOOD_SHEET_TUNING.sizeMul`), the bake's missing fingers and tail, the
+  side/front cross-fade at three-quarter view, the shader's four samples where two would do, no mips.
+- [ ] Later specs: arcing ropes; stains where a sheet lands.
+- [x] **In the game behind a switch (2026-12-07), then ON BY DEFAULT and merged (2026-12-08, PR
+  goblincore/blud#150).** `npm run dev:blood` opens the arena as shipped; `?bloodmix=0` and `?surfaceblood=0` turn
+  the mix and the decals off; live: `__sdfGame.setBloodMix(true | false | 'pellet' | 'slug' | 'stump' |
+  'sheets-only' | {...})`, `bloodMixState()`, `setSurfaceBlood(bool)`. Each hit plays a recipe by hit kind
+  (`blood-mix-hit.ts`), the recipe's spray replaces that hit's usual gout, the burst falls to the floor and its
+  landings become blood decals (or floor splats with decals off), at most 3 / 8 / 16 per hit and 48 in flight.
+  Wiring in `webgpu/game-blood-mix.ts`.
+- [x] **Burst behind the body (2026-12-08): draw order, not depth.** The splash layer now draws in the SDF layer's
+  `lateScene` after the bodies are composited (`webgpu/game-wound-vfx.ts`), plus a small camera slide
+  (`?sheetslide=<m>`).
+- [x] **Variety (2026-12-08).** Four baked bursts (`impact`, `impact-b/c/d`, `BLOOD_SHEET_BURSTS`), one per hit by
+  seed, and per-hit rate, start offset, stretch and axis tilt (`variationOf`); the landings follow the same numbers.
+- [x] **Multi-angle and 128 px (2026-12-08).** Four side views per burst, picked by where the camera stands around
+  the burst (`burstFrame`, `sheetAngleOf`, cross-faded), packed into 128 px atlases (the default; `?sheetres=256`
+  for the old single-angle set). The front card turns with the burst frame, so marks land under the picture.
+  How to add a burst, the angle convention and the salts in use: the
+  [handoff](../dev-notes/2026-12-07-blood-sheets/HANDOFF.md) ("What will bite you next").
+- [x] **Decals: reworked as blood paint (2026-12-09..11).** Floor blood is now baked paint with the old stain look;
+  see [Blood paint](#blood-paint-baked-floor-blood--2026-12-09) above. Was: every droplet a stain at least ~17 cm,
+  one slug a flat red pool ~1.5 m across, popping in at full strength, the 192 cap full after about three hits.
+- [ ] Rigid fall: the burst drops as one picture, and an explosion's burst stays where the torso was.
+- [ ] Cost of the whole mix (rope burst, mist, four bursts, the angle cross-fade) never measured; use
+  `benchSplash`'s GPU pass time, not frame time.
+- [ ] Bake polish: knobbly first two frames, crowded root late on, no clear tail.
+
 ## Melt death in the game — 2026-11-14
 
 Branch `claude/melting-dying-animation-6cffdd`. The lab's zombie melt (X5.melt, 2026-09-03) checked, repaired and brought
