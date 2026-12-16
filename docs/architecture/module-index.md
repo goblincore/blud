@@ -392,7 +392,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-gib-pieces.ts` — Gib piece spawners: building one asset-mesh gib piece or one sprite gib piece and registering it with the game.
 - `webgpu/game-gib-spawn.ts` — Gib spawning and budgeting: scheduling gibs, retiring actors, carved pieces, the gib atlas loader and the per-frame gib piece budget.
 - `webgpu/game-gore-spread.ts` — GORE SPREAD in the game: a gun hit's gore queued to the next tick, and the boot warm that runs the first blood's code and draws once behind the…
-- `webgpu/game-graphics.ts` — Defines the live character sampling presets and independent camera reprojection setting.
+- `webgpu/game-graphics.ts` — Defines live character sampling, flesh shading and camera reprojection settings.
 - `webgpu/game-grenade-launcher.ts` — Single-shot launcher timing.
 - `webgpu/game-head-damage.ts` — THE MELEE HEAD DAMAGE LEAF, v2 (spec docs/superpowers/specs/2026-09-28-melee-head-damage-design.md §15; plan Task 17).
 - `webgpu/game-head-shot.ts` — THE HEAD-SHOT LEAF: what a gun round does to a zombie's head besides an ordinary wound (head-burst.ts headShotRule): a precise slug from close to…

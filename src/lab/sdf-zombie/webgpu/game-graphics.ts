@@ -1,17 +1,25 @@
 // src/lab/sdf-zombie/webgpu/game-graphics.ts
 //
-// Defines the live character sampling presets and independent camera reprojection setting.
+// Defines live character sampling, flesh shading and camera reprojection settings.
 export const SAMPLING_PRESETS = {
   original: 'Original',
   performance: 'Performance · Selective',
   quality: 'Quality · Hybrid',
 } as const;
 export type SamplingPreset = keyof typeof SAMPLING_PRESETS;
+export const FLESH_PRESETS = {
+  original: 'Original',
+  flesh: 'Flesh Shader',
+  corpse: 'Corpse Shader',
+} as const;
+export type FleshPreset = keyof typeof FLESH_PRESETS;
 export interface GraphicsSettings {
+  flesh: FleshPreset;
   sampling: SamplingPreset;
   reproject: boolean;
 }
 export interface GraphicsControls {
+  readonly liveFlesh: boolean;
   read(): GraphicsSettings;
   change(next: GraphicsSettings): void;
   available(): boolean;
@@ -32,7 +40,9 @@ export const GAME_GRAPHICS = supportsGraphicsMenu(globalThis.location?.pathname 
 export function graphicsSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
   const sampling = q.get('sampling');
+  const shader = q.get('fleshshader');
   return {
+    flesh: shader === 'corpse' ? 'corpse' : shader === null || shader === '0' ? 'original' : 'flesh',
     sampling: sampling === 'performance' || sampling === 'quality' ? sampling : 'original',
     reproject: q.get('reproject') === '60',
   };
@@ -43,6 +53,8 @@ export function graphicsUrl(href: string, settings: GraphicsSettings): string {
   const url = new URL(href);
   if (settings.sampling === 'original') url.searchParams.delete('sampling');
   else url.searchParams.set('sampling', settings.sampling);
+  if (settings.flesh === 'original') url.searchParams.delete('fleshshader');
+  else url.searchParams.set('fleshshader', settings.flesh === 'corpse' ? 'corpse' : '1');
   if (settings.reproject) url.searchParams.set('reproject', '60');
   else url.searchParams.delete('reproject');
   return url.href;

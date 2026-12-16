@@ -31,6 +31,8 @@
 //                                         shading: all three from one boot, for a comparison
 //   ?fleshshader=corpse                   the plain shader with THE CORPSE SKIN (paler, greyer, matte skin on every
 //                                         body); mode 55 is the plain shader without it
+import { GAME_GRAPHICS, graphicsSettings } from '../game-graphics';
+
 /** The networks the game can compile, each named for the teacher that taught it: 'flesh' is the first (skin, fat,
  *  muscle, blood); the others are the nightmare teachers of 2026-11-30 (docs/dev-notes/2026-11-28-flesh-reference-still/
  *  net_looks.py). Their weights are in body/blocks/light/flesh-nets.ts. */
@@ -59,12 +61,17 @@ export const FLESH_NET_LOOK: FleshNetLook | null = (() => {
 
 export const FLESH_NET: boolean = FLESH_NET_LOOK !== null;
 
+// The forward game compiles both hand-written looks for live selection.
+// Neural comparisons and labs retain their original URL-specific shaders.
+export const LIVE_FLESH = GAME_GRAPHICS && !FLESH_NET
+  && new URLSearchParams(globalThis.location?.search ?? '').get('renderer') !== 'deferred';
+export const FLESH_MODE_PARAM = LIVE_FLESH ? '\n  fleshMode: f32,' : '';
+
 export function fleshShaderOn(search: string): boolean {
-  const v = new URLSearchParams(search).get('fleshshader');
-  return v !== null && v !== '0';
+  return graphicsSettings(search).flesh !== 'original';
 }
 
-export const FLESH_SHADER: boolean = (() => {
+export const FLESH_SHADER: boolean = LIVE_FLESH || (() => {
   try {
     return fleshShaderOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {
@@ -77,10 +84,10 @@ export const FLESH_SHADER: boolean = (() => {
  *  working from each body's own colour (flesh-shader.wgsl.ts). March debug mode 55 is then the plain shader without
  *  it, for an A/B in one boot. */
 export function fleshShaderCorpseOn(search: string): boolean {
-  return new URLSearchParams(search).get('fleshshader') === 'corpse';
+  return graphicsSettings(search).flesh === 'corpse';
 }
 
-export const FLESH_SHADER_CORPSE: boolean = (() => {
+export const FLESH_SHADER_CORPSE: boolean = LIVE_FLESH || (() => {
   try {
     return fleshShaderCorpseOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {

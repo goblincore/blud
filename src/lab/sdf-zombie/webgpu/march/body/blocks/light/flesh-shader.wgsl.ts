@@ -21,7 +21,8 @@
 // green goblin: the skin's colour is pulled toward its own grey, tinted sallow, blotched livid on the network's own
 // mottle pattern, and its highlight, rim and scatter are mostly taken away. Open flesh and blood are left alone.
 // With it compiled in, march debug mode 55 is the plain shader without it.
-import { FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
+import { FLESH_NET_FEATURES } from './flesh-net.wgsl';
+import { FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE, LIVE_FLESH } from '../../../flesh-net-flag';
 
 /** The values the look is tuned with. Colours are linear. */
 export const FLESH_SHADER_TUNE = {
@@ -75,7 +76,7 @@ const ON = FLESH_NET ? (FLESH_SHADER_CORPSE ? `(${mode(50)} || ${mode(55)})` : m
 
 const CORPSE_SKIN = !FLESH_SHADER_CORPSE ? '' : /* wgsl */ `
     // THE CORPSE SKIN: whole skin only (not the open flesh, not char), from the body's own colour.
-    if (!${mode(55)}) {
+    if (${LIVE_FLESH ? 'fleshMode > 1.5 && ' : ''}!${mode(55)}) {
       fshSkin = (1.0 - max(smoothstep(0.01, 0.05, fshDrn), smoothstep(0.33, 0.42, wm))) * (1.0 - cm);
       let fshGrey = dot(fshA, vec3<f32>(0.2126, 0.7152, 0.0722));
       var fshDead = mix(fshA, vec3<f32>(fshGrey), ${f(T.corpseGrey)}) * ${v3(T.corpseTint)};
@@ -87,13 +88,17 @@ const CORPSE_SKIN = !FLESH_SHADER_CORPSE ? '' : /* wgsl */ `
       fshSkin = fshSkin * nfGate;
     }`;
 
-export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : /* wgsl */ `
+// Keep the expensive wound-list scan and material noise inside a uniform
+// branch. Only the liquid normal needs to survive into the later lighting pass.
+const coatNormal = LIVE_FLESH ? 'fshNormal' : 'nfNc';
+const surfaceState = /* wgsl */ `
   // THE PLAIN FLESH SHADER (flesh-shader.wgsl.ts): the wound look on the albedo, by hand.
   let fshOn = ${ON};
   var fshCoat = 0.0;
   var fshBld = 0.0;
   var fshOcc = 1.0;${FLESH_SHADER_CORPSE ? '\n  var fshSkin = 0.0;' : ''}
-  if (fshOn && nfGate > 0.0) {
+`;
+const surfaceMaterial = /* wgsl */ `  if (fshOn && nfGate > 0.0) {
     // Layers by how deep the crater has dug: torn raw skin at its lip, a band of fat, then muscle.
     let fshDrn = nfDepth + nfGrain * 0.03 + nfFine * 0.02;
     let fshRaw = max(smoothstep(0.01, 0.05, fshDrn), smoothstep(0.33, 0.42, wm + nfFine * 0.04) * 0.8);
@@ -118,6 +123,17 @@ export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : /* wgsl */ `
     fshOcc = mix(1.0, ${f(T.cavityFloor)}, smoothstep(${f(T.cavityFrom)}, 1.0, nfDepth) * (1.0 - fshBld) * nfGate);
   }
 `;
+export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : !LIVE_FLESH
+  ? surfaceState + surfaceMaterial
+  : /* wgsl */ `${surfaceState}
+  var fshNormal = n;
+  if (fleshMode > 0.5 && fshOn) {${FLESH_NET_FEATURES}
+    fshNormal = nfNc;
+${surfaceMaterial}  }
+`;
+
+// Static comparisons also use these inputs when only the neural shader is enabled.
+export const FLESH_POST_HIT = (LIVE_FLESH ? '' : FLESH_NET_FEATURES) + FLESH_SHADER_SURFACE;
 
 export const FLESH_SHADER_COMPOSE = !FLESH_SHADER ? '' : /* wgsl */ `
   // THE PLAIN FLESH SHADER's wet coat (flesh-shader.wgsl.ts), on the liquid's own normal (nfNc): a soft highlight and
@@ -130,8 +146,8 @@ export const FLESH_SHADER_COMPOSE = !FLESH_SHADER ? '' : /* wgsl */ `
   if (fshCoat > 0.0) {
     // Under blood the skin's own highlight, rim and scatter are covered: what is left of the sum above is its diffuse.
     fleshLit = mix(fleshLit, albedo * (amb + flashDirect + diff * wShadow * lvl * keyI * keyC + listDiff) * ao, fshBld) * fshOcc;
-    let fshCh = max(dot(nfNc, normalize(L + V)), 0.0);
+    let fshCh = max(dot(${coatNormal}, normalize(L + V)), 0.0);
     let fshSpec = pow(fshCh, 64.0) * ${f(T.coatSoft)} + pow(fshCh, 1200.0) * ${f(T.coatSharp)};
-    let fshFr = 0.04 + 0.96 * pow(1.0 - max(dot(nfNc, V), 0.0), 5.0);
+    let fshFr = 0.04 + 0.96 * pow(1.0 - max(dot(${coatNormal}, V), 0.0), 5.0);
     fleshLit = fleshLit + fshCoat * fshOcc * (keyC * (fshSpec * keyI * wShadow * lvl) + amb * (fshFr * ao * ${f(T.coatAmbient)}));
   }`;
