@@ -35,7 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [webgpu/march/](#webgpumarch) | 84 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 86 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 29 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 30 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: feature modules](#game-feature-modules) | 95 | Gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 98 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 14 | Blood views, the goo layer, impact splashes. |
@@ -57,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 73 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -148,6 +148,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/primitives.wgsl.ts` — SDF primitives, fold operators and the detail field — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/probe-lean-flag.ts` — COMPILE-TIME switch for THE AO AND SCATTER PROBES ON THE LEAN FIELD (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md).
 - `webgpu/march/raymask-flag.ts` — COMPILE-TIME switch for the per-ray primitive mask PROBE (2026-10-08).
+- `webgpu/march/sampling-probe.wgsl.ts` — Diagnostic for sparse sampling.
 - `webgpu/march/shade-bound-flag.ts` — COMPILE-TIME switch for the POST-HIT UPPER-BOUND CULL (SDF-cloth cost spike, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
 - `webgpu/march/shade-helpers.wgsl.ts` — Small shading helpers — texel fetch, soft shoulder, flicker and the level-only shadow lookup — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/tile-ref-flag.ts` — COMPILE-TIME switch for the TILE REFERENCE LIST (2026-11-09; docs/dev-notes/2026-11-09-sdf-perf-research/ONE-CALL.md).
@@ -155,6 +156,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/wound-grid-flag.ts` — COMPILE-TIME switch for THE CRATER GRID (2026-11-11, a spike; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stage 1).
 - `webgpu/march/wound-relief.ts` — THE WOUND RELIEF PRESETS of the POM spike (2026-12-03; `?pom=wound&wpom=<name>`, march/body/blocks/post/ wound-pom.wgsl.ts,…
 - `webgpu/march/wound-volume-flag.ts` — COMPILE-TIME switch for THE BAKED WOUND VOLUME (2026-11-11; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").
+- `webgpu/march/wound-work.wgsl.ts` — Development-only wound counters and two independent walk experiments.
 
 ## webgpu/earlyz/
 
@@ -390,6 +392,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-gib-pieces.ts` — Gib piece spawners: building one asset-mesh gib piece or one sprite gib piece and registering it with the game.
 - `webgpu/game-gib-spawn.ts` — Gib spawning and budgeting: scheduling gibs, retiring actors, carved pieces, the gib atlas loader and the per-frame gib piece budget.
 - `webgpu/game-gore-spread.ts` — GORE SPREAD in the game: a gun hit's gore queued to the next tick, and the boot warm that runs the first blood's code and draws once behind the…
+- `webgpu/game-graphics.ts` — Defines the live character sampling presets and independent camera reprojection setting.
 - `webgpu/game-grenade-launcher.ts` — Single-shot launcher timing.
 - `webgpu/game-head-damage.ts` — THE MELEE HEAD DAMAGE LEAF, v2 (spec docs/superpowers/specs/2026-09-28-melee-head-damage-design.md §15; plan Task 17).
 - `webgpu/game-head-shot.ts` — THE HEAD-SHOT LEAF: what a gun round does to a zombie's head besides an ordinary wound (head-burst.ts headShotRule): a precise slug from close to…
@@ -419,7 +422,9 @@ Gameplay features wired into the game loop.
 - `webgpu/game-player-input.ts` — Player input helpers: mouse look, key-edge handling, per-frame input application and the player's current room.
 - `webgpu/game-player.ts` — First-person player for sdf-game.html: pointer-look state, WASD intent, gravity, and CAPSULE-vs-AABB collision against the level's collider list.
 - `webgpu/game-probe-weight.ts` — Clamped setter for the global probe-lighting weight on the game context.
+- `webgpu/game-render-compare.ts` — Provides an opt-in live comparison of adaptive checkerboard and camera reprojection.
 - `webgpu/game-render-controls.ts` — Render helpers: SDF scale and adaptive scaling, fisheye and viewmodel FOV, actor culling, bone cull modes and the trained upscale.
+- `webgpu/game-reprojection.ts` — Alternates full scene renders with camera-only presents in the live FPS loop.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
 - `webgpu/game-sector-light.ts` — SECTOR LIGHT AND GLOW at runtime (spec 2026-10-24 §7–§8): owns the per-sector level uniform array the sector meshes read, refreshes it every tick…
 - `webgpu/game-sector-mesh.ts` — SECTOR LEVEL MESHES (spec 2026-10-24-doom-sector-levels-design.md §6.4): floors, ceilings and walls from sector-geometry.ts, merged into one mesh per…
@@ -696,6 +701,7 @@ Benchmarks, demo record/replay, frame hashes, GPU timing.
 The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation.
 
 - `webgpu/actor-lod.ts` — ENEMY UPDATE LOD (occlusion pass, 2026-10-28; owner: "not rendering or updating enemies that aren't visible").
+- `webgpu/adaptive-checker.wgsl.ts` — Selects the experimental adaptive checker reconstruction for the forward SDF layer.
 - `webgpu/aim-style.ts` — PER-WEAPON AIM STYLE (owner 2026-10-27): "the dead-zone free look (inspired by Realms of the Haunting) will be a per-weapon setting.
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
 - `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
@@ -739,6 +745,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/normal-gradient.wgsl.ts` — WGSL for the analytic normal gradient (probe, wounds, bones and body functions) and the builders that wrap it as three wgslFn nodes.
 - `webgpu/occluder-hull.ts` — A conservative INNER hull of the bodies, rasterised so the march can stop early where something solid already covers the ray.
 - `webgpu/prewarm-order.ts` — WARM ORDER for the level pre-warm (game-level-prewarm.ts): of the meshes still to warm, the one whose bounding sphere is nearest the player goes…
+- `webgpu/reprojection.ts` — Chooses the live presentation rate and rejects stale camera history for the opt-in rotation pass.
+- `webgpu/reprojection.wgsl.ts` — Maps the latest camera direction into the last shaded post-AA source before the final canvas blit.
 - `webgpu/rocket-light.ts` — ROCKET LIGHT: a volley rocket (the tallow, rocket-view.ts) lights the level as it flies (owner, 2026-11-16: "make the rockets light the level as they…
 - `webgpu/rocket-view.ts` — ROCKET VIEW: how the tallow's volley shot draws (owner, 2026-11-15).
 - `webgpu/screen-emergence.wgsl.ts` — THE SCREEN EMERGENCE's march and shading (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 4; plan Task 6, round…
@@ -747,6 +755,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/screen-set.ts` — THE EMERGENCE SET (moved out of screen-lab-main.ts, plan 2026-10-16-emergence-in-the-flat Task 3): the polygonal pieces the egg comes out among,…
 - `webgpu/sdf-layer.ts` — Renders the raymarched bodies into their own render target, at their own resolution, and composites the result back over the polygonal scene.
 - `webgpu/seed-upload.ts` — SEED ROW UPLOAD (meat pool and seed upload pass, 2026-10-29): a shutter motion seed (shutter-game-layer.ts, gib-shutter-layer.ts: an RGBA32F…
+- `webgpu/selective-march.ts` — Projects posed heads and wounds onto the original T16 lattice for selective crowd marching.
 - `webgpu/serial-compile.ts` — ONE compileAsync AT A TIME.
 - `webgpu/shell-hull-outer.ts` — A conservative OUTER hull of the bodies — geometry guaranteed to CONTAIN the real surface — rasterised so the march can start where the body starts…
 - `webgpu/shell-hull.ts` — CPU iso-surface extraction for the shell-march spike.
@@ -766,6 +775,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/tile-bin-compute.ts` — GPU tile binning (perf task 5 step 5 — the compute port).
 - `webgpu/tile-cull.ts` — CPU tile binning for the per-tile primitive lists (raymarcher perf plan, task 5).
 - `webgpu/tube-beam.wgsl.ts` — THE TUBE BEAM (owner, 2026-09-26: "harsh overhead light cone ...
+- `webgpu/two-phase.wgsl.ts` — Packs alternate checker squares into one compute dispatch and reconstructs the other half for T16.
 - `webgpu/warm-background.ts` — THE BACKGROUND-COMPILE POLICY (defer-compile task, 2026-09-19).
 - `webgpu/warm-gate.ts` — THE WARM-UP'S LIFECYCLE CONTRACT (startup-freeze task, 2026-09-16; corrected 2026-09-16 after reviewer review of the first pass).
 

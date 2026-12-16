@@ -133,7 +133,7 @@ export async function runUpscaleSelfCheck(deps: SelfCheckDeps, opts: { compareLa
     deps.renderFrames(8);
     await deps.resolveGpu();
     const stage = deps.layer.upscaleStage!;
-    const march = await readFloatTarget(deps.renderer, deps.layer.marchTarget);
+    const march = await readFloatTarget(deps.renderer, deps.layer.checkerTarget ?? deps.layer.marchTarget);
     // rgbn/rgbdn: the march's second attachment (view-space normal), same size and frame.
     const normal = inputsUseNormals(stage.model.inputs) ? await readFloatTarget(deps.renderer, deps.layer.marchTarget, 1) : undefined;
     // run-4 head: the layer's output-res detail field.
@@ -149,6 +149,7 @@ export async function runUpscaleSelfCheck(deps: SelfCheckDeps, opts: { compareLa
     const cpu = upscaleReference(march, stage.model, layout, deps.camera.near, deps.camera.far, gpu.w, gpu.h, {
       halfFloatStorage: true,
       marginOut: margin,
+      checkerPhase: deps.layer.checkerPhase,
       normal,
       detail,
       refineN: refine?.n,

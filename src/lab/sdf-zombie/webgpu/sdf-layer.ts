@@ -39,6 +39,9 @@ import { createConeUniforms, createDepthPreUniforms, createRefineUniforms, tickM
 import { TEMPORAL_START_DEFAULTS, temporalMarginForMotion } from './temporal-start';
 import { TEMPORAL_ACCUM_DEFAULT_ALPHA, TEMPORAL_ACCUM_CONVERGED_FRAMES, accumAlpha, accumJitter } from './temporal-accum';
 import { setPassLabel } from './gpu-pass-timing';
+import { SELECTIVE, detailMap, detailPhase, type PrepareDetail } from './selective-march';
+import { LIVE_SAMPLING, TWO_PHASE_RESOLVE, type CharacterSampling } from './two-phase.wgsl';
+import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
 import { marchComputeBegin } from './march-compute';
 import { layerOn } from './light-layers';
 import { createUpscaleStage, upscaleInfoOf, type UpscaleInfo, type UpscaleStage } from './upscale/upscale-stage';
@@ -729,6 +732,9 @@ export const TEMPORAL_ACCUM_WGSL = /* wgsl */ `fn temporalAccum(
  * phase.w = 1: seed (take fallback everywhere; history is from another configuration).
  * No comments inside the parameter list, no backticks (the wgslFn parser rules, see TEMPORAL_ACCUM_WGSL).
  */
+const checkerTap = (q: string) => SELECTIVE
+  ? `textureLoad(curTex, (${q}) * tapStep + tapOffset, 0)`
+  : `textureLoad(curTex, ${q}, 0)`;
 export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   curTex: texture_2d<f32>,
   motionTex: texture_2d<f32>,
@@ -742,17 +748,35 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   phase: vec4<f32>,
   cfg: vec4<f32>,
   edge: vec4<f32>,
-  edgeT: vec4<f32>
+  edgeT: vec4<f32>${SELECTIVE ? ',\n  detailTiles: texture_2d<f32>' : ''}
 ) -> vec4<f32> {
   let curDims = vec2<i32>(textureDimensions(curTex, 0));
   let histDims = vec2<i32>(textureDimensions(histTex, 0));
-  let maxC = curDims - vec2<i32>(1, 1);
+  ${SELECTIVE ? `let fullGrid = edgeT.z > 3.5;
+  let tapStep = select(1, 2, fullGrid);
+  let tapOffset = select(vec2<i32>(0), vec2<i32>(phase.xy), fullGrid);
+  let maxC = (curDims - vec2<i32>(1, 1) - tapOffset) / tapStep;` : 'let maxC = curDims - vec2<i32>(1, 1);'}
   var st = texCoord;
   if (flipY > 0.5) { st.y = 1.0 - st.y; }
   let P = clamp(vec2<i32>(floor(st * vec2<f32>(histDims))), vec2<i32>(0, 0), histDims - vec2<i32>(1, 1));
+  ${SELECTIVE ? `let tier = textureLoad(detailTiles, P / 8, 0).r;
+  if (fullGrid && tier > 0.75) {
+    let raw = textureLoad(curTex, P, 0);
+    gCkEdgeSd = vec4<f32>(select(0.5, -0.5, raw.w < 1.0), 1.0, 0.0, 1.0);
+    return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), raw, raw.w < 1.0);
+  }` : ''}
+  ${SELECTIVE ? `if (edgeT.z > 5.5 && tier > 0.25) {
+    let diagonal = vec4<f32>(abs(phase.x - phase.y), phase.yzw);
+    let ray = resolveHalf(curTex, histTex, P, diagonal, curInvVp, prevVp, nearFar);
+    gCkEdgeSd = vec4<f32>(select(0.5, -0.5, ray.w < 1.0), 1.0, 0.0, 1.0);
+    return ray;
+  }` : ''}
+  ${LIVE_SAMPLING ? `if ((edgeT.z > 2.5 && edgeT.z < 3.5) || (edgeT.z > 4.5 && edgeT.z < 5.5)) {
+    return resolveHalf(curTex, histTex, P, phase, curInvVp, prevVp, nearFar);
+  }` : ''}
   let c = clamp(P / 2, vec2<i32>(0, 0), maxC);
   let sub = P - c * 2;
-  let cur = textureLoad(curTex, c, 0);
+  let cur = ${checkerTap('c')};
   let dbg = phase.z > 0.5;
 
   // Sampled this frame? v2 (owner 2026-09-23: 'shimmering ... flips back and forth' in motion): the
@@ -760,6 +784,16 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   // three soft fallback pixels — with WHICH pixel is exact rotating every frame — was a 4-frame
   // flicker that t16 sharpened. Now every pixel of a block takes the same path: reprojected history
   // (the fresh sample BLENDS into it, cfg.w) or, when rejected, the same soft quarter-scale fill.
+  let adaptive = edgeT.z > 0.5;
+  // The refresh path requires the motion attachment to be off, so its binding is available.
+  if (edgeT.w > 0.5 && all(sub == vec2<i32>(1) - vec2<i32>(phase.xy)) &&
+      refreshCell(curTex, c, vec2<f32>(1.0) - phase.xy * 2.0) > 0.5) {
+    let other = textureLoad(motionTex, c, 0);
+    let hit = other.w < 1.0;
+    gCkEdgeSd = vec4<f32>(select(0.5, -0.5, hit), 1.0, 0.0, 1.0);
+    if (dbg) { return vec4<f32>(0.0, 1.0, 1.0, other.w); }
+    return select(vec4<f32>(0.0, 0.0, 0.0, 1.0), other, hit);
+  }
   let direct = phase.w < 0.5 && sub.x == i32(phase.x) && sub.y == i32(phase.y);
   let freshA = select(0.5, cfg.w, cfg.w > 0.0);
 
@@ -774,7 +808,7 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   for (var dy = -1; dy <= 1; dy++) {
     for (var dx = -1; dx <= 1; dx++) {
       let q = clamp(c + vec2<i32>(dx, dy), vec2<i32>(0, 0), maxC);
-      let nb = textureLoad(curTex, q, 0);
+      let nb = ${checkerTap('q')};
       if (nb.w < 1.0) {
         anyHit = true;
         lo = min(lo, nb.xyz);
@@ -788,13 +822,14 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   // Fallback: this frame's quarter-scale sample, bilinear over hit taps at P's centre.
   var fb = cur;
   if (cur.w < 1.0) {
-    let f = (vec2<f32>(P) + vec2<f32>(0.5, 0.5)) * 0.5 - vec2<f32>(0.5, 0.5);
+    // The current coarse samples sit on this frame's jittered lattice.
+    let f = (vec2<f32>(P) - select(vec2<f32>(0.5), phase.xy, adaptive)) * 0.5;
     let i0 = vec2<i32>(floor(f));
     let fr = f - vec2<f32>(i0);
-    let a00 = textureLoad(curTex, clamp(i0, vec2<i32>(0, 0), maxC), 0);
-    let a10 = textureLoad(curTex, clamp(i0 + vec2<i32>(1, 0), vec2<i32>(0, 0), maxC), 0);
-    let a01 = textureLoad(curTex, clamp(i0 + vec2<i32>(0, 1), vec2<i32>(0, 0), maxC), 0);
-    let a11 = textureLoad(curTex, clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0, 0), maxC), 0);
+    let a00 = ${checkerTap('clamp(i0, vec2<i32>(0, 0), maxC)')};
+    let a10 = ${checkerTap('clamp(i0 + vec2<i32>(1, 0), vec2<i32>(0, 0), maxC)')};
+    let a01 = ${checkerTap('clamp(i0 + vec2<i32>(0, 1), vec2<i32>(0, 0), maxC)')};
+    let a11 = ${checkerTap('clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0, 0), maxC)')};
     let w00 = (1.0 - fr.x) * (1.0 - fr.y) * select(0.0, 1.0, a00.w < 1.0);
     let w10 = fr.x * (1.0 - fr.y) * select(0.0, 1.0, a10.w < 1.0);
     let w01 = (1.0 - fr.x) * fr.y * select(0.0, 1.0, a01.w < 1.0);
@@ -811,7 +846,7 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   }
 
   // Reproject P's own centre with the donor's depth and object motion.
-  let dsrc = textureLoad(curTex, donor, 0);
+  let dsrc = ${checkerTap('donor')};
   let stP = (vec2<f32>(P) + vec2<f32>(0.5, 0.5)) / vec2<f32>(histDims);
   let ndc = vec2<f32>(stP.x * 2.0 - 1.0, 1.0 - stP.y * 2.0);
   let world = curInvVp * vec4<f32>(ndc, dsrc.w, 1.0);
@@ -862,7 +897,10 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
             let tx = abs(f32(i) - ht.x);
             let wx = select(select(0.0, ((-0.5 * tx + 2.5) * tx - 4.0) * tx + 2.0, tx < 2.0), (1.5 * tx - 2.5) * tx * tx + 1.0, tx < 1.0);
             let tap = textureLoad(histTex, clamp(hb + vec2<i32>(i, j), vec2<i32>(0, 0), hMax), 0);
-            if (tap.w < 1.0) { acc = acc + tap.xyz * (wx * wy); wsum = wsum + wx * wy; }
+            // Exclude history from the opposite side of an occlusion, including negative filter lobes.
+            if (tap.w < 1.0 && (!adaptive || abs(tap.w - hist.w) < 0.05 * (1.0 - hist.w) + 0.0001)) {
+              acc = acc + tap.xyz * (wx * wy); wsum = wsum + wx * wy;
+            }
           }
         }
         if (wsum > 0.05) { hist = vec4<f32>(max(acc / wsum, vec3<f32>(0.0)), hist.w); }
@@ -914,9 +952,14 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     var bv: array<f32, 16>;
     for (var j = 0; j < 4; j++) {
       for (var i = 0; i < 4; i++) {
-        let s = textureLoad(curTex, clamp(e0 + vec2<i32>(i - 1, j - 1), vec2<i32>(0, 0), maxC), 0);
+        let s = ${checkerTap('clamp(e0 + vec2<i32>(i - 1, j - 1), vec2<i32>(0, 0), maxC)')};
         var v = -1.0;
         if (s.w >= 1.0) { v = select(edge.y, min(s.x * edge.z, edge.y), s.y < -6.5); }
+        // A missing near-miss report is a coverage bit, not proof the edge lies four
+        // texels away. Put the unknown boundary halfway between covered and empty taps.
+        if (adaptive && s.w >= 1.0) {
+          v = select(0.5, clamp(v, 0.1, 0.8), s.y < -6.5);
+        }
         bv[j * 4 + i] = v;
       }
     }
@@ -946,7 +989,8 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     // Texels with no report (edge.y) carry no slope. Falls back to the v1 field where no line is found.
     var lineSd = 0.0;
     var lineW = 0.0;
-    for (var j = 0; j < 4; j++) {
+    // Adaptive distances include estimated midpoints. Their slopes cannot define edge lines.
+    for (var j = 0; j < 4 && !adaptive; j++) {
       for (var i = 0; i < 4; i++) {
         let v = bv[j * 4 + i];
         if (v < 0.0 || v >= edge.y) { continue; }
@@ -984,10 +1028,14 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     if (histSdOk && edgeT.x < 1.0) {
       sdT = mix(clamp(histSd, edgeSd - edgeT.y, edgeSd + edgeT.y), edgeSd, edgeT.x);
     }
+    // Object vectors are unavailable on compute. A stale foreground/background label
+    // well across today's boundary is evidence of motion even with a stationary camera.
+    let stale = adaptive && histOk && ((hist.w < 1.0) != (edgeSd < 0.0)) && abs(edgeSd) > 0.32;
+    if (stale) { sdT = edgeSd; }
     if (direct) { sdT = select(max(sdT, 0.05), min(sdT, -0.05), cur.w < 1.0); }
     sdOut = sdT;
     sdSet = true;
-    let still = histOk && motionPx < edge.w;
+    let still = histOk && motionPx < edge.w && !stale;
     if (!direct && !still) { covered = sdT < 0.0; edgeDbg = select(2, 1, lineW > 1e-3); }
     else if (!direct) { edgeDbg = 3; }
   }
@@ -1005,7 +1053,16 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   if (colOk) {
     col = hist.xyz;
     if (cfg.z > 0.5) { col = clamp(col, lo, hi); }
-    if (direct && cur.w < 1.0) { col = mix(col, cur.xyz, freshA); }
+    if (adaptive) {
+      // An unchanged surface keeps detail from earlier phases. When reprojected radiance
+      // disagrees with today's neighbourhood, shorten its lifetime even without object vectors.
+      let now = select(fb.xyz, cur.xyz, direct);
+      let change = abs(col - now) / (0.08 + abs(col) + abs(now));
+      let risk = smoothstep(0.12, 0.55, max(max(change.x, change.y), change.z));
+      let moving = smoothstep(0.25, 2.0, motionPx);
+      let weight = select(0.75 * risk, mix(freshA, 1.0, max(moving, risk)), direct);
+      if (fb.w < 1.0) { col = mix(col, now, weight); }
+    } else if (direct && cur.w < 1.0) { col = mix(col, cur.xyz, freshA); }
     src = 1;
   } else if (direct && cur.w < 1.0) {
     col = cur.xyz;
@@ -1023,7 +1080,8 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   }
   return vec4<f32>(col, depth);
 }
-var<private> gCkEdgeSd: vec4<f32> = vec4<f32>(4.0, 0.0, 0.0, 1.0);`;
+var<private> gCkEdgeSd: vec4<f32> = vec4<f32>(4.0, 0.0, 0.0, 1.0);
+${CHECKER_REFRESH_WGSL}${LIVE_SAMPLING ? TWO_PHASE_RESOLVE : ''}`;
 
 const composite = wgslFn(COMPOSITE_WGSL);
 const temporalAccum = wgslFn(TEMPORAL_ACCUM_WGSL);
@@ -1362,6 +1420,9 @@ export interface SdfLayer {
   /** The float target the march writes into. Exposed for MEASUREMENT
    *  readback only (the occupancy probe); do not render through it. */
   readonly marchTarget: THREE.RenderTarget;
+  /** Live pre-upscale character layer for matched checker captures. */
+  readonly checkerPhase: readonly [number, number];
+  readonly checkerTarget: THREE.RenderTarget | null;
   /** The occluder pre-pass target, for MEASUREMENT readback only. */
   readonly occluderTarget: THREE.RenderTarget;
   /** The quarter-res depth-prepass target, for MEASUREMENT readback only. */
@@ -1392,6 +1453,9 @@ export interface SdfLayer {
    *  depth-validity tolerance in metres (0 = off), neighbourhood clamp. All three off = v1. */
   /** Checker reconstruction on (read-only; setTemporalAccumCfg resets the history). */
   readonly checkerAccum: boolean;
+  /** Live T16 character sampling. The caller must apply the corresponding march scale before drawing. */
+  setCharacterSampling(mode: CharacterSampling, prepare?: PrepareDetail): void;
+  readonly fullGridChecker: boolean;
   setTemporalAccumCfg(cfg: { motion?: boolean; depthTolM?: number; clamp?: boolean; checker?: boolean; checkerDebug?: boolean; freshBlend?: number; splitM?: number; edge?: boolean; edgeLines?: boolean; edgeStillPx?: number; edgeTemporal?: number; edgeClampPx?: number }): { motion: boolean; depthTolM: number; clamp: boolean; motionAvailable: boolean; checker: boolean; checkerDebug: boolean; freshBlend: number; splitM: number; edge: boolean; edgeLines: boolean; edgeStillPx: number; edgeTemporal: number; edgeClampPx: number };
   /** NEURAL UPSCALE STAGE (spec docs/superpowers/specs/2026-09-11-neural-upscale-espcn-design.md).
    *  march -> upscale -> composite. `null` turns it off. On: forces field style
@@ -1639,8 +1703,9 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
   const ckPrev = new THREE.RenderTarget(1, 1, { ...accumOpts, count: 2 });
   const ckNext = new THREE.RenderTarget(1, 1, { ...accumOpts, count: 2 });
   for (const t of [ckPrev, ckNext]) { t.textures[0]!.name = 'output'; t.textures[1]!.name = 'ckEdge'; }
-  /** Temporal edge: x the fresh estimate's blend weight (1 = off), y the history clamp (quarter-scale px). */
-  const uCkEdgeT = uniform(new THREE.Vector4(0.35, 0.75, 0, 0));
+  /** Temporal edge: x blend, y history clamp (quarter-scale px), z adaptive mode,
+   *  w whether the opposite-phase refresh completed for this frame. */
+  const uCkEdgeT = uniform(new THREE.Vector4(0.35, 0.75, ADAPTIVE_CHECKER, 0));
   const uCkPhase = uniform(new THREE.Vector4(0, 0, 0, 1));
   /** Edge-distance coverage (checker edge experiment 2026-09-23): x on, y the distance a texel with no
    *  near-miss report stands for (quarter-scale px; the march reports only below 16 footprints = 4 px),
@@ -1656,6 +1721,8 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     (uCkEdge.value as THREE.Vector4).x = on ? (edgeLines ? 1 : 2) : 0;
   };
   let checkerOn = false;
+  let twoPhase = false;
+  let prepareSelective: PrepareDetail | undefined;
   /** The upscale stage was built on the checker history (stacked), not on the march target. */
   let upscaleStacked = false;
   let checkerDebug = false;
@@ -1745,6 +1812,9 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     count: marchAttachments.length,
   });
   marchAttachments.forEach((name, i) => { farTarget.textures[i]!.name = name; });
+  const refreshTarget = ADAPTIVE_CHECKER === 2 && marchAttachments.length === 1 ? new THREE.RenderTarget(1, 1, {
+    depthBuffer: true, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  }) : null;
   const uCkSplit = uniform(new THREE.Vector4(0, 0, 0, 0));
   /** Distance split in metres (0 = off): near pass (checker) < D <= far pass (real half-scale rays). */
   let splitM = 0;
@@ -2284,7 +2354,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
   const ckMat = new THREE.MeshBasicNodeMaterial();
   const ckOut = checkerAccum({
     curTex: texture(target.texture),
-    motionTex: texture(marchMotionTexture ?? ckMotionFallback),
+    motionTex: texture(marchMotionTexture ?? refreshTarget?.texture ?? ckMotionFallback),
     histTex: texture(ckPrev.texture),
     sdHist: texture(ckPrev.textures[1]!),
     texCoord: uv(),
@@ -2296,6 +2366,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     cfg: uAccumCfg,
     edge: uCkEdge,
     edgeT: uCkEdgeT,
+    ...(detailMap ? { detailTiles: texture(detailMap) } : {}),
   }) as unknown as { xyz: unknown; w: unknown };
   const ckMerged = checkerMerge({
     inner: ckOut as never, farTex: texture(farTarget.texture), texCoord: uv(), flipY: uFlipY, split: uCkSplit,
@@ -2341,6 +2412,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     // would composite garbage until the next fresh march.
     forceFreshFrame = true;
     target.setSize(w, h);
+    refreshTarget?.setSize(w, h);
     prev.setSize(w, h);
     lastTex.setSize(w, h);
     // The accumulation history is OUTPUT-sized, not march-sized: accumulating a
@@ -2350,11 +2422,13 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     // reconstructs. Reallocating it also invalidates its contents, so reset.
     accumPrev.setSize(fullW, fullH);
     accumNext.setSize(fullW, fullH);
-    ckPrev.setSize(Math.max(1, 2 * w), Math.max(1, 2 * h));
+    // Two phases use alternating squares on the full T16 input grid.
+    const ratio = twoPhase || prepareSelective ? 1 : 2;
+    ckPrev.setSize(ratio * w, ratio * h);
     farTarget.setSize(Math.max(1, 2 * w), Math.max(1, 2 * h));
-    ckNext.setSize(Math.max(1, 2 * w), Math.max(1, 2 * h));
+    ckNext.setSize(ratio * w, ratio * h);
     // The upscale stage reads the march grid and writes the output grid.
-    upscale?.setSize(upscaleStacked ? 2 * w : w, upscaleStacked ? 2 * h : h, fullW, fullH);
+    upscale?.setSize(upscaleStacked ? ckNext.width : w, upscaleStacked ? ckNext.height : h, fullW, fullH);
     if (detailScene) detailTarget.setSize(Math.max(1, fullW), Math.max(1, fullH));
     if (refineOn) {
       refineTarget!.setSize(Math.max(1, fullW), Math.max(1, fullH));
@@ -2607,6 +2681,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       // poly pass already lines up with the woven flesh — a jittered one is
       // half a row off and the whole level crawls at field rate.
       if (fieldStyle === 'frame') applyFieldJitter();
+      (uCkEdgeT.value as THREE.Vector4).w = 0;
       const hold = isHoldFrame(frameIndex, halfRate, forceFreshFrame);
       uHoldMode.value = hold ? (halfRateMode === 1 ? 2 : 1) : 0;
       if (!hold) {
@@ -2827,14 +2902,20 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       const splitNow = accumOn && checkerOn && splitM > 0;
       // Near pass window: rays end at D (the far pass below marches D onward at half scale).
       depthPreUniforms.cfg.value.w = splitNow ? splitM : 0;
-      if (accumOn && checkerOn) {
+      let phase = accumOn && checkerOn && twoPhase ? accumFrames % 2 : -1;
+      if (accumOn && checkerOn && prepareSelective) {
+        prepareSelective(camera as THREE.PerspectiveCamera, target.width, target.height);
+        const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
+        phase = detailPhase(twoPhase, accumFrames, sx, sy);
+      }
+      if (accumOn && checkerOn && !twoPhase && !prepareSelective) {
         // Fixed 2x2 cycle, in FULL-RES pixels: the march texel spans k = fullW / marchW of them and the
         // 2x-grid sub-pixel centres sit k/4 either side of its centre. setViewOffset shifts each
         // texel's sample by (+x right, +y down), the same convention the resolve's sub index uses.
         const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
         const kx = fullW / target.width, ky = fullH / target.height;
         camera.setViewOffset(fullW, fullH, (sx ? 1 : -1) * kx / 4, (sy ? 1 : -1) * ky / 4, fullW, fullH);
-      } else if (accumOn) {
+      } else if (accumOn && !twoPhase && !prepareSelective) {
         const [jx, jy] = accumJitter(accumFrames);
         camera.setViewOffset(fullW, fullH, jx, jy, fullW, fullH);
       } else if (marchJitter) {
@@ -2857,7 +2938,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       // camera as jittered above, and draw a copy of the result in the render below. A no-op without the flag. Not
       // with the per-body gate (one render a body, each reading the last) nor with the march's extra attachments
       // (the copy writes colour and depth only).
-      const endMarchCompute = perBodyGate || marchMrt ? () => {} : marchComputeBegin(renderer, camera, target.width, target.height);
+      const endMarchCompute = perBodyGate || marchMrt ? () => {} : marchComputeBegin(renderer, camera, target.width, target.height, undefined, phase);
       setPassLabel('sdf:march');
       ensureSeed();
       seedReasonLast = seedBlockReason(perBodyGate);
@@ -2951,6 +3032,21 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
         renderer.autoClear = farAuto;
         camera.layers.mask = farMask;
         depthPreUniforms.cfg.value.w = 0;
+      } else if (refreshTarget && accumOn && checkerOn && !perBodyGate && !marchMrt) {
+        // Keep the primary grid intact. Compute crowds only march cells crossing a depth
+        // break. Other drawables render normally to preserve depth competition at those cells.
+        const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
+        const dx = 1 - 2 * sx, dy = 1 - 2 * sy;
+        camera.setViewOffset(fullW, fullH, dx * fullW / (4 * target.width), dy * fullH / (4 * target.height), fullW, fullH);
+        const restoreRefresh = marchComputeBegin(renderer, camera, target.width, target.height, {
+          primary: target.texture, dx, dy,
+        });
+        try {
+          renderer.setRenderTarget(refreshTarget);
+          setPassLabel('sdf:refresh');
+          void renderer.render(scene, camera);
+          (uCkEdgeT.value as THREE.Vector4).w = 1;
+        } finally { restoreRefresh(); }
       }
       (uCkSplit.value as THREE.Vector4).set(splitNow ? 1 : 0, checkerDebug ? 1 : 0, 0, 0);
       // TEMPORAL START copy (plan 2026-09-10): the marched layer, final for
@@ -2983,7 +3079,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
         renderer.autoClear = false;
         if (checkerOn) {
           const [sx, sy] = CHECKER_ORDER[accumFrames % 4]!;
-          (uCkPhase.value as THREE.Vector4).set(sx, sy, checkerDebug ? 1 : 0, accumSeed ? 1 : 0);
+          (uCkPhase.value as THREE.Vector4).set(twoPhase ? accumFrames % 2 : sx, sy, checkerDebug ? 1 : 0, accumSeed ? 1 : 0);
           renderer.setRenderTarget(ckNext);
           renderer.setMRT(ckMrt as never);
           try { void renderer.render(ckScene, quadCam); } finally { renderer.setMRT(null); }
@@ -3252,6 +3348,23 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     },
     resetTemporalAccum() { resetAccum(); },
     get checkerAccum() { return checkerOn; },
+    get fullGridChecker() { return twoPhase || !!prepareSelective; },
+    setCharacterSampling(mode, prepare) {
+      const selective = mode === 'selective' || mode === 'hybrid' || mode === 'tiered';
+      if (selective && (!detailMap || !prepare)) throw new Error('Selective sampling requires the detail mask');
+      prepareSelective = selective ? prepare : undefined;
+      const on = mode !== 'original';
+      twoPhase = mode === 'two' || mode === 'hybrid';
+      if (!upscale || upscale.config.inputs !== 'rgb') throw new Error('Checker sampling requires RGB upscaling');
+      // T16 consumes the same half-resolution grid in both modes. Rebind every pass
+      // before changing scale, including the tile mask and depth reconstruction.
+      upscale.setMarchTexture(on ? ckNext.texture : target.texture);
+      upscaleStacked = on;
+      // Resolve masked pixels directly before choosing a fallback for the others.
+      uCkEdgeT.value.z = { original: 0, adaptive: 1, two: 3, selective: 4, hybrid: 5, tiered: 6 }[mode];
+      this.setTemporalAccumCfg({ checker: on, splitM: 0, edge: on && !twoPhase, motion: false });
+      this.setTemporalAccum(on);
+    },
     setTemporalAccumCfg(cfg) {
       const v = uAccumCfg.value as THREE.Vector4;
       if (cfg.motion !== undefined) v.x = cfg.motion && marchMotionOn ? 1 : 0;
@@ -3294,7 +3407,8 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       }
       const next = createUpscaleStage(config, stacked ? ckNext.texture : target.texture, uFlipY, model, marchNormals && !stacked ? target.textures[1] : undefined,
         detailScene ? detailTarget.texture : undefined,
-        refineTarget ? { n: refineTarget.textures[1]!, c: refineTarget.textures[0]! } : undefined, options);
+        refineTarget ? { n: refineTarget.textures[1]!, c: refineTarget.textures[0]! } : undefined,
+        { ...options, checkerPhase: stacked && !twoPhase && !prepareSelective ? uCkPhase : undefined });
       upscale?.dispose();
       upscale = next;
       upscaleStacked = stacked;
@@ -3434,6 +3548,11 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     get scale() { return scale; },
     get flipY() { return uFlipY.value > 0.5; },
     get marchTarget() { return target; },
+    get checkerPhase() {
+      const { x, y } = uCkPhase.value as THREE.Vector4;
+      return [x, y] as const;
+    },
+    get checkerTarget() { return accumOn && checkerOn ? ckNext : null; },
     /** The occluder pre-pass target, for diagnostics that need occT per pixel
      *  (same access the shell targets already have). */
     get occluderTarget() { return occluder; },
@@ -3450,7 +3569,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
      *  resolution ladder automatically. */
     // Checker reconstruction rebuilds a grid of HALF-size pixels (2x the march), so the one-pixel hit
     // tolerance is that pixel, not the march texel — else edges fatten by the march pixel (the 0.25 halo).
-    get pixelConeK() { return coneKFor(1) * (accumOn && checkerOn ? 0.5 : 1); },
+    get pixelConeK() { return coneKFor(1) * (accumOn && checkerOn && !twoPhase && !prepareSelective ? 0.5 : 1); },
     dispose() {
       upscale?.dispose();
       if (seed) {
@@ -3463,6 +3582,7 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
       // earlyzSeedInfo() after dispose reads like a layer that never had a seed.
       seedOnLast = false;
       seedReasonLast = 'not requested';
+      refreshTarget?.dispose();
       target.dispose();
       prev.dispose();
       coneCoarse.dispose();

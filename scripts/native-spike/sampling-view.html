@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blud • Character sampling</title>
+<style>
+*{box-sizing:border-box}
+body{background:#111517;color:#f6f3eb;font:15px/1.4 system-ui,sans-serif;margin:0}
+main{max-width:1220px;margin:auto;padding:26px 36px}
+header,nav,.legend,.top,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,.top{justify-content:space-between}
+small,label,.hint{color:#b4bfc1;font-size:13px}
+.eyebrow{color:#79e1bc;font:600 12px ui-monospace,monospace;letter-spacing:.14em}
+h1{font-size:30px;letter-spacing:-.9px;margin:4px 0}
+h2{font-size:17px;font-weight:550;margin:0}
+nav{margin:18px 0 14px;gap:18px}
+select{font:inherit;font-weight:500;background:#252e31;color:#fafafa;border:1px solid #455156;border-radius:6px;padding:7px;margin-left:5px}
+.legend{gap:20px;font-size:13px;margin:14px 0 18px}
+i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px}
+article{border-top:1px solid #435054;padding:10px 0 2px}
+b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;color:#7ce4c3}
+canvas{width:100%;background:#070b0e;display:block;image-rendering:pixelated;margin:8px 0;cursor:crosshair}
+.bar{justify-content:space-between;gap:4px;color:#e2e4dc;font-variant-numeric:tabular-nums;font-size:13px}
+p{margin:8px 0;color:#bdc5c4;max-width:95ch}
+footer{border-top:1px solid #435054;margin-top:16px;padding-top:12px;font-size:13px}
+@media(max-width:740px){#grid{grid-template-columns:1fr}main{padding:18px}nav{gap:10px}header small{display:none}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow">BLUD &nbsp; / &nbsp; SDF CHARACTER STUDY</div>
+<h1>Where could we march fewer rays?</h1></div><small>400 × 300 &nbsp; · &nbsp; Frozen frames &nbsp; · &nbsp; 13 Dec 2026</small></header>
+<nav>
+<label>Show <select id="view"><option value="rate">Sampling density</option><option value="cost">Wound work</option><option value="rgb">Original character pass</option>
+<option value="omit">Proposed omissions</option><option value="risk">Detail at risk</option></select></label>
+<label>Wound protection <select id="wounds"><option value="wide">Full reach</option><option value="tight" selected>Surface reach</option>
+<option value="local">Front estimate</option><option value="ignore">Disabled</option></select></label>
+<label>Extra border <select id="guard"><option value="0">None</option><option value="1" selected>1 pixel</option><option value="2">2 pixels</option></select></label>
+<label><input id="pilot" style="accent-color:#42ddac" type="checkbox" checked> Check retained samples</label>
+</nav>
+<div class="legend" id="legend"></div>
+<section id="grid"></section>
+<footer>
+<strong id="summary">Percentages show potential omissions among rays that entered the walk. All rays were rendered. GPU savings are unknown.</strong>
+<p id="explain"></p>
+<p>Each group contains 8 × 8 pixels. A fully sparse group has reduced sampling in all 64 pixels. Hold the pointer down on any image to see the original character pass. These captures show the room’s zombie dispatch before depth compositing and upscaling. Black includes any pixel outside the walk. The coloured mask also includes rays that walked and missed.</p>
+<p>Full reach includes the deep probe margin. Surface reach uses the projected wound, rim, blend and a 3 cm allowance. The front estimate only checks near the predicted front primitive and can miss wounds. The extra border protects neighboring cells at the cost of fewer candidates.</p>
+</footer></main>
+<script>
+const {table,images} = /*DATA*/;
+const el = id => document.getElementById(id);
+const names = ['One zombie','One zombie','22 zombies','22 zombies'];
+const colours = ['#090d10','#f16d62','#ffca50','#42ddac','#9bafff','#ffffff','#485861','#a5b8ff','#ff9457'];
+const key = {
+  cost: [[6,'Clean path'],[7,'Full path · 0 rows'],[2,'1–31 rows'],[8,'32–95 rows'],[1,'96+ rows']],
+  rate: [[1,'Full · 4 of 4'],[2,'Half · 2 of 4'],[3,'Quarter · 1 of 4'],[0,'Already outside walk']],
+  rgb: [[5,'Full march · RGB preview before compositing']],
+  omit: [[3,'Candidate ray'],[4,'Candidate near a wound'],[5,'Retained sample']],
+  risk: [[1,'Colour error'],[4,'Near a wound'],[2,'Mixed coverage'],[3,'Other candidates']]
+};
+const fmt = n => n.toLocaleString('en-US');
+const cache = {};
+async function unpack(k) {
+  if (!cache[k]) {
+    const raw = Uint8Array.from(atob(images[k]), c=>c.charCodeAt(0));
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+    cache[k] = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return cache[k];
+}
+let version = 0;
+async function display() {
+  const seq = ++version, mode = el('view').value, k = el('wounds').value + el('guard').value + (el('pilot').checked ? 'pilot' : '');
+  el('legend').innerHTML = key[mode].map(([i,s])=>'<span><i style="background:'+colours[i]+'"></i>'+s+'</span>').join('');
+  const costView = mode === 'cost';
+  el('summary').textContent = costView ? 'Wound rows processed by each ray during the walk. All rays were rendered.' : 'Percentages show potential omissions among rays that entered the walk. All rays were rendered. GPU savings are unknown.';
+  for (const id of ['pilot','guard','wounds']) el(id).disabled = costView;
+  el('explain').textContent = costView ? 'Wound work counts visits to wound records after the distance test, summed across walk steps. The same record can count repeatedly. Full path with zero rows means the ray took the general path but no row passed that test. Counts do not measure time.' : el('pilot').checked ?
+    'The second check uses four retained corner samples. It requires hits on the same estimated primitive with a range of at most 0.06 per linear RGB channel. The detail view flags bilinear predictions with an error above 0.03 in any channel. These thresholds are experimental.' : mode === 'risk' ? 'Red marks a difference above 0.03 in any linear RGB channel when a hidden sample borrows the retained corner or the mean of the retained diagonal. Wound and coverage warnings take visual priority. This is a stress test of a simple fill.' : 'The initial mask uses hull depths, projected primitives and wound data. The original colour, coverage and near-wound flag are used only for checking the decisions.';
+  const cards = await Promise.all(Object.keys(table).map(async (s,index)=>{
+    const m = table[s], a = m.variants[k], card = document.createElement('article');
+    const n = m.wounds?.listed.reduce((x,y)=>x+y,0) || 0;
+    const [rgb,mask] = await Promise.all([unpack(s),unpack(s+k)]);
+    const cost = await unpack(s+'cost');
+    const label = names[index] + '  ·  ' + (n ? n+' wounds' : 'Clean');
+    card.innerHTML = '<div class="top"><h2>'+label+'</h2><b>'+a.percent.toFixed(2)+'%</b></div>'+
+      '<canvas></canvas><div class="bar"><span>'+fmt(a.candidates)+' of '+fmt(a.walks)+' rays</span><span>'+
+      (mode === 'risk' ? fmt(a.colourRisk)+' colour flags' : fmt(a.sparseGroups)+' of '+fmt(a.groups)+' groups fully sparse')+'</span></div>'+
+      '<div class="bar hint"><small>'+fmt(a.nearWoundCandidates)+' candidates near wounds</small><small>'+fmt(a.mixedCoverage)+' in mixed cells</small></div>';
+    if (costView) {
+      card.querySelector('b').textContent = fmt(m.cost.woundRows)+' rows';
+      card.querySelector('.bar').innerHTML = '<span>'+fmt(m.cost.lean)+' of '+fmt(a.walks)+' rays on clean path</span><span>'+fmt(m.cost.steps)+' steps</span>';
+      card.querySelector('.hint').textContent = fmt(m.cost.fullWithoutRows)+' full-path rays processed zero wound rows';
+    }
+    const canvas = card.querySelector('canvas');
+    canvas.width=m.width; canvas.height=m.height;
+    canvas.setAttribute('aria-label', label+' · '+card.querySelector('b').textContent);
+    const ctx=canvas.getContext('2d'), img=ctx.createImageData(m.width,m.height);
+    const palette=colours.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+    function paint(show) {
+      for (let i=0;i<mask.length;i++) {
+        const f=mask[i], rate=f&3, omit=f&4, hit=f&32;
+        const tint = show==='cost' ? [0,6,7,2,8,1][cost[i]] : show==='rate' ? rate : show==='rgb' || !omit ? 0 :
+          show==='risk' && (f&8) ? 2 : f&16 ? 4 : show==='risk' && (f&64) ? 1 : 3;
+        for (let c=0;c<3;c++) {
+          const v=rgb[i*3+c];
+          img.data[i*4+c] = tint ? palette[tint][c] * (show==='rate' ? hit ? 0.68+v/800 : 0.37 : 1) :
+            hit ? show==='rgb' ? v : 18+v*0.36 : palette[0][c];
+        }
+        img.data[i*4+3]=255;
+      }
+      ctx.putImageData(img,0,0);
+    }
+    paint(mode);
+    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);paint('rgb')};
+    canvas.onlostpointercapture=()=>paint(mode);
+    return card;
+  }));
+  if (seq === version) { el('grid').replaceChildren(...cards); el('grid').dataset.mode = mode+k; }
+}
+document.querySelectorAll('select,input').forEach(s=>s.onchange=display);
+display();
+</script>
+</body></html>

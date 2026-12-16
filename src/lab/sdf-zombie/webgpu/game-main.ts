@@ -78,6 +78,7 @@ import { createSegmentMeshRenderer } from './skeleton-spike/mesh-renderer';
 import { resolveOrganMode, resolveSkeletonMode } from './skeleton-spike/selector';
 import { SegmentVolumeCache, buildSegmentAtlas, boneSegmentKeyMap } from './skeleton-spike/volume';
 import { SegmentVolumeBinding, createSegmentAtlasTexture } from './skeleton-spike/volume-gpu';
+import { installReprojection } from './game-reprojection';
 import { createPostAa } from './post-aa';
 import { type VhsPreset, type VhsTerms } from './post-vhs';
 import { type SscsTerms } from './post-sscs';
@@ -3327,8 +3328,6 @@ async function main() {
   document.addEventListener('pointerlockchange', () => {
     ctx.boot.hud.lockHint = document.pointerLockElement !== ctx.boot.canvas;
   });
-  // Esc menu: Resume / New game (level picker), shown once the pointer is released.
-  mountGameMenu(ctx.boot.canvas, ctx.world.level.id);
 
   // -----------------------------------------------------------------------
   // THE INPUT SEAM (deterministic demo recordings stage 3, 2026-09-14).
@@ -6115,6 +6114,7 @@ async function main() {
   // Everything the draw callback reads now exists — let frames draw. See the
   // boot-frame gate's note at setDrawFn.
   ctx.boot.drawReady = true;
+  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx));
   (window as unknown as { __sdfGame: unknown }).__sdfGame = mergeSeams(
     // mergeSeams, NOT an object spread of the factories: a spread reads every getter
     // once and copies the value, which froze 95 seam getters at their boot

@@ -55,6 +55,43 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
         return { w, h, rgba32f: btoa(binary) };
       };
       (window as unknown as { __sdfGameDebug: unknown }).__sdfGameDebug = {
+        /** One diagnostic frame only. CPU submission includes the entire dirty atlas prefix,
+         *  not just the grid. Never enable these wrappers in GPU timing blocks. */
+        profileWoundFrame() {
+          const undo: (() => void)[] = [];
+          let updateMs = 0, updates = 0, atlasMs = 0, atlasBytes = 0, writes = 0;
+          const builds = () => ctx.world.actors.reduce((n, a) => n + (a.view.woundGridStats?.()?.builds ?? 0), 0);
+          const before = builds();
+          try {
+            for (const { view } of ctx.world.actors) {
+              const update = view.setWounds;
+              if (!update) continue;
+              undo.push(() => { view.setWounds = update; });
+              view.setWounds = (...args) => {
+                const t = performance.now();
+                update.apply(view, args);
+                updateMs += performance.now() - t;
+                updates++;
+              };
+            }
+            for (const { atlas } of ctx.crowd.types.values()) {
+              const flush = atlas.flush;
+              undo.push(() => { atlas.flush = flush; });
+              atlas.flush = (maxBand) => {
+                const t = performance.now();
+                const rows = flush.call(atlas, maxBand);
+                atlasMs += performance.now() - t;
+                atlasBytes += rows * atlas.stride * 16;
+                if (rows) writes++;
+                return rows;
+              };
+            }
+            ctx.boot.handle.step(1 / 60);
+            return { updates, updateMs, builds: builds() - before, writes, atlasMs, atlasBytes };
+          } finally {
+            for (const restore of undo) restore();
+          }
+        },
         /** Rebuild with the original dense shader for honest whole-frame A/B;
          * the live uniform toggle still contains the culling branch. */
         setUpscaleCullingPipeline(emptyTileCulling: boolean) {
@@ -108,6 +145,33 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
           }
           const { target, coverage } = accumulateSamples(samples, w, h);
           return { w, h, offsets, target: float32ToBase64(target), coverage: float32ToBase64(coverage) };
+        },
+        /** Current frame only. Stepping here would advance checker phase and erase motion. */
+        async readCheckerInput(edge = false) {
+          await ctx.boot.handle.resolveGpu();
+          const layer = ctx.render.sdfLayer;
+          return packFloatTarget(layer.checkerTarget ?? layer.marchTarget, edge && layer.checkerTarget ? 1 : 0);
+        },
+        /** A per-page wall-clock freeze leaves different VHS hashes on different pages. */
+        pinComparisonTime(seconds: number) {
+          if (!Number.isFinite(seconds)) throw new Error('Invalid comparison clock');
+          ctx.render.postAa.setTimeFrozen(true, seconds);
+        },
+        /** Repeatable rotation of the most recent real frame, without moving the simulation. */
+        async presentTestRotation(yaw: number, guard: boolean) {
+          const cam = ctx.boot.handle.camera;
+          const map = new THREE.Matrix4().makeRotationY(yaw)
+            .multiply(cam.projectionMatrixInverse).premultiply(cam.projectionMatrix);
+          if (!ctx.render.postAa.presentRotation(map, guard)) throw Error('Draw a comparison frame first');
+          await ctx.boot.handle.resolveGpu();
+          return true;
+        },
+        /** Current upscaled SDF layer, after sharpening and before world composition. */
+        async readUpscaledCharacters() {
+          await ctx.boot.handle.resolveGpu();
+          const stage = ctx.render.sdfLayer.upscaleStage;
+          if (!stage) throw new Error('Character readback requires an active upscaler');
+          return packFloatTarget(stage.output);
         },
         async readMarchTarget() {
           ctx.boot.handle.setLoopRunning(false);

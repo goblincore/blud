@@ -328,7 +328,7 @@ export function createCrowdType(
   // material with tile lists. The layer dispatches it and swaps the copy material onto `mesh` around the march's
   // render, and only while the mesh is drawing the quad material.
   if (quadHandles.buildCompute && quadHandles.quadClip !== undefined) {
-    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip));
+    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip, name));
   }
   const frontMesh = front && frontHandles ? new THREE.Mesh(front.geo, frontHandles.material) : null;
   if (frontMesh) {

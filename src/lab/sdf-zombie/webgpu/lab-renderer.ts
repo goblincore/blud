@@ -56,6 +56,8 @@ export interface LabRendererHandle {
   readonly loopRunning: boolean;
   setRenderCallback(cb: (dtSec: number) => void): void;
   setDrawFn(fn: () => void): void;
+  /** Live loop only. Stepping and capture always run the complete draw. */
+  setLivePresenter(fn: (draw: () => void, now: number) => void): void;
   /** Observe natural frames only; CPU submission timing is NOT GPU duration. */
   setFrameObserver(observer: ((frame: FrameTiming) => void) | null): void;
   /** Hand the per-frame timestamp drain to someone else (the gameplay
@@ -403,6 +405,7 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
   const rafDeltas: number[] = [];
   let refreshMs = 1000 / 60;
   let cb: (dtSec: number) => void = () => {};
+  let livePresenter: ((draw: () => void, now: number) => void) | undefined;
   let drawFn: () => void = () => { void renderer.render(scene, camera); };
   let frameObserver: ((frame: FrameTiming) => void) | null = null;
 
@@ -441,7 +444,8 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     const start = performance.now();
     cb(dt);
     const afterTick = performance.now();
-    drawFn();
+    if (livePresenter) livePresenter(drawFn, now);
+    else drawFn();
     const end = performance.now();
     if (frameObserver) {
       frameObserver({ startMs: now, endMs: end, intervalMs: dt * 1000,
@@ -498,6 +502,7 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     get refreshMs() { return refreshMs; },
     setRenderCallback(fn) { cb = fn; },
     setDrawFn(fn) { drawFn = fn; },
+    setLivePresenter(fn) { livePresenter = fn; },
     setFrameObserver(observer) { frameObserver = observer; },
     setTimestampDrain(on) { loopDrains = on; },
     backend: backendName,
