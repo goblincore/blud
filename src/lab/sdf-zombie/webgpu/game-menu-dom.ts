@@ -6,14 +6,14 @@
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
-import { SAMPLING_PRESETS, type GraphicsControls, type SamplingPreset } from './game-graphics';
+import { FLESH_PRESETS, SAMPLING_PRESETS, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 
 const CSS = `
 #menu { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
   background: rgba(10,4,8,0.55); font: 13px monospace; color: #eee; }
 #menu.menu-open { display: flex; }
-#menu .menu-panel { min-width: 240px; padding: 18px 20px; background: rgba(20,10,14,0.92); border: 1px solid #5a2a31;
+#menu .menu-panel { min-width: 240px; max-height: 95vh; box-sizing: border-box; overflow-y: auto; padding: 18px 20px; background: rgba(20,10,14,0.92); border: 1px solid #5a2a31;
   display: flex; flex-direction: column; gap: 8px; }
 #menu .menu-title { font-size: 22px; letter-spacing: 6px; color: #c46a72; text-align: center; margin-bottom: 6px; }
 #menu .menu-sub { color: #8f8f8f; font-size: 11px; margin-top: 4px; }
@@ -66,23 +66,42 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
   };
   const showGraphics = (controls: GraphicsControls): void => {
     const sub = (textContent: string) => Object.assign(document.createElement('div'), { className: 'menu-sub', textContent });
-    const choices = (Object.keys(SAMPLING_PRESETS) as SamplingPreset[]).map(sampling => {
-      const choice = button(SAMPLING_PRESETS[sampling], () => {
-        controls.change({ ...controls.read(), sampling });
-        refresh();
+    function options<K extends 'sampling' | 'flesh'>(key: K, labels: Record<GraphicsSettings[K], string>) {
+      return (Object.keys(labels) as GraphicsSettings[K][]).map(value => {
+        const choice = button(labels[value], () => {
+          controls.change({ ...controls.read(), [key]: value });
+          refresh();
+        });
+        choice.dataset.setting = key;
+        choice.setAttribute('aria-label', (key === 'sampling' ? 'Character detail, ' : 'Flesh shading, ') + labels[value]);
+        return { key, value, choice };
       });
-      return { sampling, choice };
-    });
+    }
+    const choices = options('sampling', SAMPLING_PRESETS);
+    const materials = controls.liveFlesh ? options('flesh', FLESH_PRESETS) : [];
     const toggle = button('Camera reprojection', () => {
       const current = controls.read();
       controls.change({ ...current, reproject: !current.reproject });
       refresh();
     });
     const target = sub('');
+    const status = sub('');
+    status.setAttribute('role', 'status');
+    // The per-body fallback still renders all samples while the crowd pipeline compiles.
+    // Stop checking as soon as the job settles or this panel is closed.
+    const updateCrowd = () => {
+      if (!status.isConnected || !root.classList.contains('menu-open')) return;
+      const state = controls.crowdState();
+      const message = state === 'ready' ? 'Crowd shader ready'
+        : state === 'failed' ? 'Crowd shader failed · Full sampling'
+        : 'Warming up · Full sampling for now';
+      if (status.textContent !== message) status.textContent = message;
+      if (state === 'pending' || state === 'compiling') window.setTimeout(updateCrowd, 500);
+    };
     const refresh = () => {
       const current = controls.read();
-      for (const { sampling, choice } of choices) {
-        choice.setAttribute('aria-pressed', String(sampling === current.sampling));
+      for (const { key, value, choice } of [...choices, ...materials]) {
+        choice.setAttribute('aria-pressed', String(value === current[key]));
       }
       toggle.setAttribute('aria-pressed', String(current.reproject));
       target.textContent = current.reproject ? 'On · 30 rendered → 60 displayed FPS target' : 'Off · 30 rendered FPS target';
@@ -90,9 +109,13 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     refresh();
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
-      sub('Character detail'), ...choices.map(c => c.choice), sub('Motion'), toggle, target,
+      ...(controls.networkLabel ? [sub(controls.networkLabel)] : []),
+      sub('Character detail'), ...choices.map(c => c.choice), status,
+      ...(materials.length ? [sub('Flesh shading'), ...materials.map(c => c.choice)] : []),
+      sub('Motion'), toggle, target,
       button('Back', showMain),
     );
+    updateCrowd();
   };
   const showLevels = (): void => {
     panel.replaceChildren(

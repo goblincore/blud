@@ -8,6 +8,8 @@
 // the migration being lab-scoped — only the rendering tail differs, so a bug in
 // the field maths cannot diverge between the two paths.
 
+import { LIVE_FLESH } from './march/flesh-net-flag';
+import { graphicsSettings, type FleshPreset } from './game-graphics';
 import { CROWN_MODE, crownReachK } from './march/crown-flag';
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -424,6 +426,14 @@ export function setMotionOutAll(on: boolean): void { motionOutAll = on; }
  *  its closest approach instead of discarding (MARCH_TRACE_POST). Implies the motion write (> 0.5). */
 let edgeOutAll = false;
 export function setEdgeOutAll(on: boolean): void { edgeOutAll = on; }
+
+// Shared by existing and newly spawned actors, including the crowd compute pass.
+// The original material skips both optional looks. Mode 2 adds the corpse skin.
+const fleshModes = { original: 0, flesh: 1, corpse: 2, lite: 3, net: 4 } as const;
+const fleshMode = LIVE_FLESH ? uniform(fleshModes[graphicsSettings(location.search).flesh]) : null;
+export function setFleshShader(preset: FleshPreset): void {
+  if (fleshMode) fleshMode.value = fleshModes[preset];
+}
 
 /** Where a body normal map lands (setBodyNormal): strength, the rest-space height band and axis the texture is
  *  projected round (scripts/bake-body-normal.ts writes them beside the PNG), and the prim index range of the
@@ -1544,6 +1554,7 @@ export function createMarchMaterial(
     wallPosZ: u.wallPosZ,
     aaCfg: u.aaCfg,
     debugCfg: u.debugCfg,
+    ...(fleshMode ? { fleshMode } : {}),
     tileHdr: (tiles?.header ?? fallbackTileBindings().header) as never,
     tileEnt: (tiles?.entries ?? fallbackTileBindings().entries) as never,
     tileCfg: u.tileCfg,

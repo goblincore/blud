@@ -6,6 +6,8 @@ import { mountGameMenu } from './game-menu-dom';
 
 describe('player graphics menu', () => {
   afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.resetModules();
   });
@@ -18,22 +20,54 @@ describe('player graphics menu', () => {
       '?upscale=trained', '?crowd=0', '?crowddispatch=boxes', '?reproject=30', '?demo=replay', '?demofile=latest']) {
       expect(supportsGraphicsMenu(path, search)).toBe(false);
     }
-    expect(graphicsSettings('?sampling=unknown')).toEqual({ sampling: 'original', reproject: false });
+    expect(graphicsSettings('?sampling=unknown')).toEqual({ sampling: 'original', flesh: 'original', reproject: false });
+  });
+
+  it.each([
+    ['', 'original'], ['?fleshshader=0', 'original'], ['?fleshshader', 'flesh'],
+    ['?fleshshader=1', 'flesh'], ['?fleshshader=corpse', 'corpse'],
+  ])('restores the existing flesh shader switch %s', (query, mode) => {
+    const settings = graphicsSettings(query);
+    expect(settings.flesh).toBe(mode);
+    const url = graphicsUrl('http://localhost/sdf-game.html?fleshshader=1', settings);
+    expect(new URL(url).searchParams.get('fleshshader')).toBe(
+      mode === 'original' ? null : mode === 'corpse' ? 'corpse' : '1',
+    );
+  });
+
+  it.each([
+    ['?fleshnet=0', 'original', null], ['?fleshnet=lite', 'lite', 'lite'],
+    ['?fleshnet=1', 'net', '1'], ['?fleshnet', 'net', '1'], ['?fleshnet=flesh', 'net', '1'],
+  ])('restores %s and removes stale overrides in both directions', (query, mode, value) => {
+    const settings = graphicsSettings(query!);
+    expect(settings.flesh).toBe(mode);
+    const corpse = 'http://localhost/sdf-game.html?fleshshader=corpse';
+    const url = new URL(graphicsUrl(corpse, settings));
+    expect(url.searchParams.get('fleshshader')).toBeNull();
+    expect(url.searchParams.get('fleshnet')).toBe(value);
+    expect(graphicsSettings(new URL(levelUrl(url.href, 'night-train')).search)).toEqual(settings);
+    expect(graphicsUrl(url.href, graphicsSettings('?fleshshader=corpse'))).toBe(corpse);
+    expect(graphicsUrl(url.href, graphicsSettings(''))).toBe('http://localhost/sdf-game.html');
+  });
+
+  it('preserves developer comparison settings across sampling changes', () => {
+    const href = 'http://localhost/sdf-game.html?fleshnet=wax&fleshshader=corpse';
+    expect(graphicsUrl(href, graphicsSettings('?sampling=quality'), false)).toBe(href + '&sampling=quality');
   });
 
   it('keeps the selection across levels and drops only default graphics parameters', () => {
     const base = 'http://localhost/sdf-game.html?seed=6#start';
-    const next = { sampling: 'quality', reproject: true } as const;
+    const next = { sampling: 'quality', flesh: 'corpse', reproject: true } as const;
     const chosen = graphicsUrl(base, next);
     expect(graphicsSettings(new URL(levelUrl(chosen, 'night-train')).search)).toEqual(next);
     expect(graphicsUrl(chosen, graphicsSettings(''))).toBe(base);
   });
 
-  it('exposes only the two capped variants and Original, keeping the toggle across transitions', () => {
+  it('changes sampling, flesh shading and reprojection independently across menu transitions', () => {
     const canvas = document.createElement('canvas');
-    let current: GraphicsSettings = { sampling: 'original', reproject: false };
+    let current: GraphicsSettings = { sampling: 'original', flesh: 'original', reproject: false };
     mountGameMenu(canvas, 'ring', {
-      available: () => true,
+      liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
       read: () => current,
       change: next => { current = next; },
     });
@@ -45,20 +79,62 @@ describe('player graphics menu', () => {
     const click = (text: string) => labels().find(b => b.textContent?.startsWith(text))!.click();
     click('Graphics');
     expect(labels().map(b => b.textContent)).toEqual([
-      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Camera reprojection', 'Back',
+      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Original', 'Flesh Shader', 'Corpse Shader',
+      'FleshNet Lite', 'FleshNet', 'Camera reprojection', 'Back',
     ]);
     click('Performance');
-    expect(current).toEqual({ sampling: 'performance', reproject: false });
+    expect(current).toEqual({ sampling: 'performance', flesh: 'original', reproject: false });
     click('Camera');
+    click('Flesh Shader');
+    expect(current).toEqual({ sampling: 'performance', flesh: 'flesh', reproject: true });
+    click('FleshNet Lite');
+    expect(current).toEqual({ sampling: 'performance', flesh: 'lite', reproject: true });
+    labels().find(b => b.textContent === 'FleshNet')!.click();
+    expect(current).toEqual({ sampling: 'performance', flesh: 'net', reproject: true });
+    expect(document.querySelector('[data-setting=flesh][aria-pressed=true]')?.textContent).toBe('FleshNet');
+    click('Corpse Shader');
     click('Quality');
-    expect(current).toEqual({ sampling: 'quality', reproject: true });
+    expect(current).toEqual({ sampling: 'quality', flesh: 'corpse', reproject: true });
+    const original = labels().find(b => b.dataset.setting === 'flesh' && b.textContent === 'Original')!;
+    original.click();
+    expect(current).toEqual({ sampling: 'quality', flesh: 'original', reproject: true });
     click('Original');
     click('Back');
     click('Graphics');
-    expect(current).toEqual({ sampling: 'original', reproject: true });
+    expect(current).toEqual({ sampling: 'original', flesh: 'original', reproject: true });
     expect(document.querySelector('#menu')?.textContent).toContain('60 displayed');
     click('Camera');
-    expect(current).toEqual({ sampling: 'original', reproject: false });
+    expect(current).toEqual({ sampling: 'original', flesh: 'original', reproject: false });
+  });
+
+  it.each(['ready', 'failed'] as const)('shows the neural variant and updates warmup until %s', end => {
+    vi.useFakeTimers();
+    const canvas = document.createElement('canvas');
+    let state: 'pending' | 'compiling' | 'ready' | 'failed' = 'pending';
+    const crowdState = vi.fn(() => state);
+    mountGameMenu(canvas, 'ring', {
+      liveFlesh: false, networkLabel: 'FleshNet · wax', crowdState, available: () => true,
+      read: () => ({ sampling: 'performance', flesh: 'original', reproject: true }),
+      change: vi.fn(),
+    });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    document.dispatchEvent(new Event('pointerlockchange'));
+    const menu = document.querySelector('#menu')!;
+    Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Graphics')!.click();
+    expect(menu.textContent).toContain('FleshNet · wax');
+    expect(menu.querySelector('[data-setting=flesh]')).toBeNull();
+    const status = menu.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Warming up');
+    state = 'compiling';
+    vi.advanceTimersByTime(500);
+    expect(status.textContent).toContain('Full sampling');
+    state = end;
+    vi.advanceTimersByTime(500);
+    expect(status.textContent).toContain('Crowd shader ' + end);
+    vi.advanceTimersByTime(2000);
+    expect(crowdState).toHaveBeenCalledTimes(3);
   });
 
   it.each(['', '?sampling=quality', '?sampling=performance'])('prepares the same capped pipelines at boot %s', async search => {

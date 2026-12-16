@@ -6,6 +6,8 @@ import type { GameContext } from './game-context';
 import { canReproject, displayRate, renderComparison } from './reprojection';
 import { GAME_GRAPHICS, graphicsSettings, graphicsUrl, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { applySdfScale } from './game-render-controls';
+import { FLESH_NET_LOOK, LIVE_FLESH } from './march/flesh-net-flag';
+import { setFleshShader } from './zombie-gpu';
 import { prepareDetail } from './selective-march';
 import { upscaleMarchScale } from './upscale/upscale-scale-guard';
 import { installRenderCompare } from './game-render-compare';
@@ -19,7 +21,8 @@ interface Sample {
 
 function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): GraphicsControls {
   const layer = ctx.render.sdfLayer;
-  let current: GraphicsSettings = { sampling: 'original', reproject: false };
+  const initial = graphicsSettings(location.search);
+  let current: GraphicsSettings = { sampling: 'original', flesh: initial.flesh, reproject: false };
   const available = () => !ctx.demo.replayActive && ctx.crowd.on && !ctx.crowd.earlyz.on
     && !ctx.boot.deferredMode && ctx.render.upscaleAb.mode === 'model'
     && ctx.render.upscaleAb.modelName === 'ship:t16-rgb-v32' && !!layer.upscaleStage;
@@ -30,20 +33,27 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
         prepareDetail(camera, w, h, ctx.render.drawnActors));
       applySdfScale(ctx, upscaleMarchScale(false));
     }
+    if (next.flesh !== current.flesh) {
+      setFleshShader(next.flesh);
+      layer.resetTemporalAccum();
+    }
     current = next;
     // A mode change must present a new real frame before any camera-only blit.
     reset(next.reproject ? 60 : 0);
   }
   if (available()) {
-    const initial = graphicsSettings(location.search);
     if (initial.sampling !== 'original' || initial.reproject) apply(initial);
   }
   return {
+    liveFlesh: LIVE_FLESH,
+    networkLabel: LIVE_FLESH ? null : FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'
+      : FLESH_NET_LOOK ? `FleshNet · ${FLESH_NET_LOOK}` : null,
+    crowdState: () => ctx.boot.warmBackground.snapshot().crowd,
     read: () => ({ ...current }), available,
     change(next) {
       if (!available()) return;
       apply(next);
-      history.replaceState(history.state, '', graphicsUrl(location.href, current));
+      history.replaceState(history.state, '', graphicsUrl(location.href, current, LIVE_FLESH));
     },
   };
 }
