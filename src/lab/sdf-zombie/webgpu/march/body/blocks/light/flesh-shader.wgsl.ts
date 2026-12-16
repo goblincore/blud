@@ -21,7 +21,7 @@
 // green goblin: the skin's colour is pulled toward its own grey, tinted sallow, blotched livid on the network's own
 // mottle pattern, and its highlight, rim and scatter are mostly taken away. Open flesh and blood are left alone.
 // With it compiled in, march debug mode 55 is the plain shader without it.
-import { FLESH_NET_FEATURES } from './flesh-net.wgsl';
+import { FLESH_NET_FEATURES, NET_INPUT_ARRAY, NET_MATERIAL_INPUTS } from './flesh-net.wgsl';
 import { FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE, LIVE_FLESH } from '../../../flesh-net-flag';
 
 /** The values the look is tuned with. Colours are linear. */
@@ -72,7 +72,7 @@ const mode = (m: number): string => `(debugCfg.x > ${(m - 0.5).toFixed(1)} && de
 
 // Alone, the plain shader is the frame and mode 46 is the old shading. With the network compiled in too, the network
 // is the frame and the plain shader is mode 50.
-const ON = FLESH_NET ? (FLESH_SHADER_CORPSE ? `(${mode(50)} || ${mode(55)})` : mode(50)) : `!${mode(46)}`;
+const ON = !LIVE_FLESH && FLESH_NET ? (FLESH_SHADER_CORPSE ? `(${mode(50)} || ${mode(55)})` : mode(50)) : `!${mode(46)}`;
 
 const CORPSE_SKIN = !FLESH_SHADER_CORPSE ? '' : /* wgsl */ `
     // THE CORPSE SKIN: whole skin only (not the open flesh, not char), from the body's own colour.
@@ -89,7 +89,7 @@ const CORPSE_SKIN = !FLESH_SHADER_CORPSE ? '' : /* wgsl */ `
     }`;
 
 // Keep the expensive wound-list scan and material noise inside a uniform
-// branch. Only the liquid normal needs to survive into the later lighting pass.
+// branch. Original bypasses both materials and their shared inputs.
 const coatNormal = LIVE_FLESH ? 'fshNormal' : 'nfNc';
 const surfaceState = /* wgsl */ `
   // THE PLAIN FLESH SHADER (flesh-shader.wgsl.ts): the wound look on the albedo, by hand.
@@ -127,9 +127,17 @@ export const FLESH_SHADER_SURFACE = !FLESH_SHADER ? '' : !LIVE_FLESH
   ? surfaceState + surfaceMaterial
   : /* wgsl */ `${surfaceState}
   var fshNormal = n;
+  var netBase = n;
+  var netGate = 0.0;
+  ${NET_INPUT_ARRAY}
   if (fleshMode > 0.5 && fshOn) {${FLESH_NET_FEATURES}
     fshNormal = nfNc;
-${surfaceMaterial}  }
+    if (fleshMode > 2.5 && !${mode(50)} && !${mode(55)}) {
+      netGate = nfGate;
+      netBase = nfNb;${NET_MATERIAL_INPUTS}
+    } else {
+${surfaceMaterial}    }
+  }
 `;
 
 // Static comparisons also use these inputs when only the neural shader is enabled.

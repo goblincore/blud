@@ -25,11 +25,15 @@ describe('the plain flesh shader in the game and standalone comparisons', () => 
     expect(gate).toBeGreaterThan(0);
     expect(body.indexOf('let nfBlood = fleshBlood(')).toBeGreaterThan(gate);
     expect(body).toContain('if (fleshMode > 1.5 &&');
-    expect(body).not.toContain('let nfAmb = max(fleshNet(');
+    expect(body.match(/let nfBlood = fleshBlood/g)).toHaveLength(1);
+    expect(body).toContain('if (fleshMode > 2.5 &&');
+    expect(body).toContain('if (netGate > 0.0)');
+    expect(body.match(/shadeFleshNet\(nfX, fleshMode\)/g)).toHaveLength(2);
   });
 
   it('retains the neural comparison and lab shader paths', async () => {
-    for (const [path, query] of [['/sdf-game.html', '?fleshnet=1'], ['/sdf-lab-webgpu.html', '?fleshshader=1']]) {
+    for (const [path, query] of [['/sdf-game.html', '?fleshnet=1&fleshshader=corpse'],
+      ['/sdf-game.html', '?fleshnet=wax'], ['/sdf-lab-webgpu.html', '?fleshshader=1']]) {
       const { body } = await boot(query!, path);
       expect(body).not.toContain('fleshMode: f32');
       expect(body).toContain('let nfBlood = fleshBlood(');

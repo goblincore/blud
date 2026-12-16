@@ -35,6 +35,26 @@ describe('player graphics menu', () => {
     );
   });
 
+  it.each([
+    ['?fleshnet=0', 'original', null], ['?fleshnet=lite', 'lite', 'lite'],
+    ['?fleshnet=1', 'net', '1'], ['?fleshnet', 'net', '1'], ['?fleshnet=flesh', 'net', '1'],
+  ])('restores %s and removes stale overrides in both directions', (query, mode, value) => {
+    const settings = graphicsSettings(query!);
+    expect(settings.flesh).toBe(mode);
+    const corpse = 'http://localhost/sdf-game.html?fleshshader=corpse';
+    const url = new URL(graphicsUrl(corpse, settings));
+    expect(url.searchParams.get('fleshshader')).toBeNull();
+    expect(url.searchParams.get('fleshnet')).toBe(value);
+    expect(graphicsSettings(new URL(levelUrl(url.href, 'night-train')).search)).toEqual(settings);
+    expect(graphicsUrl(url.href, graphicsSettings('?fleshshader=corpse'))).toBe(corpse);
+    expect(graphicsUrl(url.href, graphicsSettings(''))).toBe('http://localhost/sdf-game.html');
+  });
+
+  it('preserves developer comparison settings across sampling changes', () => {
+    const href = 'http://localhost/sdf-game.html?fleshnet=wax&fleshshader=corpse';
+    expect(graphicsUrl(href, graphicsSettings('?sampling=quality'), false)).toBe(href + '&sampling=quality');
+  });
+
   it('keeps the selection across levels and drops only default graphics parameters', () => {
     const base = 'http://localhost/sdf-game.html?seed=6#start';
     const next = { sampling: 'quality', flesh: 'corpse', reproject: true } as const;
@@ -59,13 +79,19 @@ describe('player graphics menu', () => {
     const click = (text: string) => labels().find(b => b.textContent?.startsWith(text))!.click();
     click('Graphics');
     expect(labels().map(b => b.textContent)).toEqual([
-      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Original', 'Flesh Shader', 'Corpse Shader', 'Camera reprojection', 'Back',
+      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Original', 'Flesh Shader', 'Corpse Shader',
+      'FleshNet Lite', 'FleshNet', 'Camera reprojection', 'Back',
     ]);
     click('Performance');
     expect(current).toEqual({ sampling: 'performance', flesh: 'original', reproject: false });
     click('Camera');
     click('Flesh Shader');
     expect(current).toEqual({ sampling: 'performance', flesh: 'flesh', reproject: true });
+    click('FleshNet Lite');
+    expect(current).toEqual({ sampling: 'performance', flesh: 'lite', reproject: true });
+    labels().find(b => b.textContent === 'FleshNet')!.click();
+    expect(current).toEqual({ sampling: 'performance', flesh: 'net', reproject: true });
+    expect(document.querySelector('[data-setting=flesh][aria-pressed=true]')?.textContent).toBe('FleshNet');
     click('Corpse Shader');
     click('Quality');
     expect(current).toEqual({ sampling: 'quality', flesh: 'corpse', reproject: true });
@@ -87,7 +113,7 @@ describe('player graphics menu', () => {
     let state: 'pending' | 'compiling' | 'ready' | 'failed' = 'pending';
     const crowdState = vi.fn(() => state);
     mountGameMenu(canvas, 'ring', {
-      liveFlesh: false, networkLabel: 'FleshNet Lite', crowdState, available: () => true,
+      liveFlesh: false, networkLabel: 'FleshNet · wax', crowdState, available: () => true,
       read: () => ({ sampling: 'performance', flesh: 'original', reproject: true }),
       change: vi.fn(),
     });
@@ -97,7 +123,7 @@ describe('player graphics menu', () => {
     document.dispatchEvent(new Event('pointerlockchange'));
     const menu = document.querySelector('#menu')!;
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Graphics')!.click();
-    expect(menu.textContent).toContain('FleshNet Lite');
+    expect(menu.textContent).toContain('FleshNet · wax');
     expect(menu.querySelector('[data-setting=flesh]')).toBeNull();
     const status = menu.querySelector('[role=status]')!;
     expect(status.textContent).toContain('Warming up');

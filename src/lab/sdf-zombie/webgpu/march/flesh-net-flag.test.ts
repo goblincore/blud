@@ -14,7 +14,7 @@ describe('the flesh net is compile-time gated (?fleshnet)', () => {
     expect(fleshNetOn('?level=arena&fleshnet=1')).toBe(true);
   });
 
-  it('is off without ?fleshnet, and the shipped shader text carries none of it', () => {
+  it('is off without ?fleshnet, and the default lab shader carries none of it', () => {
     expect(FLESH_NET).toBe(false);
     expect(FLESH_NET_FEATURES).toBe('');
     expect(FLESH_NET_COMPOSE).toBe('');
@@ -59,9 +59,21 @@ describe('?fleshnet=<look> picks a network by the teacher that taught it', () =>
     expect(new Set(Object.values(FLESH_NETS)).size).toBe(FLESH_NET_LOOKS.length);
   });
 
+  it.each(['', '?fleshnet=lite', '?fleshnet=1', '?fleshshader=corpse'])('offers both networks live on game boot %s', async search => {
+    vi.resetModules();
+    vi.stubGlobal('location', { pathname: '/sdf-game.html', search });
+    const { HELPERS: helpers } = await import('./helpers');
+    const text = helpers.join('\n');
+    expect(helpers).toContain(FLESH_NETS.flesh);
+    expect(helpers).toContain(FLESH_NETS.lite.replace('fn fleshNet(', 'fn fleshNetLite('));
+    expect(text.match(/fn fleshNet(Lite)?\(/g)).toHaveLength(2);
+    expect(text).toContain('if (mode > 3.5) { return fleshNet(x); }');
+    expect(text).toContain('return fleshNetLite(x);');
+  });
+
   it.each(['wax', 'lite'] as const)('compiles only the selected %s network', async look => {
     vi.resetModules();
-    vi.stubGlobal('location', { pathname: '/sdf-game.html', search: `?fleshnet=${look}&sampling=performance&reproject=60` });
+    vi.stubGlobal('location', { pathname: '/sdf-lab-webgpu.html', search: `?fleshnet=${look}&sampling=performance&reproject=60` });
     const { HELPERS: helpers } = await import('./helpers');
     const { FLESH_NETS: nets } = await import('./body/blocks/light/flesh-nets');
     const text = helpers.join('\n');

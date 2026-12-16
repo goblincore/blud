@@ -13,6 +13,8 @@ export const FLESH_PRESETS = {
   original: 'Original',
   flesh: 'Flesh Shader',
   corpse: 'Corpse Shader',
+  lite: 'FleshNet Lite',
+  net: 'FleshNet',
 } as const;
 export type FleshPreset = keyof typeof FLESH_PRESETS;
 export interface GraphicsSettings {
@@ -45,20 +47,30 @@ export function graphicsSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
   const sampling = q.get('sampling');
   const shader = q.get('fleshshader');
+  const net = q.get('fleshnet');
   return {
-    flesh: shader === 'corpse' ? 'corpse' : shader === null || shader === '0' ? 'original' : 'flesh',
+    flesh: net === 'lite' ? 'lite' : net !== null && net !== '0' ? 'net'
+      : shader === 'corpse' ? 'corpse' : shader === null || shader === '0' ? 'original' : 'flesh',
     sampling: sampling === 'performance' || sampling === 'quality' ? sampling : 'original',
     reproject: q.get('reproject') === '60',
   };
 }
 
 // Level changes already preserve the URL. Keep settings scoped to this game tab.
-export function graphicsUrl(href: string, settings: GraphicsSettings): string {
+export function graphicsUrl(href: string, settings: GraphicsSettings, liveFlesh = true): string {
   const url = new URL(href);
   if (settings.sampling === 'original') url.searchParams.delete('sampling');
   else url.searchParams.set('sampling', settings.sampling);
-  if (settings.flesh === 'original') url.searchParams.delete('fleshshader');
-  else url.searchParams.set('fleshshader', settings.flesh === 'corpse' ? 'corpse' : '1');
+  // Leave developer comparison URLs intact when the material is fixed at boot.
+  if (liveFlesh) {
+    url.searchParams.delete('fleshshader');
+    url.searchParams.delete('fleshnet');
+    if (settings.flesh === 'lite' || settings.flesh === 'net') {
+      url.searchParams.set('fleshnet', settings.flesh === 'lite' ? 'lite' : '1');
+    } else if (settings.flesh !== 'original') {
+      url.searchParams.set('fleshshader', settings.flesh === 'corpse' ? 'corpse' : '1');
+    }
+  }
   if (settings.reproject) url.searchParams.set('reproject', '60');
   else url.searchParams.delete('reproject');
   return url.href;

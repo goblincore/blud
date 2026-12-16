@@ -429,7 +429,7 @@ export function setEdgeOutAll(on: boolean): void { edgeOutAll = on; }
 
 // Shared by existing and newly spawned actors, including the crowd compute pass.
 // The original material skips both optional looks. Mode 2 adds the corpse skin.
-const fleshModes = { original: 0, flesh: 1, corpse: 2 } as const;
+const fleshModes = { original: 0, flesh: 1, corpse: 2, lite: 3, net: 4 } as const;
 const fleshMode = LIVE_FLESH ? uniform(fleshModes[graphicsSettings(location.search).flesh]) : null;
 export function setFleshShader(preset: FleshPreset): void {
   if (fleshMode) fleshMode.value = fleshModes[preset];

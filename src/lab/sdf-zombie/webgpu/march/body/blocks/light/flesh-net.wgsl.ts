@@ -16,7 +16,7 @@
 // would read 1), so the game's own lights drive it: the answer is scaled by the key's colour and strength and by the
 // shadows the march already has. With the ambient flag set it answers for an even white surround instead.
 import { MAX_WOUNDS } from '../../../../../damage';
-import { FLESH_LAYER, FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
+import { FLESH_LAYER, FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE, LIVE_FLESH } from '../../../flesh-net-flag';
 import { ROW_WOUND, ROW_WOUND_FLAGS } from '../../../layout';
 
 /** The network's inputs, in order. scripts and the generated weights (flesh-net-weights.ts) follow this list. */
@@ -141,22 +141,32 @@ export const FLESH_NET_FEATURES = !FLESH_LAYER ? '' : /* wgsl */ `
   stop(45, 'nfNc')}
 `;
 
+// In the live shader the material features are scoped to the enabled branch.
+// Save the first eleven inputs there. Lighting fills the rest at compose time.
+export const NET_INPUT_ARRAY = /* wgsl */ `var nfX: array<f32, ${FLESH_NET_INPUTS.length}>;`;
+export const NET_MATERIAL_INPUTS = /* wgsl */ `
+    nfX[0] = wm; nfX[1] = wmRim; nfX[2] = wmCav; nfX[3] = cm; nfX[4] = nfDepth; nfX[5] = nfThick; nfX[6] = nfStain;
+    nfX[7] = nfGrain; nfX[8] = nfLob; nfX[9] = nfMottle; nfX[10] = nfFine;`;
+const evaluate = LIVE_FLESH ? 'shadeFleshNet(nfX, fleshMode)' : 'fleshNet(nfX)';
+
 export const FLESH_NET_COMPOSE = !FLESH_NET ? '' : /* wgsl */ `
   // THE FLESH NET: the network's answer for the ambient and for the dominant light, in place of the sum above.
   // Mode 46 keeps the old shading, for an A/B inside one boot.
-  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)${FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}${FLESH_SHADER_CORPSE ? ' && !(debugCfg.x > 54.5 && debugCfg.x < 55.5)' : ''}) {
-    var nfX: array<f32, ${FLESH_NET_INPUTS.length}>;
-    nfX[0] = wm; nfX[1] = wmRim; nfX[2] = wmCav; nfX[3] = cm; nfX[4] = nfDepth; nfX[5] = nfThick; nfX[6] = nfStain;
-    nfX[7] = nfGrain; nfX[8] = nfLob; nfX[9] = nfMottle; nfX[10] = nfFine;
+${LIVE_FLESH ? `  if (netGate > 0.0) {
+    let nfGate = netGate;
+    let nfNb = netBase;
+    let nfNc = fshNormal;
+    let nfThick = nfX[5];` : `  if (nfGate > 0.0 && !(debugCfg.x > 45.5 && debugCfg.x < 46.5)${FLESH_SHADER ? ' && !(debugCfg.x > 49.5 && debugCfg.x < 50.5)' : ''}${FLESH_SHADER_CORPSE ? ' && !(debugCfg.x > 54.5 && debugCfg.x < 55.5)' : ''}) {
+    ${NET_INPUT_ARRAY}${NET_MATERIAL_INPUTS}`}
     nfX[11] = dot(nfNb, V); nfX[12] = dot(nfNc, V);
     nfX[13] = 0.0; nfX[14] = 0.0; nfX[15] = 0.0; nfX[16] = 0.0; nfX[17] = 0.0; nfX[18] = 1.0;
-    let nfAmb = max(fleshNet(nfX), vec3<f32>(0.0));
+    let nfAmb = max(${evaluate}, vec3<f32>(0.0));
     let nfH = normalize(L + V);
     let nfCh = max(dot(nfNc, nfH), 0.0);
     nfX[13] = dot(nfNb, L); nfX[14] = dot(nfNc, L);
     nfX[15] = pow(nfCh, ${FLESH_NET_SPEC.coatLo.toFixed(1)}); nfX[16] = pow(nfCh, ${FLESH_NET_SPEC.coatHi.toFixed(1)});
     nfX[17] = pow(max(dot(nfNb, nfH), 0.0), ${FLESH_NET_SPEC.base.toFixed(1)}); nfX[18] = 0.0;
-    let nfKey = max(fleshNet(nfX), vec3<f32>(0.0));
+    let nfKey = max(${evaluate}, vec3<f32>(0.0));
     // Modes 47 to 49: the network's two answers and the light it was run for, for the parity check (check-net.py).${
     stop(47, 'nfKey')}${stop(48, 'nfAmb')}${stop(49, 'L')}
     // The lights the network is not run for (the list's other three) take its ambient answer as their albedo.

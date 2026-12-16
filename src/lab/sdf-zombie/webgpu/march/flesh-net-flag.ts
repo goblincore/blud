@@ -5,7 +5,7 @@
 // masks, a blood layer stuck to the body and a few lit terms for one light, and it answers with that light's colour
 // on the pixel. It was taught offline from path-traced pictures of the game's own frames.
 //
-//   (no parameter), ?fleshnet=0   off: the shader text of before the switch, byte for byte
+//   (no parameter), ?fleshnet=0   off by default (available in the forward game menu)
 //   ?fleshnet, ?fleshnet=1        on: the network shades the flesh
 //   ?fleshnet=lite                on: smaller network distilled from the original FleshNet
 //   ?fleshnet=wax | porcelain | carapace   on, with a network taught by a NIGHTMARE TEACHER (2026-11-30): the same
@@ -32,7 +32,7 @@
 //                                         shading: all three from one boot, for a comparison
 //   ?fleshshader=corpse                   the plain shader with THE CORPSE SKIN (paler, greyer, matte skin on every
 //                                         body); mode 55 is the plain shader without it
-import { GAME_GRAPHICS, graphicsSettings } from '../game-graphics';
+import { GAME_GRAPHICS } from '../game-graphics';
 
 /** 'flesh' is the original network and 'lite' its distilled version. The remaining looks use the
  *  nightmare teachers in docs/dev-notes/2026-11-28-flesh-reference-still/net_looks.py. */
@@ -59,16 +59,17 @@ export const FLESH_NET_LOOK: FleshNetLook | null = (() => {
   }
 })();
 
-export const FLESH_NET: boolean = FLESH_NET_LOOK !== null;
-
-// The forward game compiles both hand-written looks for live selection.
-// Neural comparisons and labs retain their original URL-specific shaders.
-export const LIVE_FLESH = GAME_GRAPHICS && !FLESH_NET
-  && new URLSearchParams(globalThis.location?.search ?? '').get('renderer') !== 'deferred';
+// Compile both networks in the forward game. Labs, special teachers and explicit
+// two-parameter debug comparisons retain the requested static shader.
+const search = globalThis.location?.search ?? '';
+export const LIVE_FLESH = GAME_GRAPHICS && new URLSearchParams(search).get('renderer') !== 'deferred'
+  && (!FLESH_NET_LOOK || ((FLESH_NET_LOOK === 'lite' || FLESH_NET_LOOK === 'flesh') && !fleshShaderOn(search)));
+export const FLESH_NET: boolean = LIVE_FLESH || FLESH_NET_LOOK !== null;
 export const FLESH_MODE_PARAM = LIVE_FLESH ? '\n  fleshMode: f32,' : '';
 
 export function fleshShaderOn(search: string): boolean {
-  return graphicsSettings(search).flesh !== 'original';
+  const value = new URLSearchParams(search).get('fleshshader');
+  return value !== null && value !== '0';
 }
 
 export const FLESH_SHADER: boolean = LIVE_FLESH || (() => {
@@ -84,7 +85,7 @@ export const FLESH_SHADER: boolean = LIVE_FLESH || (() => {
  *  working from each body's own colour (flesh-shader.wgsl.ts). March debug mode 55 is then the plain shader without
  *  it, for an A/B in one boot. */
 export function fleshShaderCorpseOn(search: string): boolean {
-  return graphicsSettings(search).flesh === 'corpse';
+  return new URLSearchParams(search).get('fleshshader') === 'corpse';
 }
 
 export const FLESH_SHADER_CORPSE: boolean = LIVE_FLESH || (() => {

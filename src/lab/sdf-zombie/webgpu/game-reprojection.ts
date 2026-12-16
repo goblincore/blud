@@ -46,14 +46,14 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
   }
   return {
     liveFlesh: LIVE_FLESH,
-    networkLabel: FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'
+    networkLabel: LIVE_FLESH ? null : FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'
       : FLESH_NET_LOOK ? `FleshNet · ${FLESH_NET_LOOK}` : null,
     crowdState: () => ctx.boot.warmBackground.snapshot().crowd,
     read: () => ({ ...current }), available,
     change(next) {
       if (!available()) return;
       apply(next);
-      history.replaceState(history.state, '', graphicsUrl(location.href, current));
+      history.replaceState(history.state, '', graphicsUrl(location.href, current, LIVE_FLESH));
     },
   };
 }
