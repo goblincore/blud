@@ -67,3 +67,49 @@ Phase reduced near-character error in 47/48 frames, 11.1% on average. Most of th
 Before the VHS clock correction the display crop scored 1.586 for Adaptive and 1.681 for phase. With the same timestamp those fell to 0.392 and 0.355. The isolated character scores stayed unchanged. Compare the matched-clock captures only.
 
 Keep this opt-in for visual review. Check the edge of a moving head and the interior of an open wound. If softness persists, test raw current samples and a history validity flag as inputs, and add more real recordings to training while holding entire separate demos out. More training on the same limited scenes alone cannot supply an unseen surface.
+
+## Three-tier sampling and the test-room replay
+
+Open `/sdf-game.html?rendercompare=1&selective=tiered` in the default forward T16 renderer. K cycles Three-tier → Hybrid → Selective → Original → Adaptive → Two-phase. J toggles camera reprojection (30 → 60 target for sparse modes, 15 → 30 for Original). Run timing tests with J off.
+
+All three selective modes prioritize nearby heads and wounds in full-rate 8 × 8 tiles, limited to 187 tiles on the 400 × 300 march grid. Three-tier uses a coarse CPU projection of posed capsules to find partly covered tiles and depth breaks. It traces two alternating diagonal samples per 2 × 2 block there and one rotating sample elsewhere. The approximation can miss interior features. Hybrid uses two samples everywhere outside full-rate tiles. Selective uses one.
+
+### Visuals before the blood update
+
+The local Dec 16 room1 recording (14-21-31-290Z, 3033 frames) matched at every tick through 831 with zero missed events. We scored 12 frames starting at each of 119, 208, 348, 446 and 820, using identical T16 weights and VHS time. Full-rate tiles covered 6.66% of the screen and 41.0% of Original character pixels. The middle tier added 3.84% of the screen and 24.8% of character pixels.
+
+| Mode | Strong contrast retained | Near-character MAE | Missing pixels/frame | Extra pixels/frame |
+| --- | ---: | ---: | ---: | ---: |
+| Selective | 66.16% | 3.66 | 271 | 1675 |
+| Three-tier | 70.33% | 3.71 | 95 | 2106 |
+| Hybrid | 75.07% | 3.53 | 17 | 2334 |
+
+Across 741,321 strong horizontal/vertical changes in the shared character interior, count those with the same sign and at least half of Original's magnitude. The threshold is 24/255 over two output pixels with a 5 × 5 shared-hit neighborhood. Three-tier closed 47% of the contrast gap and improved this measure in every clip. It left more excess coverage than Selective and did slightly worse on mean screen error near characters. In separate staged crowd clips, screen MAE for Selective / Three-tier / Hybrid was 3.33 / 3.04 / 2.21 on the pan and 5.05 / 4.49 / 3.04 on moving characters.
+
+### Timings with main through #152
+
+Sequential demo timings had large system-load swings. Instead, we alternated the live K modes in one warmed WebGPU tab on the M3. The 22-actor crowd with 417 wounds used eight matched pan blocks, 8 warm-up and 16 measured steps per mode per block. Each mode beat Original in all eight blocks. Values below are medians of block medians. The last column uses paired differences within each block. Fenced steps include waiting for GPU completion and cannot predict displayed FPS.
+
+| Mode | GPU march | Fenced step | Median paired step saving |
+| --- | ---: | ---: | ---: |
+| Original | 28.62 ms | 43.68 ms | — |
+| Selective | 17.68 ms | 32.00 ms | 11.65 ms |
+| Three-tier | 20.01 ms | 34.50 ms | 9.18 ms |
+| Hybrid | 22.90 ms | 37.30 ms | 6.35 ms |
+
+Three-tier kept 79% of Selective's paired step savings and 81% of its march savings. The earlier, noisier run before #152 retained 79% of march savings. Keep Selective for performance and Hybrid for quality while playtesting Three-tier.
+
+### Reproduce
+
+Run one job at a time under the GPU lock described above. The new recording is local. Supply a compatible from-boot recording and adjust STARTS for other clips. The scoring script needs NumPy and Pillow.
+
+```sh
+bash scripts/native-spike/servers.sh node scripts/native-spike/checker-switch.mjs "$LAB_TMP/blocks.json"
+MODES=tiered,ship,hybrid,budget STARTS=119,208,348,446,820 \
+  bash scripts/native-spike/servers.sh node scripts/native-spike/checker-replay.mjs "$LAB_TMP/frames" "$DEMO"
+python3 scripts/native-spike/checker-replay-quality.py "$LAB_TMP/frames"
+```
+
+### First-person reprojection
+
+The optional reprojection pass protects nearby geometry in the lower center of the view, including the filtered outline at both endpoints of the warp. Add `&fpvguard=0` for the earlier behavior. The center stayed steadier in three frozen-pose yaw tests. Fast turns still show seams around the outline, and nearby scenery can also be held still. A separate foreground layer would allow independent compositing and needs a GPU cost check.

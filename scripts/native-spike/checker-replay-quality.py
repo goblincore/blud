@@ -25,6 +25,29 @@ def capture(root, mode, frame):
         return np.asarray(img.convert('RGB').crop((0, 90, 800, 480)), dtype=np.float32)
 
 
+def interior_contrast(inputs):
+    # Compare two-pixel changes only where every mode sees a solid 5x5 interior.
+    common = np.logical_and.reduce([hit for _, hit in inputs.values()])
+    y, x = np.where(np.lib.stride_tricks.sliding_window_view(common, (5, 5)).all((-2, -1)))
+    y, x = y + 2, x + 2
+
+    def luma(rgb):
+        return 0.2126 * rgb[:, 0] + 0.7152 * rgb[:, 1] + 0.0722 * rgb[:, 2]
+
+    def changes(rgb):
+        return np.concatenate((luma(rgb[y, x+1]) - luma(rgb[y, x-1]),
+                               luma(rgb[y+1, x]) - luma(rgb[y-1, x])))
+
+    ref = changes(inputs['ship'][0])
+    strong = np.abs(ref) >= 24
+    kept = {}
+    for mode, (rgb, _) in inputs.items():
+        if mode != 'ship':
+            retained = changes(rgb)[strong] * np.sign(ref[strong]) >= 0.5 * np.abs(ref[strong])
+            kept[mode] = int(retained.sum())
+    return int(strong.sum()), kept
+
+
 def compare(root):
     data = json.loads((root / 'replay.json').read_text())
     modes = list(data['modes'])
@@ -37,6 +60,7 @@ def compare(root):
         if f in data['starts']:
             previous.clear()
         inputs = {mode: layer(root, mode, f) for mode in modes}
+        pairs, kept = interior_contrast(inputs)
         baseline = capture(root, 'ship', f)
         ref, mask = inputs['ship']
         # Same scoring region for every model. Include new excess edges and missing pixels.
@@ -50,7 +74,7 @@ def compare(root):
             rgb, hit = inputs[mode]
             diff = rgb - ref
             screen = np.abs(capture(root, mode, f) - baseline)
-            d = dict(frame=f, pixels=int(union.sum()), missing=int((mask & ~hit).sum()),
+            d = dict(frame=f, strongPairs=pairs, retained=kept[mode], pixels=int(union.sum()), missing=int((mask & ~hit).sum()),
                      excess=int((hit & ~mask).sum()),
                      displayMAE=float(screen.mean()))
             if band.any():
@@ -69,6 +93,10 @@ def compare(root):
     summary = {mode: {k: float(np.mean([r[k] for r in samples if k in r]))
                       for k in ('layerMAE', 'displayMAE', 'nearMAE', 'outsideMAE', 'deltaMAE', 'missing', 'excess')}
                for mode, samples in rows.items()}
+    for mode, samples in rows.items():
+        pairs = sum(r['strongPairs'] for r in samples)
+        if pairs:
+            summary[mode]['contrastKeptPct'] = 100 * sum(r['retained'] for r in samples) / pairs
     (root / 'scores.json').write_text(json.dumps(dict(summary=summary, frames=rows), indent=2)+'\n')
     print(json.dumps(summary, indent=2))
 
