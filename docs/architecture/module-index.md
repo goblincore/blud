@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 30 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: feature modules](#game-feature-modules) | 95 | Gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 96 | Gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 9 | Blood views, the goo layer, impact splashes. |
@@ -57,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 74 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 76 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 40 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -420,6 +420,7 @@ Gameplay features wired into the game loop.
 - `webgpu/game-player-input.ts` — Player input helpers: mouse look, key-edge handling, per-frame input application and the player's current room.
 - `webgpu/game-player.ts` — First-person player for sdf-game.html: pointer-look state, WASD intent, gravity, and CAPSULE-vs-AABB collision against the level's collider list.
 - `webgpu/game-probe-weight.ts` — Clamped setter for the global probe-lighting weight on the game context.
+- `webgpu/game-render-compare.ts` — Provides an opt-in live comparison of adaptive checkerboard and camera reprojection.
 - `webgpu/game-render-controls.ts` — Render helpers: SDF scale and adaptive scaling, fisheye and viewmodel FOV, actor culling, bone cull modes and the trained upscale.
 - `webgpu/game-reprojection.ts` — Alternates full scene renders with camera-only presents in the live FPS loop.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
@@ -745,6 +746,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/screen-set.ts` — THE EMERGENCE SET (moved out of screen-lab-main.ts, plan 2026-10-16-emergence-in-the-flat Task 3): the polygonal pieces the egg comes out among,…
 - `webgpu/sdf-layer.ts` — Renders the raymarched bodies into their own render target, at their own resolution, and composites the result back over the polygonal scene.
 - `webgpu/seed-upload.ts` — SEED ROW UPLOAD (meat pool and seed upload pass, 2026-10-29): a shutter motion seed (shutter-game-layer.ts, gib-shutter-layer.ts: an RGBA32F…
+- `webgpu/selective-march.ts` — Projects posed heads and wounds onto the original T16 lattice for selective crowd marching.
 - `webgpu/serial-compile.ts` — ONE compileAsync AT A TIME.
 - `webgpu/shell-hull-outer.ts` — A conservative OUTER hull of the bodies — geometry guaranteed to CONTAIN the real surface — rasterised so the march can start where the body starts…
 - `webgpu/shell-hull.ts` — CPU iso-surface extraction for the shell-march spike.
@@ -764,6 +766,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/tile-bin-compute.ts` — GPU tile binning (perf task 5 step 5 — the compute port).
 - `webgpu/tile-cull.ts` — CPU tile binning for the per-tile primitive lists (raymarcher perf plan, task 5).
 - `webgpu/tube-beam.wgsl.ts` — THE TUBE BEAM (owner, 2026-09-26: "harsh overhead light cone ...
+- `webgpu/two-phase.wgsl.ts` — Packs alternate checker squares into one compute dispatch and reconstructs the other half for T16.
 - `webgpu/warm-background.ts` — THE BACKGROUND-COMPILE POLICY (defer-compile task, 2026-09-19).
 - `webgpu/warm-gate.ts` — THE WARM-UP'S LIFECYCLE CONTRACT (startup-freeze task, 2026-09-16; corrected 2026-09-16 after reviewer review of the first pass).
 

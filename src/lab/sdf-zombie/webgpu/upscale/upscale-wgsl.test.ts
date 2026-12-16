@@ -210,3 +210,14 @@ describe('upscale literals', () => {
     expect(matLiteral(zero, out, 0, 0, 0)).toBeNull();
   });
 });
+
+it('uses the checker phase only on first-layer taps and keeps T16 tile culling', () => {
+  const passes = planUpscalePasses(createUpscaleModel('t16', 'rgbp', 7), 'sp', true);
+  expect(passes.filter(p => p.usesCheckerPhase).map(p => p.name)).toEqual(['L1a']);
+  expect(passes.filter(p => p.kind === 'mask')).toHaveLength(2);
+  const first = passes.find(p => p.usesCheckerPhase)!;
+  expectParses(first.run);
+  expect(first.usesNearFar).toBe(false);
+  expect(first.run.match(/checkerPhase\.xy/g)).toHaveLength(9);
+  expect(first.inputs).toEqual(['march']);
+});

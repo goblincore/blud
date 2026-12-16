@@ -6,7 +6,8 @@ export const LATE_UV_WGSL = /* wgsl */ `fn lateUv(
   clipMap: mat4x4<f32>,
   lens: vec3<f32>,
   depth: texture_depth_2d,
-  curve: vec4<f32>
+  curve: vec4<f32>,
+  guard: f32
 ) -> vec2<f32> {
   // A zero matrix denotes an ordinary draw. The input to the blit is bottom-up.
   if (clipMap[3].w == 0.0) { return coord; }
@@ -31,6 +32,23 @@ export const LATE_UV_WGSL = /* wgsl */ `fn lateUv(
   let a = clamp(vec2<i32>((ray * scale + 0.5) * vec2<f32>(dims)), vec2<i32>(0), dims - vec2<i32>(1));
   let b = clamp(vec2<i32>((xy * scale + 0.5) * vec2<f32>(dims)), vec2<i32>(0), dims - vec2<i32>(1));
   let z = curve.y / (min(textureLoad(depth, a, 0), textureLoad(depth, b, 0)) + curve.x);
+  var turn = smoothstep(0.44, 0.72, z);
+  // The camera-attached model spans several depths. Within its usual lower
+  // central footprint keep its far end as steady as its near end. Cover the
+  // filtered outline at both endpoints so a pan cannot drag it onto the wall.
+  if (guard > 0.5 && min(ray.y, xy.y) < 0.2 && min(abs(ray.x),abs(xy.x)) < 0.65) {
+    let limit = dims - vec2<i32>(1);
+    var front = z;
+    for (var i = 0; i < 4; i++) {
+      let offset = vec2<i32>(select(-2, 2, (i & 1) != 0), select(-2, 2, (i & 2) != 0));
+      let da = textureLoad(depth, clamp(a + offset, vec2<i32>(0), limit), 0);
+      let db = textureLoad(depth, clamp(b + offset, vec2<i32>(0), limit), 0);
+      front = min(front, curve.y / (min(da, db) + curve.x));
+    }
+    let side = smoothstep(0.46, 0.65, min(abs(ray.x), abs(xy.x)));
+    let top = smoothstep(0.02, 0.2, min(ray.y, xy.y));
+    turn = mix(smoothstep(0.98, 1.18, front), turn, max(side, top));
+  }
   // Invert the radial cubic. The normal blit will apply the forward lens to this UV.
   let r = length(xy * vec2<f32>(aspect, 1.0));
   var t = r;
@@ -38,5 +56,5 @@ export const LATE_UV_WGSL = /* wgsl */ `fn lateUv(
     t -= (t * (1.0 + k * t * t) - r * edge) / (1.0 + 3.0 * k * t * t);
   }
   let oldUV = 0.5 + 0.5 * xy * (edge / (1.0 + k * t * t));
-  return mix(coord, oldUV, smoothstep(0.44, 0.72, z));
+  return mix(coord, oldUV, turn);
 }`;

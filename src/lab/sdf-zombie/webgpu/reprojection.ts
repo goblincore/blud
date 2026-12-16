@@ -1,6 +1,10 @@
 // src/lab/sdf-zombie/webgpu/reprojection.ts
 //
 // Chooses the live presentation rate and rejects stale camera history for the opt-in rotation pass.
+export function renderComparison(search: string): boolean {
+  return import.meta.env?.DEV === true && new URLSearchParams(search).get('rendercompare') === '1';
+}
+
 export function displayRate(search: string): 0 | 30 | 60 {
   const rate = new URLSearchParams(search).get('reproject');
   return rate === '60' ? 60 : rate === '30' ? 30 : 0;

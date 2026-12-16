@@ -152,6 +152,27 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
           const layer = ctx.render.sdfLayer;
           return packFloatTarget(layer.checkerTarget ?? layer.marchTarget, edge && layer.checkerTarget ? 1 : 0);
         },
+        /** A per-page wall-clock freeze leaves different VHS hashes on different pages. */
+        pinComparisonTime(seconds: number) {
+          if (!Number.isFinite(seconds)) throw new Error('Invalid comparison clock');
+          ctx.render.postAa.setTimeFrozen(true, seconds);
+        },
+        /** Repeatable rotation of the most recent real frame, without moving the simulation. */
+        async presentTestRotation(yaw: number, guard: boolean) {
+          const cam = ctx.boot.handle.camera;
+          const map = new THREE.Matrix4().makeRotationY(yaw)
+            .multiply(cam.projectionMatrixInverse).premultiply(cam.projectionMatrix);
+          if (!ctx.render.postAa.presentRotation(map, guard)) throw Error('Draw a comparison frame first');
+          await ctx.boot.handle.resolveGpu();
+          return true;
+        },
+        /** Current upscaled SDF layer, after sharpening and before world composition. */
+        async readUpscaledCharacters() {
+          await ctx.boot.handle.resolveGpu();
+          const stage = ctx.render.sdfLayer.upscaleStage;
+          if (!stage) throw new Error('Character readback requires an active upscaler');
+          return packFloatTarget(stage.output);
+        },
         async readMarchTarget() {
           ctx.boot.handle.setLoopRunning(false);
           ctx.boot.handle.step(0);

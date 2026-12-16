@@ -14,7 +14,7 @@
 //   2.0     nothing: the fragment would have discarded (an empty tile, a ray that enters no hull, a miss)
 //   3.0     a miss that writes (the near-miss edge channel): rgb is its payload, hardware depth just short of far
 //
-// The kernel writes every pixel of the rect each frame, so the texture is never cleared.
+// The kernel covers every pixel the copy pass reads. In two-phase mode both skip the same parity.
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
@@ -22,6 +22,8 @@ import {
   textureStore, textureLoad, texture, screenCoordinate, computeKernel, wgslFn,
 } from 'three/tsl';
 import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
+import { DETAIL_GATE, DETAIL_PIXEL, detailMap, SELECTIVE } from './selective-march';
+import { COMPARE_SAMPLING, TWO_PHASE_PIXEL, TWO_PHASE_SKIP } from './two-phase.wgsl';
 import { withPassLabel } from './gpu-pass-timing';
 import { MARCH_COMPUTE_BLOCK } from './march/compute-flag';
 import { SAMPLING_PROBE } from './march/sampling-probe.wgsl';
@@ -58,7 +60,7 @@ export interface CrowdMarchCompute {
   /** The material that copies the compute result. Shares the quad's clip node, so it covers the same pixels. */
   readonly blit: MeshBasicNodeMaterial;
   /** March this frame's rect into the storage texture. False when there is nothing to do (no rect on screen). */
-  run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number, refresh?: CheckerRefresh): boolean;
+  run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number, refresh?: CheckerRefresh, phase?: number): boolean;
   /** Frames dispatched, and the last one's workgroup counts: for the diagnostics seam. */
   readonly stats: { frames: number; groups: [number, number]; rect: [number, number, number, number] };
   dispose(): void;
@@ -89,7 +91,10 @@ export function createCrowdMarchCompute(
   const uNear = uniform(0.1);
   const uFar = uniform(100);
 
-  const pix = add(uOrigin, vec2(workgroupId.xy.mul(B).add(localId.xy) as never)) as unknown as { x: N; y: N; add: (v: unknown) => N; div: (v: unknown) => { x: N; y: N } };
+  const halfPhase = COMPARE_SAMPLING ? uniform(-1) : null;
+  const cell = vec2(workgroupId.xy.mul(B).add(localId.xy) as never);
+  const pix = (halfPhase ? wgslFn(SELECTIVE ? DETAIL_PIXEL : TWO_PHASE_PIXEL)({ origin: uOrigin, cell, phase: halfPhase })
+    : add(uOrigin, cell)) as unknown as { x: N; y: N; add: (v: unknown) => N; div: (v: unknown) => { x: N; y: N } };
   const stUV = pix.add(vec2(0.5, 0.5)).div(uSize as never) as unknown as { x: N; y: N };
   // The ray, as crowdRayNodes builds it from screenUV (zombie-gpu.ts): the far-plane point of the pixel.
   const ndc = vec4(
@@ -139,13 +144,17 @@ export function createCrowdMarchCompute(
   const dummy = gate ? new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType) : null;
   if (dummy) dummy.needsUpdate = true;
   const primary = dummy ? texture(dummy) : null;
+  const detailGate = detailMap ? wgslFn(DETAIL_GATE)({
+    tiles: texture(detailMap), p: pixI, phase: halfPhase,
+  } as never) as unknown as N : null;
   const kernel = Fn(() => {
     If(inside as never, () => {
       const out = vec4(0, 0, 0, 2).toVar();
       const evidence = probe ? vec4(0).toVar() : null;
       const nonempty = (got.emptyTile as { not: () => { and: (rhs: unknown) => unknown } }).not();
       const active = gate ? nonempty.and((gate({ primary, cell: pixI, offset } as never) as unknown as N).greaterThan(0.5)) : nonempty;
-      If(active as never, () => {
+      const selected = detailGate ? nonempty.and(detailGate.greaterThan(0.5)) : active;
+      If(selected as never, () => {
         const m = (got.marched as { toVar: () => { xyz: N; w: N } }).toVar();
         if (evidence && probeRead) evidence.assign(probeRead(m as never) as never);
         If((got.discarded(m) as { lessThan: (v: number) => unknown }).lessThan(0.5) as never, () => {
@@ -171,6 +180,11 @@ export function createCrowdMarchCompute(
   // THE COPY. One texel load a pixel: nothing discards, a hit writes colour and depth, a writing miss its payload.
   const loadNode = textureLoad(tex, ivec2(screenCoordinate.xy as never) as never);
   const texel = Fn(() => {
+    // The storage texture retains last frame's unvisited squares. Never copy them.
+    if (halfPhase) {
+      const skip = wgslFn(TWO_PHASE_SKIP)({ p: screenCoordinate.xy, phase: halfPhase });
+      If(skip as never, () => { Discard(); });
+    }
     const t = loadNode.toVar();
     If(t.a.greaterThan(1.5).and(t.a.lessThan(2.5)) as never, () => { Discard(); });
     return t;
@@ -190,7 +204,8 @@ export function createCrowdMarchCompute(
   return {
     blit,
     stats,
-    run(renderer, camera, width, height, refresh) {
+    run(renderer, camera, width, height, refresh, phase = -1) {
+      if (halfPhase) halfPhase.value = phase;
       if (primary && offset && dummy) {
         primary.value = refresh?.primary ?? dummy;
         offset.value.set(refresh?.dx ?? 0, refresh?.dy ?? 0);
@@ -216,7 +231,11 @@ export function createCrowdMarchCompute(
       const y0 = lo((1 - (r.w * 0.5 + 0.5)) * height), y1 = Math.min(height, lo((1 - (r.y * 0.5 + 0.5)) * height));
       if (x1 <= x0 || y1 <= y0) return false;
       const ox = Math.floor(x0 / B) * B, oy = Math.floor(y0 / B) * B;
-      const gx = Math.ceil((x1 - ox) / B), gy = Math.ceil((y1 - oy) / B);
+      // Selective maps groups in pairs. Round up each dimension or the final
+      // odd/even members of a partial 16x16 tile would read stale storage.
+      const step = SELECTIVE && phase <= -2 ? 2 : 1;
+      const gx = step * Math.ceil((x1 - ox) / (step * (halfPhase && phase >= 0 ? 2 * B : B)));
+      const gy = step * Math.ceil((y1 - oy) / (step * B));
       (uSize.value as THREE.Vector2).set(width, height);
       (uOrigin.value as THREE.Vector2).set(ox, oy);
       (uRect.value as THREE.Vector4).set(x0, y0, x1, y1);
@@ -285,14 +304,14 @@ export function marchComputeInfo() {
 
 /** Dispatch the compute march for every type drawing its quad. Returns the function that restores the meshes. */
 export function marchComputeBegin(
-  renderer: THREE.WebGPURenderer, camera: THREE.Camera, width: number, height: number, refresh?: CheckerRefresh,
+  renderer: THREE.WebGPURenderer, camera: THREE.Camera, width: number, height: number, refresh?: CheckerRefresh, phase = -1,
 ): () => void {
   if (SAMPLING_PROBE) samplingFrames.length = 0;
   if (!enabled || entries.size === 0) return () => {};
   const swapped: Entry[] = [];
   for (const e of entries) {
     if (!e.mesh.visible || e.mesh.material !== e.quadMaterial) continue;
-    if (!e.compute.run(renderer, camera as THREE.PerspectiveCamera, width, height, refresh)) continue;
+    if (!e.compute.run(renderer, camera as THREE.PerspectiveCamera, width, height, refresh, phase)) continue;
     e.mesh.material = e.compute.blit;
     swapped.push(e);
   }

@@ -643,6 +643,33 @@ describe('neural upscale stage in the layer (spec 2026-09-11-neural-upscale-espc
   }
   const cfg = { model: 's8', layout: 'sp', inputs: 'rgb', seed: 1 } as const;
 
+  it('changes the sampling pattern without replacing T16 or resizing its input', () => {
+    const { renderer } = fakeRenderer();
+    const layer = createSdfLayer(renderer);
+    layer.setSize(800, 600);
+    layer.setScale(0.5);
+    layer.setUpscale({ ...cfg, model: 't16' });
+    const stage = layer.upscaleStage!;
+    stage.setSharpen(0.5);
+    const source = vi.spyOn(stage, 'setMarchTexture');
+    for (const mode of ['two', 'original', 'adaptive', 'two'] as const) {
+      const epoch = layer.temporalAccum.epoch;
+      layer.setPlaytestChecker(mode);
+      layer.setScale(mode === 'adaptive' ? 0.25 : 0.5);
+      expect(layer.temporalAccum.epoch).toBeGreaterThan(epoch);
+      expect(layer.temporalAccum.frames).toBe(0);
+      expect(layer.fullGridChecker).toBe(mode === 'two');
+      expect(layer.temporalAccum.on).toBe(mode !== 'original');
+      expect(layer.marchTarget.width).toBe(mode === 'adaptive' ? 200 : 400);
+      expect(layer.checkerTarget?.width).toBe(mode === 'original' ? undefined : 400);
+      expect(source.mock.calls.at(-1)?.[0]).toBe((layer.checkerTarget ?? layer.marchTarget).texture);
+      expect(layer.upscaleStage).toBe(stage);
+      expect(stage.inSize).toEqual({ width: 400, height: 300 });
+      expect(stage.sharpen).toBe(0.5);
+    }
+    layer.dispose();
+  });
+
   it('is off by default: no stage passes run', () => {
     const { renderer, calls } = fakeRenderer();
     const layer = createSdfLayer(renderer);

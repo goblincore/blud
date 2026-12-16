@@ -3,7 +3,8 @@
 // Alternates full scene renders with camera-only presents in the live FPS loop.
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
-import { canReproject, displayRate } from './reprojection';
+import { canReproject, displayRate, renderComparison } from './reprojection';
+import { installRenderCompare } from './game-render-compare';
 
 interface Sample {
   at: number;
@@ -13,10 +14,11 @@ interface Sample {
 }
 
 export function installReprojection(ctx: GameContext): void {
-  const rate = displayRate(location.search);
+  let rate = displayRate(location.search);
+  const compare = renderComparison(location.search);
   const params = new URLSearchParams(location.search);
   const measure = params.get('presentstats') === '1';
-  if (!rate && !measure) return;
+  if (!rate && !measure && !compare) return;
   const { handle } = ctx.boot;
   const cam = handle.camera;
   const post = ctx.render.postAa;
@@ -45,8 +47,15 @@ export function installReprojection(ctx: GameContext): void {
     projection.copy(cam.projectionMatrix);
     toOld.makeRotationFromQuaternion(rotation).transpose().premultiply(projection);
   }
-  if (rate) handle.setFrameCap(rate);
+  if (compare) {
+    installRenderCompare(ctx, next => {
+      rate = next;
+      ready = false;
+      handle.setFrameCap(rate || 30);
+    });
+  } else if (rate) handle.setFrameCap(rate);
   handle.setLivePresenter((draw, now) => {
+    if (!rate && !measure) { draw(); return; }
     const angle = rotation.angleTo(cam.quaternion);
     const valid = rate && ready && canReproject(rate, now - last,
       angle, eye.distanceTo(cam.position), !projection.equals(cam.projectionMatrix));

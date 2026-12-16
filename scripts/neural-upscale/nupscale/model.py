@@ -191,6 +191,10 @@ class Upscaler(nn.Module):
         alpha = march[:, 3:4]
         hit = (alpha < 1).to(march.dtype)
         parts = [march[:, :3] * hit, hit]
+        if self.inputs == "rgbp":
+            if march.shape[1] != 5:
+                raise ValueError("rgbp needs RGBA and the checker sampling mask")
+            parts.append(march[:, 4:5])
         if self.inputs in ("rgbd", "rgbdn"):
             parts.append(hit * linear_depth(alpha, near, far))
         if self.wants_normals:

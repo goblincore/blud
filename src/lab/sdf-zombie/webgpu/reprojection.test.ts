@@ -29,7 +29,7 @@ describe('live camera reprojection', () => {
 
   it('exposes the blit node inputs to Three', () => {
     expect(new WGSLNodeFunction(LATE_UV_WGSL).inputs.map((i: { name: string }) => i.name))
-      .toEqual(['coord', 'clipMap', 'lens', 'depth', 'curve']);
+      .toEqual(['coord', 'clipMap', 'lens', 'depth', 'curve', 'guard']);
   });
 });
 

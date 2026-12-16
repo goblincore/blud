@@ -119,13 +119,14 @@ export function rowCensus(meta, modes) {
 export function frameCost({ samples, cpu, wall }) {
   const sorted = [...samples].sort((a,b) => a.end-b.end);
   const start = Math.min(...sorted.map(x => x.start));
-  let end = start, march = 0;
+  let end = start, march = 0, upscale = 0;
   for (const s of sorted) {
     if (s.label === 'compute:sdf-march') march += s.end-end;
+    if (s.label.startsWith('sdf:upscale:')) upscale += s.end-end;
     end = s.end;
   }
   if (!(march>0) || !(wall>0) || !(cpu>=0)) throw Error('missing compute timestamps');
-  return { cpu, wall, gpu:end-start, march };
+  return { cpu, wall, gpu:end-start, march, ...(upscale > 0 ? { upscale } : {}) };
 }
 
 function median(values) {

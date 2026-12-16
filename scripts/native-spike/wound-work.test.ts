@@ -50,3 +50,13 @@ it('keeps a single-frame total when other passes walk different samples', () => 
   });
   expect(() => groupCensus(meta,walk,lean)).toThrow(/unaligned/);
 });
+
+it('groups the timestamp intervals for the network and sharpening', () => {
+  const block = blockCosts([{ cpu:4, wall:15, samples:[
+    { label:'sdf:upscale:sharpen', start:9, end:12 },
+    { label:'compute:sdf-march', start:0, end:6 },
+    { label:'sdf:upscale:L1a', start:5, end:10 },
+    { label:'other', start:11, end:14 },
+  ] }]);
+  expect(block).toMatchObject({ gpu:14, march:6, upscale:6 });
+});

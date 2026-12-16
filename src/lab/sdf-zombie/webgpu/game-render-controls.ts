@@ -435,7 +435,7 @@ export function applySdfScale(ctx: GameContext, v: number) {
   // native first. Setting 0.5 again does NOT re-enable it — U key / setUpscale does.
   const layer = ctx.render.sdfLayer;
   const stageOn = layer.upscaleStage !== null;
-  const stacked = stageOn && layer.temporalAccum.on && layer.checkerAccum;
+  const stacked = stageOn && layer.temporalAccum.on && layer.checkerAccum && !layer.fullGridChecker;
   const r = resolveScaleWithUpscaler(v, stageOn, stacked);
   if (r.upscaler === 'native') {
     if (!warnedScaleDropsUpscale) {
@@ -513,7 +513,7 @@ function applyUpscaleAbModeWarmed(
     // STACK (ACCUM-UPSCALE-STACK-PLAN.md): with checker accumulation on, the stage's input is the
     // rebuilt 2x-march grid, so the march runs at HALF the stage's input scale.
     const acc = ctx.render.sdfLayer.temporalAccum;
-    const stacked = acc.on && ctx.render.sdfLayer.checkerAccum;
+    const stacked = acc.on && ctx.render.sdfLayer.checkerAccum && !ctx.render.sdfLayer.fullGridChecker;
     scaleTo(upscaleMarchScale(stacked));
     info = mode === 'nearest'
       ? ctx.render.sdfLayer.setUpscale({ model: 'zero', layout: c.layout, inputs: 'rgb', seed: 1 })

@@ -38,6 +38,8 @@ export interface UpscaleStage {
   /** Conservative empty-space culling; supported by the default t16/sp stage. */
   setEmptyTileCulling(enabled: boolean): void;
   readonly emptyTileCulling: boolean;
+  /** Swap equal-format inputs without rebuilding passes or resetting the trained weights and sharpen. */
+  setMarchTexture(source: THREE.Texture): void;
   setSize(inW: number, inH: number, outW: number, outH: number): void;
   render(renderer: THREE.WebGPURenderer, quadCam: THREE.Camera, camera: THREE.Camera): void;
   /**
@@ -125,13 +127,16 @@ export type UpscaleRefineTextures = { n: THREE.Texture; c: THREE.Texture };
 export function createUpscaleStage(
   config: UpscaleConfig, marchTexture: THREE.Texture, flipY: unknown, trained?: UpscaleModel,
   normalTexture?: THREE.Texture, detailTexture?: THREE.Texture, refine?: UpscaleRefineTextures,
-  options: { emptyTileCulling?: boolean } = {},
+  options: { emptyTileCulling?: boolean; checkerPhase?: unknown } = {},
 ): UpscaleStage {
   if (trained && (trained.id !== config.model || trained.inputs !== config.inputs)) {
     throw new Error(`upscale: model ${trained.id}/${trained.inputs} does not match config ${config.model}/${config.inputs}`);
   }
   if (inputsUseNormals(config.inputs) && !normalTexture) {
     throw new Error(`upscale: input set ${config.inputs} needs the march normal texture (boot with ?upscale so the layer allocates it)`);
+  }
+  if (config.inputs === 'rgbp' && !options.checkerPhase) {
+    throw new Error('upscale: rgbp requires a four-phase checker input');
   }
   const model = trained ?? createUpscaleModel(config.model, config.inputs, config.seed, config.head === true, config.headInputs);
   if (model.head && !detailTexture) {
@@ -181,6 +186,7 @@ export function createUpscaleStage(
 
   const targets = new Map<string, THREE.RenderTarget>();
   const built: Built[] = [];
+  const marchInputs: { value: THREE.Texture }[] = [];
   const textureOf = (ref: string): THREE.Texture => {
     if (ref === 'march') return marchTexture;
     if (ref === 'normal') return normalTexture!;
@@ -199,8 +205,13 @@ export function createUpscaleStage(
     material.depthWrite = false;
     material.blending = THREE.NoBlending;
     const args: Record<string, unknown> = { texCoord: uv(), flipY };
-    spec.inputs.forEach((ref, k) => { args[spec.params[k]!] = texture(textureOf(ref)); });
+    spec.inputs.forEach((ref, k) => {
+      const input = texture(textureOf(ref));
+      if (ref === 'march') marchInputs.push(input);
+      args[spec.params[k]!] = input;
+    });
     if (spec.usesNearFar) args.nearFar = uNearFar;
+    if (spec.usesCheckerPhase) args.checkerPhase = options.checkerPhase;
     if (spec.usesEmptyTileMask) {
       args.activeTiles = texture(textureOf('activeTiles:0'));
       args.cullEmptyTiles = uCullEmptyTiles;
@@ -274,6 +285,9 @@ export function createUpscaleStage(
     get sharpenMode() { return sharpenMode; },
     setEmptyTileCulling(enabled) { uCullEmptyTiles.value = hasTileMask && enabled ? 1 : 0; },
     get emptyTileCulling() { return uCullEmptyTiles.value > 0.5; },
+    setMarchTexture(source) {
+      for (const input of marchInputs) input.value = source;
+    },
     setSize(inW, inH, outW, outH) {
       inSize.width = inW; inSize.height = inH;
       outSize.width = outW; outSize.height = outH;

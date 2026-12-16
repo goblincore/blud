@@ -20,10 +20,10 @@ const solo = `(() => {
   window.__nearId = z.id;
 })();`;
 
-export async function stage(scene, query='') {
+export async function stage(scene, query='', seed=12345) {
   const vite = Number(process.env.LAB_VITE_PORT), cdp = Number(process.env.LAB_CDP_PORT);
   const { send, evaluate } = await connectGame({ vite, cdp });
-  const url = `http://localhost:${vite}/sdf-game.html?frozen=1&seed=12345${query ? '&' + query : ''}`;
+  const url = `http://localhost:${vite}/sdf-game.html?frozen=1&seed=${seed}${query ? '&' + query : ''}`;
   console.log('Staging', scene, url);
   await bootCloseupPage({ send, evaluate, url });
   await waitForLoader(evaluate, { fail: failHard });
@@ -48,8 +48,9 @@ export async function stage(scene, query='') {
   return evaluate;
 }
 
-export async function damageScene(evaluate, scene, count=70, bodies=6) {
+export async function damageScene(evaluate, scene, count=70, bodies=6, seed=12345) {
   const script = damage
+    .replace('let seed = 12345;', 'let seed = ' + seed + ';')
     .replace('.slice(0, 6)', scene === 'solo' ? '.filter(z => z.id === window.__nearId)' : '.slice(0, ' + bodies + ')')
     .replace('k < 70', count<40 ? 'k < ' + (count+10) + ' && n < ' + count : 'k < ' + count)
     .replace('const landed = [];', 'window.__woundIds = bodies.map(z=>z.id); const landed = [];')
