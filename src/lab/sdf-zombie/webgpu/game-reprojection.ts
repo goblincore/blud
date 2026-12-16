@@ -6,7 +6,7 @@ import type { GameContext } from './game-context';
 import { canReproject, displayRate, renderComparison } from './reprojection';
 import { GAME_GRAPHICS, graphicsSettings, graphicsUrl, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { applySdfScale } from './game-render-controls';
-import { LIVE_FLESH } from './march/flesh-net-flag';
+import { FLESH_NET_LOOK, LIVE_FLESH } from './march/flesh-net-flag';
 import { setFleshShader } from './zombie-gpu';
 import { prepareDetail } from './selective-march';
 import { upscaleMarchScale } from './upscale/upscale-scale-guard';
@@ -45,7 +45,11 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
     if (initial.sampling !== 'original' || initial.reproject) apply(initial);
   }
   return {
-    liveFlesh: LIVE_FLESH, read: () => ({ ...current }), available,
+    liveFlesh: LIVE_FLESH,
+    networkLabel: FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'
+      : FLESH_NET_LOOK ? `FleshNet · ${FLESH_NET_LOOK}` : null,
+    crowdState: () => ctx.boot.warmBackground.snapshot().crowd,
+    read: () => ({ ...current }), available,
     change(next) {
       if (!available()) return;
       apply(next);

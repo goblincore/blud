@@ -45,6 +45,7 @@ describe('?fleshnet=<look> picks a network by the teacher that taught it', () =>
     expect(fleshNetLook('?fleshnet=0')).toBe(null);
     expect(fleshNetLook('?fleshnet')).toBe('flesh');
     expect(fleshNetLook('?fleshnet=1')).toBe('flesh');
+    expect(fleshNetLook('?fleshnet=lite&sampling=performance&reproject=60')).toBe('lite');
     expect(fleshNetLook('?fleshnet=wax')).toBe('wax');
     expect(fleshNetLook('?fleshnet=toString')).toBe('flesh');
   });
@@ -58,13 +59,13 @@ describe('?fleshnet=<look> picks a network by the teacher that taught it', () =>
     expect(new Set(Object.values(FLESH_NETS)).size).toBe(FLESH_NET_LOOKS.length);
   });
 
-  it('compiles the named network and only that one', async () => {
+  it.each(['wax', 'lite'] as const)('compiles only the selected %s network', async look => {
     vi.resetModules();
-    vi.stubGlobal('location', { search: '?fleshnet=wax' });
+    vi.stubGlobal('location', { pathname: '/sdf-game.html', search: `?fleshnet=${look}&sampling=performance&reproject=60` });
     const { HELPERS: helpers } = await import('./helpers');
     const { FLESH_NETS: nets } = await import('./body/blocks/light/flesh-nets');
     const text = helpers.join('\n');
-    expect(text).toContain(nets.wax);
+    expect(text).toContain(nets[look]);
     expect(text).not.toContain(nets.flesh);
     expect(text.split('fn fleshNet(').length).toBe(2);
   });

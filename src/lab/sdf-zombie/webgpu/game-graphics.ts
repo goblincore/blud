@@ -1,6 +1,8 @@
 // src/lab/sdf-zombie/webgpu/game-graphics.ts
 //
 // Defines live character sampling, flesh shading and camera reprojection settings.
+import type { WarmJobState } from './warm-background';
+
 export const SAMPLING_PRESETS = {
   original: 'Original',
   performance: 'Performance · Selective',
@@ -20,6 +22,8 @@ export interface GraphicsSettings {
 }
 export interface GraphicsControls {
   readonly liveFlesh: boolean;
+  readonly networkLabel: string | null;
+  crowdState(): WarmJobState;
   read(): GraphicsSettings;
   change(next: GraphicsSettings): void;
   available(): boolean;

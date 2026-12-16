@@ -7,6 +7,7 @@
 //
 //   (no parameter), ?fleshnet=0   off: the shader text of before the switch, byte for byte
 //   ?fleshnet, ?fleshnet=1        on: the network shades the flesh
+//   ?fleshnet=lite                on: smaller network distilled from the original FleshNet
 //   ?fleshnet=wax | porcelain | carapace   on, with a network taught by a NIGHTMARE TEACHER (2026-11-30): the same
 //                                 inputs, the same shader text around it, other weights (FLESH_NET_LOOKS below)
 //
@@ -33,10 +34,9 @@
 //                                         body); mode 55 is the plain shader without it
 import { GAME_GRAPHICS, graphicsSettings } from '../game-graphics';
 
-/** The networks the game can compile, each named for the teacher that taught it: 'flesh' is the first (skin, fat,
- *  muscle, blood); the others are the nightmare teachers of 2026-11-30 (docs/dev-notes/2026-11-28-flesh-reference-still/
- *  net_looks.py). Their weights are in body/blocks/light/flesh-nets.ts. */
-export const FLESH_NET_LOOKS = ['flesh', 'wax', 'porcelain', 'carapace'] as const;
+/** 'flesh' is the original network and 'lite' its distilled version. The remaining looks use the
+ *  nightmare teachers in docs/dev-notes/2026-11-28-flesh-reference-still/net_looks.py. */
+export const FLESH_NET_LOOKS = ['flesh', 'lite', 'wax', 'porcelain', 'carapace'] as const;
 export type FleshNetLook = (typeof FLESH_NET_LOOKS)[number];
 
 /** Which network ?fleshnet asks for: null when off, 'flesh' for a bare ?fleshnet, ?fleshnet=1 or a name it does not

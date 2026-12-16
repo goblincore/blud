@@ -6,6 +6,8 @@ import { mountGameMenu } from './game-menu-dom';
 
 describe('player graphics menu', () => {
   afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.resetModules();
   });
@@ -45,7 +47,7 @@ describe('player graphics menu', () => {
     const canvas = document.createElement('canvas');
     let current: GraphicsSettings = { sampling: 'original', flesh: 'original', reproject: false };
     mountGameMenu(canvas, 'ring', {
-      liveFlesh: true, available: () => true,
+      liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
       read: () => current,
       change: next => { current = next; },
     });
@@ -77,6 +79,36 @@ describe('player graphics menu', () => {
     expect(document.querySelector('#menu')?.textContent).toContain('60 displayed');
     click('Camera');
     expect(current).toEqual({ sampling: 'original', flesh: 'original', reproject: false });
+  });
+
+  it.each(['ready', 'failed'] as const)('shows the neural variant and updates warmup until %s', end => {
+    vi.useFakeTimers();
+    const canvas = document.createElement('canvas');
+    let state: 'pending' | 'compiling' | 'ready' | 'failed' = 'pending';
+    const crowdState = vi.fn(() => state);
+    mountGameMenu(canvas, 'ring', {
+      liveFlesh: false, networkLabel: 'FleshNet Lite', crowdState, available: () => true,
+      read: () => ({ sampling: 'performance', flesh: 'original', reproject: true }),
+      change: vi.fn(),
+    });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    document.dispatchEvent(new Event('pointerlockchange'));
+    const menu = document.querySelector('#menu')!;
+    Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Graphics')!.click();
+    expect(menu.textContent).toContain('FleshNet Lite');
+    expect(menu.querySelector('[data-setting=flesh]')).toBeNull();
+    const status = menu.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Warming up');
+    state = 'compiling';
+    vi.advanceTimersByTime(500);
+    expect(status.textContent).toContain('Full sampling');
+    state = end;
+    vi.advanceTimersByTime(500);
+    expect(status.textContent).toContain('Crowd shader ' + end);
+    vi.advanceTimersByTime(2000);
+    expect(crowdState).toHaveBeenCalledTimes(3);
   });
 
   it.each(['', '?sampling=quality', '?sampling=performance'])('prepares the same capped pipelines at boot %s', async search => {

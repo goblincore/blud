@@ -85,6 +85,19 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       refresh();
     });
     const target = sub('');
+    const status = sub('');
+    status.setAttribute('role', 'status');
+    // The per-body fallback still renders all samples while the crowd pipeline compiles.
+    // Stop checking as soon as the job settles or this panel is closed.
+    const updateCrowd = () => {
+      if (!status.isConnected || !root.classList.contains('menu-open')) return;
+      const state = controls.crowdState();
+      const message = state === 'ready' ? 'Crowd shader ready'
+        : state === 'failed' ? 'Crowd shader failed · Full sampling'
+        : 'Warming up · Full sampling for now';
+      if (status.textContent !== message) status.textContent = message;
+      if (state === 'pending' || state === 'compiling') window.setTimeout(updateCrowd, 500);
+    };
     const refresh = () => {
       const current = controls.read();
       for (const { key, value, choice } of [...choices, ...materials]) {
@@ -96,11 +109,13 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     refresh();
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
-      sub('Character detail'), ...choices.map(c => c.choice),
+      ...(controls.networkLabel ? [sub(controls.networkLabel)] : []),
+      sub('Character detail'), ...choices.map(c => c.choice), status,
       ...(materials.length ? [sub('Flesh shading'), ...materials.map(c => c.choice)] : []),
       sub('Motion'), toggle, target,
       button('Back', showMain),
     );
+    updateCrowd();
   };
   const showLevels = (): void => {
     panel.replaceChildren(
