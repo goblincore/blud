@@ -2,7 +2,7 @@
 //
 // Provides an opt-in live comparison of adaptive checkerboard and camera reprojection.
 import { SELECTIVE, HYBRID, START_HYBRID, START_TIERED, prepareDetail, type PrepareDetail } from './selective-march';
-import type { PlaytestSampling } from './two-phase.wgsl';
+import type { CharacterSampling } from './two-phase.wgsl';
 import type { GameContext } from './game-context';
 import { applySdfScale } from './game-render-controls';
 import { upscaleMarchScale } from './upscale/upscale-scale-guard';
@@ -22,12 +22,12 @@ export function installRenderCompare(ctx: GameContext, resetPresenter: (rate: 0 
   }
 
   const labels = { original: 'Original', adaptive: 'Adaptive', two: 'Two-phase', selective: 'Selective', hybrid: 'Hybrid', tiered: 'Three-tier' };
-  const next: Record<PlaytestSampling, PlaytestSampling> = {
+  const next: Record<CharacterSampling, CharacterSampling> = {
     original: 'adaptive', adaptive: 'two', two: HYBRID ? 'tiered' : SELECTIVE ? 'selective' : 'original',
     tiered: 'hybrid', hybrid: 'selective', selective: 'original',
   };
   const prepare: PrepareDetail = (camera, w, h) => prepareDetail(camera, w, h, ctx.render.drawnActors, checker === 'tiered');
-  let checker: PlaytestSampling = START_TIERED ? 'tiered' : START_HYBRID ? 'hybrid' : SELECTIVE ? 'selective' : 'two';
+  let checker: CharacterSampling = START_TIERED ? 'tiered' : START_HYBRID ? 'hybrid' : SELECTIVE ? 'selective' : 'two';
   let warp = false;
   const status = document.createElement('span');
   const makeButton = (name: string, toggle: () => void) => {
@@ -43,14 +43,14 @@ export function installRenderCompare(ctx: GameContext, resetPresenter: (rate: 0 
   const rotation = makeButton('[J] Reproject', () => update(checker, !warp));
   panel.append(status);
 
-  function update(nextChecker: PlaytestSampling, nextWarp: boolean, init = false) {
+  function update(nextChecker: CharacterSampling, nextWarp: boolean, init = false) {
     if (ctx.demo.replayActive) return;
     if (!supported()) {
       status.textContent = 'Use U to restore the trained model';
       return;
     }
     if (init || checker !== nextChecker) {
-      layer.setPlaytestChecker(nextChecker, prepare);
+      layer.setCharacterSampling(nextChecker, prepare);
       applySdfScale(ctx, upscaleMarchScale(nextChecker === 'adaptive'));
     }
     checker = nextChecker;

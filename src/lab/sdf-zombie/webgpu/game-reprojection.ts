@@ -4,6 +4,10 @@
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { canReproject, displayRate, renderComparison } from './reprojection';
+import { GAME_GRAPHICS, graphicsSettings, graphicsUrl, type GraphicsControls, type GraphicsSettings } from './game-graphics';
+import { applySdfScale } from './game-render-controls';
+import { prepareDetail } from './selective-march';
+import { upscaleMarchScale } from './upscale/upscale-scale-guard';
 import { installRenderCompare } from './game-render-compare';
 
 interface Sample {
@@ -13,12 +17,43 @@ interface Sample {
   done?: number;
 }
 
-export function installReprojection(ctx: GameContext): void {
+function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): GraphicsControls {
+  const layer = ctx.render.sdfLayer;
+  let current: GraphicsSettings = { sampling: 'original', reproject: false };
+  const available = () => !ctx.demo.replayActive && ctx.crowd.on && !ctx.crowd.earlyz.on
+    && !ctx.boot.deferredMode && ctx.render.upscaleAb.mode === 'model'
+    && ctx.render.upscaleAb.modelName === 'ship:t16-rgb-v32' && !!layer.upscaleStage;
+  function apply(next: GraphicsSettings) {
+    if (next.sampling !== current.sampling) {
+      const modes = { original: 'original', performance: 'selective', quality: 'hybrid' } as const;
+      layer.setCharacterSampling(modes[next.sampling], (camera, w, h) =>
+        prepareDetail(camera, w, h, ctx.render.drawnActors));
+      applySdfScale(ctx, upscaleMarchScale(false));
+    }
+    current = next;
+    // A mode change must present a new real frame before any camera-only blit.
+    reset(next.reproject ? 60 : 0);
+  }
+  if (available()) {
+    const initial = graphicsSettings(location.search);
+    if (initial.sampling !== 'original' || initial.reproject) apply(initial);
+  }
+  return {
+    read: () => ({ ...current }), available,
+    change(next) {
+      if (!available()) return;
+      apply(next);
+      history.replaceState(history.state, '', graphicsUrl(location.href, current));
+    },
+  };
+}
+
+export function installReprojection(ctx: GameContext): GraphicsControls | undefined {
   let rate = displayRate(location.search);
   const compare = renderComparison(location.search);
   const params = new URLSearchParams(location.search);
   const measure = params.get('presentstats') === '1';
-  if (!rate && !measure && !compare) return;
+  if (!rate && !measure && !compare && !GAME_GRAPHICS) return;
   const { handle } = ctx.boot;
   const cam = handle.camera;
   const post = ctx.render.postAa;
@@ -47,13 +82,14 @@ export function installReprojection(ctx: GameContext): void {
     projection.copy(cam.projectionMatrix);
     toOld.makeRotationFromQuaternion(rotation).transpose().premultiply(projection);
   }
-  if (compare) {
-    installRenderCompare(ctx, next => {
-      rate = next;
-      ready = false;
-      handle.setFrameCap(rate || 30);
-    });
-  } else if (rate) handle.setFrameCap(rate);
+  const reset = (next: 0 | 30 | 60) => {
+    rate = next;
+    ready = false;
+    handle.setFrameCap(rate || 30);
+  };
+  const controls = GAME_GRAPHICS ? playerControls(ctx, reset) : undefined;
+  if (compare) installRenderCompare(ctx, reset);
+  else if (rate && !controls?.read().reproject) handle.setFrameCap(rate);
   handle.setLivePresenter((draw, now) => {
     if (!rate && !measure) { draw(); return; }
     const angle = rotation.angleTo(cam.quaternion);
@@ -74,4 +110,5 @@ export function installReprojection(ctx: GameContext): void {
     ready = true;
     sample(now, 'real', angle);
   });
+  return controls;
 }

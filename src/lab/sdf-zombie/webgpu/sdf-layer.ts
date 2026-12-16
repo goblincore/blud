@@ -40,7 +40,7 @@ import { TEMPORAL_START_DEFAULTS, temporalMarginForMotion } from './temporal-sta
 import { TEMPORAL_ACCUM_DEFAULT_ALPHA, TEMPORAL_ACCUM_CONVERGED_FRAMES, accumAlpha, accumJitter } from './temporal-accum';
 import { setPassLabel } from './gpu-pass-timing';
 import { SELECTIVE, detailMap, detailPhase, type PrepareDetail } from './selective-march';
-import { COMPARE_SAMPLING, TWO_PHASE_RESOLVE, type PlaytestSampling } from './two-phase.wgsl';
+import { LIVE_SAMPLING, TWO_PHASE_RESOLVE, type CharacterSampling } from './two-phase.wgsl';
 import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
 import { marchComputeBegin } from './march-compute';
 import { layerOn } from './light-layers';
@@ -771,7 +771,7 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
     gCkEdgeSd = vec4<f32>(select(0.5, -0.5, ray.w < 1.0), 1.0, 0.0, 1.0);
     return ray;
   }` : ''}
-  ${COMPARE_SAMPLING ? `if ((edgeT.z > 2.5 && edgeT.z < 3.5) || (edgeT.z > 4.5 && edgeT.z < 5.5)) {
+  ${LIVE_SAMPLING ? `if ((edgeT.z > 2.5 && edgeT.z < 3.5) || (edgeT.z > 4.5 && edgeT.z < 5.5)) {
     return resolveHalf(curTex, histTex, P, phase, curInvVp, prevVp, nearFar);
   }` : ''}
   let c = clamp(P / 2, vec2<i32>(0, 0), maxC);
@@ -1081,7 +1081,7 @@ export const CHECKER_ACCUM_WGSL = /* wgsl */ `fn checkerAccum(
   return vec4<f32>(col, depth);
 }
 var<private> gCkEdgeSd: vec4<f32> = vec4<f32>(4.0, 0.0, 0.0, 1.0);
-${CHECKER_REFRESH_WGSL}${COMPARE_SAMPLING ? TWO_PHASE_RESOLVE : ''}`;
+${CHECKER_REFRESH_WGSL}${LIVE_SAMPLING ? TWO_PHASE_RESOLVE : ''}`;
 
 const composite = wgslFn(COMPOSITE_WGSL);
 const temporalAccum = wgslFn(TEMPORAL_ACCUM_WGSL);
@@ -1453,8 +1453,8 @@ export interface SdfLayer {
    *  depth-validity tolerance in metres (0 = off), neighbourhood clamp. All three off = v1. */
   /** Checker reconstruction on (read-only; setTemporalAccumCfg resets the history). */
   readonly checkerAccum: boolean;
-  /** Live T16 comparison. The caller must apply the corresponding march scale before drawing. */
-  setPlaytestChecker(mode: PlaytestSampling, prepare?: PrepareDetail): void;
+  /** Live T16 character sampling. The caller must apply the corresponding march scale before drawing. */
+  setCharacterSampling(mode: CharacterSampling, prepare?: PrepareDetail): void;
   readonly fullGridChecker: boolean;
   setTemporalAccumCfg(cfg: { motion?: boolean; depthTolM?: number; clamp?: boolean; checker?: boolean; checkerDebug?: boolean; freshBlend?: number; splitM?: number; edge?: boolean; edgeLines?: boolean; edgeStillPx?: number; edgeTemporal?: number; edgeClampPx?: number }): { motion: boolean; depthTolM: number; clamp: boolean; motionAvailable: boolean; checker: boolean; checkerDebug: boolean; freshBlend: number; splitM: number; edge: boolean; edgeLines: boolean; edgeStillPx: number; edgeTemporal: number; edgeClampPx: number };
   /** NEURAL UPSCALE STAGE (spec docs/superpowers/specs/2026-09-11-neural-upscale-espcn-design.md).
@@ -3349,13 +3349,13 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     resetTemporalAccum() { resetAccum(); },
     get checkerAccum() { return checkerOn; },
     get fullGridChecker() { return twoPhase || !!prepareSelective; },
-    setPlaytestChecker(mode, prepare) {
+    setCharacterSampling(mode, prepare) {
       const selective = mode === 'selective' || mode === 'hybrid' || mode === 'tiered';
       if (selective && (!detailMap || !prepare)) throw new Error('Selective sampling requires the detail mask');
       prepareSelective = selective ? prepare : undefined;
       const on = mode !== 'original';
       twoPhase = mode === 'two' || mode === 'hybrid';
-      if (!upscale || upscale.config.inputs !== 'rgb') throw new Error('Checker comparison requires RGB upscaling');
+      if (!upscale || upscale.config.inputs !== 'rgb') throw new Error('Checker sampling requires RGB upscaling');
       // T16 consumes the same half-resolution grid in both modes. Rebind every pass
       // before changing scale, including the tile mask and depth reconstruction.
       upscale.setMarchTexture(on ? ckNext.texture : target.texture);

@@ -23,7 +23,7 @@ import {
 } from 'three/tsl';
 import { ADAPTIVE_CHECKER, CHECKER_REFRESH_WGSL } from './adaptive-checker.wgsl';
 import { DETAIL_GATE, DETAIL_PIXEL, detailMap, SELECTIVE } from './selective-march';
-import { COMPARE_SAMPLING, TWO_PHASE_PIXEL, TWO_PHASE_SKIP } from './two-phase.wgsl';
+import { LIVE_SAMPLING, TWO_PHASE_PIXEL, TWO_PHASE_SKIP } from './two-phase.wgsl';
 import { withPassLabel } from './gpu-pass-timing';
 import { MARCH_COMPUTE_BLOCK } from './march/compute-flag';
 import { SAMPLING_PROBE } from './march/sampling-probe.wgsl';
@@ -91,7 +91,7 @@ export function createCrowdMarchCompute(
   const uNear = uniform(0.1);
   const uFar = uniform(100);
 
-  const halfPhase = COMPARE_SAMPLING ? uniform(-1) : null;
+  const halfPhase = LIVE_SAMPLING ? uniform(-1) : null;
   const cell = vec2(workgroupId.xy.mul(B).add(localId.xy) as never);
   const pix = (halfPhase ? wgslFn(SELECTIVE ? DETAIL_PIXEL : TWO_PHASE_PIXEL)({ origin: uOrigin, cell, phase: halfPhase })
     : add(uOrigin, cell)) as unknown as { x: N; y: N; add: (v: unknown) => N; div: (v: unknown) => { x: N; y: N } };

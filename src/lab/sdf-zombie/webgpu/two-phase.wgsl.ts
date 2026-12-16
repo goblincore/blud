@@ -1,10 +1,11 @@
 // src/lab/sdf-zombie/webgpu/two-phase.wgsl.ts
 //
 // Packs alternate checker squares into one compute dispatch and reconstructs the other half for T16.
+import { GAME_GRAPHICS } from './game-graphics';
 import { renderComparison } from './reprojection';
 
-export const COMPARE_SAMPLING = renderComparison(globalThis.location?.search ?? '');
-export type PlaytestSampling = 'original' | 'adaptive' | 'two' | 'selective' | 'hybrid' | 'tiered';
+export const LIVE_SAMPLING = GAME_GRAPHICS || renderComparison(globalThis.location?.search ?? '');
+export type CharacterSampling = 'original' | 'adaptive' | 'two' | 'selective' | 'hybrid' | 'tiered';
 
 // The dispatch origin is block aligned (even). A negative phase keeps the original dense mapping.
 export const TWO_PHASE_PIXEL = /* wgsl */ `fn phasePixel(

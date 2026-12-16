@@ -2,6 +2,12 @@
 
 2026-12-16 · Development experiment. The shipped weights and game defaults are unchanged.
 
+## Player settings
+
+In the normal forward T16 game, press Esc after entering play and open **Graphics**. The three choices share the shipped T16 model. Original is the default. Performance uses capped Selective, Quality uses Hybrid. Camera reprojection is independent and off by default. It targets 30 rendered and 60 displayed frames per second with any of these three choices. It only updates camera rotation between real frames.
+
+Changes take effect immediately. The URL carries the choices into a reload or a new level in the same tab. Use `?sampling=performance` or `?sampling=quality`, and optionally `&reproject=60`. Returning to Original removes the sampling parameter. A fresh URL with no parameters uses Original without reprojection. Existing high-graphics, deferred and experimental renderer overrides retain their own paths. The developer comparison panel below still includes the experimental modes and the earlier 15 → 30 Original comparison.
+
 ## What the model sees
 
 The adaptive renderer traces one subpixel in each 2 × 2 block. Its history and spatial filters first resolve that sparse input to 400 × 300. The new `rgbp` input adds the current sampling lattice to the resolved RGB and hit flag, including sampled misses. The first convolution derives this mask from the existing phase uniform and clamped tap coordinates. It takes no additional texture, ray or pass. The mask says where a ray was scheduled. The resolved colour there may already include history. The network cannot see the unfiltered sample, distinguish every disocclusion or restore a surface if no nearby depth source exists.

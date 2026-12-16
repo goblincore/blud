@@ -94,6 +94,7 @@
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { wgslFn, texture, texture3D, storage, uv, vec2, vec4, uniform } from 'three/tsl';
+import { GAME_GRAPHICS } from './game-graphics';
 import { displayRate, renderComparison } from './reprojection';
 import { LATE_UV_WGSL } from './reprojection.wgsl';
 import { FLASH_GRADE_WGSL } from './post-flash-grade.wgsl';
@@ -1502,7 +1503,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
   // ADRENALINE EDGE (post-adrenaline-edge.wgsl.ts): (amount, time, ripple, 0); amount 0 is inert.
   const uAdrenalineEdge = uniform(new THREE.Vector4(0, 0, 1, 0));
   const search = globalThis.location?.search ?? '';
-  const lateMap = displayRate(search) || renderComparison(search)
+  const lateMap = GAME_GRAPHICS || displayRate(search) || renderComparison(search)
     ? uniform(new THREE.Matrix4().multiplyScalar(0)) : null;
   const guardDefault = new URLSearchParams(search).get('fpvguard') !== '0';
   const lateGuard = lateMap ? uniform(1) : null;

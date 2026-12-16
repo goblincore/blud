@@ -7,7 +7,7 @@ it('switches T16 sources independently of reprojection while leaving typing and 
   const layer = {
     upscaleStage: {}, temporalAccum: { on: false }, checkerAccum: false,
     fullGridChecker: false,
-    setPlaytestChecker(mode: string) {
+    setCharacterSampling(mode: string) {
       this.fullGridChecker = mode === 'two';
       this.checkerAccum = this.temporalAccum.on = mode !== 'original';
     },

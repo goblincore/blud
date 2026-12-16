@@ -4,11 +4,12 @@
 import * as THREE from 'three/webgpu';
 import { woundWorldPos } from '../damage';
 import type { ZombieActor } from './game-actor';
-import { COMPARE_SAMPLING } from './two-phase.wgsl';
+import { GAME_GRAPHICS } from './game-graphics';
+import { LIVE_SAMPLING } from './two-phase.wgsl';
 
 const params = new URLSearchParams(globalThis.location?.search ?? '');
-const budgeted = ['budget', 'hybrid', 'tiered'].includes(params.get('selective') ?? '');
-export const SELECTIVE = COMPARE_SAMPLING && (budgeted || params.get('selective') === '1') && params.get('marchcompute') !== '0';
+const budgeted = GAME_GRAPHICS || ['budget', 'hybrid', 'tiered'].includes(params.get('selective') ?? '');
+export const SELECTIVE = LIVE_SAMPLING && (budgeted || params.get('selective') === '1') && params.get('marchcompute') !== '0';
 export const HYBRID = SELECTIVE && budgeted;
 export const START_HYBRID = HYBRID && params.get('selective') === 'hybrid';
 export const START_TIERED = HYBRID && params.get('selective') === 'tiered';

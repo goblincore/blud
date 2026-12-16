@@ -654,7 +654,7 @@ describe('neural upscale stage in the layer (spec 2026-09-11-neural-upscale-espc
     const source = vi.spyOn(stage, 'setMarchTexture');
     for (const mode of ['two', 'original', 'adaptive', 'two'] as const) {
       const epoch = layer.temporalAccum.epoch;
-      layer.setPlaytestChecker(mode);
+      layer.setCharacterSampling(mode);
       layer.setScale(mode === 'adaptive' ? 0.25 : 0.5);
       expect(layer.temporalAccum.epoch).toBeGreaterThan(epoch);
       expect(layer.temporalAccum.frames).toBe(0);

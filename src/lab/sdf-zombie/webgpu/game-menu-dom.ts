@@ -2,10 +2,11 @@
 //
 // The Esc menu overlay. Esc already releases pointer lock (the browser does that); this
 // shows a panel whenever the pointer is free after the first lock: Resume re-locks,
-// New game reloads into the Void, Levels (dev) lists LEVEL_CHOICES. Decisions live in game-menu.ts.
+// New game reloads into the Void, Graphics changes live rendering, and Levels (dev) lists LEVEL_CHOICES.
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
+import { SAMPLING_PRESETS, type GraphicsControls, type SamplingPreset } from './game-graphics';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 
 const CSS = `
@@ -20,11 +21,13 @@ const CSS = `
   text-align: left; cursor: pointer; }
 #menu button:hover, #menu button:focus-visible { background: #4a1f27; outline: none; }
 #menu button.menu-current::after { content: ' · current'; color: #8f8f8f; }
+#menu button[aria-pressed=true] { border-color: #c46a72; background: #421c23; }
+#menu button[aria-pressed=true]::after { content: '✓'; float: right; margin-left: 14px; color: #efacaa; }
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
 `;
 
 /** Mounts the menu; `currentLevel` is `ctx.world.level.id` ('ring' for the testbed). */
-export function mountGameMenu(canvas: HTMLElement, currentLevel: string): void {
+export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -56,8 +59,39 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string): void {
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'PAUSED' }),
       button('Resume', resume),
       button('New game', () => location.assign(levelUrl(location.href, NEW_GAME_LEVEL))),
+      ...(graphics?.available() ? [button('Graphics', () => showGraphics(graphics))] : []),
       button('Levels (dev)', showLevels),
       note,
+    );
+  };
+  const showGraphics = (controls: GraphicsControls): void => {
+    const sub = (textContent: string) => Object.assign(document.createElement('div'), { className: 'menu-sub', textContent });
+    const choices = (Object.keys(SAMPLING_PRESETS) as SamplingPreset[]).map(sampling => {
+      const choice = button(SAMPLING_PRESETS[sampling], () => {
+        controls.change({ ...controls.read(), sampling });
+        refresh();
+      });
+      return { sampling, choice };
+    });
+    const toggle = button('Camera reprojection', () => {
+      const current = controls.read();
+      controls.change({ ...current, reproject: !current.reproject });
+      refresh();
+    });
+    const target = sub('');
+    const refresh = () => {
+      const current = controls.read();
+      for (const { sampling, choice } of choices) {
+        choice.setAttribute('aria-pressed', String(sampling === current.sampling));
+      }
+      toggle.setAttribute('aria-pressed', String(current.reproject));
+      target.textContent = current.reproject ? 'On · 30 rendered → 60 displayed FPS target' : 'Off · 30 rendered FPS target';
+    };
+    refresh();
+    panel.replaceChildren(
+      Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
+      sub('Character detail'), ...choices.map(c => c.choice), sub('Motion'), toggle, target,
+      button('Back', showMain),
     );
   };
   const showLevels = (): void => {
