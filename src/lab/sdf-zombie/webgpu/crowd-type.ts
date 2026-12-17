@@ -207,7 +207,7 @@ export interface CrowdType {
      *  close-up stack. */
     meanDistance: number;
     /** Fire/gib profiling (2026-09-14): partial atlas uploads performed by
-     *  sync() (one queue write per drawn type with dirty bands), the rows those
+     *  sync() (one queue write per contiguous run), the rows those
      *  uploads covered, and whole-record-buffer flushes. */
     atlasFlushes: number;
     atlasRows: number;
@@ -241,18 +241,25 @@ export function createCrowdType(
   // ONE shared prim atlas, ONE record buffer, ONE material pair, ONE tile
   // binding — the whole point of the type. The atlas is allocated at the
   // instance capacity up front: a DataTexture cannot resize in place.
-  const atlas = createCrowdPrimAtlas(MAX_CROWD_INSTANCES, (rows, data) => {
-    // Fire/gib fix (2026-09-14): ONE partial upload of the dirty prefix into
-    // the atlas's EXISTING GPU texture. `backend.updateTexture` accepts an
-    // image override and issues a single `queue.writeTexture` of `rows` rows
-    // (three's DataTexture path reads options.image, see WebGPUTextureUtils).
-    // The atlas texture itself is created full-size by the first render; from
-    // then on three's whole-atlas `needsUpdate` path is never used for it.
-    // Before the atlas exists (first frame) this is a no-op and the render
-    // uploads it once in full.
-    (renderer.backend as unknown as {
-      updateTexture(t: THREE.Texture, o: { image: { data: Float32Array; width: number; height: number } }): void;
-    }).updateTexture(atlas.texture, { image: { data, width: atlas.stride, height: rows } });
+  const atlas = createCrowdPrimAtlas(MAX_CROWD_INSTANCES, (rows, data, firstRow) => {
+    // A DataTexture image override always starts at row zero. Write the
+    // destination origin explicitly, as in the wound-volume atlas.
+    const backend = renderer.backend as unknown as {
+      isWebGPUBackend?: boolean;
+      get(t: THREE.Texture): { texture?: object };
+      device?: { queue: { writeTexture(
+        dst: { texture: object; origin: [number, number, number] }, src: Float32Array,
+        layout: { bytesPerRow: number }, size: [number, number, number],
+      ): void } };
+    };
+    const texture = backend.isWebGPUBackend && backend.get(atlas.texture)?.texture;
+    if (!texture || !backend.device) {
+      // On first use Three allocates and initializes the whole texture.
+      atlas.texture.needsUpdate = true;
+      return;
+    }
+    backend.device.queue.writeTexture({ texture, origin: [0, firstRow, 0] }, data,
+      { bytesPerRow: atlas.stride * 16 }, [atlas.stride, rows, 1]);
   }, opts?.stride);
   const records = createCrowdRecords();
   // y = 1 marks a crowd material (MARCH_TRACE_SETUP selects instCentre/
@@ -644,12 +651,10 @@ export function createCrowdType(
       // while `mesh.visible` is false).
       const flushTiming = opts?.telemetry?.begin();
       if (drawnSlots.length > 0) {
-        // Cap the upload to the highest DRAWN band: bands written for hidden
-        // slots (every attached actor uploads each frame) need not go up.
-        let hiDrawn = -1;
-        for (const s of drawnSlots) if (s > hiDrawn) hiDrawn = s;
-        const rows = atlas.flush(hiDrawn);
-        if (rows > 0) { atlasFlushes++; atlasRows += rows; }
+        // Include the proxies used during crowd warmup, even when a group
+        // budget truncated the instanced draw list.
+        atlasRows += atlas.flush(undefined, visibleSlots);
+        atlasFlushes += atlas.lastWrites;
         if (records.dirty) { recordsFlushes++; records.flush(); }
       }
       opts?.telemetry?.end('crowd-atlas-flush', flushTiming);

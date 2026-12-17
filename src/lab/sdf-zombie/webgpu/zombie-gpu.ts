@@ -2840,7 +2840,9 @@ export function createZombieGpuView(
     }
     if (advanceMotion && motionCur.count >= 0 && motionCur.frame !== motionFrame) {
       motionPrev.a.set(motionCur.a); motionPrev.b.set(motionCur.b); motionPrev.q.set(motionCur.q);
-      motionPrev.count = motionCur.count;
+      // After missing a draw the stored pose can be many frames old. Use
+      // the existing invalid-motion encoding for the first frame back.
+      motionPrev.count = motionCur.frame >= 0 && motionFrame - motionCur.frame > 1 ? -1 : motionCur.count;
     }
     motionCur.a.set(p.primA.subarray(0, MAX_PRIMS * 4));
     motionCur.b.set(p.primB.subarray(0, MAX_PRIMS * 4));

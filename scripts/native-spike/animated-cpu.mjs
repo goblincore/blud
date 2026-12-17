@@ -11,6 +11,7 @@ import {verifyWoundSampling,woundSampling,vhsSeconds} from './checker-modes.mjs'
 const root=process.argv[2];
 const demo=process.argv[3];
 const scene=demo?'demo':'crowd';
+const countPacks=process.env.POSE_STATS==='1';
 const profile=process.env.PROFILE==='1';
 const compareLean=process.env.COMPARE_LEAN==='1';
 const ref=Number(process.env.REFERENCE_PORT);
@@ -76,11 +77,35 @@ async function* measure(dir,vite,lean) {
     await ev(`g.freeze(false);for(let i=0;i<60;i++){${pose};g.step(1)};g.resolveGpu().then(()=>1)`,120000);
     await crowdState();
   }
+  // Count actual calls only in an instrumented run, keeping wrappers out
+  // of the timing repeat. Pages are disposable. Recheck for spawns per block.
+  const installTracker=()=>ev(`window.trackPacks=(()=>{
+    const watched=new WeakSet(), packed=new Set();
+    let packs=0, previous;
+    return (start=false)=>{
+      if(start)for(const a of g.simSnap().actors){
+        const view=g.normalGradientPiece('body:'+a.id);
+        if(watched.has(view))continue;
+        watched.add(view);
+        const update=view.update;
+        view.update=function(...args){packs++;packed.add(a.id);return update.apply(this,args)};
+      }
+      const now=d.poseUploadTotals();
+      const work=start?null:{packs,bytes:now.bytes-previous.bytes,writes:now.writes-previous.writes,
+        drawn:now.drawn.length,entered:now.drawn.filter(id=>!previous.drawn.includes(id)),
+        unpacked:now.drawn.filter(id=>!packed.has(id))};
+      previous=now;
+      packs=0;packed.clear();
+      return work;
+    };
+  })();1`);
+  if(countPacks)await installTracker();
   console.log('ready',scene,dir,new Date());
   yield;
   async function block(start,n,frozen=false){
     const batch=await ev(`(async()=>{
       const rows=[];
+      if(window.trackPacks)trackPacks(true);
       await g.passTimings();
       for(let i=${start};i<${start+n};i++){
         ${demo || frozen?'':pose};
@@ -90,15 +115,15 @@ async function* measure(dir,vite,lean) {
         const wall=performance.now()-t;
         const samples=(await g.passTimings()).samples;
         const {stains,vertices,paint}=g.surfaceBloodStats();
-        rows.push({frame:i,tickMs,drawMs,wall,samples,blood:{
+        rows.push({frame:i,tickMs,drawMs,wall,samples,poseWork:window.trackPacks?.(),blood:{
           stains,vertices,tiles:paint?.tiles,stamps:paint?.stamps,
           stampMs:paint?.stampMsLastFrame,bytes:paint?.uploadBytesLastFrame,queued:paint?.queued,
         }});
       }
       return rows;
     })()`,120000);
-    for(const {frame,tickMs,drawMs,wall,samples,blood} of batch)
-      (frozen?resting:rows).push({frame,tickMs,drawMs,blood,...frameCost({wall,samples,cpu:tickMs+drawMs})});
+    for(const {frame,tickMs,drawMs,wall,samples,blood,poseWork} of batch)
+      (frozen?resting:rows).push({frame,tickMs,drawMs,blood,poseWork,...frameCost({wall,samples,cpu:tickMs+drawMs})});
     if(!demo)await crowdState();
     if(profile || frozen || compareLean)return;
     const {w,h,rgba32f}=await ev('d.readUpscaledCharacters()');
@@ -171,6 +196,37 @@ async function* measure(dir,vite,lean) {
       assert(wounded>0);
       coverage.push(wounded);
     }
+  }
+  if(!demo && process.env.POSE_TURN==='1'){
+    // Outside the timed run, animate behind the camera and jump back with
+    // no warmup. Check both the last hidden tick and the very first draw.
+    if(!countPacks)await installTracker();
+    const turn=await ev(`(async()=>{
+      const b=g.rooms.find(r=>r.id===1).bounds, x=(b.minX+b.maxX)/2;
+      const ids=window.__woundIds;
+      g.setMarchDebugMode(0);
+      g.placePlayer({x,z:b.maxZ-0.6,yaw:Math.PI,pitch:-0.12});
+      for(let i=0;i<44;i++){${pose};g.step(1)}
+      trackPacks(true);
+      let i=44;
+      ${pose};g.step(1);
+      const away=trackPacks();
+      const hidden=ids.filter(id=>!d.poseUploadTotals().drawn.includes(id));
+      g.placePlayer({x,z:b.minZ+0.6,yaw:Math.PI,pitch:-0.12});
+      i++;
+      ${pose};g.step(1);
+      const back=trackPacks();
+      await g.resolveGpu();
+      return {hidden,away,back};
+    })()`,120000);
+    console.log('camera return',dir,turn);
+    assert.equal(turn.hidden.length,6);
+    for(const id of turn.hidden)assert(turn.back.entered.includes(id) && !turn.back.unpacked.includes(id));
+    const {rgba32f}=await ev('d.readUpscaledCharacters()');
+    writeFileSync(dir+'/return.bin',Buffer.from(rgba32f,'base64'));
+    writeFileSync(dir+'/return.json',JSON.stringify(turn));
+    const shot=await send('Page.captureScreenshot',{format:'png'});
+    writeFileSync(dir+'/return.png',Buffer.from(shot.result.data,'base64'));
   }
   assert.equal(rows.length,240);
   const summary={};

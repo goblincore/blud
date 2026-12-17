@@ -12,6 +12,7 @@ const [, , revision, output, ...scenes] = process.argv;
 if (!/^[0-9a-f]{7,40}$/.test(revision) || !output || !scenes.length)
   throw Error('Usage: animated-cpu-reference.mjs COMMIT_SHA OUT crowd [path/to/demo.dem.json]');
 const sources = new Map([
+  'game-tick', 'game-render-controls', 'zombie-gpu', 'crowd-type', 'crowd-atlas',
   'impact-splash', 'shell-hull-outer', 'occluder-hull', 'surface-blood-view', 'blood-view-gpu',
 ].map(name => {
   const file = 'src/lab/sdf-zombie/webgpu/' + name + '.ts';

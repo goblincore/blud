@@ -8,7 +8,7 @@
 // bound with `loopRunning()` true). The precompile must SUSPEND the loop (warm-gate.ts), and the
 // returned promise must settle only once the loop is back in its intended state.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enableTrainedUpscale } from './game-render-controls';
+import { enableTrainedUpscale, syncKitVisibility } from './game-render-controls';
 import { createLoopController } from './warm-gate';
 import { createUpscaleModel, serializeUpscaleModel } from './upscale/upscale-model';
 import type { GameContext } from './game-context';
@@ -115,5 +115,29 @@ describe('enableTrainedUpscale (booted): stage precompile and the loop', () => {
     expect(warn).toHaveBeenCalledWith('[warm] upscale stage precompile failed', expect.any(Error));
     expect(g.loop.suspended).toBe(false);
     expect(g.running()).toBe(true);
+  });
+});
+
+describe('room view sync', () => {
+  it('settles the actual draw set on a camera turn without touching kit visibility', () => {
+    const actor = () => ({
+      setViewSync: vi.fn(),
+      view: { setTime: vi.fn(), setHeadShape: vi.fn() },
+      drawnBody: () => ({ clusters: [] }),
+      character: { kit: { object: { visible: false } } },
+    });
+    const hidden = actor(), predicted = actor(), returning = actor();
+    const ctx = {
+      world: { actors: [hidden, predicted, returning], level: {}, sightOccluder: null },
+      boot: { deferredApi: null }, demo: { hold: false },
+      render: { drawnActors: [predicted, returning], drawnVisual: new Set([predicted]) },
+    } as unknown as GameContext;
+    syncKitVisibility(ctx);
+    expect(hidden.setViewSync).not.toHaveBeenCalled();
+    expect(predicted.setViewSync).toHaveBeenCalledWith(true);
+    expect(predicted.view.setTime).not.toHaveBeenCalled();
+    expect(returning.setViewSync).toHaveBeenCalledWith(true);
+    expect(returning.view.setTime).toHaveBeenCalledOnce();
+    expect(returning.character.kit.object.visible).toBe(false);
   });
 });
