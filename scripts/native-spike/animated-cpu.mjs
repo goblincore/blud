@@ -88,19 +88,31 @@ async function* measure(dir,vite,lean) {
         const {tickMs,drawMs,result}=await d.timeStep(()=>${demo?'g.demoReplayStep()':'g.step(1)'});
         ${demo?'if(result.frame!==i)throw Error("wrong tick")':'await g.resolveGpu()'};
         const wall=performance.now()-t;
-        rows.push({frame:i,tickMs,drawMs,wall,samples:(await g.passTimings()).samples});
+        const samples=(await g.passTimings()).samples;
+        const {stains,vertices,paint}=g.surfaceBloodStats();
+        rows.push({frame:i,tickMs,drawMs,wall,samples,blood:{
+          stains,vertices,tiles:paint?.tiles,stamps:paint?.stamps,
+          stampMs:paint?.stampMsLastFrame,bytes:paint?.uploadBytesLastFrame,queued:paint?.queued,
+        }});
       }
       return rows;
     })()`,120000);
-    for(const {frame,tickMs,drawMs,wall,samples} of batch)
-      (frozen?resting:rows).push({frame,tickMs,drawMs,...frameCost({wall,samples,cpu:tickMs+drawMs})});
+    for(const {frame,tickMs,drawMs,wall,samples,blood} of batch)
+      (frozen?resting:rows).push({frame,tickMs,drawMs,blood,...frameCost({wall,samples,cpu:tickMs+drawMs})});
     if(!demo)await crowdState();
     if(profile || frozen || compareLean)return;
     const {w,h,rgba32f}=await ev('d.readUpscaledCharacters()');
     assert(w===800 && h===600);
     const pixels=Buffer.from(rgba32f,'base64');
     assert.equal(pixels.length,w*h*16);
-    if(process.env.CAPTURE)writeFileSync(dir+'/'+scene+'-'+start+'.bin',pixels);
+    if(process.env.CAPTURE){
+      const prefix=dir+'/'+scene+'-'+(start+n-1);
+      writeFileSync(prefix+'.bin',pixels);
+      if(images.length%4===3){
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        writeFileSync(prefix+'.png',Buffer.from(shot.result.data,'base64'));
+      }
+    }
     images.push(createHash('sha256').update(pixels).digest('hex'));
   }
   if(profile){

@@ -1,5 +1,5 @@
 // Launch the paired benchmark under servers.sh with the same fixture on both
-// pages. Serve the three production modules from a local, pre-optimization
+// pages. Serve the production modules from a local, pre-optimization
 // commit on the reference page. No checkout or changes to either source tree.
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,7 +11,9 @@ import { createServer } from 'vite';
 const [, , revision, output, ...scenes] = process.argv;
 if (!/^[0-9a-f]{7,40}$/.test(revision) || !output || !scenes.length)
   throw Error('Usage: animated-cpu-reference.mjs COMMIT_SHA OUT crowd [path/to/demo.dem.json]');
-const sources = new Map(['impact-splash', 'shell-hull-outer', 'occluder-hull'].map(name => {
+const sources = new Map([
+  'impact-splash', 'shell-hull-outer', 'occluder-hull', 'surface-blood-view', 'blood-view-gpu',
+].map(name => {
   const file = 'src/lab/sdf-zombie/webgpu/' + name + '.ts';
   return [file, execFileSync('git', ['show', revision + ':' + file], { encoding: 'utf8' })];
 }));
