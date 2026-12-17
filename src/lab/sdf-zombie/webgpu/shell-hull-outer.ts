@@ -65,6 +65,7 @@
 // outside. Measured on a 0.12 m bend: the surface escaped by 17 mm. So the
 // spine is the tessellated curve itself.
 
+import { writeHullMatrices } from './hull-matrices';
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { positionWorld, cameraPosition, vec4, length, sub } from 'three/tsl';
@@ -445,7 +446,6 @@ export function createOuterHull(maxInstances = 4096): OuterHull {
   let proxiesOn = new URLSearchParams(globalThis.location?.search ?? '').get('clothproxy') !== '0';
   let proxyCount = 0;
 
-  const m = new THREE.Matrix4();
   let count = 0;
   let overflowed = false;
 
@@ -462,14 +462,9 @@ export function createOuterHull(maxInstances = 4096): OuterHull {
     exitProxy.layers.mask = exitMesh.layers.mask;
     overflowed = inst.length > maxInstances;
     count = Math.min(inst.length, maxInstances);
-    for (let i = 0; i < count; i++) {
-      const s = inst[i]!;
-      const r = s.radius / FACE_INSET;
-      m.makeScale(r, r, r);
-      m.setPosition(s.centre[0], s.centre[1], s.centre[2]);
-      entryMesh.setMatrixAt(i, m);
-      exitMesh.setMatrixAt(i, m);
-    }
+    const entry = entryMesh.instanceMatrix.array as Float32Array;
+    writeHullMatrices(entry, inst, count, FACE_INSET);
+    exitMesh.instanceMatrix.array.set(entry.subarray(0, count * 16));
     entryMesh.count = count;
     exitMesh.count = count;
     entryMesh.instanceMatrix.needsUpdate = true;

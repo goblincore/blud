@@ -442,6 +442,38 @@ describe('impact splash — lifetime, cleanup and budget', () => {
 });
 
 describe('impact splash — layer event API and independent baseline', () => {
+  it('hidden crown skips mesh writes and keeps the same spray through shrink and regrowth', () => {
+    const layer = createImpactSplashLayer();
+    const camera = new THREE.PerspectiveCamera();
+    const crown = layer.object.children.find(c => (c as THREE.Mesh).material === layer.sheetMaterial) as THREE.Mesh;
+    const spray = layer.object.children.filter(c => (c as THREE.InstancedMesh).isInstancedMesh &&
+      ((c as THREE.Mesh).geometry.type === 'IcosahedronGeometry' || c.renderOrder === 3)) as THREE.InstancedMesh[];
+    const positions = crown.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const snapshot = () => ({
+      vertices: layer.vertexCount,
+      instances: spray.map(m => m.instanceMatrix.array.slice(0, m.count * 16)),
+    });
+    try {
+      expect(spray).toHaveLength(2);
+      for (const n of [3, 1, 0, 5]) {
+        layer.clear();
+        for (let i = 0; i < n; i++) layer.emit(ORIGIN, UP, 400 + i).time = 0.3 + i * 0.04;
+        crown.visible = false;
+        const version = positions.version;
+        layer.sync(camera);
+        expect(positions.version).toBe(version);
+        const fast = snapshot();
+        expect(layer.dropletCount > 0).toBe(n > 0);
+        crown.visible = true;
+        layer.sync(camera);
+        expect(positions.version).toBeGreaterThan(version);
+        expect(snapshot()).toEqual(fast);
+      }
+    } finally {
+      layer.dispose();
+    }
+  });
+
   it('emits, caps and cleans up events through the production API', () => {
     const layer = createImpactSplashLayer();
     try {

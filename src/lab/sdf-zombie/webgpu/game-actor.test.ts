@@ -893,6 +893,18 @@ describe('createZombieActor — burning panic and burn death', () => {
 // live in brain.test.ts.
 // ---------------------------------------------------------------------------
 describe('createZombieActor — the brain and the crowd', () => {
+  it('the stationary benchmark swing holds the root only until the next step', () => {
+    const a = makeTestActor();
+    const start = a.pose().pos;
+    a.forceSwing(0.3, 'R', 'hook', true);
+    a.nudge(0.5, 0);
+    a.step(1 / 60);
+    expect(a.pose().pos).toEqual(start);
+    a.forceSwing(0.4, 'R', 'hook');
+    a.nudge(0.5, 0);
+    expect(a.pose().pos[0]).toBeCloseTo(start[0] + 0.5, 9);
+  });
+
   it('nudge moves the body on the ground plane', () => {
     const a = makeTestActor({ start: [0, 0, 0] });
     const before = a.pose().pos;

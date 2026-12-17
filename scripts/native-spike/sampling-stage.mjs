@@ -20,8 +20,8 @@ const solo = `(() => {
   window.__nearId = z.id;
 })();`;
 
-export async function stage(scene, query='', seed=12345) {
-  const vite = Number(process.env.LAB_VITE_PORT), cdp = Number(process.env.LAB_CDP_PORT);
+export async function stage(scene, query='', seed=12345, vite=Number(process.env.LAB_VITE_PORT)) {
+  const cdp = Number(process.env.LAB_CDP_PORT);
   const { send, evaluate } = await connectGame({ vite, cdp });
   const url = `http://localhost:${vite}/sdf-game.html?frozen=1&seed=${seed}${query ? '&' + query : ''}`;
   console.log('Staging', scene, url);
@@ -42,6 +42,7 @@ export async function stage(scene, query='', seed=12345) {
     ${scene === 'crowd' ? setup : solo}
     __sdfGame.step(4); 1`);
   if (await evaluate('window.__warmDone?.error')) failHard('warmup error');
+  evaluate.send = send;
   evaluate.activate = () => send('Page.bringToFront');
   evaluate.shot = async () => (await send('Page.captureScreenshot', { format:'png' })).result.data;
   evaluate.close = () => send('Page.close');
