@@ -3,6 +3,7 @@
 // Phase-1 split of march.wgsl.ts (2026-09-18): march trace setup/loop/post and assembled trace.
 // MOVE-ONLY: the WGSL text below is byte-identical to the original
 // file; see docs/dev-notes/2026-09-18-march-split/.
+import { WOUNDED_LEAN } from '../wound-work.wgsl';
 import { SHADE_BOUND as SHADE } from '../shade-bound-flag';
 import { LEAN_WALK as LEAN } from '../lean-walk-flag';
 import { LEAN_TEST_BLOCK } from '../lean-walk.wgsl';
@@ -139,7 +140,8 @@ ${RAYMASK ? `  // RAY-MASK PROBE (?raymask): the walk's samples all lie on this 
     gCullSlot = cullSlot;
     gCullPiece = cullPiece;
 ${LEAN ? `    var dres = vec4<f32>(0.0);
-    if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); } else { dres = ` : '    let dres = '}mapBody(camPos + rd * t, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}
+    if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); }${WOUNDED_LEAN ? `
+    else if (woundedLeanOk) { dres = mapWoundedLean(camPos + rd * t, data, woundCfg, woundCfg2, perfCfg, inst, instCfg); }` : ''} else { dres = ` : '    let dres = '}mapBody(camPos + rd * t, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}
     gWalkStep = 0.0;
     gCullUB = 1e9;
     cullFold = gLastFold;

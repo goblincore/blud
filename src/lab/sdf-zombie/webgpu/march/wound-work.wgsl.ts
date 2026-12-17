@@ -1,11 +1,14 @@
 // src/lab/sdf-zombie/webgpu/march/wound-work.wgsl.ts
 //
 // Development-only wound counters and two independent walk experiments. See scripts/native-spike/wound-work.mjs.
+import { GAME_GRAPHICS } from '../game-graphics';
 import { REC_COUNTS2, REC_MELT, REC_VOL_POSE0, REC_WOUND_BOUND } from '../crowd-records';
 import { LEAN_WALK, LEAN_WALK_PROBE } from './lean-walk-flag';
 import { WOUND_VOL } from './wound-volume-flag';
 import { CROWN_MODE } from './crown-flag';
 import { WG_ROW0 } from '../../wound-grid';
+import { WOUND_FOLD } from './wound-fold-flag';
+import { SPLIT_ABLATE } from '../split-ablate';
 import { WOUND_GRID } from './wound-grid-flag';
 import { TILE_REF } from './tile-ref-flag';
 import { LIMB_ACCUMULATORS } from './limbs-flag';
@@ -14,10 +17,21 @@ const params = new URLSearchParams(globalThis.location?.search);
 export const WOUND_WORK = import.meta.env?.DEV && WOUND_GRID && TILE_REF && !LIMB_ACCUMULATORS &&
   params.get('samplingprobe') === '1' && params.get('woundwork') === '1';
 
-const experiment = import.meta.env?.DEV && WOUND_GRID && TILE_REF && !LIMB_ACCUMULATORS &&
-  !WOUND_VOL && !params.has('samplingprobe');
+const gridWalk = WOUND_GRID && TILE_REF && !LIMB_ACCUMULATORS && !WOUND_VOL && !params.has('samplingprobe');
+const experiment = import.meta.env?.DEV && gridWalk;
 export const WOUND_LEAN = experiment && LEAN_WALK && !LEAN_WALK_PROBE && params.get('woundlean') === '1';
 export const WOUND_IDLE = experiment && CROWN_MODE !== 'all' && params.get('woundidle') === '1';
+
+// Unlike woundlean (skip the entire grid if the ray misses), this path evaluates
+// the original wound rows. Restrict it to the stock tile/grid walk. Its mode 23 output uses a third path ID,
+// so keep the older sampling probe (which expects a binary path ID) unchanged.
+const supported = gridWalk && LEAN_WALK &&
+  !LEAN_WALK_PROBE && !WOUND_FOLD && !SPLIT_ABLATE && !WOUND_LEAN && !WOUND_IDLE;
+// Only the forward game switches paths live. Fixed lab and replay builds
+// retain the development-only compile-time comparison.
+export const LIVE_WOUNDED_LEAN = supported && GAME_GRAPHICS && params.get('renderer') !== 'deferred';
+export const WOUNDED_LEAN = LIVE_WOUNDED_LEAN || (import.meta.env?.DEV && supported && params.get('woundedlean') === '1');
+export const WOUNDED_LEAN_PARAM = LIVE_WOUNDED_LEAN ? '\n  woundedLeanMode: f32,' : '';
 
 // Bit 3 torn, 5 cut, 6 crown. A round cap can only lower w.w-r. Beyond 4k the quadratic
 // smax is exactly d, and above the smoothstep the rim is zero for any offset or width.

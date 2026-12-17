@@ -8,6 +8,7 @@
 // the migration being lab-scoped — only the rendering tail differs, so a bug in
 // the field maths cannot diverge between the two paths.
 
+import { LIVE_WOUNDED_LEAN } from './march/wound-work.wgsl';
 import { LIVE_FLESH } from './march/flesh-net-flag';
 import { graphicsSettings, type FleshPreset } from './game-graphics';
 import { CROWN_MODE, crownReachK } from './march/crown-flag';
@@ -428,6 +429,11 @@ let edgeOutAll = false;
 export function setEdgeOutAll(on: boolean): void { edgeOutAll = on; }
 
 // Shared by existing and newly spawned actors, including the crowd compute pass.
+const woundedLeanMode = LIVE_WOUNDED_LEAN ? uniform(Number(graphicsSettings(location.search).woundedLean)) : null;
+export function setWoundedLean(enabled: boolean): void {
+  if (woundedLeanMode) woundedLeanMode.value = Number(enabled);
+}
+
 // The original material skips both optional looks. Mode 2 adds the corpse skin.
 const fleshModes = { original: 0, flesh: 1, corpse: 2, lite: 3, net: 4 } as const;
 const fleshMode = LIVE_FLESH ? uniform(fleshModes[graphicsSettings(location.search).flesh]) : null;
@@ -1555,6 +1561,7 @@ export function createMarchMaterial(
     aaCfg: u.aaCfg,
     debugCfg: u.debugCfg,
     ...(fleshMode ? { fleshMode } : {}),
+    ...(woundedLeanMode ? { woundedLeanMode } : {}),
     tileHdr: (tiles?.header ?? fallbackTileBindings().header) as never,
     tileEnt: (tiles?.entries ?? fallbackTileBindings().entries) as never,
     tileCfg: u.tileCfg,

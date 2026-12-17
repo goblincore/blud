@@ -2,11 +2,12 @@
 // Run with servers.sh under the GPU lock. Pass a candidate query and an output JSON file.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { woundSampling, verifyWoundSampling, detailMask } from './checker-modes.mjs';
 import { stage, damageScene } from './sampling-stage.mjs';
 import { blockCosts, comparePairs } from './wound-work.mjs';
 
 const [, , query, out] = process.argv;
-if (!out || !['','woundlean=1','woundidle=1','woundgrid=0.5'].includes(query)) throw Error('expected a non-diagnostic query and output filename');
+if (!out || !['','woundlean=1','woundidle=1','woundgrid=0.5','woundedlean=1'].includes(query)) throw Error('expected a non-diagnostic query and output filename');
 // The game's input recorder cannot express spawnCrowd, direct damage stamps or poseSwing.
 // Record this fixture's schedule instead. Read only data from the replay, never evaluate its text.
 const source = process.env.REPLAY && JSON.parse(readFileSync(process.env.REPLAY,'utf8')).replay;
@@ -23,9 +24,13 @@ if ((process.env.REPLAY && !source) || prelude!==spec.prelude || spec.seed!==123
     ![pairs,skip,frames,spec.wounds,spec.bodies].every(n => Number.isSafeInteger(n) && n>0 && n<=512)) {
   throw Error('invalid replay or different staging script');
 }
-const queries = ['',query];
+const woundedLean = query === 'woundedlean=1';
+const sampling=process.env.WOUND_SAMPLING;
+if (sampling!==undefined && !woundedLean) throw Error('sampling comparison requires woundedlean=1');
+const base=woundSampling(sampling) || 'accum=0';
+const queries = woundedLean ? [base,base+'&'+query] : ['',query];
 const replay = { spec, trace:{} };
-const pages = [], report = { scene, queries, skip, frames, boot:[], review:[], captures:{}, timings:{}, replay };
+const pages = [], report = { scene, ...(sampling ? {sampling,maskTiles:{},width:800} : {}), queries, skip, frames, boot:[], review:[], captures:{}, timings:{}, replay };
 // Check the game's per-actor hashes (pose, brain, ordered wound keys and damage flags)
 // and player. Exclude the absolute boot tick. Never include hashing in a timed interval.
 const snapshot = `(() => {
@@ -45,7 +50,11 @@ report.loadOrder=process.env.REVERSE_BOOT==='1' ? [1,0] : [0,1];
 for (const index of report.loadOrder) {
   const q=queries[index];
   const ev = await stage(scene,q);
-  if (q==='woundgrid=0.5') {
+  if (sampling) await verifyWoundSampling(ev,sampling);
+  if (woundedLean) {
+    if (await ev("import('/src/lab/sdf-zombie/webgpu/march/wound-work.wgsl.ts').then(m=>!!m.WOUNDED_LEAN)") !== (index===1)) throw Error('wrong wounded walk');
+    await ev('__sdfGame.installDebugProbe(); __sdfGameDebug.pinComparisonTime(1.25)');
+  } else if (q==='woundgrid=0.5') {
     const slack=await ev("import('/src/lab/sdf-zombie/webgpu/march/wound-grid-flag.ts').then(m=>m.WOUND_GRID_SLACK)");
     if (slack!==0.005) throw Error('unexpected grid slack');
   } else if (q) {
@@ -63,15 +72,25 @@ const step = async (ev,n) => ev(`(async () => {
 })()`, 300000);
 
 async function compare(label, modes=[0]) {
+  // The raw checker target contains stale skipped samples. Compare the
+  // reconstructed T16 output, without putting debug colors into history.
+  if (sampling) modes=[0];
   for (const mode of modes) {
+    let mask;
     const hashes=[], targets=[];
     for (const ev of pages) {
       await ev(`__sdfGame.setNormalGradientDebug(${mode})`);
-      await step(ev,4);
-      await ev('__sdfGameDebug.readMarchTarget().then(()=>1)');
-      const target = await ev('__sdfGameDebug.readMarchTarget()');
+      await step(ev,sampling ? (label==='clean'?6:18) : 4);
+      if (sampling) {
+        const current=await detailMask(ev);
+        if (mask!==undefined && mask!==current) throw Error('different masks at '+label);
+        mask=current;
+        report.maskTiles[label]=mask.split('1').length-1;
+      } else await ev('__sdfGameDebug.readMarchTarget().then(()=>1)');
+      const target=await ev(sampling ? '__sdfGameDebug.readUpscaledCharacters()' : '__sdfGameDebug.readMarchTarget()');
       const bytes = Buffer.from(target.rgba32f, 'base64');
-      if (target.w!==400 || target.h!==300 || bytes.length!==1920000 || !bytes.some(x=>x)) throw Error('invalid target');
+      const width=report.width??400;
+      if (target.w!==width || target.h!==width*3/4 || bytes.length!==width*width*12 || !bytes.some(x=>x)) throw Error('invalid target');
       if (process.env.SAVE_TARGETS && !mode) writeFileSync(out+'.'+label+'-'+hashes.length+'.bin', bytes);
       targets.push(bytes);
       hashes.push(createHash('sha256').update(bytes).digest('hex'));
@@ -80,7 +99,7 @@ async function compare(label, modes=[0]) {
     report.captures[label+'-'+mode] = hashes;
     if (hashes[0]!==hashes[1]) {
       report.review.push(label+'-'+mode);
-      for (const [i,bytes] of targets.entries()) writeFileSync(out+'.'+label+'-mode'+mode+'-'+i+'.bin',bytes);
+      if (!sampling || !process.env.SAVE_TARGETS) for (const [i,bytes] of targets.entries()) writeFileSync(out+'.'+label+'-mode'+mode+'-'+i+'.bin',bytes);
       console.warn('Review raw target mismatch',label,mode);
     }
     save();
@@ -126,6 +145,7 @@ async function timed(label, moving=false) {
 
 for (const ev of pages) {
   await ev("import('/src/lab/sdf-zombie/webgpu/sim-clock.ts').then(m=>m.resetSimClock())");
+  if (sampling) await ev('__sdfGame.resetTemporalAccum()');
   await step(ev,12);
 }
 await compare('clean');
@@ -135,6 +155,7 @@ for (const ev of pages) {
   if (report.wounds && JSON.stringify(report.wounds)!==JSON.stringify(wounds)) throw Error('different damage');
   report.wounds = wounds;
   await ev("import('/src/lab/sdf-zombie/webgpu/sim-clock.ts').then(m=>m.resetSimClock())");
+  if (sampling) await ev('__sdfGame.resetTemporalAccum()');
   await step(ev,12);
 }
 checkTrace('staged',await Promise.all(pages.map(async ev=>[await ev(snapshot)])));

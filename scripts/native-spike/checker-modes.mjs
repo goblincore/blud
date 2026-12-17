@@ -17,3 +17,32 @@ export function checkModel(mode, info) {
     throw Error('unexpected '+mode+' stage '+JSON.stringify(info));
   }
 }
+
+// Replay does not install the graphics menu. Use its budgeted equivalents on
+// both fixtures, with the same live pipelines and no camera reprojection.
+export function woundSampling(mode) {
+  if (mode===undefined) return '';
+  if (mode==='selective') return queries.budget;
+  if (mode==='hybrid') return queries.hybrid;
+  throw Error('WOUND_SAMPLING must be selective or hybrid');
+}
+
+export async function verifyWoundSampling(ev,mode) {
+  const config=await ev(`({
+    label:document.querySelector('#render-compare span')?.textContent,
+    active:__sdfGame.temporalAccum.on,
+    info:__sdfGame.upscaleInfo()
+  })`);
+  checkModel(mode,config.info);
+  const expected=mode==='selective'?'Selective':'Hybrid';
+  if(!config.active || config.label!==expected+' · Target 30 FPS') throw Error('wrong sampling '+JSON.stringify(config));
+}
+
+// Read only after timing. A mask change invalidates an evaluator-only pair.
+export async function detailMask(ev) {
+  const map=await ev("import('/src/lab/sdf-zombie/webgpu/selective-march.ts').then(m=>m.readDetailMap(400,300))");
+  if(map?.length!==38 || map.some(row=>row.length!==50) || map.flat().filter(Boolean).length>187) {
+    throw Error('missing or unbudgeted detail map');
+  }
+  return map.flat().join('');
+}

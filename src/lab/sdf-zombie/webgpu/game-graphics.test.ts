@@ -20,7 +20,7 @@ describe('player graphics menu', () => {
       '?upscale=trained', '?crowd=0', '?crowddispatch=boxes', '?reproject=30', '?demo=replay', '?demofile=latest']) {
       expect(supportsGraphicsMenu(path, search)).toBe(false);
     }
-    expect(graphicsSettings('?sampling=unknown')).toEqual({ sampling: 'original', flesh: 'original', reproject: false });
+    expect(graphicsSettings('?sampling=unknown')).toEqual({ sampling: 'original', flesh: 'original', woundedLean: false, reproject: false });
   });
 
   it.each([
@@ -50,6 +50,19 @@ describe('player graphics menu', () => {
     expect(graphicsUrl(url.href, graphicsSettings(''))).toBe('http://localhost/sdf-game.html');
   });
 
+  it.each([
+    ['quality', true], ['performance', false], ['original', false],
+  ] as const)('uses the %s default and preserves manual overrides across levels', (sampling, enabled) => {
+    const base = 'http://localhost/sdf-game.html?sampling=' + sampling + '&reproject=60';
+    const initial = graphicsSettings(new URL(base).search);
+    expect(initial.woundedLean).toBe(enabled);
+    const manual = { ...initial, woundedLean: !enabled };
+    const url = graphicsUrl(base, manual);
+    expect(new URL(url).searchParams.get('woundedlean')).toBe(enabled ? '0' : '1');
+    expect(graphicsSettings(new URL(levelUrl(url, 'night-train')).search)).toEqual(manual);
+    expect(new URL(graphicsUrl(url, initial)).searchParams.has('woundedlean')).toBe(false);
+  });
+
   it('preserves developer comparison settings across sampling changes', () => {
     const href = 'http://localhost/sdf-game.html?fleshnet=wax&fleshshader=corpse';
     expect(graphicsUrl(href, graphicsSettings('?sampling=quality'), false)).toBe(href + '&sampling=quality');
@@ -57,7 +70,7 @@ describe('player graphics menu', () => {
 
   it('keeps the selection across levels and drops only default graphics parameters', () => {
     const base = 'http://localhost/sdf-game.html?seed=6#start';
-    const next = { sampling: 'quality', flesh: 'corpse', reproject: true } as const;
+    const next = { sampling: 'quality', flesh: 'corpse', woundedLean: true, reproject: true } as const;
     const chosen = graphicsUrl(base, next);
     expect(graphicsSettings(new URL(levelUrl(chosen, 'night-train')).search)).toEqual(next);
     expect(graphicsUrl(chosen, graphicsSettings(''))).toBe(base);
@@ -65,9 +78,9 @@ describe('player graphics menu', () => {
 
   it('changes sampling, flesh shading and reprojection independently across menu transitions', () => {
     const canvas = document.createElement('canvas');
-    let current: GraphicsSettings = { sampling: 'original', flesh: 'original', reproject: false };
+    let current: GraphicsSettings = { sampling: 'original', flesh: 'original', woundedLean: false, reproject: false };
     mountGameMenu(canvas, 'ring', {
-      liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
+      liveWoundedLean: true, liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
       read: () => current,
       change: next => { current = next; },
     });
@@ -79,32 +92,45 @@ describe('player graphics menu', () => {
     const click = (text: string) => labels().find(b => b.textContent?.startsWith(text))!.click();
     click('Graphics');
     expect(labels().map(b => b.textContent)).toEqual([
-      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Original', 'Flesh Shader', 'Corpse Shader',
+      'Original', 'Performance · Selective', 'Quality · Hybrid', 'Wounded Lean · Off', 'Original', 'Flesh Shader', 'Corpse Shader',
       'FleshNet Lite', 'FleshNet', 'Camera reprojection', 'Back',
     ]);
     click('Performance');
-    expect(current).toEqual({ sampling: 'performance', flesh: 'original', reproject: false });
+    expect(current).toEqual({ sampling: 'performance', flesh: 'original', woundedLean: false, reproject: false });
     click('Camera');
     click('Flesh Shader');
-    expect(current).toEqual({ sampling: 'performance', flesh: 'flesh', reproject: true });
+    expect(current).toEqual({ sampling: 'performance', flesh: 'flesh', woundedLean: false, reproject: true });
     click('FleshNet Lite');
-    expect(current).toEqual({ sampling: 'performance', flesh: 'lite', reproject: true });
+    expect(current).toEqual({ sampling: 'performance', flesh: 'lite', woundedLean: false, reproject: true });
     labels().find(b => b.textContent === 'FleshNet')!.click();
-    expect(current).toEqual({ sampling: 'performance', flesh: 'net', reproject: true });
+    expect(current).toEqual({ sampling: 'performance', flesh: 'net', woundedLean: false, reproject: true });
     expect(document.querySelector('[data-setting=flesh][aria-pressed=true]')?.textContent).toBe('FleshNet');
     click('Corpse Shader');
     click('Quality');
-    expect(current).toEqual({ sampling: 'quality', flesh: 'corpse', reproject: true });
+    expect(current).toEqual({ sampling: 'quality', flesh: 'corpse', woundedLean: true, reproject: true });
+    click('Performance');
+    expect(current.woundedLean).toBe(false);
+    click('Wounded Lean');
+    click('Quality');
+    click('Back');
+    click('Graphics');
+    expect(document.querySelector('[data-setting=woundedLean][aria-pressed=true]')?.textContent).toBe('Wounded Lean · On');
+    click('Wounded Lean');
+    expect(current.woundedLean).toBe(false);
+    click('Performance');
+    expect(current.woundedLean).toBe(true);
+    click('Quality');
+    expect(current.woundedLean).toBe(false);
     const original = labels().find(b => b.dataset.setting === 'flesh' && b.textContent === 'Original')!;
     original.click();
-    expect(current).toEqual({ sampling: 'quality', flesh: 'original', reproject: true });
+    expect(current).toEqual({ sampling: 'quality', flesh: 'original', woundedLean: false, reproject: true });
     click('Original');
     click('Back');
     click('Graphics');
-    expect(current).toEqual({ sampling: 'original', flesh: 'original', reproject: true });
+    expect(current).toEqual({ sampling: 'original', flesh: 'original', woundedLean: false, reproject: true });
     expect(document.querySelector('#menu')?.textContent).toContain('60 displayed');
     click('Camera');
-    expect(current).toEqual({ sampling: 'original', flesh: 'original', reproject: false });
+    expect(current).toEqual({ sampling: 'original', flesh: 'original', woundedLean: false, reproject: false });
   });
 
   it.each(['ready', 'failed'] as const)('shows the neural variant and updates warmup until %s', end => {
@@ -113,8 +139,8 @@ describe('player graphics menu', () => {
     let state: 'pending' | 'compiling' | 'ready' | 'failed' = 'pending';
     const crowdState = vi.fn(() => state);
     mountGameMenu(canvas, 'ring', {
-      liveFlesh: false, networkLabel: 'FleshNet · wax', crowdState, available: () => true,
-      read: () => ({ sampling: 'performance', flesh: 'original', reproject: true }),
+      liveWoundedLean: false, liveFlesh: false, networkLabel: 'FleshNet · wax', crowdState, available: () => true,
+      read: () => ({ sampling: 'performance', flesh: 'original', woundedLean: false, reproject: true }),
       change: vi.fn(),
     });
     Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
@@ -124,6 +150,7 @@ describe('player graphics menu', () => {
     const menu = document.querySelector('#menu')!;
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Graphics')!.click();
     expect(menu.textContent).toContain('FleshNet · wax');
+    expect(menu.querySelector('[data-setting=woundedLean]')).toBeNull();
     expect(menu.querySelector('[data-setting=flesh]')).toBeNull();
     const status = menu.querySelector('[role=status]')!;
     expect(status.textContent).toContain('Warming up');

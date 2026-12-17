@@ -152,3 +152,19 @@ export function comparePairs(pairs) {
   }
   return result;
 }
+
+// Mode 23 on the composed march target. Only count recognizable walk records
+// that survived the depth test. Misses can cover another draw's hit here.
+export function leanPaths({w,h,rgba32f}) {
+  const bytes=Buffer.from(rgba32f,'base64');
+  if (!w || !h || bytes.length!==w*h*16) throw Error('invalid mode 23 target');
+  const paths={general:0,clean:0,wounded:0};
+  for(let p=0;p<bytes.length;p+=16) {
+    if (bytes.readFloatLE(p+12)>=1) continue;
+    const slots=bytes.readFloatLE(p+4), packed=bytes.readFloatLE(p+8);
+    if (!Number.isInteger(slots) || slots<1 || !Number.isInteger(packed) || packed<1 || packed>=2000) continue;
+    const key=['general','clean','wounded'][bytes.readFloatLE(p)];
+    if (key) paths[key]++;
+  }
+  return paths;
+}

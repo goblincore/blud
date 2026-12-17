@@ -6,7 +6,7 @@
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
-import { FLESH_PRESETS, SAMPLING_PRESETS, type GraphicsControls, type GraphicsSettings } from './game-graphics';
+import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 
 const CSS = `
@@ -64,12 +64,20 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       note,
     );
   };
+  // Remember each preset independently until the next level loads.
+  const leanByPreset = new Map<GraphicsSettings['sampling'], boolean>();
   const showGraphics = (controls: GraphicsControls): void => {
     const sub = (textContent: string) => Object.assign(document.createElement('div'), { className: 'menu-sub', textContent });
     function options<K extends 'sampling' | 'flesh'>(key: K, labels: Record<GraphicsSettings[K], string>) {
       return (Object.keys(labels) as GraphicsSettings[K][]).map(value => {
         const choice = button(labels[value], () => {
-          controls.change({ ...controls.read(), [key]: value });
+          const current = controls.read();
+          const next = { ...current, [key]: value };
+          if (controls.liveWoundedLean && next.sampling !== current.sampling) {
+            leanByPreset.set(current.sampling, current.woundedLean);
+            next.woundedLean = leanByPreset.get(next.sampling) ?? woundedLeanDefault(next.sampling);
+          }
+          controls.change(next);
           refresh();
         });
         choice.dataset.setting = key;
@@ -79,6 +87,12 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     }
     const choices = options('sampling', SAMPLING_PRESETS);
     const materials = controls.liveFlesh ? options('flesh', FLESH_PRESETS) : [];
+    const wounded = button('Wounded Lean', () => {
+      const current = controls.read();
+      controls.change({ ...current, woundedLean: !current.woundedLean });
+      refresh();
+    });
+    wounded.dataset.setting = 'woundedLean';
     const toggle = button('Camera reprojection', () => {
       const current = controls.read();
       controls.change({ ...current, reproject: !current.reproject });
@@ -103,6 +117,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       for (const { key, value, choice } of [...choices, ...materials]) {
         choice.setAttribute('aria-pressed', String(value === current[key]));
       }
+      wounded.setAttribute('aria-pressed', String(current.woundedLean));
+      wounded.textContent = current.woundedLean ? 'Wounded Lean · On' : 'Wounded Lean · Off';
       toggle.setAttribute('aria-pressed', String(current.reproject));
       target.textContent = current.reproject ? 'On · 30 rendered → 60 displayed FPS target' : 'Off · 30 rendered FPS target';
     };
@@ -111,6 +127,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
       ...(controls.networkLabel ? [sub(controls.networkLabel)] : []),
       sub('Character detail'), ...choices.map(c => c.choice), status,
+      ...(controls.liveWoundedLean ? [wounded] : []),
       ...(materials.length ? [sub('Flesh shading'), ...materials.map(c => c.choice)] : []),
       sub('Motion'), toggle, target,
       button('Back', showMain),
