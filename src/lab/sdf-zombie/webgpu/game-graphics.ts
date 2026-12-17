@@ -9,6 +9,10 @@ export const SAMPLING_PRESETS = {
   quality: 'Quality · Hybrid',
 } as const;
 export type SamplingPreset = keyof typeof SAMPLING_PRESETS;
+export function woundedLeanDefault(sampling: SamplingPreset): boolean {
+  return sampling === 'quality';
+}
+
 export const FLESH_PRESETS = {
   original: 'Original',
   flesh: 'Flesh Shader',
@@ -20,9 +24,11 @@ export type FleshPreset = keyof typeof FLESH_PRESETS;
 export interface GraphicsSettings {
   flesh: FleshPreset;
   sampling: SamplingPreset;
+  woundedLean: boolean;
   reproject: boolean;
 }
 export interface GraphicsControls {
+  readonly liveWoundedLean: boolean;
   readonly liveFlesh: boolean;
   readonly networkLabel: string | null;
   crowdState(): WarmJobState;
@@ -45,13 +51,16 @@ export const GAME_GRAPHICS = supportsGraphicsMenu(globalThis.location?.pathname 
 
 export function graphicsSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
-  const sampling = q.get('sampling');
+  const preset = q.get('sampling');
+  const sampling = preset === 'performance' || preset === 'quality' ? preset : 'original';
+  const lean = q.get('woundedlean');
   const shader = q.get('fleshshader');
   const net = q.get('fleshnet');
   return {
     flesh: net === 'lite' ? 'lite' : net !== null && net !== '0' ? 'net'
       : shader === 'corpse' ? 'corpse' : shader === null || shader === '0' ? 'original' : 'flesh',
-    sampling: sampling === 'performance' || sampling === 'quality' ? sampling : 'original',
+    sampling,
+    woundedLean: lean === '1' || (lean !== '0' && woundedLeanDefault(sampling)),
     reproject: q.get('reproject') === '60',
   };
 }
@@ -71,6 +80,9 @@ export function graphicsUrl(href: string, settings: GraphicsSettings, liveFlesh 
       url.searchParams.set('fleshshader', settings.flesh === 'corpse' ? 'corpse' : '1');
     }
   }
+  // Hybrid needs an explicit 0 to keep a manual opt-out across level loads.
+  if (settings.woundedLean === woundedLeanDefault(settings.sampling)) url.searchParams.delete('woundedlean');
+  else url.searchParams.set('woundedlean', settings.woundedLean ? '1' : '0');
   if (settings.reproject) url.searchParams.set('reproject', '60');
   else url.searchParams.delete('reproject');
   return url.href;

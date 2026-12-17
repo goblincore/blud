@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus, singlePassCensus } from './wound-work.mjs';
+import { leanPaths, blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus, singlePassCensus } from './wound-work.mjs';
 
 it('distinguishes misses, culled rays and near hits and rejects mismatched modes', () => {
   expect(decodeWalk(0, 0, 0, 0)).toBeNull();
@@ -59,4 +59,14 @@ it('groups the timestamp intervals for the network and sharpening', () => {
     { label:'other', start:11, end:14 },
   ] }]);
   expect(block).toMatchObject({ gpu:14, march:6, upscale:6 });
+});
+
+it('counts mode 23 paths only for visible, active diagnostic samples', () => {
+  const data = new Float32Array([
+    0,2,1001,0.1, 1,1,3,0.2, 2,1,1002,0.2, 2,1,5,0.8,
+    2,1,1002,1, 0,0,0,0, 1,0.2,1,0.3, 0,1,0,0.5,
+  ]);
+  const rgba32f = Buffer.from(data.buffer).toString('base64');
+  expect(leanPaths({w:4,h:2,rgba32f})).toEqual({general:1,clean:1,wounded:2});
+  expect(()=>leanPaths({w:4,h:3,rgba32f})).toThrow();
 });

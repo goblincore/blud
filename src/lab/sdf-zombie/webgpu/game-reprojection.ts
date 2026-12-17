@@ -7,7 +7,8 @@ import { canReproject, displayRate, renderComparison } from './reprojection';
 import { GAME_GRAPHICS, graphicsSettings, graphicsUrl, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { applySdfScale } from './game-render-controls';
 import { FLESH_NET_LOOK, LIVE_FLESH } from './march/flesh-net-flag';
-import { setFleshShader } from './zombie-gpu';
+import { LIVE_WOUNDED_LEAN } from './march/wound-work.wgsl';
+import { setFleshShader, setWoundedLean } from './zombie-gpu';
 import { prepareDetail } from './selective-march';
 import { upscaleMarchScale } from './upscale/upscale-scale-guard';
 import { installRenderCompare } from './game-render-compare';
@@ -22,7 +23,7 @@ interface Sample {
 function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): GraphicsControls {
   const layer = ctx.render.sdfLayer;
   const initial = graphicsSettings(location.search);
-  let current: GraphicsSettings = { sampling: 'original', flesh: initial.flesh, reproject: false };
+  let current: GraphicsSettings = { ...initial, sampling: 'original', reproject: false };
   const available = () => !ctx.demo.replayActive && ctx.crowd.on && !ctx.crowd.earlyz.on
     && !ctx.boot.deferredMode && ctx.render.upscaleAb.mode === 'model'
     && ctx.render.upscaleAb.modelName === 'ship:t16-rgb-v32' && !!layer.upscaleStage;
@@ -33,10 +34,9 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
         prepareDetail(camera, w, h, ctx.render.drawnActors));
       applySdfScale(ctx, upscaleMarchScale(false));
     }
-    if (next.flesh !== current.flesh) {
-      setFleshShader(next.flesh);
-      layer.resetTemporalAccum();
-    }
+    if (next.flesh !== current.flesh) setFleshShader(next.flesh);
+    if (next.woundedLean !== current.woundedLean) setWoundedLean(next.woundedLean);
+    if (next.flesh !== current.flesh || next.woundedLean !== current.woundedLean) layer.resetTemporalAccum();
     current = next;
     // A mode change must present a new real frame before any camera-only blit.
     reset(next.reproject ? 60 : 0);
@@ -45,6 +45,7 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
     if (initial.sampling !== 'original' || initial.reproject) apply(initial);
   }
   return {
+    liveWoundedLean: LIVE_WOUNDED_LEAN,
     liveFlesh: LIVE_FLESH,
     networkLabel: LIVE_FLESH ? null : FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'
       : FLESH_NET_LOOK ? `FleshNet · ${FLESH_NET_LOOK}` : null,

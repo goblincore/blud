@@ -37,6 +37,7 @@
 // ~1-3.5 min single-program cold compile and the pixel gate's occupancy
 // wait times out ("occupancy never went live") until ONE warm-up boot has
 // let the compile finish. Warm first, then gate.
+import { WOUNDED_LEAN_PARAM } from '../wound-work.wgsl';
 import { FLESH_MODE_PARAM } from '../flesh-net-flag';
 import { MARCH_BODY_PARAMS } from './params.wgsl';
 
@@ -172,7 +173,7 @@ struct MarchIn {
   wallNegZ: vec3<f32>,
   wallPosZ: vec3<f32>,
   aaCfg: vec4<f32>,
-  debugCfg: vec2<f32>,${FLESH_MODE_PARAM}
+  debugCfg: vec2<f32>,${FLESH_MODE_PARAM}${WOUNDED_LEAN_PARAM}
   // (tileHdr, tileEnt stay positional — storage pointers)
   tileCfg: vec4<f32>,
   screenUV: vec2<f32>,

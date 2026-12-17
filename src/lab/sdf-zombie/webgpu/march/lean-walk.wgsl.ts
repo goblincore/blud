@@ -12,11 +12,15 @@
 //
 // NOT re-exported by the barrel (march.wgsl.ts): the golden snapshot hashes the barrel's export NAMES, so the text is
 // spliced into map-body.wgsl.ts / trace.wgsl.ts under the flag instead.
-import { WOUND_LEAN, gridMiss } from './wound-work.wgsl';
+import { LIVE_WOUNDED_LEAN, WOUNDED_LEAN, WOUND_LEAN, gridMiss } from './wound-work.wgsl';
 import { TILE_REF as TR } from './tile-ref-flag';
-import { MAX_CROWD_INSTANCES, REC_ANCHOR_BAND, REC_COUNTS, REC_COUNTS2, REC_HEAD_WCOUNT, REC_MELT, REC_SPLIT_N, REC_VEC4S, REC_VOL_POSE0, REC_WIND_ALIVE } from '../crowd-records';
+import { MAX_CROWD_INSTANCES, REC_ANCHOR_BAND, REC_COUNTS, REC_COUNTS2, REC_NOISE_YAW, REC_WOUND_BOUND, REC_HEAD_WCOUNT, REC_MELT, REC_SPLIT_N, REC_VEC4S, REC_VOL_POSE0, REC_WIND_ALIVE } from '../crowd-records';
 
-export const MAP_LEAN = /* wgsl */ `fn mapLean(pIn: vec3<f32>, data: texture_2d<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
+// Share the tile fold, cull, union and hit bookkeeping. In the wounded version
+// applyWounds reads only the selected record fields below. No owner re-fold or
+// inside-flesh pass consumes its scratch state on this specialization.
+function leanMap(wounded: boolean): string {
+  return /* wgsl */ `fn ${wounded ? 'mapWoundedLean' : 'mapLean'}(pIn: vec3<f32>, data: texture_2d<f32>, ${wounded ? 'woundCfg: vec4<f32>, woundCfg2: vec4<f32>, perfCfg: vec4<f32>, ' : ''}inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
   gRefoldWin = 0.0;
   gWalkGapNew = 1e9;
   gWalkAttempted = 0.0;
@@ -26,7 +30,10 @@ export const MAP_LEAN = /* wgsl */ `fn mapLean(pIn: vec3<f32>, data: texture_2d<
   var bestU = 1e9;
   var bestDistortU = 1.0;
   var foldU = 1e9;
-  var carvedU = 0.0;
+  var carvedU = 0.0;${wounded ? `
+  var nearU = 0.0;
+  gWoundCluster = 0.0;
+  gInstSplitOpen = false;` : ''}
   var splitFU = 1e9;
   let base = i32(instCfg.z);
 ${TR ? `  var tRun = 0;
@@ -64,15 +71,30 @@ ${TR ? `    for (var e = rFirst; e < rEnd; e = e + 1) {
     }
 `}    gCullRef = 1e9;
     let carved = applyCarves(d, pIn, data, counts, band);
-    if (carved < dUnion) {
-      dUnion = carved;
+${wounded ? `    var result = vec2<f32>(carved, 0.0);
+    let wc = (*inst)[rb + ${REC_HEAD_WCOUNT}].w;
+    if (wc > 0.5) {
+      gInstWoundCount = wc;
+      gInstYaw = (*inst)[rb + ${REC_NOISE_YAW}].w;
+      // Bit 3 of counts2.z survives mapBody's high-flag decoding.
+      gWoundExact = select(0.0, 1.0, (u32((*inst)[rb + ${REC_COUNTS2}].z) & 8u) != 0u);
+      gWoundOwners = 0u;
+      gWoundRaisers = 0u;
+      gWoundThreat = 0u;
+      gWoundAmp = array<f32, 9>();
+      result = applyWounds(carved, pIn, data, woundCfg, woundCfg2, perfCfg, (*inst)[rb + ${REC_WOUND_BOUND}], band);
+    }
+    if (result.x < dUnion) {
+      nearU = result.y;
+      dUnion = result.x;` : `    if (carved < dUnion) {
+      dUnion = carved;`}
       bestSlot = base + s;
       carvedU = carved;
       bestIdxU = gFoldBestIdx;
       bestU = gFoldBest;
       bestDistortU = gFoldBestDistort;
       foldU = d;
-      splitFU = carved;
+      splitFU = ${wounded ? 'result.x' : 'carved'};
     }
   }
   gLastFold = foldU;
@@ -87,11 +109,15 @@ ${TR ? `    for (var e = rFirst; e < rEnd; e = e + 1) {
   // THE LOADED INSTANCE, as mapBody leaves it: the winning slot (the pinned one after a hit). gSlot names a fully
   // loaded instance (loadInstance is its only writer), so this reloads only when the winner changes.
   let wantSlot = select(bestSlot, gPinSlot, gPinSlot >= 0);
-  if (gSlot != wantSlot) { loadInstance(inst, wantSlot); }
+${wounded ? `  // Partial slot reads changed yaw, count and split state even if gSlot didn't change.
+  loadInstance(inst, wantSlot);` : '  if (gSlot != wantSlot) { loadInstance(inst, wantSlot); }'}
   gWindDrift = gInstWind;
   gBodyAnchor = gInstAnchor;
-  return vec4<f32>(dUnion, bestIdxU, 0.0, carvedU);
+  return vec4<f32>(dUnion, bestIdxU, ${wounded ? 'nearU' : '0.0'}, carvedU);
 }`;
+}
+
+export const MAP_LEAN = leanMap(false) + (WOUNDED_LEAN ? '\n' + leanMap(true) : '');
 
 export const LEAN_TEST_BLOCK = /* wgsl */ `  // LEAN WALK (lean-walk-flag.ts). Once per pixel, after the tile preload, the slot table and the wound
   // list. True only when mapLean is exact for EVERY slot of the pixel's table (the argument, branch by branch, is in
@@ -99,7 +125,9 @@ export const LEAN_TEST_BLOCK = /* wgsl */ `  // LEAN WALK (lean-walk-flag.ts). O
   // (__sdfGame.setLeanWalk(false)). A non-empty per-ray wound list rules the pixel out whatever its bodies carry,
   // because applyWounds walks that list for every slot, not the slot's own wound count.
   var leanOk = gTileActive > 0.5 && debugCfg.x > -0.5 && !(gWoundListOn > 0.5 && gWoundN > 0);
-  if (leanOk) {
+${WOUNDED_LEAN ? `  var hasWounds = false;
+  var meshOnly = true;
+` : ''}  if (leanOk) {
     let leanBase = i32(instCfg.z);
 ${TR ? `    var lRun = 0;
 ` : ''}    for (var lk = 0; lk < ${MAX_CROWD_INSTANCES}; lk = lk + 1) {
@@ -114,7 +142,10 @@ ${TR ? `      let lFirst = lRun;
       let lsn = (*inst)[lrb + ${REC_SPLIT_N}].xyz;
       // Wounds, an open head split, the baked-volume branch, the bare-bones bone fold. The wound count is
       // written so a not-a-number lane fails; the other three are mapBody's own comparisons, so such a lane agrees.
-      ${WOUND_LEAN ? `let lw = (*inst)[lrb + ${REC_HEAD_WCOUNT}].w;
+      ${WOUNDED_LEAN ? `let lw = (*inst)[lrb + ${REC_HEAD_WCOUNT}].w;
+      hasWounds = hasWounds || lw > 0.5;
+      meshOnly = meshOnly && lc2.x == 0.0;
+      if (!(lw >= 0.0) || ` : WOUND_LEAN ? `let lw = (*inst)[lrb + ${REC_HEAD_WCOUNT}].w;
       if (!(lw < 0.5)) {
         if (!(lw >= 0.5)) { leanOk = false; break; }
         let bandP = i32((*inst)[lrb + ${REC_ANCHOR_BAND}].w);
@@ -124,15 +155,18 @@ ${gridMiss('leanOk = false; break;')}
       // A melting body's field is read through the melt wave (mapBody, march/melt.ts), which mapLean does not have.
       if ((*inst)[lrb + ${REC_MELT}].x > 0.0) { leanOk = false; break; }
     }
-  }`;
+  }${WOUNDED_LEAN ? `
+  let woundedLeanOk = leanOk && hasWounds && meshOnly${LIVE_WOUNDED_LEAN ? ' && woundedLeanMode > 0.5' : ''};
+  leanOk = leanOk && !hasWounds;` : ''}`;
 
+// With woundedlean=1, mode 23 adds path ID 2 for mapWoundedLean.
 export const LEAN_CENSUS_BLOCK = /* wgsl */ `
   // LEAN WALK CENSUS (debugCfg.x == 23). Raw counters, returned before the miss discard.
   // r = 1 where the walk took mapLean, g = slots in the pixel's table, b = steps + 1000 * hit. Only ever read back.
   // -23 is the same census with the runtime switch held (any negative mode holds it): r must then be 0 on every
   // pixel, which is how the switch is shown to reach the shader. The step counter only runs for a positive mode.
   if (abs(debugCfg.x) > 22.5 && abs(debugCfg.x) < 23.5) {
-    return vec4<f32>(select(0.0, 1.0, leanOk), f32(gPixN), gDebugSteps + select(0.0, 1000.0, hit), t);
+    return vec4<f32>(${WOUNDED_LEAN ? 'select(select(0.0, 1.0, leanOk), 2.0, woundedLeanOk)' : 'select(0.0, 1.0, leanOk)'}, f32(gPixN), gDebugSteps + select(0.0, 1000.0, hit), t);
   }`;
 
 /** The per-slot part of LEAN_TEST_BLOCK on the CPU: is mapLean exact for the body in `slot` of a record buffer
