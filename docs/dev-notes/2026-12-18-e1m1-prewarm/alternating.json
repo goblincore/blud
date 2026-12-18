@@ -1,0 +1,576 @@
+{
+  "medians": {
+    "base": {
+      "misses": 2,
+      "firstDivergence": 189,
+      "ready": 7888.3,
+      "crowd": 8704.8,
+      "warm": 5023,
+      "drawOnce": 3694.2,
+      "levelDone": 164,
+      "start": {
+        "mean": 65.99,
+        "p95": 318.2,
+        "p99": 318.2,
+        "maximum": 318.2,
+        "over33": 5,
+        "over50": 4,
+        "excessOver50": 292.2,
+        "buildMs": 180.6,
+        "maxBuildMs": 66.4
+      },
+      "portals": {
+        "mean": 21.32,
+        "p95": 30.7,
+        "p99": 86.7,
+        "maximum": 98.6,
+        "over33": 8,
+        "over50": 3,
+        "excessOver50": 96.0,
+        "buildMs": 493.0,
+        "maxBuildMs": 64.5
+      },
+      "opening": {
+        "mean": 23.68,
+        "p95": 39.9,
+        "p99": 98.6,
+        "maximum": 318.2,
+        "over33": 13,
+        "over50": 7,
+        "excessOver50": 388.2,
+        "buildMs": 673.6,
+        "maxBuildMs": 66.4
+      },
+      "first360": {
+        "mean": 23.95,
+        "p95": 35.2,
+        "p99": 67.5,
+        "maximum": 318.2,
+        "over33": 24,
+        "over50": 8,
+        "excessOver50": 399.8,
+        "buildMs": 677.6,
+        "maxBuildMs": 66.4
+      },
+      "ticks": {
+        "0": {
+          "wall": 318.2,
+          "buildMs": 66.4
+        },
+        "1": {
+          "wall": 67.5,
+          "buildMs": 21.2
+        },
+        "5": {
+          "wall": 52.8,
+          "buildMs": 19.3
+        },
+        "7": {
+          "wall": 53.7,
+          "buildMs": 29.4
+        },
+        "43": {
+          "wall": 11.9,
+          "buildMs": 0
+        },
+        "89": {
+          "wall": 47.6,
+          "buildMs": 27.7
+        },
+        "90": {
+          "wall": 60.7,
+          "buildMs": 36.2
+        },
+        "99": {
+          "wall": 37,
+          "buildMs": 11.5
+        },
+        "142": {
+          "wall": 86.7,
+          "buildMs": 64.5
+        },
+        "160": {
+          "wall": 98.6,
+          "buildMs": 26.4
+        },
+        "161": {
+          "wall": 24.4,
+          "buildMs": 6.5
+        },
+        "162": {
+          "wall": 25.5,
+          "buildMs": 8.1
+        },
+        "192": {
+          "wall": 61.6,
+          "buildMs": 0.7
+        }
+      },
+      "combat": {
+        "mean": 26.69,
+        "p95": 45.8,
+        "p99": 52.5,
+        "maximum": 106,
+        "over33": 353,
+        "over50": 31,
+        "excessOver50": 201.9,
+        "buildMs": 75.3,
+        "maxBuildMs": 16.6
+      }
+    },
+    "patched": {
+      "misses": 2,
+      "firstDivergence": 189,
+      "ready": 7565.9,
+      "crowd": 8430.9,
+      "warm": 5036,
+      "drawOnce": 3685.6,
+      "levelDone": 122,
+      "start": {
+        "mean": 38.47,
+        "p95": 120.5,
+        "p99": 120.5,
+        "maximum": 120.5,
+        "over33": 3,
+        "over50": 1,
+        "excessOver50": 70.5,
+        "buildMs": 90.8,
+        "maxBuildMs": 21.1
+      },
+      "portals": {
+        "mean": 20.96,
+        "p95": 29.7,
+        "p99": 39.2,
+        "maximum": 47.5,
+        "over33": 3,
+        "over50": 0,
+        "excessOver50": 0,
+        "buildMs": 522.8,
+        "maxBuildMs": 17.2
+      },
+      "opening": {
+        "mean": 21.88,
+        "p95": 31.7,
+        "p99": 47.5,
+        "maximum": 120.5,
+        "over33": 6,
+        "over50": 1,
+        "excessOver50": 70.5,
+        "buildMs": 613.6,
+        "maxBuildMs": 21.1
+      },
+      "first360": {
+        "mean": 23.16,
+        "p95": 30.9,
+        "p99": 41.8,
+        "maximum": 120.5,
+        "over33": 10,
+        "over50": 2,
+        "excessOver50": 87.1,
+        "buildMs": 618.1,
+        "maxBuildMs": 21.1
+      },
+      "ticks": {
+        "0": {
+          "wall": 120.5,
+          "buildMs": 21.1
+        },
+        "1": {
+          "wall": 39,
+          "buildMs": 8.1
+        },
+        "5": {
+          "wall": 28,
+          "buildMs": 8.7
+        },
+        "7": {
+          "wall": 18.2,
+          "buildMs": 0
+        },
+        "43": {
+          "wall": 16.4,
+          "buildMs": 0
+        },
+        "89": {
+          "wall": 26,
+          "buildMs": 6.4
+        },
+        "90": {
+          "wall": 26.3,
+          "buildMs": 6.7
+        },
+        "99": {
+          "wall": 23,
+          "buildMs": 6.3
+        },
+        "142": {
+          "wall": 24.7,
+          "buildMs": 5.0
+        },
+        "160": {
+          "wall": 27.9,
+          "buildMs": 0
+        },
+        "161": {
+          "wall": 27.3,
+          "buildMs": 0
+        },
+        "162": {
+          "wall": 23.5,
+          "buildMs": 0
+        },
+        "192": {
+          "wall": 66.6,
+          "buildMs": 0.9
+        }
+      },
+      "combat": {
+        "mean": 27.27,
+        "p95": 47.7,
+        "p99": 54.4,
+        "maximum": 106.1,
+        "over33": 373,
+        "over50": 47,
+        "excessOver50": 265.3,
+        "buildMs": 77.5,
+        "maxBuildMs": 16.7
+      }
+    }
+  },
+  "pairs": [
+    {
+      "base": {
+        "name": "altbase",
+        "frames": 1786,
+        "misses": 2,
+        "firstDivergence": 189,
+        "ready": 7888.3,
+        "crowd": 8704.8,
+        "warm": 5023,
+        "drawOnce": 3694.2,
+        "levelDone": 164,
+        "start": {
+          "mean": 65.99,
+          "p95": 318.2,
+          "p99": 318.2,
+          "maximum": 318.2,
+          "over33": 5,
+          "over50": 4,
+          "excessOver50": 292.2,
+          "buildMs": 180.6,
+          "maxBuildMs": 66.4
+        },
+        "portals": {
+          "mean": 21.32,
+          "p95": 30.7,
+          "p99": 86.7,
+          "maximum": 98.6,
+          "over33": 8,
+          "over50": 3,
+          "excessOver50": 96.0,
+          "buildMs": 493.0,
+          "maxBuildMs": 64.5
+        },
+        "opening": {
+          "mean": 23.68,
+          "p95": 39.9,
+          "p99": 98.6,
+          "maximum": 318.2,
+          "over33": 13,
+          "over50": 7,
+          "excessOver50": 388.2,
+          "buildMs": 673.6,
+          "maxBuildMs": 66.4
+        },
+        "first360": {
+          "mean": 23.95,
+          "p95": 35.2,
+          "p99": 67.5,
+          "maximum": 318.2,
+          "over33": 24,
+          "over50": 8,
+          "excessOver50": 399.8,
+          "buildMs": 677.6,
+          "maxBuildMs": 66.4
+        },
+        "ticks": {
+          "0": {
+            "wall": 318.2,
+            "buildMs": 66.4,
+            "builds": [
+              "mesh_0_2",
+              "mesh_0",
+              "kit-eye-warm",
+              "kit-eye-warm",
+              "meat-warm",
+              "",
+              ""
+            ]
+          },
+          "1": {
+            "wall": 67.5,
+            "buildMs": 21.2,
+            "builds": [
+              "mesh_0_1",
+              "meat-warm"
+            ]
+          },
+          "5": {
+            "wall": 52.8,
+            "buildMs": 19.3,
+            "builds": [
+              "mesh_0_5",
+              "meat-warm"
+            ]
+          },
+          "7": {
+            "wall": 53.7,
+            "buildMs": 29.4,
+            "builds": [
+              "mesh_0_5",
+              "mesh_0",
+              "meat-warm"
+            ]
+          },
+          "43": {
+            "wall": 11.9,
+            "buildMs": 0,
+            "builds": []
+          },
+          "89": {
+            "wall": 47.6,
+            "buildMs": 27.7,
+            "builds": [
+              "mesh_0_2",
+              "sector-ceil-concreteSlab-zone-9",
+              "sector-wall-rustBrick-zone-9",
+              "sector-floor-metalPlate-zone-9"
+            ]
+          },
+          "90": {
+            "wall": 60.7,
+            "buildMs": 36.2,
+            "builds": [
+              "mesh_0_5",
+              "mesh_0_4",
+              "mesh_0_10"
+            ]
+          },
+          "99": {
+            "wall": 37,
+            "buildMs": 11.5,
+            "builds": [
+              "mesh_0_2"
+            ]
+          },
+          "142": {
+            "wall": 86.7,
+            "buildMs": 64.5,
+            "builds": [
+              "sector-wall-door-zone-11",
+              "door-door-83-frame-1",
+              "door-door-83-frame-0",
+              "door-door-85-frame-1",
+              "door-door-85-side-1",
+              "door-door-85-frame-0",
+              "door-door-85-side-0",
+              "sector-ceil-fluorescent-zone-10",
+              "sector-ceil-concreteSlab-zone-10",
+              "sector-wall-metalSheet-zone-10",
+              "sector-ceil-metalPlate-zone-10"
+            ]
+          },
+          "160": {
+            "wall": 98.6,
+            "buildMs": 26.4,
+            "builds": [
+              "door-door-69-side-1",
+              "kit-eye-warm",
+              "kit-eye-warm",
+              "meat-warm"
+            ]
+          },
+          "161": {
+            "wall": 24.4,
+            "buildMs": 6.5,
+            "builds": [
+              "door-door-69-side-0"
+            ]
+          },
+          "162": {
+            "wall": 25.5,
+            "buildMs": 8.1,
+            "builds": [
+              "door-door-69-frame-1",
+              "door-door-69-frame-1"
+            ]
+          },
+          "192": {
+            "wall": 61.6,
+            "buildMs": 0.7,
+            "builds": []
+          }
+        },
+        "combat": {
+          "mean": 26.69,
+          "p95": 45.8,
+          "p99": 52.5,
+          "maximum": 106,
+          "over33": 353,
+          "over50": 31,
+          "excessOver50": 201.9,
+          "buildMs": 75.3,
+          "maxBuildMs": 16.6
+        }
+      },
+      "patched": {
+        "name": "altpatch",
+        "frames": 1786,
+        "misses": 2,
+        "firstDivergence": 189,
+        "ready": 7565.9,
+        "crowd": 8430.9,
+        "warm": 5036,
+        "drawOnce": 3685.6,
+        "levelDone": 122,
+        "start": {
+          "mean": 38.47,
+          "p95": 120.5,
+          "p99": 120.5,
+          "maximum": 120.5,
+          "over33": 3,
+          "over50": 1,
+          "excessOver50": 70.5,
+          "buildMs": 90.8,
+          "maxBuildMs": 21.1
+        },
+        "portals": {
+          "mean": 20.96,
+          "p95": 29.7,
+          "p99": 39.2,
+          "maximum": 47.5,
+          "over33": 3,
+          "over50": 0,
+          "excessOver50": 0,
+          "buildMs": 522.8,
+          "maxBuildMs": 17.2
+        },
+        "opening": {
+          "mean": 21.88,
+          "p95": 31.7,
+          "p99": 47.5,
+          "maximum": 120.5,
+          "over33": 6,
+          "over50": 1,
+          "excessOver50": 70.5,
+          "buildMs": 613.6,
+          "maxBuildMs": 21.1
+        },
+        "first360": {
+          "mean": 23.16,
+          "p95": 30.9,
+          "p99": 41.8,
+          "maximum": 120.5,
+          "over33": 10,
+          "over50": 2,
+          "excessOver50": 87.1,
+          "buildMs": 618.1,
+          "maxBuildMs": 21.1
+        },
+        "ticks": {
+          "0": {
+            "wall": 120.5,
+            "buildMs": 21.1,
+            "builds": [
+              "skeleton-fleshy-eyes",
+              "meat-warm",
+              ""
+            ]
+          },
+          "1": {
+            "wall": 39,
+            "buildMs": 8.1,
+            "builds": [
+              "meat-warm"
+            ]
+          },
+          "5": {
+            "wall": 28,
+            "buildMs": 8.7,
+            "builds": [
+              "meat-warm"
+            ]
+          },
+          "7": {
+            "wall": 18.2,
+            "buildMs": 0,
+            "builds": []
+          },
+          "43": {
+            "wall": 16.4,
+            "buildMs": 0,
+            "builds": []
+          },
+          "89": {
+            "wall": 26,
+            "buildMs": 6.4,
+            "builds": [
+              "sector-wall-door-zone-5"
+            ]
+          },
+          "90": {
+            "wall": 26.3,
+            "buildMs": 6.7,
+            "builds": [
+              "sector-wall-techPanel-zone-5"
+            ]
+          },
+          "99": {
+            "wall": 23,
+            "buildMs": 6.3,
+            "builds": [
+              "door-door-83-frame-1"
+            ]
+          },
+          "142": {
+            "wall": 24.7,
+            "buildMs": 5.0,
+            "builds": []
+          },
+          "160": {
+            "wall": 27.9,
+            "buildMs": 0,
+            "builds": []
+          },
+          "161": {
+            "wall": 27.3,
+            "buildMs": 0,
+            "builds": []
+          },
+          "162": {
+            "wall": 23.5,
+            "buildMs": 0,
+            "builds": []
+          },
+          "192": {
+            "wall": 66.6,
+            "buildMs": 0.9,
+            "builds": []
+          }
+        },
+        "combat": {
+          "mean": 27.27,
+          "p95": 47.7,
+          "p99": 54.4,
+          "maximum": 106.1,
+          "over33": 373,
+          "over50": 47,
+          "excessOver50": 265.3,
+          "buildMs": 77.5,
+          "maxBuildMs": 16.7
+        }
+      },
+      "matchingTicks": 1786
+    }
+  ]
+}

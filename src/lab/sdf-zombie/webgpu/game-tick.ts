@@ -1463,12 +1463,13 @@ export function tick(ctx: GameContext, dt: number) {
     stepMeshGibs(ctx, cdt);
     ctx.gibs.kitRemains.step(cdt, ctx.gibs.kitRemains.moving ? kitRemainsGround(ctx) : null);
     ctx.boot.kitEye?.step(cdt);
-    ctx.boot.meatGib?.prewarm();
-    // Kit meshes, then level meshes (game-level-prewarm.ts): never two first builds in one frame.
-    const kitBuilt = ctx.boot.kitPrewarm?.step() ?? false;
+    // A new sector meat material costs a build too. Still restore last step's forced meshes.
+    const meatBuilt = ctx.boot.meatGib?.prewarm();
+    const kitBuilt = ctx.boot.kitPrewarm?.step(!meatBuilt);
+    const busy = meatBuilt || kitBuilt;
     // The pellet tracers' pipelines (game-weapon-rig.ts prewarmTracer), on a step the kit warm built nothing.
-    const tracerBuilt = !kitBuilt && shotFixEnabled() && prewarmTracer(ctx);
-    ctx.boot.levelPrewarm?.step(!kitBuilt && !tracerBuilt);
+    const tracerBuilt = !busy && shotFixEnabled() && prewarmTracer(ctx);
+    ctx.boot.levelPrewarm?.step(!busy && !tracerBuilt);
     // SPRITE PIECES, on the same clock and in the same block as the marched
     // ones — deliberately, because they are the same physics: `stepSpritePieces`
     // calls the same `stepChunk` with the same `chunkCollidersAt`, so a sprite

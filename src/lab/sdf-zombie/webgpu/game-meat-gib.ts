@@ -69,8 +69,10 @@ export interface MeatGibLeaf {
    *  frame), handed back out. */
   poolStats(): { made: number; missed: number; reused: number };
   /** Draw the chunk material once (degenerate, far below the floor) for one live body's room light list that has
-   *  not had it yet; take out the last step's warm mesh. Called every step. */
-  prewarm(): void;
+   *  not had it yet. True reserves this step's sector material budget for a new light list. */
+  prewarm(): boolean;
+  /** Stage one point for a warm draw. The caller removes it without disposing the shared assets. */
+  stageWarmMesh(pos: Vec3): THREE.Mesh | null;
 }
 
 export interface MeatGibDeps {
@@ -195,7 +197,21 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
     return false;
   }
 
+  function stageWarmMesh(pos: Vec3): THREE.Mesh | null {
+    if (!base || !variants.length) return null;
+    const m = new THREE.Mesh(variants[0]!, materialFor(pos));
+    m.name = 'meat-warm';
+    m.position.set(0, -1000, 0);
+    m.scale.setScalar(1e-6);
+    m.frustumCulled = false;
+    m.castShadow = false; m.receiveShadow = false;
+    ctx.boot.handle.scene.add(m);
+    ctx.boot.deferredApi?.router.register(m, 'mesh', 'level-only');
+    return m;
+  }
+
   return {
+    stageWarmMesh,
     ready: () => variants.length > 0 && base !== null,
     poolStats: () => ({ made: pool.size, missed, reused }),
     prewarm() {
@@ -213,7 +229,7 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
         }
         warmMesh = null;
       }
-      if (variants.length === 0 || !base) return;
+      if (variants.length === 0 || !base) return false;
       // THE SCALED COPIES TOO (shot frame pass, 2026-10-29): each new size bucket cloned and scaled its variant's
       // geometry and uploaded the buffers in the frame of the hit (~1.7 ms for one E1M1 soldier volley). Once every
       // room list is warm, one missing copy a step is built and drawn here (below). `?shotfix=0` leaves them to the hit.
@@ -222,19 +238,11 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
         const list = ctx.boot.deferredMode ? null : deps.lightsAt(pos);
         if (warmedLists.has(list)) continue;
         warmedLists.add(list);
-        const m = new THREE.Mesh(variants[0]!, materialFor(pos));
-        m.name = 'meat-warm';
-        m.position.set(0, -1000, 0);
-        m.scale.setScalar(1e-6);
-        m.frustumCulled = false;
-        m.castShadow = false; m.receiveShadow = false;
-        ctx.boot.handle.scene.add(m);
-        ctx.boot.deferredApi?.router.register(m, 'mesh', 'level-only');
-        warmMesh = m;
-        return;
+        warmMesh = stageWarmMesh(pos);
+        return !!ctx.world.zoneCull && !ctx.boot.deferredMode;
       }
-      if (meatPoolEnabled()) { warmPoolStep(); return; }
-      if (!shotFixEnabled()) return;
+      if (meatPoolEnabled()) { warmPoolStep(); return false; }
+      if (!shotFixEnabled()) return false;
       for (const a of ctx.world.actors) {
         for (const size of meatSizesFor(a.gore)) {
           for (let v = 0; v < variants.length; v++) {
@@ -249,10 +257,11 @@ export function createMeatGib(ctx: GameContext, deps: MeatGibDeps): MeatGibLeaf 
             ctx.boot.handle.scene.add(m);
             ctx.boot.deferredApi?.router.register(m, 'mesh', 'level-only');
             warmMesh = m;
-            return;
+            return false;
           }
         }
       }
+      return false;
     },
     throw(pos, vel, angVel, r, from) {
       if (variants.length === 0 || !base || !ctx.boot.spawnMeshGib) return false;

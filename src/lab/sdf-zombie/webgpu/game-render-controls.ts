@@ -393,6 +393,7 @@ function marchCull(ctx: GameContext, view: THREE.PerspectiveCamera, lastSeen: Ma
 const kitDrawn = new Set<ZombieActor>();
 export function syncKitVisibility(ctx: GameContext): void {
   const sector = !!ctx.world.sightOccluder;
+  let hiddenWarm: THREE.Object3D | null = null;
   if (!sector && (ctx.world.level.def?.sectors || ctx.boot.deferredApi)) return;
   if (sector) {
     kitDrawn.clear();
@@ -424,11 +425,13 @@ export function syncKitVisibility(ctx: GameContext): void {
     // (game-seams-capture-views.ts): "out of the player's sight" can be in the capture camera's, where a forced kit
     // stood in the open without its body (E1M1 frame 15, a shifted view). Its build waits for a player-view frame.
     const warm = ctx.render.simCamera ? null : ctx.boot.kitPrewarm?.forcedRoot ?? null;
+    if (!on && warm && (ch.kit?.object === warm || (ch.prop?.object === warm && !ch.prop.released))) hiddenWarm = warm;
     if (ch.kit) { ch.kit.object.visible = on || ch.kit.object === warm; guardHiddenMatrices(ctx, ch.kit.object); }
     if (ch.prop) guardHiddenMatrices(ctx, ch.prop.object);
     if (ch.prop && !ch.prop.released) ch.prop.object.visible = on || ch.prop.object === warm;
     else if (ch.prop) ch.prop.object.visible = true;
   }
+  if (sector) ctx.boot.kitPrewarm?.limitHiddenRoot(hiddenWarm);
 }
 
 let warnedScaleDropsUpscale = false;

@@ -328,7 +328,7 @@ import { createHeadShot } from './game-head-shot';
 import { GAME_AA, GAME_AA_FADE_M, GAME_AA_NEAR, GAME_LAST_STEP_DEFAULT } from './game-march-accept';
 import { createMeatGib } from './game-meat-gib';
 import { createKitEye } from './game-kit-eye';
-import { createKitPrewarm } from './game-kit-prewarm';
+import { createKitPrewarm, warmDetachedKit } from './game-kit-prewarm';
 import { createLevelPrewarm } from './game-level-prewarm';
 import { createBrainGib } from './game-brain-gib';
 import { clearMeshGibs, spawnMeshGib, stepMeshGibs } from './game-mesh-gibs';
@@ -372,6 +372,7 @@ import { ensureImpactSplashLayer } from './game-wound-vfx';
 import { setBloodMix, setBloodMixSheetSlide } from './game-blood-mix';
 import { laySpriteBench, sizeSdfLayer } from './game-render-controls';
 import { withCtx } from './game-context';
+import { warmGeneralMarch } from './march-compute';
 import { crowdTypeFor } from './game-crowd-types';
 import { pushProbeWeight } from './game-probe-weight';
 import { aimFrustum } from './game-weapon-rig';
@@ -3960,6 +3961,14 @@ async function main() {
       }
       phases.crowdBins = performance.now() - tp;
       mark('warm-crowd-bins-done');
+      // Open heads need the general march from their first frame. Overlap it
+      // with the remaining passes, tracking failures even before we join it.
+      const generalStart = performance.now();
+      const general = ctx.crowd.on && !ctx.boot.deferredMode
+        ? Promise.allSettled([warmGeneralMarch(ctx.boot.handle.renderer)]).then(([result]) => {
+          phases.generalMarch = performance.now() - generalStart;
+          return result;
+        }) : undefined;
       tp = performance.now();
       if (ctx.goo.layer) await ctx.goo.layer.precompile(camera);
       phases.goo = performance.now() - tp;
@@ -4068,15 +4077,21 @@ async function main() {
       const unwarmFire = ctx.vfx.burning.warmVolume();
       // Every skeleton segment batch of the cast, built and drawn once (degenerate) in this real frame: otherwise
       // the first hit that exposes bone builds ~20 of them in one frame (mesh-renderer.ts PREWARM_PER_UPDATE).
-      ctx.render.segMeshRenderer?.prewarmNext();
+      ctx.render.segMeshRenderer?.prewarmNext(Infinity, true);
       // The first blood's cold start (game-gore-spread.ts warmGore): a scratch blood sim drawn in this frame, its
       // spawn/step/sync code run once, the live sim swapped back after. `?gorespread=0` skips it.
       const tg = performance.now();
       const unwarmGore = warmGore(ctx, camera);
       phases.goreWarm = performance.now() - tg;
+      let unwarmKit: (() => void) | undefined;
+      let unwarmEyes: (() => void) | undefined;
       try {
+        unwarmEyes = ctx.boot.kitEye?.warmStart();
+        unwarmKit = warmDetachedKit(ctx);
         ctx.boot.handle.drawOnce();
       } finally {
+        unwarmKit?.();
+        unwarmEyes?.();
         unwarmFire();
         unwarmGore();
       }
@@ -4090,6 +4105,12 @@ async function main() {
       passesCompiled = await ctx.render.sdfLayer.precompilePasses(scene, camera);
       phases.precompile = performance.now() - tp;
       mark('warm-precompile-done');
+      if (general) {
+        tp = performance.now();
+        const result = await general;
+        phases.generalMarchWait = performance.now() - tp;
+        if (result.status === 'rejected') throw result.reason;
+      }
       // BACKGROUND-SET TIMINGS (defer-compile task). These OBJECTS are shared
       // into `__warmDone.phases`, so a driver that grabbed __warmDone at ready
       // still sees each value as the background job settles. The deferred route

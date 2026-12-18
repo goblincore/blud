@@ -65,14 +65,30 @@ export function createLevelPrewarm(ctx: GameContext): LevelPrewarm {
 
   function add(o: THREE.Object3D): void {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || known.has(mesh) || !mesh.frustumCulled || !mesh.geometry) return;
+    // Instanced pickups can keep a detached logical mesh in the loop. Forcing it cannot draw it.
+    const observe = ctx.world.zoneCull && !ctx.boot.deferredMode;
+    if (!mesh.isMesh || (observe && !mesh.parent) || known.has(mesh) || !mesh.frustumCulled || !mesh.geometry) return;
     known.add(mesh);
     const g = mesh.geometry;
     if (!g.boundingSphere) g.computeBoundingSphere();
     mesh.updateWorldMatrix(true, false);
     const c = g.boundingSphere!.center.clone().applyMatrix4(mesh.matrixWorld);
     const r = g.boundingSphere!.radius * mesh.matrixWorld.getMaxScaleOnAxis();
-    cands.push({ mesh, key: warmKey(mesh), site: { x: c.x, y: c.y, z: c.z, r }, done: false });
+    const candidate = { mesh, key: warmKey(mesh), site: { x: c.x, y: c.y, z: c.z, r }, done: false };
+    cands.push(candidate);
+    if (observe) {
+      // While kits own the build budget, the main camera is already drawing many of
+      // the closest batches. Retire them once, preserving any existing draw hook.
+      const previous = mesh.onAfterRender;
+      mesh.onAfterRender = function observed(...args) {
+        previous.apply(this, args);
+        const [, scene, camera] = args;
+        if (camera !== ctx.boot.handle.camera || scene.overrideMaterial) return;
+        candidate.done = true;
+        warmed.add(candidate.key);
+        if (mesh.onAfterRender === observed) mesh.onAfterRender = previous;
+      };
+    }
   }
   function sync(): void {
     const group = ctx.world.levelGroup;

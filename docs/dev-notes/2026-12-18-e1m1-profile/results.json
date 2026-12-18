@@ -1,0 +1,2072 @@
+{
+  "frames": 1786,
+  "firstDivergence": 189,
+  "fullReplayMisses": 32,
+  "median": {
+    "wall": 21.5,
+    "cpu": 10.7,
+    "tick": 4.1,
+    "draw": 6.5,
+    "gpu": 15.828,
+    "gap": 2.991,
+    "busy": 12.728,
+    "scene": 4.28,
+    "probe": 0.004,
+    "char": 4.485,
+    "march": 2.731,
+    "upscale": 1.035,
+    "otherSDF": 0.476,
+    "effects": 2.41,
+    "gib": 0.0,
+    "fx": 1.123,
+    "post": 1.152,
+    "other": 0.0,
+    "vis": 2.0,
+    "wounds": 11.0
+  },
+  "p95": {
+    "wall": 32.2,
+    "cpu": 15.6,
+    "tick": 6,
+    "draw": 9.9,
+    "gpu": 25.103,
+    "gap": 5.797,
+    "busy": 19.916,
+    "scene": 8.289,
+    "probe": 0.404,
+    "char": 9.138,
+    "march": 7.001,
+    "upscale": 2.012,
+    "otherSDF": 1.715,
+    "effects": 5.861,
+    "gib": 3.053,
+    "fx": 1.987,
+    "post": 2.13,
+    "other": 0,
+    "vis": 8,
+    "wounds": 33
+  },
+  "stableCount": 1784,
+  "mean": {
+    "wall": 21.833,
+    "cpu": 11.078,
+    "tick": 4.037,
+    "draw": 7.041,
+    "gpu": 15.917,
+    "gap": 3.479,
+    "busy": 12.438,
+    "scene": 4.51,
+    "probe": 0.116,
+    "char": 4.82,
+    "march": 3.089,
+    "upscale": 1.124,
+    "otherSDF": 0.608,
+    "effects": 2.991,
+    "gib": 0.496,
+    "fx": 1.209,
+    "post": 1.286,
+    "other": 0,
+    "vis": 3.013,
+    "wounds": 12.058
+  },
+  "slowCount": 179,
+  "slow": {
+    "wall": 34.351,
+    "cpu": 16.416,
+    "tick": 5.941,
+    "draw": 10.475,
+    "gpu": 26.324,
+    "gap": 6.868,
+    "busy": 19.456,
+    "scene": 6.867,
+    "probe": 0.154,
+    "char": 8.444,
+    "march": 6.097,
+    "upscale": 1.426,
+    "otherSDF": 0.921,
+    "effects": 3.991,
+    "gib": 1.16,
+    "fx": 1.391,
+    "post": 1.44,
+    "other": 0,
+    "vis": 5.916,
+    "wounds": 17.117
+  },
+  "windows": [
+    {
+      "start": 1620,
+      "wall": 28.55,
+      "cpu": 13.8,
+      "tick": 5.15,
+      "draw": 8.8,
+      "gpu": 21.462,
+      "gap": 5.066,
+      "busy": 16.316,
+      "scene": 5.814,
+      "probe": 0.096,
+      "char": 8.468,
+      "march": 6.347,
+      "upscale": 1.115,
+      "otherSDF": 0.603,
+      "effects": 2.13,
+      "gib": 0.0,
+      "fx": 1.007,
+      "post": 1.018,
+      "other": 0.0,
+      "vis": 7.0,
+      "wounds": 18.0
+    },
+    {
+      "start": 1500,
+      "wall": 28.5,
+      "cpu": 14.2,
+      "tick": 5.65,
+      "draw": 8.6,
+      "gpu": 20.628,
+      "gap": 4.315,
+      "busy": 16.081,
+      "scene": 4.3,
+      "probe": 0.004,
+      "char": 6.437,
+      "march": 4.776,
+      "upscale": 0.96,
+      "otherSDF": 0.543,
+      "effects": 4.997,
+      "gib": 2.791,
+      "fx": 1.132,
+      "post": 0.972,
+      "other": 0.0,
+      "vis": 6.0,
+      "wounds": 17.0
+    },
+    {
+      "start": 1560,
+      "wall": 28.05,
+      "cpu": 13.6,
+      "tick": 5.2,
+      "draw": 8.45,
+      "gpu": 21.226,
+      "gap": 4.726,
+      "busy": 16.535,
+      "scene": 5.227,
+      "probe": 0.09,
+      "char": 7.983,
+      "march": 6.452,
+      "upscale": 1.054,
+      "otherSDF": 0.572,
+      "effects": 2.303,
+      "gib": 0.303,
+      "fx": 1.022,
+      "post": 0.981,
+      "other": 0.0,
+      "vis": 7.0,
+      "wounds": 18.0
+    },
+    {
+      "start": 1440,
+      "wall": 27.4,
+      "cpu": 13.5,
+      "tick": 4.95,
+      "draw": 8.4,
+      "gpu": 20.02,
+      "gap": 3.596,
+      "busy": 16.051,
+      "scene": 4.364,
+      "probe": 0.085,
+      "char": 7.261,
+      "march": 5.462,
+      "upscale": 1.003,
+      "otherSDF": 0.574,
+      "effects": 3.91,
+      "gib": 1.244,
+      "fx": 1.283,
+      "post": 1.158,
+      "other": 0.0,
+      "vis": 6.0,
+      "wounds": 9.0
+    },
+    {
+      "start": 1680,
+      "wall": 27.3,
+      "cpu": 13.3,
+      "tick": 5.0,
+      "draw": 8.3,
+      "gpu": 20.56,
+      "gap": 4.565,
+      "busy": 15.698,
+      "scene": 5.8,
+      "probe": 0.007,
+      "char": 7.423,
+      "march": 5.645,
+      "upscale": 1.172,
+      "otherSDF": 0.583,
+      "effects": 1.938,
+      "gib": 0.0,
+      "fx": 0.964,
+      "post": 0.969,
+      "other": 0.0,
+      "vis": 8.0,
+      "wounds": 19.0
+    },
+    {
+      "start": 180,
+      "wall": 27.15,
+      "cpu": 13.5,
+      "tick": 5.2,
+      "draw": 8.2,
+      "gpu": 19.448,
+      "gap": 3.898,
+      "busy": 15.834,
+      "scene": 5.31,
+      "probe": 0.035,
+      "char": 7.403,
+      "march": 5.268,
+      "upscale": 1.152,
+      "otherSDF": 0.939,
+      "effects": 2.504,
+      "gib": 0.0,
+      "fx": 1.192,
+      "post": 1.153,
+      "other": 0.0,
+      "vis": 6.0,
+      "wounds": 19.0
+    },
+    {
+      "start": 240,
+      "wall": 25.5,
+      "cpu": 12.8,
+      "tick": 5.3,
+      "draw": 7.6,
+      "gpu": 18.152,
+      "gap": 3.254,
+      "busy": 14.835,
+      "scene": 5.07,
+      "probe": 0.032,
+      "char": 6.346,
+      "march": 4.371,
+      "upscale": 1.189,
+      "otherSDF": 0.629,
+      "effects": 2.416,
+      "gib": 0.0,
+      "fx": 1.248,
+      "post": 1.155,
+      "other": 0.0,
+      "vis": 4.0,
+      "wounds": 29.0
+    },
+    {
+      "start": 480,
+      "wall": 24.1,
+      "cpu": 12.1,
+      "tick": 5.4,
+      "draw": 6.8,
+      "gpu": 16.013,
+      "gap": 3.31,
+      "busy": 13.499,
+      "scene": 5.193,
+      "probe": 0.023,
+      "char": 5.079,
+      "march": 3.494,
+      "upscale": 1.042,
+      "otherSDF": 0.436,
+      "effects": 2.298,
+      "gib": 0.0,
+      "fx": 1.147,
+      "post": 1.143,
+      "other": 0.0,
+      "vis": 3.0,
+      "wounds": 2.0
+    }
+  ],
+  "spikes": [
+    {
+      "frame": 0,
+      "wall": 303.5,
+      "before": 0,
+      "cpu": 145.1,
+      "gpu": 234.19,
+      "gap": 222.48,
+      "builds": 0
+    },
+    {
+      "frame": 568,
+      "wall": 101.2,
+      "before": 0,
+      "cpu": 79.7,
+      "gpu": 41.01,
+      "gap": 17.21,
+      "builds": 0
+    }
+  ],
+  "deltas": {
+    "dispatch": {
+      "busy": 3.545,
+      "draw": 0.1,
+      "gpu": 3.715,
+      "wall": 3.65,
+      "scene": 0.034,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": 1.069,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": 0.701,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": 3.185,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 4.448,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": 4.47,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 2.168,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": 4.078,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": 4.19,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 3.749,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": 3.5,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": 2.359,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": 2.809,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": 2.004,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": 2.951,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 1.989,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": 3.591,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": 1.037,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": 0.721,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": -0.707,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 5.92,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": 4.734,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": 7.541,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": 5.864,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": 6.495,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": 4.647,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": 3.985,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "direct": {
+      "busy": 0.685,
+      "draw": 0.1,
+      "gpu": 0.909,
+      "wall": 0.825,
+      "scene": 0.628,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": 2.091,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": -0.011,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": -1.916,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 0.252,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": 0.223,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 0.369,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": 0.295,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": -0.233,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 0.36,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": 2.198,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": 0.682,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": 0.688,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": 1.216,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": 1.537,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 0.888,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": 1.562,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": 1.844,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": 1.093,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": 0.152,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 0.736,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": 0.786,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": -0.018,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": 0.278,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": 1.155,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": 0.709,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": 0.179,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "material": {
+      "busy": 0.187,
+      "draw": 0.1,
+      "gpu": 0.455,
+      "wall": 0.5,
+      "scene": 0.057,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": -0.263,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": -0.009,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": 1.581,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 0.147,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": 1.162,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 0.193,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": 0.726,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": 0.367,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 0.226,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": -0.337,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": 0.608,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": -0.253,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": -0.32,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": 1.589,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": -0.308,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": -0.247,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": -0.038,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": 0.102,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": 0.148,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 0.88,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": 0.505,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": 0.296,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": 0.374,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": 0.18,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": 0.039,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": 1.197,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "geometry": {
+      "busy": -0.083,
+      "draw": 0.1,
+      "gpu": 0.146,
+      "wall": -0.1,
+      "scene": 0.029,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": 0.161,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": 0.287,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": -1.308,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 0.196,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": -1.333,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 0.71,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": -1.145,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": -1.39,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 0.53,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": -0.096,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": -0.07,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": -0.054,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": 0.619,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": -1.268,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 0.605,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": 0.345,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": -1.058,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": 0.077,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": -0.013,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": -0.661,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": -0.667,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": -0.256,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": -0.493,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": -0.264,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": -0.101,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": 0.245,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "sector": {
+      "busy": 0.691,
+      "draw": 0.35,
+      "gpu": 0.965,
+      "wall": 1.5,
+      "scene": 0.806,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": 1.831,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": 0.139,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": -0.466,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 0.291,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": -0.675,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 0.646,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": 0.265,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": -1.264,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 1.393,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": 0.737,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": 1.442,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": 1.09,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": 1.228,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": 1.075,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 0.868,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": 1.64,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": 0.957,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": 2.532,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": 0.009,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 0.129,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": -0.261,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": 0.184,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": 0.79,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": 0.411,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": -0.076,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": 1.123,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "shadows": {
+      "busy": 0.203,
+      "draw": 0.4,
+      "gpu": 0.16,
+      "wall": 0.25,
+      "scene": 0.135,
+      "gib": 0.0,
+      "pairs": 312,
+      "byFrame": {
+        "89": {
+          "busy": -0.383,
+          "zone": "zone-4"
+        },
+        "142": {
+          "busy": 0.598,
+          "zone": "zone-4"
+        },
+        "160": {
+          "busy": 0.806,
+          "zone": "zone-1"
+        },
+        "223": {
+          "busy": 0.932,
+          "zone": "zone-1"
+        },
+        "265": {
+          "busy": 0.549,
+          "zone": "zone-0"
+        },
+        "357": {
+          "busy": 0.405,
+          "zone": "zone-1"
+        },
+        "450": {
+          "busy": 0.452,
+          "zone": "zone-1"
+        },
+        "518": {
+          "busy": 0.039,
+          "zone": "zone-1"
+        },
+        "568": {
+          "busy": 0.221,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": -0.495,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": -0.295,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": -0.45,
+          "zone": "zone-5"
+        },
+        "868": {
+          "busy": -0.436,
+          "zone": "zone-5"
+        },
+        "893": {
+          "busy": 0.208,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 0.197,
+          "zone": "zone-5"
+        },
+        "1160": {
+          "busy": 0.316,
+          "zone": "zone-5"
+        },
+        "1211": {
+          "busy": 0.923,
+          "zone": "zone-5"
+        },
+        "1349": {
+          "busy": -0.522,
+          "zone": "zone-5"
+        },
+        "1428": {
+          "busy": -0.127,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 0.05,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": 0.26,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": -0.476,
+          "zone": "zone-5"
+        },
+        "1637": {
+          "busy": 0.41,
+          "zone": "zone-5"
+        },
+        "1696": {
+          "busy": 0.107,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": 0.7,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": -0.391,
+          "zone": "zone-5"
+        }
+      }
+    },
+    "blur": {
+      "busy": 0.776,
+      "draw": 0.4,
+      "gpu": 0.968,
+      "wall": 1.15,
+      "scene": 0.043,
+      "gib": 1.759,
+      "pairs": 120,
+      "byFrame": {
+        "568": {
+          "busy": 0.149,
+          "zone": "zone-1"
+        },
+        "610": {
+          "busy": 0.36,
+          "zone": "zone-1"
+        },
+        "767": {
+          "busy": 2.585,
+          "zone": "zone-5"
+        },
+        "822": {
+          "busy": 1.578,
+          "zone": "zone-5"
+        },
+        "970": {
+          "busy": 3.436,
+          "zone": "zone-5"
+        },
+        "1474": {
+          "busy": 0.527,
+          "zone": "zone-5"
+        },
+        "1519": {
+          "busy": 3.086,
+          "zone": "zone-5"
+        },
+        "1565": {
+          "busy": -0.028,
+          "zone": "zone-5"
+        },
+        "1731": {
+          "busy": 1.025,
+          "zone": "zone-5"
+        },
+        "1785": {
+          "busy": -0.03,
+          "zone": "zone-5"
+        }
+      }
+    }
+  },
+  "replay": {
+    "trace": "2ba37b3f4bd6f39f1d425700ad24429a2ef6018e2ea724ccef4ec95fa73332f6",
+    "matchedTicks": 1786,
+    "instrumentedMisses": 2
+  },
+  "diagnosticSpikes": [
+    {
+      "frame": 0,
+      "wall": 314.4,
+      "before": 0.2,
+      "cpu": 156.7,
+      "gpu": 242.82,
+      "gap": 226.95,
+      "builds": 15
+    },
+    {
+      "frame": 568,
+      "wall": 102.9,
+      "before": 0,
+      "cpu": 77.1,
+      "gpu": 44.42,
+      "gap": 16.34,
+      "builds": 1
+    }
+  ],
+  "buildsAndStalls": [
+    {
+      "frame": 0,
+      "zone": "zone-4",
+      "baseline": 303.5,
+      "repeat": 314.4,
+      "before": 0.2,
+      "tick": 67.4,
+      "draw": 89.3,
+      "build": 64.1,
+      "count": 15,
+      "targets": [
+        "mesh_0_2",
+        "mesh_0",
+        "skeleton-fleshy-eyes",
+        "kit-eye-warm",
+        "kit-eye-warm",
+        "meat-warm",
+        "MeshBasicNodeMaterial",
+        "MeshBasicNodeMaterial",
+        null,
+        null,
+        "MeshBasicNodeMaterial",
+        "blood-sheets",
+        "blood-sheets-impact-b",
+        "blood-sheets-impact-c",
+        "blood-sheets-impact-d"
+      ],
+      "kitPhase": 1.2
+    },
+    {
+      "frame": 1,
+      "zone": "zone-4",
+      "baseline": 61.4,
+      "repeat": 61.7,
+      "before": 0.1,
+      "tick": 8.5,
+      "draw": 29.9,
+      "build": 19.6,
+      "count": 7,
+      "targets": [
+        null,
+        "mesh_0_1",
+        "meat-warm",
+        "sector-floor-metalPlate-zone-2",
+        "sector-ceil-concreteSlab-zone-2",
+        "sector-floor-metalPlate-zone-2",
+        "sector-ceil-concreteSlab-zone-2"
+      ],
+      "kitPhase": 0.4
+    },
+    {
+      "frame": 3,
+      "zone": "zone-4",
+      "baseline": 39.2,
+      "repeat": 38,
+      "before": 0.1,
+      "tick": 5.7,
+      "draw": 25.7,
+      "build": 17.9,
+      "count": 2,
+      "targets": [
+        "meat-warm",
+        "mesh_0_3"
+      ],
+      "kitPhase": 0.3
+    },
+    {
+      "frame": 5,
+      "zone": "zone-4",
+      "baseline": 52.2,
+      "repeat": 50.8,
+      "before": 0.1,
+      "tick": 5.3,
+      "draw": 24.1,
+      "build": 17.6,
+      "count": 2,
+      "targets": [
+        "mesh_0_5",
+        "meat-warm"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 7,
+      "zone": "zone-4",
+      "baseline": 52.9,
+      "repeat": 53.2,
+      "before": 0,
+      "tick": 5,
+      "draw": 39.2,
+      "build": 31.5,
+      "count": 3,
+      "targets": [
+        "mesh_0_5",
+        "mesh_0",
+        "meat-warm"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 38,
+      "zone": "zone-4",
+      "baseline": 27.5,
+      "repeat": 28,
+      "before": 0,
+      "tick": 4,
+      "draw": 16.6,
+      "build": 11.1,
+      "count": 1,
+      "targets": [
+        "bore"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 39,
+      "zone": "zone-4",
+      "baseline": 27.3,
+      "repeat": 27.7,
+      "before": 0,
+      "tick": 3.8,
+      "draw": 16.8,
+      "build": 11.3,
+      "count": 1,
+      "targets": [
+        "brass0"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 42,
+      "zone": "zone-4",
+      "baseline": 42.2,
+      "repeat": 46,
+      "before": 0.1,
+      "tick": 2.8,
+      "draw": 16.6,
+      "build": 11.2,
+      "count": 1,
+      "targets": [
+        "pistolbody"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 87,
+      "zone": "zone-4",
+      "baseline": 37.5,
+      "repeat": 32.8,
+      "before": 0,
+      "tick": 2.8,
+      "draw": 19.6,
+      "build": 13.3,
+      "count": 1,
+      "targets": [
+        "mesh_0"
+      ],
+      "kitPhase": 0.2
+    },
+    {
+      "frame": 89,
+      "zone": "zone-4",
+      "baseline": 50.7,
+      "repeat": 46.8,
+      "before": 0,
+      "tick": 2.7,
+      "draw": 40.1,
+      "build": 32.1,
+      "count": 4,
+      "targets": [
+        "mesh_0_2",
+        "sector-ceil-concreteSlab-zone-9",
+        "sector-wall-rustBrick-zone-9",
+        "sector-floor-metalPlate-zone-9"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 90,
+      "zone": "zone-4",
+      "baseline": 58.6,
+      "repeat": 54,
+      "before": 0,
+      "tick": 2.8,
+      "draw": 40.8,
+      "build": 33.1,
+      "count": 3,
+      "targets": [
+        "mesh_0_5",
+        "mesh_0_4",
+        "mesh_0_10"
+      ],
+      "kitPhase": 0
+    },
+    {
+      "frame": 99,
+      "zone": "zone-4",
+      "baseline": 29.6,
+      "repeat": 27.4,
+      "before": 0,
+      "tick": 2.4,
+      "draw": 18.1,
+      "build": 11.1,
+      "count": 1,
+      "targets": [
+        "mesh_0_2"
+      ],
+      "kitPhase": 0
+    },
+    {
+      "frame": 142,
+      "zone": "zone-4",
+      "baseline": 85.4,
+      "repeat": 87.5,
+      "before": 0,
+      "tick": 7.1,
+      "draw": 74.8,
+      "build": 64.7,
+      "count": 16,
+      "targets": [
+        "door-door-83-frame-1",
+        "door-door-83-frame-1",
+        "sector-wall-door-zone-11",
+        "door-door-83-frame-1",
+        "door-door-83-frame-0",
+        "door-door-85-frame-1",
+        "door-door-85-side-1",
+        "door-door-85-frame-0",
+        "door-door-85-side-0",
+        "sector-ceil-fluorescent-zone-10",
+        "sector-ceil-concreteSlab-zone-10",
+        "sector-wall-metalSheet-zone-10",
+        "sector-ceil-metalPlate-zone-10",
+        null,
+        null,
+        "MeshBasicNodeMaterial"
+      ],
+      "kitPhase": 0.1
+    },
+    {
+      "frame": 160,
+      "zone": "zone-1",
+      "baseline": 93.5,
+      "repeat": 91.3,
+      "before": 0,
+      "tick": 4.2,
+      "draw": 33.9,
+      "build": 26.0,
+      "count": 6,
+      "targets": [
+        "door-door-69-side-1",
+        "door-door-69-side-1",
+        "door-door-69-side-1",
+        "kit-eye-warm",
+        "kit-eye-warm",
+        "meat-warm"
+      ],
+      "kitPhase": 0.2
+    },
+    {
+      "frame": 192,
+      "zone": "zone-1",
+      "baseline": 49.8,
+      "repeat": 67,
+      "before": 0,
+      "tick": 32.9,
+      "draw": 10.1,
+      "build": 0.7,
+      "count": 1,
+      "targets": [
+        "impact-mist-back"
+      ],
+      "kitPhase": 23.8
+    },
+    {
+      "frame": 444,
+      "zone": "zone-1",
+      "baseline": 47.7,
+      "repeat": 50.9,
+      "before": 0,
+      "tick": 17.2,
+      "draw": 19,
+      "build": 11.1,
+      "count": 1,
+      "targets": [
+        "Detached_pelvis"
+      ],
+      "kitPhase": 11.7
+    },
+    {
+      "frame": 568,
+      "zone": "zone-1",
+      "baseline": 101.2,
+      "repeat": 102.9,
+      "before": 0,
+      "tick": 56.1,
+      "draw": 21,
+      "build": 10.9,
+      "count": 1,
+      "targets": [
+        "Detached_foreArml"
+      ],
+      "kitPhase": 50
+    },
+    {
+      "frame": 754,
+      "zone": "zone-5",
+      "baseline": 46.4,
+      "repeat": 58.6,
+      "before": 0,
+      "tick": 4.6,
+      "draw": 19.3,
+      "build": 11.8,
+      "count": 2,
+      "targets": [
+        "Detached_upperarml",
+        "SpriteMaterial"
+      ],
+      "kitPhase": 0.8
+    },
+    {
+      "frame": 1731,
+      "zone": "zone-5",
+      "baseline": 77.8,
+      "repeat": 69.9,
+      "before": 0,
+      "tick": 36.3,
+      "draw": 11.9,
+      "build": 0,
+      "count": 0,
+      "targets": [],
+      "kitPhase": 30.8
+    }
+  ],
+  "shadows": {
+    "lit-3": 312,
+    "unlit-1": 312,
+    "flat-1": 312,
+    "hidden-1": 312,
+    "cached-1": 312,
+    "reuse-1": 312,
+    "sharp-3": 120
+  },
+  "cpuInstrumentation": {
+    "steady": {
+      "tick:ai-separation": 1.812,
+      "body-step": 1.753,
+      "blood-simulation-and-sync": 0.857,
+      "tick:occluder-hull": 0.151,
+      "cpu:sdf:polys": 2.621,
+      "cpu:sdf:shell-hull": 1.155,
+      "cpu:gib:selected": 0.136,
+      "cpu:gib:resolve": 0.012,
+      "tick": 4.021,
+      "draw": 7.065,
+      "cpu": 11.085
+    },
+    "slow": {
+      "tick:ai-separation": 2.49,
+      "body-step": 2.422,
+      "blood-simulation-and-sync": 0.986,
+      "tick:occluder-hull": 0.265,
+      "cpu:sdf:polys": 4.902,
+      "cpu:sdf:shell-hull": 1.187,
+      "cpu:gib:selected": 0.299,
+      "cpu:gib:resolve": 0.021,
+      "tick": 5.764,
+      "draw": 10.307,
+      "cpu": 16.07
+    }
+  },
+  "focus": {
+    "82": {
+      "zone": "zone-4",
+      "medianWall": 22.5,
+      "wall": 24.513,
+      "cpu": 15.967,
+      "tick": 2.587,
+      "draw": 13.38,
+      "gpu": 19.891,
+      "gap": 11.125,
+      "busy": 8.766,
+      "scene": 3.728,
+      "probe": 0.055,
+      "char": 2.446,
+      "march": 0.62,
+      "upscale": 1.061,
+      "otherSDF": 0.764,
+      "effects": 2.537,
+      "gib": 0,
+      "fx": 0.723,
+      "post": 1.814,
+      "other": 0,
+      "vis": 0.667,
+      "wounds": 0
+    },
+    "135": {
+      "zone": "zone-4",
+      "medianWall": 18.80000001192093,
+      "wall": 25.793,
+      "cpu": 18.027,
+      "tick": 3.733,
+      "draw": 14.293,
+      "gpu": 20.343,
+      "gap": 11.352,
+      "busy": 8.991,
+      "scene": 3.211,
+      "probe": 0.053,
+      "char": 3.733,
+      "march": 1.806,
+      "upscale": 0.961,
+      "otherSDF": 0.966,
+      "effects": 1.995,
+      "gib": 0,
+      "fx": 0.614,
+      "post": 1.381,
+      "other": 0,
+      "vis": 1.6,
+      "wounds": 0
+    },
+    "153": {
+      "zone": "zone-4",
+      "medianWall": 24.19999998807907,
+      "wall": 29.567,
+      "cpu": 17.633,
+      "tick": 4.767,
+      "draw": 12.867,
+      "gpu": 23.118,
+      "gap": 13.703,
+      "busy": 9.415,
+      "scene": 3.748,
+      "probe": 0.044,
+      "char": 4.281,
+      "march": 2.879,
+      "upscale": 0.861,
+      "otherSDF": 0.542,
+      "effects": 1.342,
+      "gib": 0,
+      "fx": 0.472,
+      "post": 0.869,
+      "other": 0,
+      "vis": 5,
+      "wounds": 0
+    },
+    "216": {
+      "zone": "zone-1",
+      "medianWall": 32.09999996423721,
+      "wall": 31.607,
+      "cpu": 13.687,
+      "tick": 5.16,
+      "draw": 8.527,
+      "gpu": 24.37,
+      "gap": 3.258,
+      "busy": 21.112,
+      "scene": 6.59,
+      "probe": 0.254,
+      "char": 10.855,
+      "march": 6.964,
+      "upscale": 1.93,
+      "otherSDF": 1.961,
+      "effects": 3.413,
+      "gib": 0,
+      "fx": 1.813,
+      "post": 1.6,
+      "other": 0,
+      "vis": 6,
+      "wounds": 19
+    },
+    "258": {
+      "zone": "zone-1",
+      "medianWall": 26.600000023841858,
+      "wall": 27.32,
+      "cpu": 15.013,
+      "tick": 6.727,
+      "draw": 8.287,
+      "gpu": 18.843,
+      "gap": 3.653,
+      "busy": 15.189,
+      "scene": 5.583,
+      "probe": 0.074,
+      "char": 6.839,
+      "march": 4.782,
+      "upscale": 1.429,
+      "otherSDF": 0.628,
+      "effects": 2.693,
+      "gib": 0,
+      "fx": 1.497,
+      "post": 1.197,
+      "other": 0,
+      "vis": 4.2,
+      "wounds": 25
+    },
+    "350": {
+      "zone": "zone-1",
+      "medianWall": 17.399999976158142,
+      "wall": 19.14,
+      "cpu": 11.82,
+      "tick": 4.953,
+      "draw": 6.867,
+      "gpu": 12.584,
+      "gap": 2.776,
+      "busy": 9.809,
+      "scene": 3.192,
+      "probe": 0.047,
+      "char": 4.125,
+      "march": 2.499,
+      "upscale": 0.977,
+      "otherSDF": 0.649,
+      "effects": 2.444,
+      "gib": 0,
+      "fx": 1.209,
+      "post": 1.235,
+      "other": 0,
+      "vis": 3,
+      "wounds": 1
+    },
+    "443": {
+      "zone": "zone-1",
+      "medianWall": 23,
+      "wall": 25.967,
+      "cpu": 13.907,
+      "tick": 6.107,
+      "draw": 7.8,
+      "gpu": 18.326,
+      "gap": 4.089,
+      "busy": 14.236,
+      "scene": 6.375,
+      "probe": 0.071,
+      "char": 5.09,
+      "march": 3.492,
+      "upscale": 1.083,
+      "otherSDF": 0.516,
+      "effects": 2.7,
+      "gib": 0,
+      "fx": 1.359,
+      "post": 1.34,
+      "other": 0,
+      "vis": 3,
+      "wounds": 2
+    },
+    "511": {
+      "zone": "zone-1",
+      "medianWall": 19.19999998807907,
+      "wall": 20.96,
+      "cpu": 12.933,
+      "tick": 6.16,
+      "draw": 6.773,
+      "gpu": 13.282,
+      "gap": 4.104,
+      "busy": 9.178,
+      "scene": 3.757,
+      "probe": 0.042,
+      "char": 3.817,
+      "march": 2.663,
+      "upscale": 0.749,
+      "otherSDF": 0.405,
+      "effects": 1.563,
+      "gib": 0,
+      "fx": 0.772,
+      "post": 0.79,
+      "other": 0,
+      "vis": 3,
+      "wounds": 2
+    },
+    "561": {
+      "zone": "zone-1",
+      "medianWall": 30.80000001192093,
+      "wall": 33.807,
+      "cpu": 17.207,
+      "tick": 8.807,
+      "draw": 8.4,
+      "gpu": 22.731,
+      "gap": 3.454,
+      "busy": 19.278,
+      "scene": 6.045,
+      "probe": 0.147,
+      "char": 8.887,
+      "march": 5.976,
+      "upscale": 1.858,
+      "otherSDF": 1.052,
+      "effects": 4.199,
+      "gib": 1.248,
+      "fx": 1.609,
+      "post": 1.342,
+      "other": 0,
+      "vis": 3,
+      "wounds": 6.8
+    },
+    "603": {
+      "zone": "zone-1",
+      "medianWall": 26.5,
+      "wall": 27.247,
+      "cpu": 12.233,
+      "tick": 4.853,
+      "draw": 7.38,
+      "gpu": 20.778,
+      "gap": 3.922,
+      "busy": 16.856,
+      "scene": 6.593,
+      "probe": 0.061,
+      "char": 5.829,
+      "march": 4.003,
+      "upscale": 1.272,
+      "otherSDF": 0.555,
+      "effects": 4.373,
+      "gib": 1.606,
+      "fx": 1.525,
+      "post": 1.242,
+      "other": 0,
+      "vis": 3.667,
+      "wounds": 29.333
+    },
+    "760": {
+      "zone": "zone-5",
+      "medianWall": 16.799999952316284,
+      "wall": 18.78,
+      "cpu": 9.887,
+      "tick": 3.713,
+      "draw": 6.173,
+      "gpu": 13.348,
+      "gap": 2.388,
+      "busy": 10.96,
+      "scene": 2.991,
+      "probe": 0.09,
+      "char": 2.836,
+      "march": 1.482,
+      "upscale": 0.874,
+      "otherSDF": 0.48,
+      "effects": 5.044,
+      "gib": 2.513,
+      "fx": 1.278,
+      "post": 1.253,
+      "other": 0,
+      "vis": 1,
+      "wounds": 11
+    },
+    "815": {
+      "zone": "zone-5",
+      "medianWall": 22.19999998807907,
+      "wall": 22.013,
+      "cpu": 9.347,
+      "tick": 3.28,
+      "draw": 6.067,
+      "gpu": 17.034,
+      "gap": 2.461,
+      "busy": 14.573,
+      "scene": 4.48,
+      "probe": 0.106,
+      "char": 3.391,
+      "march": 1.892,
+      "upscale": 1.142,
+      "otherSDF": 0.357,
+      "effects": 6.597,
+      "gib": 3.816,
+      "fx": 1.335,
+      "post": 1.446,
+      "other": 0,
+      "vis": 2,
+      "wounds": 11.267
+    },
+    "861": {
+      "zone": "zone-5",
+      "medianWall": 22.69999998807907,
+      "wall": 23.08,
+      "cpu": 9.227,
+      "tick": 3.48,
+      "draw": 5.747,
+      "gpu": 17.84,
+      "gap": 2.666,
+      "busy": 15.174,
+      "scene": 6.728,
+      "probe": 0.108,
+      "char": 5.628,
+      "march": 3.797,
+      "upscale": 1.365,
+      "otherSDF": 0.466,
+      "effects": 2.709,
+      "gib": 0,
+      "fx": 1.375,
+      "post": 1.335,
+      "other": 0,
+      "vis": 2,
+      "wounds": 12
+    },
+    "886": {
+      "zone": "zone-5",
+      "medianWall": 21.900000035762787,
+      "wall": 22.247,
+      "cpu": 8.953,
+      "tick": 3.16,
+      "draw": 5.793,
+      "gpu": 17.335,
+      "gap": 2.294,
+      "busy": 15.041,
+      "scene": 5.526,
+      "probe": 0.201,
+      "char": 6.602,
+      "march": 4.66,
+      "upscale": 1.373,
+      "otherSDF": 0.568,
+      "effects": 2.712,
+      "gib": 0,
+      "fx": 1.223,
+      "post": 1.49,
+      "other": 0,
+      "vis": 2,
+      "wounds": 13
+    },
+    "963": {
+      "zone": "zone-5",
+      "medianWall": 23.80000001192093,
+      "wall": 23.8,
+      "cpu": 10.927,
+      "tick": 4.047,
+      "draw": 6.88,
+      "gpu": 18.091,
+      "gap": 2.446,
+      "busy": 15.646,
+      "scene": 3.543,
+      "probe": 0.104,
+      "char": 5.042,
+      "march": 3.538,
+      "upscale": 1.083,
+      "otherSDF": 0.422,
+      "effects": 6.957,
+      "gib": 4.332,
+      "fx": 1.341,
+      "post": 1.284,
+      "other": 0,
+      "vis": 2,
+      "wounds": 30
+    },
+    "1153": {
+      "zone": "zone-5",
+      "medianWall": 16,
+      "wall": 16.4,
+      "cpu": 8.673,
+      "tick": 2.833,
+      "draw": 5.84,
+      "gpu": 11.951,
+      "gap": 2.601,
+      "busy": 9.35,
+      "scene": 3.524,
+      "probe": 0.119,
+      "char": 3.296,
+      "march": 2.013,
+      "upscale": 0.951,
+      "otherSDF": 0.332,
+      "effects": 2.412,
+      "gib": 0,
+      "fx": 1.405,
+      "post": 1.007,
+      "other": 0,
+      "vis": 1.8,
+      "wounds": 27
+    },
+    "1204": {
+      "zone": "zone-5",
+      "medianWall": 19.5,
+      "wall": 19.213,
+      "cpu": 8.167,
+      "tick": 2.44,
+      "draw": 5.727,
+      "gpu": 15.144,
+      "gap": 3.221,
+      "busy": 11.923,
+      "scene": 5.188,
+      "probe": 0.15,
+      "char": 3.591,
+      "march": 1.994,
+      "upscale": 1.132,
+      "otherSDF": 0.465,
+      "effects": 2.994,
+      "gib": 0,
+      "fx": 1.587,
+      "post": 1.407,
+      "other": 0,
+      "vis": 2,
+      "wounds": 33
+    },
+    "1342": {
+      "zone": "zone-5",
+      "medianWall": 14.899999976158142,
+      "wall": 15.26,
+      "cpu": 6.373,
+      "tick": 1.713,
+      "draw": 4.66,
+      "gpu": 11.313,
+      "gap": 1.457,
+      "busy": 9.856,
+      "scene": 3.731,
+      "probe": 0.239,
+      "char": 1.986,
+      "march": 0.293,
+      "upscale": 1.39,
+      "otherSDF": 0.302,
+      "effects": 3.901,
+      "gib": 0,
+      "fx": 1.714,
+      "post": 2.187,
+      "other": 0,
+      "vis": 0,
+      "wounds": 0
+    },
+    "1421": {
+      "zone": "zone-5",
+      "medianWall": 15.099999964237213,
+      "wall": 14.56,
+      "cpu": 6.713,
+      "tick": 2.06,
+      "draw": 4.653,
+      "gpu": 10.419,
+      "gap": 1.657,
+      "busy": 8.762,
+      "scene": 3.069,
+      "probe": 0.143,
+      "char": 2.406,
+      "march": 0,
+      "upscale": 1.162,
+      "otherSDF": 1.243,
+      "effects": 3.144,
+      "gib": 0,
+      "fx": 1.517,
+      "post": 1.627,
+      "other": 0,
+      "vis": 0,
+      "wounds": 0
+    },
+    "1467": {
+      "zone": "zone-5",
+      "medianWall": 29.19999998807907,
+      "wall": 30.493,
+      "cpu": 14.033,
+      "tick": 5.5,
+      "draw": 8.533,
+      "gpu": 22.973,
+      "gap": 3.242,
+      "busy": 19.731,
+      "scene": 4.937,
+      "probe": 0.17,
+      "char": 10.139,
+      "march": 7.479,
+      "upscale": 1.34,
+      "otherSDF": 1.32,
+      "effects": 4.485,
+      "gib": 1.802,
+      "fx": 1.511,
+      "post": 1.171,
+      "other": 0,
+      "vis": 6,
+      "wounds": 13.533
+    },
+    "1512": {
+      "zone": "zone-5",
+      "medianWall": 26.200000047683716,
+      "wall": 26.653,
+      "cpu": 13.927,
+      "tick": 5.3,
+      "draw": 8.627,
+      "gpu": 19.576,
+      "gap": 4.382,
+      "busy": 15.194,
+      "scene": 4.115,
+      "probe": 0.104,
+      "char": 5.88,
+      "march": 4.414,
+      "upscale": 0.943,
+      "otherSDF": 0.523,
+      "effects": 5.095,
+      "gib": 2.837,
+      "fx": 1.306,
+      "post": 0.951,
+      "other": 0,
+      "vis": 6,
+      "wounds": 17
+    },
+    "1558": {
+      "zone": "zone-5",
+      "medianWall": 31.899999976158142,
+      "wall": 31.36,
+      "cpu": 13.253,
+      "tick": 5.073,
+      "draw": 8.18,
+      "gpu": 24.468,
+      "gap": 4.475,
+      "busy": 19.993,
+      "scene": 6.254,
+      "probe": 0.151,
+      "char": 10.581,
+      "march": 8.656,
+      "upscale": 1.159,
+      "otherSDF": 0.766,
+      "effects": 3.008,
+      "gib": 0.693,
+      "fx": 1.132,
+      "post": 1.183,
+      "other": 0,
+      "vis": 7,
+      "wounds": 17
+    },
+    "1630": {
+      "zone": "zone-5",
+      "medianWall": 31.200000047683716,
+      "wall": 30.893,
+      "cpu": 14.24,
+      "tick": 4.927,
+      "draw": 9.313,
+      "gpu": 24.104,
+      "gap": 5.079,
+      "busy": 19.025,
+      "scene": 5.959,
+      "probe": 0.187,
+      "char": 10.287,
+      "march": 8.328,
+      "upscale": 1.089,
+      "otherSDF": 0.87,
+      "effects": 2.593,
+      "gib": 0.207,
+      "fx": 1.145,
+      "post": 1.241,
+      "other": 0,
+      "vis": 7.133,
+      "wounds": 18
+    },
+    "1689": {
+      "zone": "zone-5",
+      "medianWall": 26.5,
+      "wall": 26.533,
+      "cpu": 13.16,
+      "tick": 4.927,
+      "draw": 8.233,
+      "gpu": 19.963,
+      "gap": 4.602,
+      "busy": 15.361,
+      "scene": 5.934,
+      "probe": 0.102,
+      "char": 7.356,
+      "march": 5.534,
+      "upscale": 1.296,
+      "otherSDF": 0.526,
+      "effects": 1.968,
+      "gib": 0,
+      "fx": 1.036,
+      "post": 0.933,
+      "other": 0,
+      "vis": 7.067,
+      "wounds": 19
+    },
+    "1724": {
+      "zone": "zone-5",
+      "medianWall": 28.80000001192093,
+      "wall": 34.08,
+      "cpu": 17.333,
+      "tick": 8.067,
+      "draw": 9.267,
+      "gpu": 24.169,
+      "gap": 4.702,
+      "busy": 19.467,
+      "scene": 7.432,
+      "probe": 0.178,
+      "char": 8.436,
+      "march": 6.4,
+      "upscale": 1.237,
+      "otherSDF": 0.799,
+      "effects": 3.421,
+      "gib": 1.241,
+      "fx": 1.044,
+      "post": 1.136,
+      "other": 0,
+      "vis": 8,
+      "wounds": 24.533
+    }
+  },
+  "recording": {
+    "file": "2026-12-18T11-23-19-756Z-room5.dem.json",
+    "frames": 5972,
+    "median": 33.3,
+    "p95": 33.4,
+    "p99": 35.0,
+    "over40": 35,
+    "clamped": [
+      1,
+      3,
+      5,
+      6,
+      7,
+      9,
+      10,
+      13,
+      83,
+      143,
+      162,
+      225,
+      519,
+      1731,
+      3238,
+      3261,
+      3262,
+      4914,
+      5276
+    ]
+  }
+}

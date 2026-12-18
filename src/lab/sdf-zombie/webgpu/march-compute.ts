@@ -16,6 +16,7 @@
 //
 // The kernel covers every pixel the copy pass reads. In two-phase mode both skip the same parity.
 import * as THREE from 'three/webgpu';
+import { splitsHead } from '../head-split';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, uniform, vec2, vec4, ivec2, float, select, normalize, mul, add, workgroupId, localId,
@@ -69,6 +70,8 @@ export interface CheckerRefresh {
 export interface CrowdMarchCompute {
   /** The material that copies the compute result. Shares the quad's clip node, so it covers the same pixels. */
   readonly blit: MeshBasicNodeMaterial;
+  /** Prepare the general path before a visible head split disqualifies the mesh path. */
+  warmGeneral?(renderer: THREE.WebGPURenderer): Promise<void>;
   /** March this frame's rect into the storage texture. False when there is nothing to do (no rect on screen). */
   run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number, refresh?: CheckerRefresh, phase?: number): boolean;
   /** Frames dispatched, and the last one's workgroup counts: for the diagnostics seam. */
@@ -204,7 +207,7 @@ export function createCrowdMarchCompute(
       planes.info.write(info);
     });
   })() as never, [B, B, 1]) : null;
-  const geometry = geometryKernel(got.marched);
+  let geometry = geometryKernel(got.marched);
   const meshGeometry = split?.mesh && geometryKernel(split.mesh.marched);
   // The original entry selects its own pixels and never samples a split
   // texture. All variants write the same output and share its resize handling.
@@ -235,9 +238,41 @@ export function createCrowdMarchCompute(
       }
     });
   })() as never, [B, B, 1]);
-  const node = surfaceKernel(split?.shade);
+  let node = surfaceKernel(split?.shade);
   const original = split?.original && surfaceKernel(undefined, split.original.marched);
   const meshSurface = split?.mesh?.shade && surfaceKernel(split.mesh.shade);
+
+  // A first close head split can spend seconds compiling these two kernels. Compile
+  // separate wrappers around the same graph. Three caches an asynchronous pipeline
+  // before it is usable, so live frames must never dispatch a pending wrapper.
+  let usedGeneral = false, disposed = false;
+  async function warmGeneral(renderer: THREE.WebGPURenderer): Promise<void> {
+    if (!geometry || usedGeneral || disposed) return;
+    const geo = computeKernel(geometry.computeNode, geometry.workgroupSize);
+    const shade = computeKernel(node.computeNode, node.workgroupSize);
+    let installed = false;
+    try {
+      await renderer.compileComputeAsync([geo, shade]);
+      if (usedGeneral || disposed) return;
+      // Three can resolve compileComputeAsync after reporting a driver error.
+      // Keep the on-demand pair intact and let the loader report a failed warm.
+      const gpu = renderer as unknown as {
+        _pipelines?: { get(n: unknown): { pipeline?: object } };
+        backend: { get(p: object): { error?: boolean } };
+      };
+      for (const kernel of [geo, shade]) {
+        const pipeline = gpu._pipelines?.get(kernel).pipeline;
+        if (pipeline && gpu.backend.get(pipeline).error) throw new Error('Failed to warm general march for ' + name);
+      }
+      geometry.dispose();
+      node.dispose();
+      geometry = geo;
+      node = shade;
+      installed = true;
+    } finally {
+      if (!installed) { geo.dispose(); shade.dispose(); }
+    }
+  }
 
   // THE COPY. One texel load a pixel: nothing discards, a hit writes colour and depth, a writing miss its payload.
   const loadNode = textureLoad(tex, ivec2(screenCoordinate.xy as never) as never);
@@ -266,6 +301,7 @@ export function createCrowdMarchCompute(
   return {
     blit,
     stats,
+    warmGeneral: meshGeometry && meshSurface && splitsHead(name.split('@')[0]!) ? warmGeneral : undefined,
     run(renderer, camera, width, height, refresh, phase = -1) {
       if (halfPhase) halfPhase.value = phase;
       if (primary && offset && dummy) {
@@ -314,6 +350,7 @@ export function createCrowdMarchCompute(
       // Decide once per dispatch so the two kernels agree on slot eligibility.
       const single = original && split?.original?.enabled() ? original : undefined;
       const mesh = !single && meshGeometry && split?.mesh?.enabled() && meshEligible?.();
+      if (!single && !mesh) usedGeneral = true;
       if (!single && geometry) {
         withPassLabel(mesh ? 'compute:sdf-mesh-geometry' : 'compute:sdf-geometry',
           () => renderer.compute((mesh ? meshGeometry : geometry) as never, [gx, gy, 1] as never));
@@ -328,6 +365,7 @@ export function createCrowdMarchCompute(
       return true;
     },
     dispose() {
+      disposed = true;
       dummy?.dispose();
       probe?.dispose();
       if (planes) for (const p of Object.values(planes)) p?.dispose();
@@ -394,4 +432,13 @@ export function marchComputeBegin(
     swapped.push(e);
   }
   return () => { for (const e of swapped) e.mesh.material = e.quadMaterial; };
+}
+
+/** Warm one room's pair at a time. Compiling every room at once can queue the same cold program repeatedly. */
+export async function warmGeneralMarch(renderer: THREE.WebGPURenderer): Promise<void> {
+  if (!enabled) return;
+  for (const { compute } of entries) {
+    if (!compute.warmGeneral) continue;
+    await compute.warmGeneral(renderer);
+  }
 }
