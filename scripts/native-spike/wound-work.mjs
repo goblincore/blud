@@ -119,14 +119,26 @@ export function rowCensus(meta, modes) {
 export function frameCost({ samples, cpu, wall }) {
   const sorted = [...samples].sort((a,b) => a.end-b.end);
   const start = Math.min(...sorted.map(x => x.start));
-  let end = start, march = 0, upscale = 0;
+  let end = start, march = 0, upscale = 0, geometry = 0, shading = 0, meshGeometry = 0, meshPasses = 0, fallbackPasses = 0;
+  let meshShading = 0, meshShadePasses = 0;
   for (const s of sorted) {
     if (s.label === 'compute:sdf-march') march += s.end-end;
+    if (s.label === 'compute:sdf-geometry') { geometry += s.end-end; fallbackPasses++; }
+    if (s.label === 'compute:sdf-mesh-geometry') { meshGeometry += s.end-end; meshPasses++; }
+    if (s.label === 'compute:sdf-mesh-shade') { meshShading += s.end-end; meshShadePasses++; }
+    if (s.label === 'compute:sdf-shade') shading += s.end-end;
     if (s.label.startsWith('sdf:upscale:')) upscale += s.end-end;
     end = s.end;
   }
+  if (meshShadePasses && meshShadePasses !== meshPasses) throw Error('unpaired mesh shading');
+  shading += meshShading;
+  geometry += meshGeometry;
+  if (geometry || shading) {
+    if (march || !(geometry>0 && shading>0)) throw Error('incomplete or mixed split march timestamps');
+    march = geometry + shading;
+  }
   if (!(march>0) || !(wall>0) || !(cpu>=0)) throw Error('missing compute timestamps');
-  return { cpu, wall, gpu:end-start, march, ...(upscale > 0 ? { upscale } : {}) };
+  return { cpu, wall, gpu:end-start, march, ...(geometry ? { geometry, shading } : {}), ...(meshPasses ? { meshGeometry, meshPasses, fallbackPasses } : {}), ...(meshShadePasses ? { meshShading, meshShadePasses } : {}), ...(upscale > 0 ? { upscale } : {}) };
 }
 
 function median(values) {

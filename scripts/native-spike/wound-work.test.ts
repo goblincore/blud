@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { leanPaths, blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus, singlePassCensus } from './wound-work.mjs';
+import { frameCost, leanPaths, blockCosts, comparePairs, decodeWalk, groupCensus, rowCensus, singlePassCensus } from './wound-work.mjs';
 
 it('distinguishes misses, culled rays and near hits and rejects mismatched modes', () => {
   expect(decodeWalk(0, 0, 0, 0)).toBeNull();
@@ -69,4 +69,27 @@ it('counts mode 23 paths only for visible, active diagnostic samples', () => {
   const rgba32f = Buffer.from(data.buffer).toString('base64');
   expect(leanPaths({w:4,h:2,rgba32f})).toEqual({general:1,clean:1,wounded:2});
   expect(()=>leanPaths({w:4,h:3,rgba32f})).toThrow();
+});
+
+it('includes both compute passes and intervening time in the split march', () => {
+  const cost = (samples: {label: string; start: number; end: number}[]) => frameCost({ samples, cpu: 2, wall: 12 });
+  const geometry = {label: 'compute:sdf-geometry', start: 2, end: 8};
+  const shading = {label: 'compute:sdf-shade', start: 9, end: 12};
+  const fused = {label: 'compute:sdf-march', start: 2, end: 12};
+  expect(cost([shading,geometry])).toEqual({geometry: 6, shading: 4, march: 10, gpu: 10, cpu: 2, wall: 12});
+  const mesh = {...geometry, label: 'compute:sdf-mesh-geometry', end: 5};
+  expect(cost([mesh, {...geometry, start: 5}, shading])).toEqual({
+    geometry: 6, shading: 4, march: 10, gpu: 10, cpu: 2, wall: 12,
+    meshGeometry: 3, meshPasses: 1, fallbackPasses: 1,
+  });
+  const surface = {...shading, label: 'compute:sdf-mesh-shade'};
+  expect(cost([surface, {...mesh, end: 8}])).toMatchObject({
+    geometry: 6, meshShading: 4, shading: 4, march: 10, meshPasses: 1, meshShadePasses: 1,
+  });
+  expect(() => cost([geometry, surface])).toThrow(/unpaired/);
+  expect(() => cost([mesh])).toThrow(/incomplete/);
+  expect(cost([fused])).toEqual({march: 10, gpu: 10, cpu: 2, wall: 12});
+  expect(() => cost([geometry])).toThrow(/incomplete/);
+  expect(() => cost([shading])).toThrow(/incomplete/);
+  expect(() => cost([fused,geometry,shading])).toThrow(/mixed/);
 });

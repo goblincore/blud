@@ -1,0 +1,891 @@
+{
+  "description": "Candidate optimized split scan vs original single pass, Hybrid and Wounded Lean throughout. Order 1 boots scan and crowd first. Order 2 reverses both. Image keys with a colon compare the two reference captures. high counts pixels with a linear RGB channel error above 1/255 and aboveTenth measures the same at 0.1. All times in ms. Both arms include geometry and shading. Individual stage times use the same consecutive pass-end convention. Triples give median, p95, mean. Paired saving is the median of same-frame reference minus candidate. Blocks count positive medians over 12 replay frames or 15 crowd frames.",
+  "scan1": {
+    "crowd": {
+      "frames": 240,
+      "cpu": {
+        "reference": [
+          15.2,
+          16.9,
+          15.317
+        ],
+        "candidate": [
+          14.9,
+          16.7,
+          15.092
+        ],
+        "pairedSaving": 0.3,
+        "fasterBlocks": 12,
+        "blocks": 16
+      },
+      "tickMs": {
+        "reference": [
+          8,
+          9.3,
+          8.056
+        ],
+        "candidate": [
+          7.7,
+          8.9,
+          7.848
+        ],
+        "pairedSaving": 0.2,
+        "fasterBlocks": 14,
+        "blocks": 16
+      },
+      "drawMs": {
+        "reference": [
+          7.2,
+          8.1,
+          7.262
+        ],
+        "candidate": [
+          7.1,
+          8.1,
+          7.244
+        ],
+        "pairedSaving": 0,
+        "fasterBlocks": 7,
+        "blocks": 16
+      },
+      "march": {
+        "reference": [
+          21.016,
+          33.775,
+          22.719
+        ],
+        "candidate": [
+          14.521,
+          21.248,
+          15.36
+        ],
+        "pairedSaving": 6.565,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "gpu": {
+        "reference": [
+          31.49,
+          46.024,
+          33.71
+        ],
+        "candidate": [
+          25.207,
+          34.449,
+          26.319
+        ],
+        "pairedSaving": 6.489,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "wall": {
+        "reference": [
+          41.55,
+          58.6,
+          43.844
+        ],
+        "candidate": [
+          34.9,
+          44.5,
+          36.172
+        ],
+        "pairedSaving": 6.65,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "equalCharacterImages": 0,
+      "woundedRecords": [
+        68848,
+        82134,
+        78845,
+        69748
+      ],
+      "geometryMedian": 10.959,
+      "shadingMedian": 3.606,
+      "meshPasses": 960,
+      "fallbackPasses": 0,
+      "candidateWoundedRecords": [
+        68849,
+        82134,
+        78845,
+        69747
+      ]
+    },
+    "demo": {
+      "frames": 240,
+      "cpu": {
+        "reference": [
+          13.35,
+          21.6,
+          14.188
+        ],
+        "candidate": [
+          13.3,
+          20.5,
+          14.069
+        ],
+        "pairedSaving": 0,
+        "fasterBlocks": 9,
+        "blocks": 20
+      },
+      "tickMs": {
+        "reference": [
+          5.5,
+          9.3,
+          5.995
+        ],
+        "candidate": [
+          5.5,
+          8.3,
+          5.784
+        ],
+        "pairedSaving": 0.1,
+        "fasterBlocks": 12,
+        "blocks": 20
+      },
+      "drawMs": {
+        "reference": [
+          7.7,
+          12.4,
+          8.193
+        ],
+        "candidate": [
+          7.6,
+          12.5,
+          8.285
+        ],
+        "pairedSaving": -0.1,
+        "fasterBlocks": 7,
+        "blocks": 20
+      },
+      "march": {
+        "reference": [
+          7.384,
+          12.355,
+          7.801
+        ],
+        "candidate": [
+          6.597,
+          10.912,
+          6.918
+        ],
+        "pairedSaving": 0.949,
+        "fasterBlocks": 14,
+        "blocks": 20
+      },
+      "gpu": {
+        "reference": [
+          19.02,
+          29.166,
+          19.624
+        ],
+        "candidate": [
+          18.692,
+          28.353,
+          19.62
+        ],
+        "pairedSaving": 0.335,
+        "fasterBlocks": 11,
+        "blocks": 20
+      },
+      "wall": {
+        "reference": [
+          25.85,
+          42.1,
+          27.574
+        ],
+        "candidate": [
+          25.55,
+          39.5,
+          27.265
+        ],
+        "pairedSaving": 0.65,
+        "fasterBlocks": 12,
+        "blocks": 20
+      },
+      "equalCharacterImages": 0,
+      "trace": {
+        "hash": "1b7b5d0e08f2c9ea7f19627d91462ec7bf85440cafd3ebea7435ca100cc1a879",
+        "eventMisses": 0,
+        "firstDivergence": 34
+      },
+      "windows": [
+        {
+          "endExclusive": 119,
+          "march": [
+            5.986,
+            5.059
+          ]
+        },
+        {
+          "endExclusive": 208,
+          "march": [
+            7.711,
+            6.427
+          ]
+        },
+        {
+          "endExclusive": 348,
+          "march": [
+            7.063,
+            6.633
+          ]
+        },
+        {
+          "endExclusive": 446,
+          "march": [
+            7.907,
+            6.563
+          ]
+        },
+        {
+          "endExclusive": 820,
+          "march": [
+            9.447,
+            8.803
+          ]
+        }
+      ],
+      "geometryMedian": 4.819,
+      "shadingMedian": 1.622,
+      "meshPasses": 687,
+      "fallbackPasses": 0
+    }
+  },
+  "scan2": {
+    "crowd": {
+      "frames": 240,
+      "cpu": {
+        "reference": [
+          14.9,
+          16.3,
+          14.898
+        ],
+        "candidate": [
+          14.6,
+          16.1,
+          14.695
+        ],
+        "pairedSaving": 0.2,
+        "fasterBlocks": 11,
+        "blocks": 16
+      },
+      "tickMs": {
+        "reference": [
+          7.8,
+          9,
+          7.911
+        ],
+        "candidate": [
+          7.5,
+          8.6,
+          7.589
+        ],
+        "pairedSaving": 0.3,
+        "fasterBlocks": 14,
+        "blocks": 16
+      },
+      "drawMs": {
+        "reference": [
+          6.9,
+          7.5,
+          6.987
+        ],
+        "candidate": [
+          7,
+          7.8,
+          7.107
+        ],
+        "pairedSaving": -0.1,
+        "fasterBlocks": 3,
+        "blocks": 16
+      },
+      "march": {
+        "reference": [
+          20.506,
+          27.052,
+          21.186
+        ],
+        "candidate": [
+          13.938,
+          18.999,
+          14.585
+        ],
+        "pairedSaving": 6.455,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "gpu": {
+        "reference": [
+          30.922,
+          39.772,
+          31.745
+        ],
+        "candidate": [
+          24.208,
+          32.37,
+          25.326
+        ],
+        "pairedSaving": 6.485,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "wall": {
+        "reference": [
+          40.8,
+          49.8,
+          41.633
+        ],
+        "candidate": [
+          33.55,
+          44.1,
+          34.905
+        ],
+        "pairedSaving": 6.8,
+        "fasterBlocks": 16,
+        "blocks": 16
+      },
+      "equalCharacterImages": 0,
+      "woundedRecords": [
+        68848,
+        82134,
+        78845,
+        69748
+      ],
+      "geometryMedian": 10.424,
+      "shadingMedian": 3.454,
+      "meshPasses": 960,
+      "fallbackPasses": 0,
+      "candidateWoundedRecords": [
+        68849,
+        82134,
+        78845,
+        69747
+      ]
+    },
+    "demo": {
+      "frames": 240,
+      "cpu": {
+        "reference": [
+          13.3,
+          20.2,
+          13.987
+        ],
+        "candidate": [
+          13.5,
+          20.7,
+          14.503
+        ],
+        "pairedSaving": -0.25,
+        "fasterBlocks": 5,
+        "blocks": 20
+      },
+      "tickMs": {
+        "reference": [
+          5.5,
+          8.4,
+          5.774
+        ],
+        "candidate": [
+          5.5,
+          8.5,
+          5.942
+        ],
+        "pairedSaving": 0,
+        "fasterBlocks": 9,
+        "blocks": 20
+      },
+      "drawMs": {
+        "reference": [
+          7.55,
+          12,
+          8.212
+        ],
+        "candidate": [
+          8,
+          12.3,
+          8.561
+        ],
+        "pairedSaving": -0.3,
+        "fasterBlocks": 5,
+        "blocks": 20
+      },
+      "march": {
+        "reference": [
+          7.719,
+          12.169,
+          8.02
+        ],
+        "candidate": [
+          6.701,
+          11.574,
+          6.902
+        ],
+        "pairedSaving": 1.266,
+        "fasterBlocks": 17,
+        "blocks": 20
+      },
+      "gpu": {
+        "reference": [
+          19.442,
+          29.288,
+          19.882
+        ],
+        "candidate": [
+          18.994,
+          29.822,
+          19.847
+        ],
+        "pairedSaving": 0.417,
+        "fasterBlocks": 11,
+        "blocks": 20
+      },
+      "wall": {
+        "reference": [
+          26.15,
+          40.5,
+          27.557
+        ],
+        "candidate": [
+          26.3,
+          40.4,
+          27.812
+        ],
+        "pairedSaving": 0.1,
+        "fasterBlocks": 10,
+        "blocks": 20
+      },
+      "equalCharacterImages": 0,
+      "trace": {
+        "hash": "1b7b5d0e08f2c9ea7f19627d91462ec7bf85440cafd3ebea7435ca100cc1a879",
+        "eventMisses": 0,
+        "firstDivergence": 34
+      },
+      "windows": [
+        {
+          "endExclusive": 119,
+          "march": [
+            6.395,
+            5.389
+          ]
+        },
+        {
+          "endExclusive": 208,
+          "march": [
+            6.787,
+            5.627
+          ]
+        },
+        {
+          "endExclusive": 348,
+          "march": [
+            8.55,
+            6.72
+          ]
+        },
+        {
+          "endExclusive": 446,
+          "march": [
+            8.286,
+            7.236
+          ]
+        },
+        {
+          "endExclusive": 820,
+          "march": [
+            8.964,
+            8.322
+          ]
+        }
+      ],
+      "geometryMedian": 4.838,
+      "shadingMedian": 1.685,
+      "meshPasses": 687,
+      "fallbackPasses": 0
+    }
+  },
+  "scan1+scan2": {
+    "crowd": {
+      "frames": 480,
+      "cpu": {
+        "reference": [
+          15,
+          16.8,
+          15.108
+        ],
+        "candidate": [
+          14.7,
+          16.4,
+          14.894
+        ],
+        "pairedSaving": 0.2,
+        "fasterBlocks": 23,
+        "blocks": 32
+      },
+      "tickMs": {
+        "reference": [
+          7.9,
+          9.1,
+          7.984
+        ],
+        "candidate": [
+          7.6,
+          8.8,
+          7.718
+        ],
+        "pairedSaving": 0.3,
+        "fasterBlocks": 28,
+        "blocks": 32
+      },
+      "drawMs": {
+        "reference": [
+          7,
+          8,
+          7.124
+        ],
+        "candidate": [
+          7.1,
+          7.9,
+          7.175
+        ],
+        "pairedSaving": 0,
+        "fasterBlocks": 10,
+        "blocks": 32
+      },
+      "march": {
+        "reference": [
+          20.699,
+          30.557,
+          21.953
+        ],
+        "candidate": [
+          14.173,
+          19.955,
+          14.973
+        ],
+        "pairedSaving": 6.488,
+        "fasterBlocks": 32,
+        "blocks": 32
+      },
+      "gpu": {
+        "reference": [
+          31.159,
+          44.559,
+          32.728
+        ],
+        "candidate": [
+          24.656,
+          33.86,
+          25.823
+        ],
+        "pairedSaving": 6.485,
+        "fasterBlocks": 32,
+        "blocks": 32
+      },
+      "wall": {
+        "reference": [
+          41,
+          54.8,
+          42.738
+        ],
+        "candidate": [
+          34.2,
+          44.1,
+          35.539
+        ],
+        "pairedSaving": 6.7,
+        "fasterBlocks": 32,
+        "blocks": 32
+      },
+      "equalCharacterImages": 0,
+      "woundedRecords": [
+        68848,
+        82134,
+        78845,
+        69748,
+        68848,
+        82134,
+        78845,
+        69748
+      ],
+      "geometryMedian": 10.614,
+      "shadingMedian": 3.507,
+      "meshPasses": 1920,
+      "fallbackPasses": 0,
+      "candidateWoundedRecords": [
+        68849,
+        82134,
+        78845,
+        69747,
+        68849,
+        82134,
+        78845,
+        69747
+      ]
+    },
+    "demo": {
+      "frames": 480,
+      "cpu": {
+        "reference": [
+          13.3,
+          20.9,
+          14.087
+        ],
+        "candidate": [
+          13.4,
+          20.6,
+          14.286
+        ],
+        "pairedSaving": -0.1,
+        "fasterBlocks": 14,
+        "blocks": 40
+      },
+      "tickMs": {
+        "reference": [
+          5.5,
+          8.6,
+          5.885
+        ],
+        "candidate": [
+          5.5,
+          8.3,
+          5.863
+        ],
+        "pairedSaving": 0,
+        "fasterBlocks": 21,
+        "blocks": 40
+      },
+      "drawMs": {
+        "reference": [
+          7.6,
+          12.2,
+          8.203
+        ],
+        "candidate": [
+          7.9,
+          12.3,
+          8.423
+        ],
+        "pairedSaving": -0.2,
+        "fasterBlocks": 12,
+        "blocks": 40
+      },
+      "march": {
+        "reference": [
+          7.491,
+          12.355,
+          7.91
+        ],
+        "candidate": [
+          6.622,
+          11.32,
+          6.91
+        ],
+        "pairedSaving": 1.094,
+        "fasterBlocks": 31,
+        "blocks": 40
+      },
+      "gpu": {
+        "reference": [
+          19.244,
+          29.23,
+          19.753
+        ],
+        "candidate": [
+          18.873,
+          29.179,
+          19.733
+        ],
+        "pairedSaving": 0.359,
+        "fasterBlocks": 22,
+        "blocks": 40
+      },
+      "wall": {
+        "reference": [
+          25.95,
+          41.8,
+          27.565
+        ],
+        "candidate": [
+          25.8,
+          40,
+          27.539
+        ],
+        "pairedSaving": 0.4,
+        "fasterBlocks": 22,
+        "blocks": 40
+      },
+      "equalCharacterImages": 0,
+      "trace": {
+        "hash": "1b7b5d0e08f2c9ea7f19627d91462ec7bf85440cafd3ebea7435ca100cc1a879",
+        "eventMisses": 0,
+        "firstDivergence": 34
+      },
+      "windows": [
+        {
+          "endExclusive": 119,
+          "march": [
+            6.074,
+            5.165
+          ]
+        },
+        {
+          "endExclusive": 208,
+          "march": [
+            7.245,
+            6.014
+          ]
+        },
+        {
+          "endExclusive": 348,
+          "march": [
+            7.957,
+            6.681
+          ]
+        },
+        {
+          "endExclusive": 446,
+          "march": [
+            8.099,
+            6.724
+          ]
+        },
+        {
+          "endExclusive": 820,
+          "march": [
+            9.344,
+            8.515
+          ]
+        }
+      ],
+      "geometryMedian": 4.825,
+      "shadingMedian": 1.637,
+      "meshPasses": 1374,
+      "fallbackPasses": 0
+    }
+  },
+  "images": {
+    "scan1": [
+      {
+        "scene": "crowd",
+        "frames": 16,
+        "total": 7680000,
+        "changed": 5132998,
+        "high": 153659,
+        "alpha": 1493872,
+        "alphaMax": 0.12872087955474854,
+        "alphaAbove1eMinus5": 402,
+        "alphaBelowOneChanged": 30,
+        "nonfinite": 0,
+        "aboveTenth": 5281,
+        "worst": {
+          "file": "crowd-209.bin",
+          "x": 152,
+          "y": 270
+        },
+        "mae": 0.0005790086418803876,
+        "max": 4.174216270446777
+      },
+      {
+        "scene": "demo",
+        "frames": 20,
+        "total": 9600000,
+        "changed": 864485,
+        "high": 96,
+        "alpha": 181197,
+        "alphaMax": 0.04325371980667114,
+        "alphaAbove1eMinus5": 14,
+        "alphaBelowOneChanged": 6,
+        "nonfinite": 0,
+        "aboveTenth": 14,
+        "worst": {
+          "file": "demo-335.bin",
+          "x": 414,
+          "y": 345
+        },
+        "mae": 0.0000031276624685067925,
+        "max": 0.9586337804794312
+      }
+    ],
+    "scan2": [
+      {
+        "scene": "crowd",
+        "frames": 16,
+        "total": 7680000,
+        "changed": 4373807,
+        "high": 10597,
+        "alpha": 1493863,
+        "alphaMax": 0.12872087955474854,
+        "alphaAbove1eMinus5": 390,
+        "alphaBelowOneChanged": 18,
+        "nonfinite": 0,
+        "aboveTenth": 3914,
+        "worst": {
+          "file": "crowd-74.bin",
+          "x": 336,
+          "y": 233
+        },
+        "mae": 0.00009523205225684208,
+        "max": 2.0744571685791016
+      },
+      {
+        "scene": "demo",
+        "frames": 20,
+        "total": 9600000,
+        "changed": 864485,
+        "high": 96,
+        "alpha": 181197,
+        "alphaMax": 0.04325371980667114,
+        "alphaAbove1eMinus5": 14,
+        "alphaBelowOneChanged": 6,
+        "nonfinite": 0,
+        "aboveTenth": 14,
+        "worst": {
+          "file": "demo-335.bin",
+          "x": 414,
+          "y": 345
+        },
+        "mae": 0.0000031276624685067925,
+        "max": 0.9586337804794312
+      }
+    ],
+    "scan1:scan2": [
+      {
+        "scene": "crowd",
+        "frames": 16,
+        "total": 7680000,
+        "changed": 5040322,
+        "high": 154037,
+        "alpha": 15,
+        "alphaMax": 0.10032033920288086,
+        "alphaAbove1eMinus5": 15,
+        "alphaBelowOneChanged": 15,
+        "nonfinite": 0,
+        "aboveTenth": 5347,
+        "worst": {
+          "file": "crowd-74.bin",
+          "x": 336,
+          "y": 233
+        },
+        "mae": 0.0006304163417165602,
+        "max": 6.513950347900391
+      },
+      {
+        "scene": "demo",
+        "frames": 20,
+        "total": 9600000,
+        "changed": 0,
+        "high": 0,
+        "alpha": 0,
+        "alphaMax": 0,
+        "alphaAbove1eMinus5": 0,
+        "alphaBelowOneChanged": 0,
+        "nonfinite": 0,
+        "aboveTenth": 0,
+        "worst": null,
+        "mae": 0,
+        "max": 0
+      }
+    ]
+  }
+}

@@ -1,4 +1,6 @@
 // Run via servers.sh node scripts/native-spike/animated-cpu.mjs OUT [demo.dem.json].
+// COMPARE_SPLIT=scan compares the optimized and original character marches
+// at the same Hybrid sampling and Wounded Lean setting on separate pages.
 // A profile is a separate pass. Sampling V8 stacks perturbs submission timings.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -14,14 +16,16 @@ const scene=demo?'demo':'crowd';
 const countPacks=process.env.POSE_STATS==='1';
 const profile=process.env.PROFILE==='1';
 const compareLean=process.env.COMPARE_LEAN==='1';
+const compareSplit=process.env.COMPARE_SPLIT==='scan';
+if(process.env.COMPARE_SPLIT)assert(compareSplit && !compareLean && !process.env.REFERENCE_PORT && process.env.LEAN!=='0');
 const ref=Number(process.env.REFERENCE_PORT);
 assert(!compareLean || (!ref && process.env.LEAN!=='0'));
 const port=Number(process.env.LAB_VITE_PORT);
 const hash=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-async function* measure(dir,vite,lean) {
+async function* measure(dir,vite,lean,split=false) {
   mkdirSync(dir,{recursive:true});
-  const query=woundSampling('hybrid')+(lean?'&woundedlean=1':'');
+  const query=woundSampling('hybrid')+(lean?'&woundedlean=1':'')+(split?'&splitmarch=scan':'');
   const rows=[], resting=[], images=[], poses=[], coverage=[];
   let ev,send;
   if (demo) {
@@ -32,6 +36,7 @@ async function* measure(dir,vite,lean) {
     const q=new URLSearchParams(file.query);
     q.set('demo','replay');
     q.delete('woundedlean');
+    q.delete('splitmarch');
     for (const [key,value] of new URLSearchParams(query)) q.set(key,value);
     await send('Page.navigate',{url:`http://localhost:${vite}/sdf-game.html?${q}`});
     for(let i=0;i<900;i++){
@@ -48,6 +53,7 @@ async function* measure(dir,vite,lean) {
   await ev('window.g=__sdfGame;g.installDebugProbe();window.d=__sdfGameDebug;1');
   await verifyWoundSampling(ev,'hybrid');
   assert.equal(await ev("import('/src/lab/sdf-zombie/webgpu/march/wound-work.wgsl.ts').then(m=>!!m.WOUNDED_LEAN)"),lean);
+  if(compareSplit)assert.equal(await ev("import('/src/lab/sdf-zombie/webgpu/march/compute-flag.ts').then(m=>!!m.SPLIT_MARCH)"),split);
   if(demo)await ev(`g.demoReplayOpen(${readFileSync(demo,'utf8')})`,120000);
   await ev(`d.pinComparisonTime(${vhsSeconds});1`);
   const pose='d.poseWoundCrowd(window.__woundIds,(i%60)/60)';
@@ -229,20 +235,23 @@ async function* measure(dir,vite,lean) {
     writeFileSync(dir+'/return.png',Buffer.from(shot.result.data,'base64'));
   }
   assert.equal(rows.length,240);
+  if(compareSplit)assert(rows.every(r=>split
+    ? r.meshPasses>0 && r.meshPasses===r.meshShadePasses && r.geometry>0 && r.shading>0
+    : !r.geometry && !r.shading),'unexpected split dispatch');
   const summary={};
   for(const k of ['tickMs','drawMs','cpu','march','gpu','wall']){
     const a=rows.map(r=>r[k]).sort((a,b)=>a-b);
     summary[k]=[(a[119]+a[120])/2,a[227],a.reduce((s,v)=>s+v,0)/a.length].map(x=>Number(x.toFixed(3)));
   }
   console.log({dir,scene,lean,summary,trace,coverage,images:hash(images),poses:hash(poses)});
-  writeFileSync(dir+'/'+scene+'.json',JSON.stringify({scene,lean,profile,summary,trace,images,poses,coverage,rows,resting},null,2));
+  writeFileSync(dir+'/'+scene+'.json',JSON.stringify({scene,lean,split,profile,summary,trace,images,poses,coverage,rows,resting},null,2));
   await send('Page.close');
   return {trace,poses,coverage,rows};
 }
 
 // Each history advances on its own page. Alternate the leading tab every block.
-const pages=[measure(root+'/candidate',port,process.env.LEAN!=='0')];
-if (ref || compareLean) {
+const pages=[measure(root+'/candidate',port,process.env.LEAN!=='0',compareSplit)];
+if (ref || compareLean || compareSplit) {
   assert(!profile);
   pages.push(measure(root+'/reference',ref || port,!compareLean));
 }
@@ -256,7 +265,13 @@ for(;;){
       const [a,b]=batch.map(r=>r.value);
       assert.deepEqual(a.trace,b.trace);
       assert.deepEqual(a.poses,b.poses);
-      if(!compareLean)assert.deepEqual(a.coverage,b.coverage);
+      if(compareSplit && !demo){
+        // Count only unblended wound-path pixels. Slight differences around
+        // checker edges can change this count without changing traversal.
+        assert.equal(a.coverage.length,4);
+        assert.equal(b.coverage.length,4);
+        assert(a.coverage.every((n,i)=>Math.abs(n-b.coverage[i])<=n*0.001));
+      }else if(!compareLean)assert.deepEqual(a.coverage,b.coverage);
       assert.deepEqual(a.rows.map(r=>r.frame),b.rows.map(r=>r.frame));
     }
     break;
