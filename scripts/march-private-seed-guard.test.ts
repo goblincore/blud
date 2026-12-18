@@ -13,6 +13,7 @@
 // runtime proof is the shutter task-3 rig's deferred mode compiling clean.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import * as ts from 'typescript';
 
 const W = 'src/lab/sdf-zombie/webgpu';
 const read = (f: string) => readFileSync(`${W}/${f}`, 'utf8');
@@ -26,15 +27,34 @@ describe('march chains are seeded with the shared private-declaring node', () =>
   });
 
   it('the forward chain seeds with marchNormalRead', () => {
-    // buildEntryFn takes its seed as a parameter since the compute march (2026-11-10): the default is
-    // marchNormalRead, and the one caller that passes its own seed (the compute entry's discard read)
-    // builds that seed ON marchNormalRead, so the declaring node still heads every chain.
     const src = read('zombie-gpu.ts');
-    expect(src).toMatch(/function buildEntryFn\(entry: string, seed: ReturnType<typeof wgslFn> = marchNormalRead\)/);
+    expect(src).toMatch(/function buildEntryFn\(entry: string, seed: ReturnType<typeof wgslFn> = marchNormalRead[,)]/);
     expect(src).toMatch(/wgslFn\(src, acc\.slice\(-1\)\)\],\s*\[seed\]/);
-    const seeded = [...src.matchAll(/buildEntryFn\([^;]*?,\s*(\w+)\)/g)].map((m) => m[1]);
-    expect(seeded).toEqual(['discardRead']);
     expect(src).toMatch(/const discardRead = wgslFn\(MARCH_DISCARD_READ, \[marchNormalRead\]/);
+    expect(src).toMatch(/const info = wgslFn\(SPLIT_INFO_READ, \[discardRead\]/);
+
+    // Split geometry adds hit info on top of discardRead. Inspect the actual
+    // arguments so nested calls and the mesh shading flag cannot hide a seed.
+    const file = ts.createSourceFile('zombie-gpu.ts', src, ts.ScriptTarget.Latest);
+    const entries: string[] = [];
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node) && node.expression.getText(file) === 'buildEntryFn') {
+        const [entry, seed] = node.arguments;
+        entries.push(`${entry?.getText(file)} -> ${seed?.getText(file) ?? 'default'}`);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
+    expect(entries.sort()).toEqual([
+      'MARCH_BODY -> default',
+      'REFINE_BODY -> default',
+      'marchBodyForCompute(MARCH_BODY) -> discardRead', // live comparison
+      'marchBodyForCompute(MARCH_BODY) -> discardRead', // fixed single pass
+      'marchBodyForCompute(geometry) -> info',
+      'marchBodyForCompute(meshEntries.geometry) -> info',
+      'surface -> discardRead',
+      'meshSurfaceReads(surface) -> discardRead',
+    ].sort());
   });
 
   it('the DEFERRED surface chain seeds with the same node, not []', () => {
