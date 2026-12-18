@@ -27,13 +27,16 @@
 // NOT IN BOOT'S WARM FRAME (game-main warmPipelines, behind the loader). Tried: every loaded kit forced into that one
 // draw built its materials there, and every one was built AGAIN at first sight (E1M1, 2026-10-28): the warm frame's
 // builder key is not play's (likely its flipped-visible objects change the scene light list). Warm in play.
-import type * as THREE from 'three/webgpu';
+// Detached, unskinned debris has its own material variants. Those do match the loader draw (warmDetachedKit).
+import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 
 export interface KitPrewarm {
   /** Restore the meshes forced last step; force the next unwarmed kit mesh (or instance) to draw this frame. True when
    *  it forced a NEW mesh (a build this frame), so the level pre-warm (game-level-prewarm.ts) holds its own. */
-  step(): boolean;
+  step(build?: boolean): boolean;
+  /** Only the selected mesh may draw when a hidden root is shown solely for warming. */
+  limitHiddenRoot(root: THREE.Object3D | null): void;
   /** The kit or prop root whose meshes this step forces, or null. On a sector level its visibility is the sight
    *  cull's (game-render-controls syncKitVisibility), which keeps this one shown for the step: a body behind a wall
    *  has its kit and gun hidden, and they would otherwise build the frame it walks into view. */
@@ -48,22 +51,38 @@ export function createKitPrewarm(ctx: GameContext): KitPrewarm {
   /** Character + mesh + material keys whose first build has been drawn. */
   const warmed = new Set<string>();
   /** Kit instances drawn whole once their character's keys were warm. */
-  const done = new WeakSet<THREE.Object3D>();
+  let done = new WeakSet<THREE.Object3D>();
   let forced: THREE.Object3D[] = [];
   let forcedRoot: THREE.Object3D | null = null;
   let pending = 0;
+  // A kit hidden behind a wall can still be in the camera frustum. Showing the whole
+  // root for one build would also build its siblings. Layers leave the bone tree intact.
+  const masks = new Map<THREE.Object3D, number>();
+  function limitHiddenRoot(root: THREE.Object3D | null): void {
+    for (const [mesh, mask] of masks) mesh.layers.mask = mask;
+    masks.clear();
+    if (!root || root !== forcedRoot || forced.length !== 1) return;
+    if (!ctx.world.zoneCull || ctx.boot.deferredMode) return;
+    root.traverse(m => {
+      if (!(m as THREE.Mesh).isMesh || m === forced[0]) return;
+      masks.set(m, m.layers.mask);
+      m.layers.mask = 0;
+    });
+  }
   function restore(): void {
+    limitHiddenRoot(null);
     for (const m of forced) m.frustumCulled = true;
     forced = [];
     forcedRoot = null;
   }
   return {
+    limitHiddenRoot,
     get pending() { return pending; },
     get forcedRoot() { return forcedRoot; },
-    step() {
+    step(build = true) {
       restore();
       pending = 0;
-      let budget = true;   // one unit a step: ONE new mesh, or one whole instance of an already-warm character
+      let repeat: { root: THREE.Object3D; meshes: THREE.Mesh[] } | undefined;
       let built = false;
       for (const a of ctx.world.actors) {
         const view = a.character;
@@ -87,27 +106,72 @@ export function createKitPrewarm(ctx: GameContext): KitPrewarm {
           // Then the whole instance, in one step: its builds are shared with the first instance's, so it costs draws,
           // unless a material of it is not shared after all, which then builds here and not at first sight.
           pending += fresh.length + 1;
-          if (!budget) continue;
-          budget = false;
-          pending--;
-          if (fresh.length > 0) {
+          if (!build || forcedRoot) continue;
+          if (fresh.length === 0) {
+            // On sector maps a long run of duplicate actors can starve an unseen kit.
+            repeat ??= { root, meshes };
+            if (ctx.world.zoneCull && !ctx.boot.deferredMode) continue;
+          } else {
             warmed.add(fresh[0]!.key);
             forced = [fresh[0]!.mesh];
             built = true;
-          } else {
-            done.add(root);
-            forced = meshes;
           }
-          for (const m of forced) m.frustumCulled = false;
           forcedRoot = root;
         }
       }
+      if (!built && repeat) {
+        done.add(repeat.root);
+        forced = repeat.meshes;
+        forcedRoot = repeat.root;
+      }
+      if (forcedRoot) pending--;
+      for (const m of forced) m.frustumCulled = false;
       return built;
     },
     clear() {
       restore();
       warmed.clear();
+      done = new WeakSet();
       pending = 0;
     },
+  };
+}
+
+/** Detached pieces draw as ordinary meshes with the kit material, without the
+ * skin weights or bone bindings. Stage that variant on the loader's real draw. */
+export function warmDetachedKit(ctx: GameContext): (() => void) | undefined {
+  if (!ctx.world.zoneCull || ctx.boot.deferredMode) return;
+  const roots = new Set<string>();
+  const group = new THREE.Group();
+  const textured = new THREE.BoxGeometry(0, 0, 0);
+  const plain = new THREE.BoxGeometry(0, 0, 0).deleteAttribute('uv');
+  for (const actor of ctx.world.actors) {
+    const view = actor.character;
+    if (!view?.kit || !(view.entry.kitSheds || view.entry.armoured)) continue;
+    const name = actor.characterName();
+    if (roots.has(name)) continue;
+    roots.add(name);
+    const seen = new Set<string>();
+    view.kit.object.traverse(o => {
+      const source = o as THREE.SkinnedMesh;
+      if (!source.isSkinnedMesh) return;
+      const material = source.material;
+      if (Array.isArray(material) || !(material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+      // kit-damage always emits normals. It only emits UVs if authored, and
+      // the presence of that attribute changes Three's shader cache key.
+      const geometry = source.geometry.hasAttribute('uv') ? textured : plain;
+      const key = material.uuid + geometry.uuid;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      group.add(mesh);
+    });
+  }
+  ctx.boot.handle.scene.add(group);
+  return () => {
+    group.removeFromParent();
+    plain.dispose();
+    textured.dispose();
   };
 }

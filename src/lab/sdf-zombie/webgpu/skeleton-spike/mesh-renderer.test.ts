@@ -167,6 +167,25 @@ describe('PRE-WARM (fire-hitch fix): a referenced segment has its batch before a
   const batchMeshes = (r: ReturnType<typeof createSegmentMeshRenderer>) =>
     r.object.children.filter((c): c is BatchMesh => isBatch(c) && c.name === 'skeleton-segments');
 
+  it('warms the split skull and eyes once and retains them while the head is referenced', () => {
+    const cache = new SegmentMeshCache();
+    const renderer = createSegmentMeshRenderer(cache);
+    const owner = { id: 1 };
+    const update = () => renderer.update([[headSrc]], [owner], new Set());
+    renderer.prewarmNext(Infinity, true);
+    update();
+    const warm = renderer.object.children.filter((c): c is BatchMesh => isBatch(c) && c.name.endsWith('-split'));
+    expect(warm.map(m => m.name).sort()).toEqual(['skeleton-fleshy-eyes-split', 'skeleton-segments-split']);
+    expect(warm.every(m => m.visible && instancesOf(m) === 1)).toBe(true);
+    expect(renderer.drawn).toHaveLength(0);
+    for (let i = 0; i < BATCH_IDLE_UPDATES + 10; i++) update();
+    expect(warm.every(m => m.parent === renderer.object && !m.visible && instancesOf(m) === 0)).toBe(true);
+    for (let i = 0; i < BATCH_IDLE_UPDATES + 2; i++) renderer.update([], []);
+    expect(warm.find(m => m.name === 'skeleton-segments-split')!.parent).toBeNull();
+    renderer.dispose();
+    cache.dispose();
+  });
+
   it('one new batch an update, drawn once as a degenerate instance, then idle; nothing counts as drawn', () => {
     const cache = new SegmentMeshCache();
     const renderer = createSegmentMeshRenderer(cache);

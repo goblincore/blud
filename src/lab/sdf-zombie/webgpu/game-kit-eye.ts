@@ -36,6 +36,8 @@ export interface KitEyeLeaf {
   hit(a: ZombieActor, point: Vec3, dir: Vec3): void;
   /** Swing the dangling eyes; snap the dead bodies' ones; forget removed bodies. */
   step(dt: number): void;
+  /** Stage a bounded set of eye, cord and meat materials for the loader draw. */
+  warmStart(): (() => void) | undefined;
   /** Drop everything (a cast rebuild). */
   clear(): void;
   /** Light lists of live kit-eye bodies whose pop materials have not been drawn yet (0 = all warm). */
@@ -241,6 +243,50 @@ export function createKitEye(ctx: GameContext, deps: KitEyeDeps): KitEyeLeaf {
   let warmMeshes: THREE.Mesh[] = [];
   let warmStalk: THREE.BufferGeometry | null = null;
   let pending = 0;
+  function stagePair(spec: KitEyeSpec, pos: Vec3, staged: THREE.Mesh[]): void {
+    warmStalk ??= stalkGeometry();
+    const eye = new THREE.Mesh(eyeGeom(spec), material('eye', pos, spec.iris));
+    const cord = new THREE.Mesh(warmStalk, material('cord', pos, spec.iris));
+    for (const m of [eye, cord]) {
+      m.name = 'kit-eye-warm';
+      m.position.set(0, -1000, 0);
+      m.scale.setScalar(1e-6);   // a point, not 0: the normal matrix inverts the world matrix
+      m.frustumCulled = false;
+      m.castShadow = false; m.receiveShadow = false;
+      addToScene(m);
+      staged.push(m);
+    }
+  }
+  // Crossing a lighting boundary can trigger all three builds together, even off camera. The
+  // real loader draw can cover these shared materials. Limit speculation to two light lists
+  // across the cast. Leave the normal in-play warm intact for late loads and other rooms.
+  function warmStart(): (() => void) | undefined {
+    if (!ctx.world.zoneCull || ctx.boot.deferredMode) return;
+    const staged: THREE.Mesh[] = [];
+    const lists = new Set<THREE.LightsNode>();
+    const cleanup = () => { for (const m of staged) removeFromScene(m); };
+    try {
+      for (const a of ctx.world.actors) {
+        const spec = specOf(a);
+        if (!spec) continue;
+        const [x, y, z] = a.pose().pos;
+        for (const [dx, dz] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]] as const) {
+          const pos: Vec3 = [x + dx, y, z + dz];
+          const list = deps.lightsAt(pos);
+          if (!list || lists.has(list)) continue;
+          lists.add(list);
+          stagePair(spec, pos, staged);
+          const meat = ctx.boot.meatGib?.stageWarmMesh(pos);
+          if (meat) staged.push(meat);
+          if (lists.size === 2) return cleanup;
+        }
+      }
+      return cleanup;
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+  }
   function prewarm(): void {
     for (const m of warmMeshes) removeFromScene(m);
     warmMeshes = [];
@@ -255,24 +301,14 @@ export function createKitEye(ctx: GameContext, deps: KitEyeDeps): KitEyeLeaf {
       if (done) { pending++; continue; }
       warmed.add(key);
       done = true;
-      warmStalk ??= stalkGeometry();
-      const eye = new THREE.Mesh(eyeGeom(spec), material('eye', pos, spec.iris));
-      const cord = new THREE.Mesh(warmStalk, material('cord', pos, spec.iris));
-      for (const m of [eye, cord]) {
-        m.name = 'kit-eye-warm';
-        m.position.set(0, -1000, 0);
-        m.scale.setScalar(1e-6);   // a point, not 0: the normal matrix inverts the world matrix
-        m.frustumCulled = false;
-        m.castShadow = false; m.receiveShadow = false;
-        addToScene(m);
-        warmMeshes.push(m);
-      }
+      stagePair(spec, pos, warmMeshes);
     }
   }
   // The cast standing at creation (boot, behind the loader): its maps now, not in the first frames of play.
   for (const a of ctx.world.actors) { const spec = specOf(a); if (spec) textures(spec.iris); }
 
   return {
+    warmStart,
     get prewarmPending() { return pending; },
     hit(a, point, dir) {
       const spec = specOf(a);

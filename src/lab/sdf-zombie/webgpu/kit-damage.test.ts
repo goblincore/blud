@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { createKitDamage } from './kit-damage';
 import type { DebrisSeat } from '../debris-ground';
@@ -12,7 +12,7 @@ import { worldHitToWound } from '../damage';
 import { rotateYaw } from '../gait';
 import { translateBody } from '../translate';
 
-function fixture(material = 'plate', armour = true) {
+function fixture(material = 'plate', armour = true, prepare?: (geometry: THREE.BufferGeometry) => void) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([
     -.19, 1.33, 0, -.09, 1.33, 0, -.09, 1.43, 0, -.19, 1.43, 0,
@@ -22,6 +22,7 @@ function fixture(material = 'plate', armour = true) {
   geometry.computeVertexNormals();
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({length: 8}, (_,i)=>[i<4?0:1,0,0,0]).flat(), 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({length: 8}, ()=>[1,0,0,0]).flat(), 4));
+  prepare?.(geometry);
   const l = new THREE.Bone(); l.name='upperarml';
   const r = new THREE.Bone(); r.name='upperarmr';
   const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial({name:material}));
@@ -33,6 +34,61 @@ function fixture(material = 'plate', armour = true) {
 const body = () => buildBody(compileBlob(parseBlob(source)));
 
 describe('damaged kit pieces', () => {
+  it('skins shared vertices once, keeping distinct UVs at the same position and the original triangle order', () => {
+    const { mesh, damage } = fixture('plate', true, geometry => {
+      // Vertex 4 is a UV seam copy of 0. Only vertex 2 is shared by the two faces.
+      geometry.getAttribute('position').setXYZ(4, -.19, 1.33, 0);
+      geometry.getAttribute('skinIndex').setX(4, 0);
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
+        0,0, .5,0, .5,1, 0,1, 1,0, 0,0, 0,0, 0,0,
+      ], 2));
+      geometry.setIndex([0, 1, 2, 4, 2, 3, 5, 6, 7]);
+    });
+    const skin = vi.spyOn(mesh, 'applyBoneTransform');
+    damage.update(severLimb(body(), 'armL').body, [], 0, 0);
+    expect(skin).toHaveBeenCalledTimes(10); // five positions and five normal offsets
+    const g = (damage.debris.children[0] as THREE.Mesh).geometry;
+    expect(Array.from(g.index!.array)).toEqual([0, 1, 2, 3, 2, 4]);
+    expect(Array.from(g.getAttribute('uv').array)).toEqual([0,0, .5,0, .5,1, 1,0, 0,1]);
+    expect(Array.from(mesh.geometry.index!.array)).toEqual([5, 6, 7]);
+    damage.reset();
+    expect(Array.from(mesh.geometry.index!.array)).toEqual([0, 1, 2, 4, 2, 3, 5, 6, 7]);
+    damage.dispose();
+  });
+
+  it('keeps per-face normals on an island without authored normals', () => {
+    const { damage } = fixture('plate', true, geometry => {
+      geometry.deleteAttribute('normal');
+      geometry.getAttribute('position').setZ(3, .1);
+    });
+    damage.update(severLimb(body(), 'armL').body, [], 0, 0);
+    const g = (damage.debris.children[0] as THREE.Mesh).geometry;
+    expect(g.index).toBeNull();
+    const normal = g.getAttribute('normal');
+    expect(normal.count).toBe(6);
+    expect(normal.getZ(0)).toBeCloseTo(1);
+    expect(normal.getZ(3)).toBeLessThan(.9);
+    damage.dispose();
+  });
+
+  it('shares bounds across impacts only for the current pose', () => {
+    const { mesh, l, damage } = fixture();
+    const b = body();
+    const index = b.prims.findIndex(p => p.limb === 'armL' && p.op !== 'sub');
+    const wound = worldHitToWound([b.prims[index]!], [-.14, 1.38, .01], .055, 'pellet');
+    const hit = (eventId:number) => ({ ...wound, primIdx:index, eventId });
+    const skin = vi.spyOn(mesh, 'applyBoneTransform');
+    l.position.x = 1;
+    l.updateMatrixWorld(true);
+    expect(damage.update(b, [hit(1), hit(2), hit(3)], 0, 0)).toEqual([]);
+    expect(skin).toHaveBeenCalledTimes(4);
+    l.position.x = 0;
+    l.updateMatrixWorld(true);
+    expect(damage.update(b, [hit(4)], 0, 0).map(e => e.kind)).toEqual(['armor-hit']);
+    expect(skin).toHaveBeenCalledTimes(8);
+    damage.dispose();
+  });
+
   it('restores a woundless gibbed kit when a healthy body respawns', () => {
     const {mesh,damage}=fixture();
     const healthy=body();

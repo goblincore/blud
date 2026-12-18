@@ -1,0 +1,656 @@
+{
+  "kitBefore1": {
+    "ready": 13659.4,
+    "crowd": 35724.7,
+    "loaderDraw": 3966.5,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 22.79,
+      "medianWall": 22.4,
+      "p95Wall": 31.3,
+      "over50": 5,
+      "meanTick": 4.26
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 23.9,
+        "tick": 34.4,
+        "draw": 12,
+        "wall": 65.7,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.8
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 11.9,
+        "tick": 18.9,
+        "draw": 9.3,
+        "wall": 39.6,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 11.9,
+        "tick": 18.6,
+        "draw": 21.4,
+        "wall": 55.5,
+        "drops": 5,
+        "corners": 23448,
+        "builds": [
+          [
+            "Detached_pelvis",
+            11.8
+          ]
+        ]
+      },
+      "568": {
+        "kitPose": 50.2,
+        "tick": 56.9,
+        "draw": 21.1,
+        "wall": 96.7,
+        "drops": 9,
+        "corners": 129102,
+        "builds": [
+          [
+            "Detached_foreArml",
+            10.7
+          ]
+        ]
+      },
+      "754": {
+        "kitPose": 0.7,
+        "tick": 4.9,
+        "draw": 21.5,
+        "wall": 551,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "Detached_upperarml",
+            12.1
+          ],
+          [
+            "",
+            0.8
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 35.6,
+        "tick": 42.2,
+        "draw": 11.9,
+        "wall": 68.1,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitBefore2": {
+    "ready": 8108.4,
+    "crowd": 8973.8,
+    "loaderDraw": 3782.9,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 22.6,
+      "medianWall": 22.3,
+      "p95Wall": 33.6,
+      "over50": 3,
+      "meanTick": 4.3
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 24.5,
+        "tick": 34.9,
+        "draw": 12.4,
+        "wall": 53.5,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.9
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 11.8,
+        "tick": 18.9,
+        "draw": 8.7,
+        "wall": 40.6,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 10.8,
+        "tick": 16.7,
+        "draw": 19.9,
+        "wall": 43.4,
+        "drops": 5,
+        "corners": 23448,
+        "builds": [
+          [
+            "Detached_pelvis",
+            11.5
+          ]
+        ]
+      },
+      "568": {
+        "kitPose": 50.7,
+        "tick": 56.8,
+        "draw": 24.9,
+        "wall": 105.7,
+        "drops": 9,
+        "corners": 129102,
+        "builds": [
+          [
+            "Detached_foreArml",
+            12.4
+          ]
+        ]
+      },
+      "754": {
+        "kitPose": 0.6,
+        "tick": 4.5,
+        "draw": 21.1,
+        "wall": 48.8,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "Detached_upperarml",
+            11.2
+          ],
+          [
+            "",
+            0.9
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 37.4,
+        "tick": 43.9,
+        "draw": 11.8,
+        "wall": 70.3,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitAfter1": {
+    "ready": 8275.7,
+    "crowd": 9095.9,
+    "loaderDraw": 3894.2,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 22.3,
+      "medianWall": 21.5,
+      "p95Wall": 33.6,
+      "over50": 2,
+      "meanTick": 4.22
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 1.9,
+        "tick": 11.4,
+        "draw": 10.3,
+        "wall": 30.5,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.7
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 0.9,
+        "tick": 7.6,
+        "draw": 9.4,
+        "wall": 30.7,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 2.7,
+        "tick": 8.5,
+        "draw": 19,
+        "wall": 41.5,
+        "drops": 5,
+        "corners": 23448,
+        "builds": [
+          [
+            "Detached_pelvis",
+            11
+          ]
+        ]
+      },
+      "568": {
+        "kitPose": 8.3,
+        "tick": 14.8,
+        "draw": 21.5,
+        "wall": 52.5,
+        "drops": 9,
+        "corners": 129102,
+        "builds": [
+          [
+            "Detached_foreArml",
+            11
+          ]
+        ]
+      },
+      "754": {
+        "kitPose": 0,
+        "tick": 5.1,
+        "draw": 23,
+        "wall": 55.2,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "Detached_upperarml",
+            12.7
+          ],
+          [
+            "",
+            0.9
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 6.1,
+        "tick": 12.4,
+        "draw": 11.6,
+        "wall": 35,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitAfter2": {
+    "ready": 7930,
+    "crowd": 8771.2,
+    "loaderDraw": 3979,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 22.19,
+      "medianWall": 22.1,
+      "p95Wall": 32.2,
+      "over50": 2,
+      "meanTick": 4.15
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 1.9,
+        "tick": 11.5,
+        "draw": 10.4,
+        "wall": 38,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.7
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 0.8,
+        "tick": 7.6,
+        "draw": 9.2,
+        "wall": 24.9,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 2.7,
+        "tick": 8.2,
+        "draw": 19.4,
+        "wall": 41.2,
+        "drops": 5,
+        "corners": 23448,
+        "builds": [
+          [
+            "Detached_pelvis",
+            11
+          ]
+        ]
+      },
+      "568": {
+        "kitPose": 8.1,
+        "tick": 14.6,
+        "draw": 20.7,
+        "wall": 52.3,
+        "drops": 9,
+        "corners": 129102,
+        "builds": [
+          [
+            "Detached_foreArml",
+            11.3
+          ]
+        ]
+      },
+      "754": {
+        "kitPose": 0,
+        "tick": 4.5,
+        "draw": 20.2,
+        "wall": 53.8,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "Detached_upperarml",
+            11.3
+          ],
+          [
+            "",
+            0.8
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 5.8,
+        "tick": 12.2,
+        "draw": 10.9,
+        "wall": 38.7,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitWarm1": {
+    "ready": 8445.2,
+    "crowd": 9321.9,
+    "loaderDraw": 4411.4,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 23.08,
+      "medianWall": 22.7,
+      "p95Wall": 34.1,
+      "over50": 1,
+      "meanTick": 4.42
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 1.9,
+        "tick": 11.9,
+        "draw": 10.4,
+        "wall": 32.4,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.7
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 0.9,
+        "tick": 8,
+        "draw": 8.7,
+        "wall": 33.4,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 2.9,
+        "tick": 9.2,
+        "draw": 21,
+        "wall": 44.9,
+        "drops": 5,
+        "corners": 23448,
+        "builds": [
+          [
+            "Detached_pelvis",
+            11.8
+          ]
+        ]
+      },
+      "568": {
+        "kitPose": 8.3,
+        "tick": 14.4,
+        "draw": 20.5,
+        "wall": 51.5,
+        "drops": 9,
+        "corners": 129102,
+        "builds": [
+          [
+            "Detached_foreArml",
+            10.7
+          ]
+        ]
+      },
+      "754": {
+        "kitPose": 0,
+        "tick": 4.4,
+        "draw": 8.6,
+        "wall": 27.5,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "",
+            0.8
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 6.9,
+        "tick": 14.8,
+        "draw": 13.7,
+        "wall": 42.9,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitWarm2": {
+    "ready": 7788.9,
+    "crowd": 8656.9,
+    "loaderDraw": 3902.4,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 22.1,
+      "medianWall": 21.6,
+      "p95Wall": 33.6,
+      "over50": 0,
+      "meanTick": 4.17
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 1.9,
+        "tick": 11.5,
+        "draw": 10.3,
+        "wall": 26.2,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.7
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 0.8,
+        "tick": 7.6,
+        "draw": 9.3,
+        "wall": 27.1,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 2.7,
+        "tick": 8.3,
+        "draw": 7.4,
+        "wall": 25.7,
+        "drops": 5,
+        "corners": 23448,
+        "builds": []
+      },
+      "568": {
+        "kitPose": 8.1,
+        "tick": 15.1,
+        "draw": 8.8,
+        "wall": 38.8,
+        "drops": 9,
+        "corners": 129102,
+        "builds": []
+      },
+      "754": {
+        "kitPose": 0,
+        "tick": 4.3,
+        "draw": 8.8,
+        "wall": 22,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "",
+            1
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 5.8,
+        "tick": 12.5,
+        "draw": 11.4,
+        "wall": 42,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  },
+  "kitWarm3": {
+    "ready": 7772.1,
+    "crowd": 8611.3,
+    "loaderDraw": 3894.2,
+    "frames": 1786,
+    "firstDivergence": 189,
+    "eventMisses": 2,
+    "hashMismatches": 0,
+    "dropMismatches": 0,
+    "pieces": 31,
+    "combat": {
+      "meanWall": 25.54,
+      "medianWall": 23.6,
+      "p95Wall": 41,
+      "over50": 9,
+      "meanTick": 5.13
+    },
+    "ticks": {
+      "192": {
+        "kitPose": 1.8,
+        "tick": 11.4,
+        "draw": 10.4,
+        "wall": 28.2,
+        "drops": 0,
+        "corners": 0,
+        "builds": [
+          [
+            "impact-mist-back",
+            0.8
+          ]
+        ]
+      },
+      "265": {
+        "kitPose": 1,
+        "tick": 8.8,
+        "draw": 10.8,
+        "wall": 32.8,
+        "drops": 0,
+        "corners": 0,
+        "builds": []
+      },
+      "444": {
+        "kitPose": 2.8,
+        "tick": 9.2,
+        "draw": 9.4,
+        "wall": 47.5,
+        "drops": 5,
+        "corners": 23448,
+        "builds": []
+      },
+      "568": {
+        "kitPose": 8,
+        "tick": 15.2,
+        "draw": 9,
+        "wall": 44.4,
+        "drops": 9,
+        "corners": 129102,
+        "builds": []
+      },
+      "754": {
+        "kitPose": 0,
+        "tick": 4.2,
+        "draw": 9.1,
+        "wall": 19.6,
+        "drops": 1,
+        "corners": 264,
+        "builds": [
+          [
+            "",
+            0.8
+          ]
+        ]
+      },
+      "1731": {
+        "kitPose": 8.4,
+        "tick": 17.6,
+        "draw": 16.9,
+        "wall": 47.9,
+        "drops": 14,
+        "corners": 77778,
+        "builds": []
+      }
+    }
+  }
+}
