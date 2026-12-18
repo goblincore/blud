@@ -389,16 +389,21 @@ function marchCull(ctx: GameContext, view: THREE.PerspectiveCamera, lastSeen: Ma
  *  in this frame's march set OR the tick's visual set (the padded cone, last frame's visible, the
  *  bodies within 3 m — all in sight), so the kit never leaves before the flesh does. A released prop
  *  lies on its own and stays shown. Sector levels only (ctx.world.sightOccluder set): room levels are
- *  untouched. */
+ *  unchanged for kits. Both paths settle any deferred poses before drawing. */
 const kitDrawn = new Set<ZombieActor>();
 export function syncKitVisibility(ctx: GameContext): void {
-  if (!ctx.world.sightOccluder) return;
-  kitDrawn.clear();
-  for (const a of ctx.render.drawnActors) kitDrawn.add(a);
+  const sector = !!ctx.world.sightOccluder;
+  let hiddenWarm: THREE.Object3D | null = null;
+  if (!sector && (ctx.world.level.def?.sectors || ctx.boot.deferredApi)) return;
+  if (sector) {
+    kitDrawn.clear();
+    for (const a of ctx.render.drawnActors) kitDrawn.add(a);
+  }
   let now = NaN;
-  for (const a of ctx.world.actors) {
+  // Room kits keep their own visibility. Only visit the actual march set.
+  for (const a of sector ? ctx.world.actors : ctx.render.drawnActors) {
     const visual = ctx.render.drawnVisual.has(a);
-    if (kitDrawn.has(a)) {
+    if (!sector || kitDrawn.has(a)) {
       // The tick skipped the view upload of a body outside its visual set (game-tick VIEW SYNC): one the
       // march draws anyway is uploaded now, before the draw reads it. Back off again next tick if still out.
       a.setViewSync(true);
@@ -411,6 +416,7 @@ export function syncKitVisibility(ctx: GameContext): void {
         if (skull) a.view.setHeadShape(skull.centre, skull.axes);
       }
     }
+    if (!sector) continue;
     const ch = a.character;
     if (!ch) continue;
     const on = visual || kitDrawn.has(a);
@@ -419,11 +425,13 @@ export function syncKitVisibility(ctx: GameContext): void {
     // (game-seams-capture-views.ts): "out of the player's sight" can be in the capture camera's, where a forced kit
     // stood in the open without its body (E1M1 frame 15, a shifted view). Its build waits for a player-view frame.
     const warm = ctx.render.simCamera ? null : ctx.boot.kitPrewarm?.forcedRoot ?? null;
+    if (!on && warm && (ch.kit?.object === warm || (ch.prop?.object === warm && !ch.prop.released))) hiddenWarm = warm;
     if (ch.kit) { ch.kit.object.visible = on || ch.kit.object === warm; guardHiddenMatrices(ctx, ch.kit.object); }
     if (ch.prop) guardHiddenMatrices(ctx, ch.prop.object);
     if (ch.prop && !ch.prop.released) ch.prop.object.visible = on || ch.prop.object === warm;
     else if (ch.prop) ch.prop.object.visible = true;
   }
+  if (sector) ctx.boot.kitPrewarm?.limitHiddenRoot(hiddenWarm);
 }
 
 let warnedScaleDropsUpscale = false;
@@ -435,7 +443,7 @@ export function applySdfScale(ctx: GameContext, v: number) {
   // native first. Setting 0.5 again does NOT re-enable it — U key / setUpscale does.
   const layer = ctx.render.sdfLayer;
   const stageOn = layer.upscaleStage !== null;
-  const stacked = stageOn && layer.temporalAccum.on && layer.checkerAccum;
+  const stacked = stageOn && layer.temporalAccum.on && layer.checkerAccum && !layer.fullGridChecker;
   const r = resolveScaleWithUpscaler(v, stageOn, stacked);
   if (r.upscaler === 'native') {
     if (!warnedScaleDropsUpscale) {
@@ -513,7 +521,7 @@ function applyUpscaleAbModeWarmed(
     // STACK (ACCUM-UPSCALE-STACK-PLAN.md): with checker accumulation on, the stage's input is the
     // rebuilt 2x-march grid, so the march runs at HALF the stage's input scale.
     const acc = ctx.render.sdfLayer.temporalAccum;
-    const stacked = acc.on && ctx.render.sdfLayer.checkerAccum;
+    const stacked = acc.on && ctx.render.sdfLayer.checkerAccum && !ctx.render.sdfLayer.fullGridChecker;
     scaleTo(upscaleMarchScale(stacked));
     info = mode === 'nearest'
       ? ctx.render.sdfLayer.setUpscale({ model: 'zero', layout: c.layout, inputs: 'rgb', seed: 1 })

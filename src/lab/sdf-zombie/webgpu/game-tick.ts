@@ -35,6 +35,7 @@ import { easeAimToCentre } from './aim-style';
 import { approachAngle, approachBob, approachStrafe, bobPose, pivotOffset, shotAim, strafeSpeed01, turnFromAim, viewmodelFrustum, weaponAngles, weaponSlide } from './free-aim';
 import { segmentHitsBox, type ZombieActor } from './game-actor';
 import { stepGutRopes } from './game-bleed';
+import { stepBloodMixMarks } from './game-blood-mix';
 import { drainGunGore, gunGore } from './game-gore-spread';
 import { cancelChunkBake, finishChunkBake } from './game-chunk-bake';
 import { gibBakedPiece, gibChunkMeat } from './game-chunk-pieces';
@@ -459,13 +460,12 @@ export function tick(ctx: GameContext, dt: number) {
 
     const bodyTiming = ctx.telemetry.telemetry.begin();
     ctx.world.soldierCorpses?.update(ctx.world.actors,dt,demoAsyncGate(ctx));
-    // VIEW SYNC (sector levels): a CROWD-ATTACHED body outside the visual set steps, poses and thinks but
-    // skips its GPU view upload; the draw catches up any body the march cull then keeps (syncKitVisibility)
-    // before the crowd's visible set or the fallback proxies (shown = the march set) can read it. A
-    // per-body view (?crowd=0, an unattached actor) is marched by its own `.visible`, which the cull does
-    // not drive, so it always uploads. Room levels: every view uploads every frame, as before.
-    // catchUp false: a body coming back in is uploaded by its own step() just below, once.
-    const viewCull = !!ctx.world.sightOccluder;
+    // The visual set includes the previous march set plus a padded cone.
+    // It predicts the next draw, but the draw makes the final decision and
+    // catches up any newly visible actor before its crowd atlas is consumed.
+    // Per-body proxies and the deferred router can draw independently.
+    const sector = !!ctx.world.sightOccluder;
+    const room = !ctx.world.level.def?.sectors && !ctx.boot.deferredApi;
     // UPDATE LOD (sector levels, game-zone-cull.ts / actor-lod.ts): a body the player cannot see and that is not
     // engaged steps at a quarter rate with its time accumulated (alert, far) or not at all (idle); everything else,
     // and every body with ?cull=0 or on a room level, steps with `dt` as before.
@@ -476,7 +476,12 @@ export function tick(ctx: GameContext, dt: number) {
     for (const a of ctx.world.actors) {
       const adt = lodDt.get(a) ?? dt;
       if (adt <= 0) continue;
-      if (viewCull) a.setViewSync(!a.crowd || ctx.render.drawnVisual.has(a), false);
+      if (sector || room) {
+        // An open skull's rendered split is also queried by projectile hits.
+        const eager = !a.crowd || ctx.render.drawnVisual.has(a)
+          || (room && (!ctx.render.actorCullEnabled || !!a.posed().split || !!a.view.splitDrawn));
+        a.setViewSync(eager, false);
+      }
       a.step(adt);
     }
     // A thrown corpse knocks the standing body it struck (game-actor.ts BODY_KNOCK).
@@ -1465,12 +1470,13 @@ export function tick(ctx: GameContext, dt: number) {
     stepMeshGibs(ctx, cdt);
     ctx.gibs.kitRemains.step(cdt, ctx.gibs.kitRemains.moving ? kitRemainsGround(ctx) : null);
     ctx.boot.kitEye?.step(cdt);
-    ctx.boot.meatGib?.prewarm();
-    // Kit meshes, then level meshes (game-level-prewarm.ts): never two first builds in one frame.
-    const kitBuilt = ctx.boot.kitPrewarm?.step() ?? false;
+    // A new sector meat material costs a build too. Still restore last step's forced meshes.
+    const meatBuilt = ctx.boot.meatGib?.prewarm();
+    const kitBuilt = ctx.boot.kitPrewarm?.step(!meatBuilt);
+    const busy = meatBuilt || kitBuilt;
     // The pellet tracers' pipelines (game-weapon-rig.ts prewarmTracer), on a step the kit warm built nothing.
-    const tracerBuilt = !kitBuilt && shotFixEnabled() && prewarmTracer(ctx);
-    ctx.boot.levelPrewarm?.step(!kitBuilt && !tracerBuilt);
+    const tracerBuilt = !busy && shotFixEnabled() && prewarmTracer(ctx);
+    ctx.boot.levelPrewarm?.step(!busy && !tracerBuilt);
     // SPRITE PIECES, on the same clock and in the same block as the marched
     // ones — deliberately, because they are the same physics: `stepSpritePieces`
     // calls the same `stepChunk` with the same `chunkCollidersAt`, so a sprite
@@ -1567,6 +1573,9 @@ export function tick(ctx: GameContext, dt: number) {
     // The optional impact crown advances even with bleed off, so an event
     // already in flight finishes instead of freezing mid-burst.
     ctx.panels.impactSplashLayer?.step(cdt);
+    // BLOOD MIX (opt-in): the baked burst's pieces land as stains or splats, on the same game clock. Nothing
+    // is pending with the switch off.
+    if (ctx.panels.bloodMixPending.length > 0) stepBloodMixMarks(ctx, cdt);
   }
 
   // Melee hit feedback: the shake offsets the eye (and so the look target,

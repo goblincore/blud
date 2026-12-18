@@ -21,7 +21,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const VITE = Number(process.argv[2] ?? 5397);
 const CDP = Number(process.argv[3] ?? 9397);
 const OUT = process.argv[4] ?? '.lab-tmp/neural/netset';
-const QUERY = 'frozen=1&vhs=off&upscale=0&fleshnet=1';
+// DISTILL=1 uses the game's T16 input grid, the current teacher and a small fixed split.
+const distill = process.env.DISTILL === '1';
+const QUERY = distill ? 'frozen=1&seed=12345&fleshnet=1' : 'frozen=1&vhs=off&upscale=0&fleshnet=1';
 // [seed, shots, spread across the chest in metres]
 const WOUNDS = [[977, 26, 0.36], [11, 10, 0.34], [23, 18, 0.4], [37, 34, 0.38], [41, 6, 0.3], [53, 22, 0.26], [67, 14, 0.42], [79, 30, 0.32]];
 // [orbit round the body in degrees, distance in metres, pitch in radians]
@@ -29,16 +31,18 @@ const CAMS = [[0, 1.0, -0.2], [-30, 1.0, -0.2], [30, 1.05, -0.22], [-15, 0.8, -0
   [-45, 1.2, -0.15], [45, 1.15, -0.18], [0, 1.45, -0.1], [-8, 0.9, -0.05], [22, 1.3, -0.25], [-22, 0.72, -0.42]];
 // NET_PARITY=1 adds the network's own answers and the light it was run for (modes 47 to 49), for check_net.py.
 const MODES = [['f0', 40], ['f1', 41], ['f2', 42], ['f3', 43], ['nb', 44], ['nc', 45], ['old', 46], ['beauty', 0],
-  ...(process.env.NET_PARITY ? [['key', 47], ['ambnet', 48], ['ldir', 49]] : [])];
+  ...(distill || process.env.NET_PARITY ? [['key', 47], ['ambnet', 48], ['ldir', 49]] : [])];
 const only = process.env.SET_ONLY === undefined ? null : Number(process.env.SET_ONLY);
-const nCams = Number(process.env.SET_CAMS ?? CAMS.length);
+const nCams = distill ? 8 : Number(process.env.SET_CAMS ?? CAMS.length);
 
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: 1280, height: 800 });
 for (let w = 0; w < WOUNDS.length; w++) {
+  if (distill && ![0, 1, 3, 7].includes(w)) continue;
   if (only !== null && w !== only) continue;
   const [seed, shots, spread] = WOUNDS[w];
   await bootCloseupPage({ send, evaluate, url: `http://localhost:${VITE}/sdf-game.html?${QUERY}` });
   await waitForLoader(evaluate, { fail: failHard });
+  if (distill) await evaluate('__sdfGame.setLoopRunning(false)');
   let crowd = 'pending';
   for (let i = 0; i < 1200 && crowd !== 'ready' && crowd !== 'failed'; i++) {
     crowd = await evaluate('__sdfGame.warmBackground().crowd');

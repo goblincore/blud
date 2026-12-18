@@ -13,7 +13,7 @@ export const CLOTH_FOLD_TILT = 0.5;
 import { NG_REASON_SPLIT } from '../../../../normal-gradient-reference';
 import { SPLIT_ABL, ablWgsl } from '../../../../split-ablate';
 import { WOUND_VOL } from '../../../wound-volume-flag';
-import { NORMAL_LOOSE } from '../../../normal-loose-flag';
+import { NG_FAST, NORMAL_LOOSE } from '../../../normal-loose-flag';
 import { NG_WOUND_ANALYTIC, NG_WOUND_DIFF, NG_WOUND_RIM, NG_WOUND_TAP_RULE } from '../../../normal-wound-flag';
 import { afterHitStop } from '../../../after-hit-flag';
 import { SAW_WALLS, WALL_SHADE_MODE } from '../../../saw-walls';
@@ -74,9 +74,11 @@ export const SHADING_NORMAL_BLOCK = /* wgsl */ `  // Silhouette noise into the n
     ngReason = gNgReason;
     ngScalar = ng.x;${NORMAL_LOOSE ? '\n    ngRan = true;\n    ngLooseG = ng.yzw;\n    if ((gNgDebugMask & 8u) == 0u) { ngLooseG = ngLooseG + ngDetail(p, data, gNgOwner, noiseShift, noiseAmplitude); }' : ''}
     if (ngReason == 0) {
-      var candidate = ng.yzw;
+${NG_FAST && NORMAL_LOOSE ? `      // Same owner, amplitude and debug mask as the fallback above.
+      let candidate = ngLooseG;
+      ng0 = ng.yzw;` : `      var candidate = ng.yzw;
       ng0 = ng.yzw;
-      if ((gNgDebugMask & 8u) == 0u) { candidate = candidate + ngDetail(p, data, gNgOwner, noiseShift, noiseAmplitude); }
+      if ((gNgDebugMask & 8u) == 0u) { candidate = candidate + ngDetail(p, data, gNgOwner, noiseShift, noiseAmplitude); }`}
       let magnitude2 = dot(candidate, candidate);
       // Comparisons reject NaN and infinity as well as a collapsed gradient.
       ngValid = magnitude2 > 1e-12 && magnitude2 < 1e12;

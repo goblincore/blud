@@ -14,6 +14,13 @@
 //
 // Off, no node of the compute path is created: every wgslFn consumes a global three node id, and
 // those ids name the buffers of every program built later, so the shipped shader text stays byte-identical.
+import { NORMAL_LOOSE } from './normal-loose-flag';
+import { NG_WOUND_COMPLETE, NG_WOUND_DIFF, NG_WOUND_RIM } from './normal-wound-flag';
+import { LIVE_WOUNDED_LEAN, WOUNDED_LEAN } from './wound-work.wgsl';
+import { TILE_REF } from './tile-ref-flag';
+import { SHADE_BOUND } from './shade-bound-flag';
+import { instrumentSampling, SAMPLING_PROBE } from './sampling-probe.wgsl';
+
 export const MARCH_COMPUTE: boolean = (() => {
   try {
     const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
@@ -34,7 +41,7 @@ export function marchBodyForCompute(entry: string): string {
   if (n < 1) throw new Error('march compute: the march entry holds no discard-and-return');
   const out = entry.split(from).join('gCmpDiscard = 1.0; return vec4<f32>(0.0, 0.0, 0.0, 0.0);');
   if (/\bdiscard\s*;/.test(out.replace(/\/\/[^\n]*/g, ''))) throw new Error('march compute: a discard without its return is left in the march entry');
-  return out;
+  return SAMPLING_PROBE ? instrumentSampling(out) : out;
 }
 
 /** The flag's declaration and its read. `dep` is the march result: taking it orders the read after the march. */
@@ -44,3 +51,10 @@ fn readMarchDiscard(dep: vec4<f32>) -> f32 {
 }
 var<private> gCmpDiscard: f32 = 0.0;
 `;
+
+// Split only the ordinary forward compute entry. The sampling probe and
+// optional post-hit bound each carry additional private state across hits.
+const splitMode = new URLSearchParams(globalThis.location?.search).get('splitmarch');
+const gameDefault = LIVE_WOUNDED_LEAN && splitMode === null;
+export const SPLIT_MARCH = MARCH_COMPUTE && TILE_REF && WOUNDED_LEAN && !SAMPLING_PROBE && !SHADE_BOUND &&
+  (gameDefault || splitMode === 'scan') && NORMAL_LOOSE && NG_WOUND_COMPLETE && !NG_WOUND_RIM && !NG_WOUND_DIFF;

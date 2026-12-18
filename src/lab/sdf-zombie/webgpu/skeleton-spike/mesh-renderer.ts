@@ -96,7 +96,7 @@ import { PLAIN_SKULL_CHARACTERS, sculptPaintOf } from './sculpt-variant';
 import { isSoldierHead } from './mesh-skull-2';
 import type { FittedSkull } from './anatomical-skull';
 import type { Vec3 } from '../../types';
-import { HEAD_SPLIT, skullPieceAngle, skullPieces, skullSplitOf, type SkullFollow, type SkullSplit, type SplitWarp } from '../../head-split';
+import { HEAD_SPLIT, splitsHead, skullPieceAngle, skullPieces, skullSplitOf, type SkullFollow, type SkullSplit, type SplitWarp } from '../../head-split';
 import {
   MESH_ORGAN_DETAIL_WGSL, MESH_ORGAN_HEIGHT_WGSL, MESH_ORGAN_SHADE_WGSL, MESH_ORGAN_SURFACE_WGSL, MESH_ORGAN_WET_WGSL,
   ORGAN_LOOKS, ORGAN_LOOK_DEFAULT, type OrganLook, type OrganLookName,
@@ -303,8 +303,8 @@ export interface SegmentMeshRenderer {
   /** How many instanced draws this update issued (one per segment geometry in use, plus eyes). */
   readonly draws: number;
   /** PRE-WARM (PREWARM_PER_UPDATE): the next update makes, and draws once degenerate, up to `n` (default all) batches
-   *  for referenced geometries that have none yet, instead of PREWARM_PER_UPDATE. The boot warm-up's real frame. */
-  prewarmNext(n?: number): void;
+   *  for referenced geometries that have none yet, instead of PREWARM_PER_UPDATE. The boot frame can also request the split skull and eye variants. */
+  prewarmNext(n?: number, splits?: boolean): void;
   /** Referenced geometries still waiting for their pre-warm batch (0 = every one is built). */
   readonly prewarmPending: number;
   /** Remove every actor slot while keeping material/uniforms reusable. */
@@ -655,7 +655,7 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
   // (instancedShareOf the segment's: the same vertex buffers) with the instance matrix as a named attribute, not an
   // InstancedMesh, which three keys by uuid: every batch of a material shares one node build and pipeline. `count` is
   // the batch's instances this update; the draw's is its geometry's `instanceCount` (the mesh's own stays 1).
-  interface Batch { mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; count: number; eye: boolean; organ: boolean; split: boolean; idle: number; owners: unknown[]; warm?: boolean }
+  interface Batch { mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; count: number; eye: boolean; organ: boolean; split: boolean; idle: number; owners: unknown[]; warm?: boolean; warmBase?: THREE.BufferGeometry }
   /** The batch's instance-matrix rows (segment-instance.ts), at least `cap` of them. */
   const rowsOf = (b: Batch, cap = 0) => ensureSegmentMatrices(b.mesh.geometry, cap);
   /** Take a batch out of the scene. Its draw geometry is this renderer's own (a closed batch's instancedShareOf, a
@@ -670,7 +670,7 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
   };
   const batches = new Map<THREE.BufferGeometry, Batch>();
   const referenced = new Map<THREE.BufferGeometry, boolean>();
-  let warmBudget = PREWARM_PER_UPDATE, pending = 0;
+  let warmBudget = PREWARM_PER_UPDATE, pending = 0, warmSplits = false;
   // The split copies' geometry for a segment (or the eye) geometry: the SAME vertex attributes and index (shared
   // objects, so one set of GPU buffers), and instance attributes of its own. The batch map is keyed by the geometry a
   // batch draws, so a closed batch and its split twin never share instance data.
@@ -1274,6 +1274,13 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
           const baked = cache.get(s);
           prepareGeometry(baked.geometry, s);
           referenced.set(baked.geometry, s.kind === 'organ');
+          if (warmSplits && s.segment === 'head' && splitsHead(s.character)) {
+            const skull = batchFor(splitGeometryOf(baked.geometry), false, true);
+            skull.warm = true;
+            // Only a boot-warmed twin stays as long as its unsplit source.
+            skull.warmBase = baked.geometry;
+            batchFor(splitGeometryOf(eyeGeometry), true, true).warm = true;
+          }
           if (slot!.keys[si] !== baked.key) {
             // Revision swap (anatomy/sever re-derive): the eye seats come from the new source.
             slot!.keys[si] = baked.key;
@@ -1346,6 +1353,7 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
       slots.length = entries.length;
       // PRE-WARM: a batch for each referenced geometry that has none (within this update's budget), drawn below as
       // one degenerate instance so three builds its nodes and pipeline now and not on the first hit that exposes it.
+      warmSplits = false;
       let budget = warmBudget;
       warmBudget = PREWARM_PER_UPDATE;
       pending = 0;
@@ -1373,7 +1381,7 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
         // drops its batch after a while; the cache owns the geometry itself. One a source still references stays,
         // drawn or not: dropping it would rebuild its nodes and pipeline on its next draw (PREWARM_PER_UPDATE).
         else if (!b.eye) {
-          b.idle = referenced.has(geo) ? 0 : b.idle + 1;
+          b.idle = referenced.has(b.warmBase ?? geo) ? 0 : b.idle + 1;
           if (b.idle > BATCH_IDLE_UPDATES) dropBatch(geo, b);
         }
         b.warm = false;
@@ -1449,7 +1457,7 @@ export function createSegmentMeshRenderer(cache: SegmentMeshCache, layer = 0, li
     show,
     get drawn() { return drawn; },
     get draws() { let n = 0; for (const b of batches.values()) if (b.count > 0) n++; return n; },
-    prewarmNext(n = Infinity) { warmBudget = Math.max(0, n); },
+    prewarmNext(n = Infinity, splits = false) { warmBudget = Math.max(0, n); warmSplits = splits; },
     get prewarmPending() { return pending; },
     clear,
     dispose() {

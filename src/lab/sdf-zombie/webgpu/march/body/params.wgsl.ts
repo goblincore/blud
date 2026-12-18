@@ -4,6 +4,8 @@
 // MOVE-ONLY: the WGSL text below is byte-identical to the original
 // file; see docs/dev-notes/2026-09-18-march-split/.
 
+import { WOUNDED_LEAN_PARAM } from '../wound-work.wgsl';
+import { FLESH_MODE_PARAM } from '../flesh-net-flag';
 
 // Entry point. Returns rgb plus the hit distance in w, so the depth node can
 // reconstruct the hit point without marching a second time.
@@ -174,7 +176,7 @@ export const MARCH_BODY_PARAMS = /* wgsl */ `(
   wallNegZ: vec3<f32>,
   wallPosZ: vec3<f32>,
   aaCfg: vec4<f32>,
-  debugCfg: vec2<f32>,
+  debugCfg: vec2<f32>,${FLESH_MODE_PARAM}${WOUNDED_LEAN_PARAM}
   tileHdr: ptr<storage, array<vec2<u32>>, read>,
   tileEnt: ptr<storage, array<vec4<f32>>, read>,
   tileCfg: vec4<f32>,

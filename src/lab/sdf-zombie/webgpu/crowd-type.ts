@@ -14,6 +14,7 @@
 // test keeps the nearest. Per-tile screen quads (true one-ray-per-pixel) are
 // stage a-2.
 
+import { meshWalkEligible } from './march/lean-walk.wgsl';
 import * as THREE from 'three/webgpu';
 import { uniform, texture } from 'three/tsl';
 import { createCrowdPrimAtlas, type CrowdPrimAtlas } from './crowd-atlas';
@@ -207,7 +208,7 @@ export interface CrowdType {
      *  close-up stack. */
     meanDistance: number;
     /** Fire/gib profiling (2026-09-14): partial atlas uploads performed by
-     *  sync() (one queue write per drawn type with dirty bands), the rows those
+     *  sync() (one queue write per contiguous run), the rows those
      *  uploads covered, and whole-record-buffer flushes. */
     atlasFlushes: number;
     atlasRows: number;
@@ -241,18 +242,25 @@ export function createCrowdType(
   // ONE shared prim atlas, ONE record buffer, ONE material pair, ONE tile
   // binding — the whole point of the type. The atlas is allocated at the
   // instance capacity up front: a DataTexture cannot resize in place.
-  const atlas = createCrowdPrimAtlas(MAX_CROWD_INSTANCES, (rows, data) => {
-    // Fire/gib fix (2026-09-14): ONE partial upload of the dirty prefix into
-    // the atlas's EXISTING GPU texture. `backend.updateTexture` accepts an
-    // image override and issues a single `queue.writeTexture` of `rows` rows
-    // (three's DataTexture path reads options.image, see WebGPUTextureUtils).
-    // The atlas texture itself is created full-size by the first render; from
-    // then on three's whole-atlas `needsUpdate` path is never used for it.
-    // Before the atlas exists (first frame) this is a no-op and the render
-    // uploads it once in full.
-    (renderer.backend as unknown as {
-      updateTexture(t: THREE.Texture, o: { image: { data: Float32Array; width: number; height: number } }): void;
-    }).updateTexture(atlas.texture, { image: { data, width: atlas.stride, height: rows } });
+  const atlas = createCrowdPrimAtlas(MAX_CROWD_INSTANCES, (rows, data, firstRow) => {
+    // A DataTexture image override always starts at row zero. Write the
+    // destination origin explicitly, as in the wound-volume atlas.
+    const backend = renderer.backend as unknown as {
+      isWebGPUBackend?: boolean;
+      get(t: THREE.Texture): { texture?: object };
+      device?: { queue: { writeTexture(
+        dst: { texture: object; origin: [number, number, number] }, src: Float32Array,
+        layout: { bytesPerRow: number }, size: [number, number, number],
+      ): void } };
+    };
+    const texture = backend.isWebGPUBackend && backend.get(atlas.texture)?.texture;
+    if (!texture || !backend.device) {
+      // On first use Three allocates and initializes the whole texture.
+      atlas.texture.needsUpdate = true;
+      return;
+    }
+    backend.device.queue.writeTexture({ texture, origin: [0, firstRow, 0] }, data,
+      { bytesPerRow: atlas.stride * 16 }, [atlas.stride, rows, 1]);
   }, opts?.stride);
   const records = createCrowdRecords();
   // y = 1 marks a crowd material (MARCH_TRACE_SETUP selects instCentre/
@@ -324,11 +332,14 @@ export function createCrowdType(
   mesh.frustumCulled = false; // the box attributes ARE the bounds; no double cull
   const depthPreMesh = new THREE.Mesh(activeGeometry(), activeHandles().depthPreMaterial);
   depthPreMesh.frustumCulled = false;
+  const drawnSlots: number[] = [];
   // THE COMPUTE MARCH (?marchcompute; march-compute.ts). buildCompute exists only under the flag, on the quad
   // material with tile lists. The layer dispatches it and swaps the copy material onto `mesh` around the march's
   // render, and only while the mesh is drawing the quad material.
   if (quadHandles.buildCompute && quadHandles.quadClip !== undefined) {
-    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip));
+    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip, name,
+      () => instCfg.value.y === 2 && instCfg.value.z === 0 && instCfg.value.x > 0 &&
+        uniforms.tileCfg.value.x > 0.5 && uniforms.debugCfg.value.x > -0.5 && meshWalkEligible(records.floats, drawnSlots)));
   }
   const frontMesh = front && frontHandles ? new THREE.Mesh(front.geo, frontHandles.material) : null;
   if (frontMesh) {
@@ -366,7 +377,6 @@ export function createCrowdType(
     slot: number; centre: [number, number, number]; half: [number, number, number];
     groups: TileGroupInput[]; blendK: number;
   }[] = [];
-  const drawnSlots: number[] = [];
   const groups: TileGroupInput[] = [];
   // Reused inputs for the quad's screen rect (the drawn instances).
   const rectList: { centre: ArrayLike<number>; half: ArrayLike<number> }[] = [];
@@ -644,12 +654,10 @@ export function createCrowdType(
       // while `mesh.visible` is false).
       const flushTiming = opts?.telemetry?.begin();
       if (drawnSlots.length > 0) {
-        // Cap the upload to the highest DRAWN band: bands written for hidden
-        // slots (every attached actor uploads each frame) need not go up.
-        let hiDrawn = -1;
-        for (const s of drawnSlots) if (s > hiDrawn) hiDrawn = s;
-        const rows = atlas.flush(hiDrawn);
-        if (rows > 0) { atlasFlushes++; atlasRows += rows; }
+        // Include the proxies used during crowd warmup, even when a group
+        // budget truncated the instanced draw list.
+        atlasRows += atlas.flush(undefined, visibleSlots);
+        atlasFlushes += atlas.lastWrites;
         if (records.dirty) { recordsFlushes++; records.flush(); }
       }
       opts?.telemetry?.end('crowd-atlas-flush', flushTiming);

@@ -4,6 +4,7 @@
 // MOVE-ONLY: the WGSL text below is byte-identical to the original
 // file; see docs/dev-notes/2026-09-18-march-split/.
 import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_CUT, ROW_WOUND_FLAGS, ROW_WOUND_META } from '../layout';
+import { WOUND_WORK as WW, WOUND_IDLE, idleExit, workCell, workBefore, workAfter } from '../wound-work.wgsl';
 import { TORN } from '../../../torn-lips';
 import { CUT_JAG_SLACK, CUT_NEAR, CUT_SHADE } from '../../../cut-wound';
 import { MAX_WOUNDS } from '../../../damage';
@@ -97,11 +98,15 @@ ${WOUND_VOL ? WV_APPLY : ''}  let n = ${ablWgsl(`select(i32(gInstWoundCount), 0,
   // reach the WORLD ray enters, and a split slot's piece reads its wounds at its un-warped point, off that ray. Such
   // a slot folds every wound.
   let listOn = gWoundListOn > 0.5 && !gInstSplitOpen;
-${WOUND_GRID ? WG_LOOKUP : ''}  for (var k = 0; k < ${WOUND_GRID ? WG_CELL_MAX : MAX_WOUNDS}; k = k + 1) {
+${WOUND_GRID ? WG_LOOKUP : ''}${WW ? workCell : ''}  for (var k = 0; k < ${WOUND_GRID ? WG_CELL_MAX : MAX_WOUNDS}; k = k + 1) {
     var i = k;
 ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     let w = textureLoad(data, vec2<i32>(i, ${ROW_WOUND} + band), 0);
-    let r = length(p - w.xyz);
+    let r = length(p - w.xyz);${WW ? `
+    if (gWalkStep > 0.5) {
+      gWork[0].x += 1.0;
+      if (wgS.z >= 16) { gWork[6].z += 1.0; }
+    }` : ''}
     // Reach of this wound's influence, beyond which the carve, the fillet
     // and the rim bump all contribute exactly nothing (see the test):
     //   crater .......... r < depth <= w.w, and nearWound at 2 depth
@@ -122,7 +127,13 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     if (perfCfg.y > 0.5 && r > reach) { continue; }
     if (gDebugMode > 0.5) { gDebugWoundRows = gDebugWoundRows + 1.0; }
     let wFlags = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_FLAGS} + band), 0);
-    let owner = wFlags.y;
+    let owner = wFlags.y;${WW ? `
+    if (gWalkStep > 0.5) {
+      gWork[0].y += 1.0;
+      if (gWoundCluster > 0.0) { gWork[5].x += 1.0; }
+      if ((i32(wFlags.x) & 4) != 0) { gWork[0].z += 1.0; }
+      else if (gWoundCluster > 0.0 && owner > 0.0 && owner != gWoundCluster) { gWork[1].x += 1.0; }
+    } else { gWork[7].x += 1.0; }` : ''}
     // CLOTH DECAL (flags.x bit 2, soft targets, 2026-09-24): painted on in
     // WOUND_MASK, never carved. MIRRORED in normal-gradient.wgsl.ts.
     if ((i32(wFlags.x) & 4) != 0) { continue; }
@@ -132,9 +143,9 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     // woundThreatMasks). The cavity readers test x > 0.5 and the fraction
     // stays below 0.5, so they are untouched. Zero when no view wrote it.
     let threat = u32(fract(wFlags.x) * 1024.0 + 0.5);
-    if (gWoundCluster > 0.0 && owner > 0.0 && owner != gWoundCluster) { continue; }
+    if (gWoundCluster > 0.0 && owner > 0.0 && owner != gWoundCluster) { continue; }${WW ? workBefore : ''}
     if (owner > 0.0) { gWoundOwners = gWoundOwners | (1u << u32(owner)); }
-    let wMeta = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_META} + band), 0);
+    let wMeta = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_META} + band), 0);${WOUND_IDLE ? idleExit : ''}
     // Depth slab (2026-08-27): the sphere stays centred on the uploaded
     // anchor — the lab's deep bowl — and is clipped by a plane through the
     // anchor facing inward, at most wCap.w deep. The carve region is the
@@ -156,7 +167,8 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     // BIT-IDENTICAL to the pre-slab sphere — that is what keeps the lab
     // reference stable.
     let wCap = textureLoad(data, vec2<i32>(i, ${ROW_WOUND_CAP} + band), 0);
-    let capEff = select(1.0e5, wCap.w, wCap.w > 0.0);
+${WW ? `    if (gWalkStep > 0.5 && ((i32(wFlags.x) & 32) != 0 || wMeta.x < -0.5)) { gWork[1].z += 1.0; }
+` : ''}    let capEff = select(1.0e5, wCap.w, wCap.w > 0.0);
     // CUT (cut-wound.ts, flag 32): a blade SLOT instead of a sphere. ROW_WOUND = (midpoint, half-length), CAP = (inward,
     // depth), ROW_WOUND_CUT = (along unit, kerf), META.z = lip scale, META.w = SAG (the chord's inward drop, NOT the crater
     // rim offset: this branch always continues, so a cut never reaches the rim code below). A squared lens along the
@@ -301,8 +313,8 @@ ${WOUND_GRID ? wgNext(LIST_NEXT) : `    ${LIST_NEXT}`}
     // Own-amp bound for the re-fold pre-scan (MAP_BODY): the most this
     // row's bump can LOWER a field, filed under its owner (0 = unowned).
     if (gWoundCluster == 0.0) { gWoundAmp[u32(owner)] = gWoundAmp[u32(owner)] + amp; }
-    let rimLocal = 1.0 - smoothstep(-amp * 0.3, amp * 0.7, dIn);
-    d = d - exp(-x * x) * amp * rimLocal;${crownTerm(CROWN_MODE)}
+${WW ? '    let afterCarve = d;\n' : ''}    let rimLocal = 1.0 - smoothstep(-amp * 0.3, amp * 0.7, dIn);
+    d = d - exp(-x * x) * amp * rimLocal;${WW ? '\n    let afterRim = d;' : ''}${crownTerm(CROWN_MODE)}${WW ? workAfter : ''}
   }
   return vec2<f32>(d, near);
 }${crownGlobals(CROWN_MODE)}${sawGlobals()}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
@@ -338,7 +350,9 @@ var<private> gWalkAttempted: f32 = 0.0;
 // reached at p (index = owner cluster + 1, 0 = unowned).
 var<private> gWoundAmp: array<f32, 9>;
 // Set only for final surface shading; -1 retains unscoped chunk/volume masks.
-var<private> gWoundShadePrim: f32 = -1.0;`
+var<private> gWoundShadePrim: f32 = -1.0;${WW ? `
+var<private> gWork: array<vec3<f32>, 8>;
+var<private> gWorkLast: array<vec3<i32>, 64>;` : ''}`
 
 // 0 at the surface far from wounds, 1 deep inside one. ONE mask, shared by
 // every wound shading term — the owner-decided shape of this function

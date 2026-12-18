@@ -249,18 +249,28 @@ export function createBloodView(opts: BloodViewOpts = {}): BloodView {
   let mistVisible = true;
   const ribbonBeads: { pos: [number, number, number] | number[]; size: number; hist?: [number, number, number][] }[] = [];
   const camPos = new THREE.Vector3();
+  // Every live slot is rewritten before it is drawn, including the zero
+  // transform on the opposite mesh when a drop becomes mist or vice versa.
+  function publish(mesh: THREE.InstancedMesh, count: number) {
+    mesh.count = count;
+    mesh.instanceMatrix.clearUpdateRanges();
+    if (count === 0) return;
+    mesh.instanceMatrix.addUpdateRange(0, 16 * count);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
   function sync(sim: BloodSim, camera: THREE.Camera): void {
     camInv.copy(camera.quaternion).invert();
     ribbonBeads.length = 0;
     camera.getWorldPosition(camPos);
-    for (let i = 0; i < MAX_DROPLETS; i++) {
+    const nDrops = Math.min(sim.droplets.length, MAX_DROPLETS);
+    for (let i = 0; i < nDrops; i++) {
       const d = sim.droplets[i];
       // Every droplet poses here, INCLUDING the ones feeding the metaball
       // density field: the sprites layer over the goo surface — sprites
       // carry the game-style density, the goo carries the wet surface
       // (owner mix, 2026-08-16). Scraps stay goo-only (they are flesh, not
       // spray).
-      // Every slot writes BOTH meshes every frame — a slot that recycles
+      // Every live slot writes BOTH meshes every frame — a slot that recycles
       // from mist to bead (or dies) must zero its counterpart, or a stale
       // matrix ghosts at the old position.
       const isMist = d?.kind === 'mist';
@@ -301,8 +311,8 @@ export function createBloodView(opts: BloodViewOpts = {}): BloodView {
         if (mist) mist.setMatrixAt(i, zeroM);
       }
     }
-    drops.instanceMatrix.needsUpdate = true;
-    if (mist) mist.instanceMatrix.needsUpdate = true;
+    publish(drops, nDrops);
+    if (mist) publish(mist, nDrops);
 
     if (ribbons) {
       // Sweep a tapered strip through each bead's history. Extrusion is
@@ -381,7 +391,8 @@ export function createBloodView(opts: BloodViewOpts = {}): BloodView {
       ribbons.geo.index!.needsUpdate = true;
     }
 
-    for (let i = 0; i < MAX_SPLATS; i++) {
+    const nSplats = Math.min(sim.splats.length, MAX_SPLATS);
+    for (let i = 0; i < nSplats; i++) {
       const sp = sim.splats[i];
       if (!sp) { m.makeScale(0, 0, 0); splats.setMatrixAt(i, m); continue; }
       p.set(sp.pos[0], sp.pos[1] + 0.005 + i * 0.0001, sp.pos[2]); // tiny y-ladder beats z-fight
@@ -392,7 +403,7 @@ export function createBloodView(opts: BloodViewOpts = {}): BloodView {
       m.compose(p, q, s);
       splats.setMatrixAt(i, m);
     }
-    splats.instanceMatrix.needsUpdate = true;
+    publish(splats, nSplats);
   }
 
   const objects: THREE.Object3D[] = [drops, splats];

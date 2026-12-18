@@ -31,6 +31,7 @@ export interface PassSpec {
   /** wgslFn parameter name for each input, same order. */
   params: string[];
   usesNearFar: boolean;
+  usesCheckerPhase?: boolean;
   usesEmptyTileMask?: boolean;
   fnName: string;
   /** The pass's main function. */
@@ -208,6 +209,11 @@ function marchInputTaps(model: UpscaleModel): string {
       lines.push(useDepth
         ? `  let a1_${k} = vec4<f32>(${depthExpr}, ${nx}, ${ny}, ${nz});`
         : `  let a1_${k} = vec4<f32>(${nx}, ${ny}, ${nz}, 0.0);`);
+    } else if (model.inputs === 'rgbp') {
+      // The live sampling phase is shared with the resolve. Test clamped coordinates,
+      // including true misses. No additional mask texture or full-screen pass.
+      lines.push(`  let fresh${k} = all((q${k} % vec2<i32>(2)) == vec2<i32>(checkerPhase.xy));`);
+      lines.push(`  let a1_${k} = vec4<f32>(select(0.0, 1.0, fresh${k}) * ${lit(s[4]!)} + ${lit(o[4]!)}, 0.0, 0.0, 0.0);`);
     } else if (useDepth) {
       lines.push(`  let a1_${k} = vec4<f32>(${depthExpr}, 0.0, 0.0, 0.0);`);
     }
@@ -251,6 +257,7 @@ function convPass(model: UpscaleModel, layerIndex: number, passIndex: number, in
   const targets = outCount / 4;
   const fnName = `upRun${name}`;
   const usesNearFar = first && inputsUseDepth(model.inputs);
+  const usesCheckerPhase = first && model.inputs === 'rgbp';
   const usesNormal = first && inputsUseNormals(model.inputs);
   const params = first ? (usesNormal ? ['march', 'normal'] : ['march']) : inputs.map((_, k) => `in${k}`);
   const sig = [
@@ -258,9 +265,10 @@ function convPass(model: UpscaleModel, layerIndex: number, passIndex: number, in
     'texCoord: vec2<f32>',
     'flipY: f32',
     ...(usesNearFar ? ['nearFar: vec2<f32>'] : []),
+    ...(usesCheckerPhase ? ['checkerPhase: vec4<f32>'] : []),
     ...(cullEmptyTiles ? ['activeTiles: texture_2d<f32>', 'cullEmptyTiles: f32'] : []),
   ];
-  const nIn = first ? (usesNearFar || usesNormal ? 2 : 1) : inputs.length;
+  const nIn = first ? (usesNearFar || usesNormal || usesCheckerPhase ? 2 : 1) : inputs.length;
   let body = lowPrelude(params[0]!);
   if (cullEmptyTiles) {
     body += `  if (cullEmptyTiles > 0.5 && textureLoad(activeTiles, p / ${UPSCALE_TILE_SIZE}, 0).x < 0.5) {\n`;
@@ -281,7 +289,7 @@ function convPass(model: UpscaleModel, layerIndex: number, passIndex: number, in
   const reads = globals.map((g, t) => `fn upRead${name}_${t}(dep: vec4<f32>) -> vec4<f32> {\n  return ${g};\n}`);
   return {
     name, kind: 'conv', outputRes: 'low', targets, final: false,
-    inputs: first ? [...params] : [...inputs], params, usesNearFar, usesEmptyTileMask: cullEmptyTiles, fnName, run, state, reads,
+    inputs: first ? [...params] : [...inputs], params, usesNearFar, usesCheckerPhase, usesEmptyTileMask: cullEmptyTiles, fnName, run, state, reads,
   };
 }
 
@@ -461,9 +469,9 @@ export function planUpscalePasses(model: UpscaleModel, layout: UpscaleLayout, cu
     throw new Error(`upscale: layout dc binds ${1 + lastHidden / 4} textures for a ${lastHidden}-wide last hidden layer (limit ${MAX_SAMPLED_TEXTURES}); use layout sp`);
   }
   const passes: PassSpec[] = [];
-  // Initially limited to the shipped default; other models/layouts keep their
+  // Both T16 variants have the same dependency radius. Other models/layouts keep their
   // existing pipelines, including 64-wide layers already at the texture limit.
-  cullEmptyTiles = cullEmptyTiles && model.id === 't16' && model.inputs === 'rgb' && layout === 'sp' && !model.head;
+  cullEmptyTiles = cullEmptyTiles && model.id === 't16' && (model.inputs === 'rgb' || model.inputs === 'rgbp') && layout === 'sp' && !model.head;
   if (cullEmptyTiles) passes.push(occupiedTilePass(), activeTilePass(model));
   let inputs: string[] = ['march'];
   const convLayers = layout === 'sp' ? model.layers.length : model.layers.length - 1;

@@ -41,6 +41,7 @@
 // intentionally excluded, not missed; hands.ts's grip-seat sink depth
 // excludes it for the identical reason.
 
+import { writeHullMatrices } from './hull-matrices';
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { positionWorld, cameraPosition, vec4, length, sub, uniform, mix } from 'three/tsl';
@@ -506,7 +507,6 @@ export function createOccluderHull(maxInstances = 1024): OccluderHull {
   shadowMesh.castShadow = true;
   mesh.castShadow = false;
 
-  const m = new THREE.Matrix4();
   let count = 0;
   let shadowSpan = true;
   let shadowInflate = SHADOW_HULL_INFLATE;
@@ -519,12 +519,7 @@ export function createOccluderHull(maxInstances = 1024): OccluderHull {
     // larger (SHADOW_INSTANCE_FACTOR) and clamping it to the occlusion budget
     // would throw the extra room away.
     const n = Math.min(inst.length, target.instanceMatrix.count);
-    for (let i = 0; i < n; i++) {
-      const s = inst[i]!;
-      m.makeScale(s.radius, s.radius, s.radius);
-      m.setPosition(s.centre[0], s.centre[1], s.centre[2]);
-      target.setMatrixAt(i, m);
-    }
+    writeHullMatrices(target.instanceMatrix.array as Float32Array, inst, n);
     target.count = n;
     target.instanceMatrix.needsUpdate = true;
     return n;
@@ -569,15 +564,7 @@ export function createOccluderHull(maxInstances = 1024): OccluderHull {
     debugWorld: uDebugWorld,
     /** Diagnostic: rasterise an explicit sphere list, bypassing the builder. */
     setSpheres(list: HullInstance[]) {
-      count = Math.min(list.length, maxInstances);
-      for (let i = 0; i < count; i++) {
-        const sp = list[i]!;
-        m.makeScale(sp.radius, sp.radius, sp.radius);
-        m.setPosition(sp.centre[0], sp.centre[1], sp.centre[2]);
-        mesh.setMatrixAt(i, m);
-      }
-      mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
+      count = fillInstances(mesh, list);
     },
     setShadowSpan(on: boolean, inflate = SHADOW_HULL_INFLATE) {
       shadowSpan = on;

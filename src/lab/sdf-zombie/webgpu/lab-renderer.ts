@@ -56,6 +56,8 @@ export interface LabRendererHandle {
   readonly loopRunning: boolean;
   setRenderCallback(cb: (dtSec: number) => void): void;
   setDrawFn(fn: () => void): void;
+  /** Live loop only. Stepping and capture always run the complete draw. */
+  setLivePresenter(fn: (draw: () => void, now: number) => void): void;
   /** Observe natural frames only; CPU submission timing is NOT GPU duration. */
   setFrameObserver(observer: ((frame: FrameTiming) => void) | null): void;
   /** Hand the per-frame timestamp drain to someone else (the gameplay
@@ -279,12 +281,17 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
   // (output + normal + anchor) = 48 bytes/sample, over WebGPU's default cap of 32. Ask the device for
   // the adapter's real cap (Apple silicon reports 128) — only when the adapter offers more than the
   // default, so a device that cannot simply keeps the default and the extra attachments stay off.
+  // TEXTURE ARRAY LAYERS (blood paint, 2026-12-10): the paint store grows its tile array to 1,024 layers, over
+  // WebGPU's default cap of 256. Ask for the adapter's cap up to 1,024 the same way; blood-paint-view clamps its
+  // tile budget to whatever the device ends up with.
   let requiredLimits: Record<string, number> | undefined;
   try {
-    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ limits: { maxColorAttachmentBytesPerSample?: number } } | null> } }).gpu;
+    const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ limits: { maxColorAttachmentBytesPerSample?: number; maxTextureArrayLayers?: number } } | null> } }).gpu;
     const adapter = await gpu?.requestAdapter();
     const cap = adapter?.limits.maxColorAttachmentBytesPerSample ?? 32;
     if (cap > 32) requiredLimits = { maxColorAttachmentBytesPerSample: Math.min(cap, 64) };
+    const layers = adapter?.limits.maxTextureArrayLayers ?? 256;
+    if (layers > 256) requiredLimits = { ...requiredLimits, maxTextureArrayLayers: Math.min(layers, 1024) };
   } catch { /* leave the default */ }
   const renderer = new WebGPURenderer({
     antialias: false, trackTimestamp: true, alpha: false,
@@ -398,6 +405,7 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
   const rafDeltas: number[] = [];
   let refreshMs = 1000 / 60;
   let cb: (dtSec: number) => void = () => {};
+  let livePresenter: ((draw: () => void, now: number) => void) | undefined;
   let drawFn: () => void = () => { void renderer.render(scene, camera); };
   let frameObserver: ((frame: FrameTiming) => void) | null = null;
 
@@ -436,7 +444,8 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     const start = performance.now();
     cb(dt);
     const afterTick = performance.now();
-    drawFn();
+    if (livePresenter) livePresenter(drawFn, now);
+    else drawFn();
     const end = performance.now();
     if (frameObserver) {
       frameObserver({ startMs: now, endMs: end, intervalMs: dt * 1000,
@@ -493,6 +502,7 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     get refreshMs() { return refreshMs; },
     setRenderCallback(fn) { cb = fn; },
     setDrawFn(fn) { drawFn = fn; },
+    setLivePresenter(fn) { livePresenter = fn; },
     setFrameObserver(observer) { frameObserver = observer; },
     setTimestampDrain(on) { loopDrains = on; },
     backend: backendName,

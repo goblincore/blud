@@ -1,0 +1,195 @@
+{
+  "query": "accum=0",
+  "frames": 16,
+  "warm": 6,
+  "checks": {
+    "stock": {
+      "colorDepth": "7dfceb8780f11695d81f66d888be28de24cc9264334877159614eb6f50a552c4",
+      "depth": "df62c27b24e3392827676edc2a4335b287caaae0837d33a2c7f5d71f539e8928",
+      "hits": 81211
+    },
+    "fallback": {
+      "colorDepth": "7dfceb8780f11695d81f66d888be28de24cc9264334877159614eb6f50a552c4",
+      "depth": "df62c27b24e3392827676edc2a4335b287caaae0837d33a2c7f5d71f539e8928",
+      "hits": 81211
+    },
+    "specialized": {
+      "colorDepth": "1421d9176c60f3304968dbb886fc025a6fd9ec36d695238536a73b63e7b1d84d",
+      "depth": "856518d7aa228aacd19d660a8c1ca03fc5ddafd335bc95dd0cd112586829327a",
+      "hits": 81211
+    },
+    "stockFlat": {
+      "colorDepth": "fa30e1c25f33600040467dc2b25af48a5d771c4f589d1700bb145e201cae6826",
+      "depth": "80ffc29addb40ef2145eae1f4bc72386b428572044cd7355bc98a9e630544bb4",
+      "hits": 81211,
+      "changedDepths": 24184,
+      "changedCoverage": 0,
+      "maxDepthDelta": 0.0051688551902771,
+      "flatDeeper": 2
+    },
+    "fallbackFlat": {
+      "colorDepth": "fa30e1c25f33600040467dc2b25af48a5d771c4f589d1700bb145e201cae6826",
+      "depth": "80ffc29addb40ef2145eae1f4bc72386b428572044cd7355bc98a9e630544bb4",
+      "hits": 81211,
+      "changedDepths": 24184,
+      "changedCoverage": 0,
+      "maxDepthDelta": 0.0051688551902771,
+      "flatDeeper": 2
+    },
+    "specializedFlat": {
+      "colorDepth": "18189c2c8b593a7fab294be44f4285d828768bb9c732a4fef51579518ca2de32",
+      "depth": "e2b1f12b87133705c584ec74affd0717bf6817185195b5c871042dc51a109085",
+      "hits": 81211,
+      "changedDepths": 24184,
+      "changedCoverage": 0,
+      "maxDepthDelta": 0.0051688551902771,
+      "flatDeeper": 2
+    }
+  },
+  "blocks": [
+    {
+      "stock": 30.805155000000013,
+      "fallback": 30.861799000000246,
+      "specializedFlat": 16.043150999999853,
+      "specialized": 26.199870499999633,
+      "fallbackFlat": 20.27987799999937,
+      "stockFlat": 19.959445000000414
+    },
+    {
+      "fallback": 30.986609999999928,
+      "specialized": 25.91725099999985,
+      "stock": 30.659781999998813,
+      "stockFlat": 20.08246500000132,
+      "specializedFlat": 17.01907349999783,
+      "fallbackFlat": 20.732121500001085
+    },
+    {
+      "specialized": 26.15030950000073,
+      "stockFlat": 20.669934999999896,
+      "fallback": 30.90942400000131,
+      "fallbackFlat": 20.42291700000169,
+      "stock": 30.601700000001074,
+      "specializedFlat": 15.712218999999095
+    },
+    {
+      "stockFlat": 20.269711000000825,
+      "fallbackFlat": 20.23196149999967,
+      "specialized": 26.194705000001704,
+      "specializedFlat": 16.38079150000158,
+      "fallback": 30.833009000001766,
+      "stock": 30.520117500003835
+    },
+    {
+      "fallbackFlat": 20.24435799999992,
+      "specializedFlat": 16.07152599999972,
+      "stockFlat": 19.76363599999968,
+      "stock": 30.23868450000009,
+      "specialized": 25.989166499999556,
+      "fallback": 31.023129499995775
+    },
+    {
+      "specializedFlat": 15.7348854999982,
+      "stock": 30.213581000003614,
+      "fallbackFlat": 20.012235999998666,
+      "fallback": 30.85494550000294,
+      "stockFlat": 20.2973985000026,
+      "specialized": 26.20112099999824
+    },
+    {
+      "specializedFlat": 15.96313100000043,
+      "stock": 30.709219499996834,
+      "fallbackFlat": 20.257003499995335,
+      "fallback": 30.86017499999798,
+      "stockFlat": 19.761199000004126,
+      "specialized": 26.232516000000032
+    },
+    {
+      "fallbackFlat": 20.69949700000143,
+      "specializedFlat": 16.30414649999875,
+      "stockFlat": 20.538562000001548,
+      "stock": 30.746946999999636,
+      "specialized": 25.913062999996328,
+      "fallback": 30.892632999999478
+    },
+    {
+      "stockFlat": 19.953091499999573,
+      "fallbackFlat": 20.30641950000063,
+      "specialized": 25.740919500000018,
+      "specializedFlat": 15.881007499996485,
+      "fallback": 30.61265800000183,
+      "stock": 30.94206999999733
+    },
+    {
+      "specialized": 26.5152199999975,
+      "stockFlat": 20.14190100000269,
+      "fallback": 30.63065749999805,
+      "fallbackFlat": 20.31944050000311,
+      "stock": 30.597595999999612,
+      "specializedFlat": 15.868882999999187
+    },
+    {
+      "fallback": 30.676531000000978,
+      "specialized": 26.43059749999884,
+      "stock": 30.90767400000186,
+      "stockFlat": 20.143942499998957,
+      "specializedFlat": 15.87561149999965,
+      "fallbackFlat": 20.37318949999826
+    },
+    {
+      "stock": 30.394015500001842,
+      "fallback": 30.948381999998674,
+      "specializedFlat": 16.271772999996756,
+      "specialized": 25.957645499998762,
+      "fallbackFlat": 20.850202499997977,
+      "stockFlat": 19.497348500000953
+    }
+  ],
+  "queries": [
+    "accum=0",
+    "accum=0&woundedlean=1"
+  ],
+  "wounds": {
+    "landed": [
+      70,
+      70,
+      68,
+      70,
+      70,
+      69
+    ],
+    "listed": [
+      70,
+      70,
+      68,
+      70,
+      70,
+      69
+    ]
+  },
+  "census": [
+    {
+      "general": 87063,
+      "clean": 345,
+      "wounded": 0
+    },
+    {
+      "general": 0,
+      "clean": 345,
+      "wounded": 87063
+    }
+  ],
+  "meanMarchMs": {
+    "stock": 30.61137850000038,
+    "fallback": 30.840829458333246,
+    "specialized": 26.120198749999265,
+    "stockFlat": 20.089886250001047,
+    "fallbackFlat": 20.39410204166643,
+    "specializedFlat": 16.09384991666563
+  },
+  "deltaMs": {
+    "fullSaving": 4.4911797500011135,
+    "walkSaving": 3.9960363333354203,
+    "sameShaderFullSaving": 4.720630708333981,
+    "sameShaderWalkSaving": 4.3002521250008
+  }
+}

@@ -22,7 +22,7 @@ const load = async (search: string, walk: boolean, probe: boolean) => {
 };
 const loadOff = () => load('?leanwalk=0', false, false);
 const loadProbe = () => load('?leanwalk', true, true);
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules(); });
 
 const WALK_ON = '    var dres = vec4<f32>(0.0);\n    if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); } else { dres = ';
 const WALK_TAIL_ON = 'segVolumeMeta, perfCfg, inst, instCfg); }\n    gWalkStep = 0.0;';
@@ -106,5 +106,75 @@ describe('?leanwalk: the temporal start\'s probe on mapLean too', () => {
     expect(setup.replace(PROBE_ON, '').replace(PROBE_TAIL_ON, PROBE_TAIL_OFF)).toBe(DEFAULT.MARCH_TRACE_SETUP);
     expect(P.MARCH_TRACE_LOOP).toBe(DEFAULT.MARCH_TRACE_LOOP);
     expect(P.MAP_BODY).toBe(DEFAULT.MAP_BODY);
+  });
+});
+
+describe('opt-in wounded walk', () => {
+  it('keeps the clean evaluator and normal setup probes, hits and shading intact', async () => {
+    const W = await load('?woundedlean=1', true, false);
+    expect(DEFAULT.MAP_BODY).not.toContain('mapWoundedLean');
+    expect(W.MAP_BODY.startsWith(DEFAULT.MAP_BODY + '\nfn mapWoundedLean(')).toBe(true);
+    const fn = W.MAP_BODY.slice(DEFAULT.MAP_BODY.length);
+    expect(count(fn, 'applyWounds(')).toBe(1);
+    expect(fn).toContain('gInstYaw =');
+    expect(fn).toContain('gInstWoundCount = wc;');
+    expect(fn).toContain('gWoundExact = select(');
+    expect(fn).toContain('if (result.x < dUnion)');
+    expect(fn).toContain('loadInstance(inst, wantSlot);');
+    expect(fn).toContain('return vec4<f32>(dUnion, bestIdxU, nearU, carvedU);');
+    expect(fn).not.toMatch(/applyBones\(|splitMoveBack\(|sampleHandVolume\(/);
+    expect(count(W.MARCH_TRACE_LOOP, 'mapWoundedLean(')).toBe(1);
+    expect(count(W.MARCH_TRACE_LOOP, 'mapBody(')).toBe(count(DEFAULT.MARCH_TRACE_LOOP, 'mapBody('));
+    expect(W.MARCH_TRACE_SETUP).not.toContain('mapWoundedLean(');
+    expect(W.MARCH_TRACE_POST).toBe(DEFAULT.MARCH_TRACE_POST);
+  });
+
+  it('requires all live slots to qualify, leaving clean and unsupported rays on their original paths', async () => {
+    const { MARCH_TRACE_SETUP: setup } = await load('?woundedlean=1', true, false);
+    expect(setup).toContain('var leanOk = gTileActive > 0.5 && debugCfg.x > -0.5');
+    expect(setup).toContain('meshOnly = meshOnly && lc2.x == 0.0');
+    expect(setup).toContain('dot(lsn, lsn) > 0.5');
+    expect(setup).toContain('let woundedLeanOk = leanOk && hasWounds && meshOnly;');
+    expect(setup).toContain('leanOk = leanOk && !hasWounds;');
+    expect(setup).toContain('gWoundListOn > 0.5 && gWoundN > 0');
+  });
+
+  it('gates only wounded rays in live game shaders and respects incompatible experiments', async () => {
+    for (const search of ['', '?woundedlean=1', '?woundfold=1']) {
+      vi.resetModules();
+      vi.stubGlobal('location', { pathname: '/sdf-game.html', search });
+      const { MARCH_TRACE_SETUP: setup } = await import('../march.wgsl');
+      const { MARCH_BODY_PARAMS: params } = await import('./body/params.wgsl');
+      if (search.includes('woundfold')) {
+        expect(setup).not.toContain('woundedLeanOk');
+        expect(params).not.toContain('woundedLeanMode');
+      } else {
+        expect(params).toContain('woundedLeanMode: f32,');
+        expect(setup).toContain('leanOk && hasWounds && meshOnly && woundedLeanMode > 0.5');
+        expect(setup).toContain('leanOk = leanOk && !hasWounds;');
+      }
+    }
+  });
+
+  it('keeps the live switch in production forward games and leaves diagnostic paths out', async () => {
+    vi.stubEnv('DEV', false);
+    for (const [search, live] of [
+      ['?sampling=quality', true], ['?sampling=performance', true], ['?renderer=deferred', false],
+      ['?demo=replay&woundedlean=1', false], ['?sampling=quality&woundfold=1', false],
+    ] as const) {
+      vi.resetModules();
+      vi.stubGlobal('location', { pathname: '/sdf-game.html', search });
+      const flags = await import('./wound-work.wgsl');
+      expect(flags.LIVE_WOUNDED_LEAN, search).toBe(live);
+      expect(flags.WOUNDED_LEAN, search).toBe(live);
+    }
+  });
+
+  it('does not bypass incompatible flags or the optional owner re-fold', async () => {
+    for (const q of ['woundfold=1','samplingprobe=1','limbs','woundgrid=0','tileref=0','splitablate','leanwalk=0','leanwalk=probe']) {
+      const W = await load('?woundedlean=1&'+q, q!=='leanwalk=0', q==='leanwalk=probe');
+      expect(W.MAP_BODY,q).not.toContain('mapWoundedLean');
+      expect(W.MARCH_TRACE_LOOP,q).not.toContain('woundedLeanOk');
+    }
   });
 });

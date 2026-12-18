@@ -55,6 +55,79 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
         return { w, h, rgba32f: btoa(binary) };
       };
       (window as unknown as { __sdfGameDebug: unknown }).__sdfGameDebug = {
+        /** A staged damage bundle would otherwise drop the entire front row.
+         * Force a single standing swing without changing normal damage rules. */
+        poseWoundCrowd(ids: number[], phase: number) {
+          if (!import.meta.env.DEV || !ctx.demo.hold) throw Error('requires held development scene');
+          for (const id of ids) ctx.world.actors.find(a => a.id === id)!.forceSwing(phase, 'R', 'hook', true);
+        },
+        crowdPose(ids: number[]) {
+          return { camera: camera.matrixWorld.toArray(), bodies: ids.map(id =>
+            ctx.world.actors.find(a => a.id === id)!.posed().prims.map(p => [...p.a, ...p.b])) };
+        },
+        /** Cumulative totals for the optional offscreen packing diagnostic.
+         * Read outside of the measured step. One band is stride * DATA_ROWS texels. */
+        poseUploadTotals() {
+          let bytes = 0, writes = 0;
+          for (const type of ctx.crowd.types.values()) {
+            const info = type.info();
+            bytes += info.atlasRows * type.atlas.stride * 16;
+            writes += info.atlasFlushes;
+          }
+          return { bytes, writes, drawn: ctx.render.drawnActors.map(a => a.id) };
+        },
+        /** Time the synchronous tick and draw only, even when driving an async
+         * replay. Restore the original method before any GPU readback. */
+        async timeStep(run: () => unknown) {
+          const handle = ctx.boot.handle;
+          const original = handle.step;
+          const rows: ReturnType<typeof handle.stepTimed>[] = [];
+          try {
+            handle.step = dt => { rows.push(handle.stepTimed(dt)); };
+            const result = await run();
+            if (rows.length !== 1) throw Error('expected one simulation step');
+            return { ...rows[0], result };
+          } finally {
+            handle.step = original;
+          }
+        },
+        /** One diagnostic frame only. CPU submission includes all uploaded atlas rows,
+         *  not just the grid. Never enable these wrappers in GPU timing blocks. */
+        profileWoundFrame() {
+          const undo: (() => void)[] = [];
+          let updateMs = 0, updates = 0, atlasMs = 0, atlasBytes = 0, writes = 0;
+          const builds = () => ctx.world.actors.reduce((n, a) => n + (a.view.woundGridStats?.()?.builds ?? 0), 0);
+          const before = builds();
+          try {
+            for (const { view } of ctx.world.actors) {
+              const update = view.setWounds;
+              if (!update) continue;
+              undo.push(() => { view.setWounds = update; });
+              view.setWounds = (...args) => {
+                const t = performance.now();
+                update.apply(view, args);
+                updateMs += performance.now() - t;
+                updates++;
+              };
+            }
+            for (const { atlas } of ctx.crowd.types.values()) {
+              const flush = atlas.flush;
+              undo.push(() => { atlas.flush = flush; });
+              atlas.flush = (...args) => {
+                const t = performance.now();
+                const rows = flush.call(atlas, ...args);
+                atlasMs += performance.now() - t;
+                atlasBytes += rows * atlas.stride * 16;
+                writes += atlas.lastWrites;
+                return rows;
+              };
+            }
+            ctx.boot.handle.step(1 / 60);
+            return { updates, updateMs, builds: builds() - before, writes, atlasMs, atlasBytes };
+          } finally {
+            for (const restore of undo) restore();
+          }
+        },
         /** Rebuild with the original dense shader for honest whole-frame A/B;
          * the live uniform toggle still contains the culling branch. */
         setUpscaleCullingPipeline(emptyTileCulling: boolean) {
@@ -108,6 +181,33 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
           }
           const { target, coverage } = accumulateSamples(samples, w, h);
           return { w, h, offsets, target: float32ToBase64(target), coverage: float32ToBase64(coverage) };
+        },
+        /** Current frame only. Stepping here would advance checker phase and erase motion. */
+        async readCheckerInput(edge = false) {
+          await ctx.boot.handle.resolveGpu();
+          const layer = ctx.render.sdfLayer;
+          return packFloatTarget(layer.checkerTarget ?? layer.marchTarget, edge && layer.checkerTarget ? 1 : 0);
+        },
+        /** A per-page wall-clock freeze leaves different VHS hashes on different pages. */
+        pinComparisonTime(seconds: number) {
+          if (!Number.isFinite(seconds)) throw new Error('Invalid comparison clock');
+          ctx.render.postAa.setTimeFrozen(true, seconds);
+        },
+        /** Repeatable rotation of the most recent real frame, without moving the simulation. */
+        async presentTestRotation(yaw: number, guard: boolean) {
+          const cam = ctx.boot.handle.camera;
+          const map = new THREE.Matrix4().makeRotationY(yaw)
+            .multiply(cam.projectionMatrixInverse).premultiply(cam.projectionMatrix);
+          if (!ctx.render.postAa.presentRotation(map, guard)) throw Error('Draw a comparison frame first');
+          await ctx.boot.handle.resolveGpu();
+          return true;
+        },
+        /** Current upscaled SDF layer, after sharpening and before world composition. */
+        async readUpscaledCharacters() {
+          await ctx.boot.handle.resolveGpu();
+          const stage = ctx.render.sdfLayer.upscaleStage;
+          if (!stage) throw new Error('Character readback requires an active upscaler');
+          return packFloatTarget(stage.output);
         },
         async readMarchTarget() {
           ctx.boot.handle.setLoopRunning(false);

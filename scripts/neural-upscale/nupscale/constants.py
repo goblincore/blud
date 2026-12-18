@@ -14,7 +14,8 @@ HIDDEN_WIDTHS = {k: tuple(w for w, _ in v) for k, v in HIDDEN_LAYERS.items()}
 HIDDEN_DILATIONS = {k: tuple(d for _, d in v) for k, v in HIDDEN_LAYERS.items()}
 # Input sets: rgb = rgb*hit + hit; rgbd adds hit*linearDepth; rgbn adds the view-space surface
 # normal * hit (dataset pairs with a normal.npy; 2026-09-12); rgbdn has both.
-INPUT_CHANNELS = {"rgb": 4, "rgbd": 5, "rgbn": 7, "rgbdn": 8}
+# rgbp carries one extra channel for the four-phase sampling mask.
+INPUT_CHANNELS = {"rgb": 4, "rgbd": 5, "rgbn": 7, "rgbdn": 8, "rgbp": 5}
 NORMAL_CHANNELS = 3
 LAST_CHANNELS = 16
 # Run-4 full-res HEAD (plan 2026-09-12-neural-upscale-run4-relief §4): one 3x3 layer at OUTPUT resolution over

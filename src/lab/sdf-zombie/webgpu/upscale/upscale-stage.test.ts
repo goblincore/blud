@@ -188,3 +188,13 @@ describe('run-4 head in the stage', () => {
     expect(upscaleInfoOf(null).headInputs).toBeNull();
   });
 });
+
+it('requires a live four-phase input for checker-trained weights', () => {
+  const config = { model: 't16', layout: 'sp', inputs: 'rgbp', seed: 1 } as const;
+  const input = new THREE.Texture();
+  expect(() => createUpscaleStage(config, input, uniform(1))).toThrow(/four-phase/);
+  const checkerPhase = uniform(new THREE.Vector4(0, 1, 0, 0));
+  const stage = createUpscaleStage(config, input, uniform(1), undefined, undefined, undefined, undefined, { checkerPhase });
+  expect(stage.emptyTileCulling).toBe(true);
+  stage.dispose();
+});

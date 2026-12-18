@@ -4,6 +4,7 @@
 // MOVE-ONLY: spliced back into its parent string by interpolation, so the
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 
+import { WOUND_WORK } from '../../../wound-work.wgsl';
 import { FLESH_LAYER, FLESH_NET, FLESH_SHADER, FLESH_SHADER_CORPSE } from '../../../flesh-net-flag';
 
 // Modes that are whole shaded frames, not heatmaps: 46 (the old shading) with either flesh switch, 50 (the plain
@@ -35,7 +36,10 @@ export const DISPLAY_DEBUG_BLOCK = /* wgsl */ `  // Legacy display look (lodCfg.
   // COST CENSUS, TOTAL (debugCfg.x == 14): mode 13's counters after EVERY
   // post-hit evaluation (normal taps, AO, scatter, wound shadow). Hits only —
   // a miss has no post-hit cost. b carries steps + 1000 (hit) + 2000 (near wound).
-  if (debugCfg.x > 13.5 && debugCfg.x < 14.5) {
+${WOUND_WORK ? `  if (debugCfg.x == 69.0) {
+    return vec4<f32>(gWork[0].x, gDebugWoundRows - gWork[0].x, 1000.0 + gDebugSteps + select(0.0, 2000.0, hitNearWound), t);
+  }
+` : ''}  if (debugCfg.x > 13.5 && debugCfg.x < 14.5) {
     return vec4<f32>(gDebugPrims, gDebugWoundRows, gDebugSteps + 1000.0 + select(0.0, 2000.0, hitNearWound), t);
   }
   if (debugCfg.x > 0.5${SHADED_MODES}) {

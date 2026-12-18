@@ -1,0 +1,723 @@
+{
+  "url": "/sdf-blood-compare.html",
+  "backend": "webgpu",
+  "viewport": {
+    "width": 800,
+    "height": 600
+  },
+  "cameras": [
+    {
+      "name": "side",
+      "yaw": 1.35,
+      "pitch": 0.1,
+      "distance": 1.6
+    },
+    {
+      "name": "threeq",
+      "yaw": 0.7,
+      "pitch": 0.14,
+      "distance": 1.5
+    },
+    {
+      "name": "front",
+      "yaw": 0,
+      "pitch": 0.14,
+      "distance": 1.35
+    }
+  ],
+  "times": [
+    0.15,
+    0.3,
+    0.55
+  ],
+  "looks": [
+    "current",
+    "procedural",
+    "sheets"
+  ],
+  "records": [
+    {
+      "look": "current",
+      "camera": "side",
+      "sec": 0.15,
+      "file": "current-side-t0.15.png",
+      "coverage": 0.0006,
+      "largestShare": 0.6667,
+      "raggedness": 4.48,
+      "pieces": 3
+    },
+    {
+      "look": "procedural",
+      "camera": "side",
+      "sec": 0.15,
+      "file": "procedural-side-t0.15.png",
+      "coverage": 0.00066,
+      "largestShare": 0.3407,
+      "raggedness": 9.91,
+      "pieces": 4
+    },
+    {
+      "look": "sheets",
+      "camera": "side",
+      "sec": 0.15,
+      "file": "sheets-side-t0.15.png",
+      "coverage": 0.00341,
+      "largestShare": 0.9963,
+      "raggedness": 3.93,
+      "pieces": 1
+    },
+    {
+      "look": "current",
+      "camera": "side",
+      "sec": 0.3,
+      "file": "current-side-t0.30.png",
+      "coverage": 0.00127,
+      "largestShare": 0.7105,
+      "raggedness": 5.71,
+      "pieces": 5
+    },
+    {
+      "look": "procedural",
+      "camera": "side",
+      "sec": 0.3,
+      "file": "procedural-side-t0.30.png",
+      "coverage": 0.00058,
+      "largestShare": 0.2151,
+      "raggedness": 7.66,
+      "pieces": 7
+    },
+    {
+      "look": "sheets",
+      "camera": "side",
+      "sec": 0.3,
+      "file": "sheets-side-t0.30.png",
+      "coverage": 0.00659,
+      "largestShare": 0.9946,
+      "raggedness": 4.94,
+      "pieces": 2
+    },
+    {
+      "look": "current",
+      "camera": "side",
+      "sec": 0.55,
+      "file": "current-side-t0.55.png",
+      "coverage": 0.01355,
+      "largestShare": 0.5517,
+      "raggedness": 13.64,
+      "pieces": 5
+    },
+    {
+      "look": "procedural",
+      "camera": "side",
+      "sec": 0.55,
+      "file": "procedural-side-t0.55.png",
+      "coverage": 0.00008,
+      "largestShare": 0.2,
+      "raggedness": 1.95,
+      "pieces": 0
+    },
+    {
+      "look": "sheets",
+      "camera": "side",
+      "sec": 0.55,
+      "file": "sheets-side-t0.55.png",
+      "coverage": 0.01216,
+      "largestShare": 0.9988,
+      "raggedness": 7.4,
+      "pieces": 1
+    },
+    {
+      "look": "current",
+      "camera": "threeq",
+      "sec": 0.15,
+      "file": "current-threeq-t0.15.png",
+      "coverage": 0.00093,
+      "largestShare": 0.4286,
+      "raggedness": 3.82,
+      "pieces": 4
+    },
+    {
+      "look": "procedural",
+      "camera": "threeq",
+      "sec": 0.15,
+      "file": "procedural-threeq-t0.15.png",
+      "coverage": 0.0012,
+      "largestShare": 0.3941,
+      "raggedness": 11.87,
+      "pieces": 3
+    },
+    {
+      "look": "sheets",
+      "camera": "threeq",
+      "sec": 0.15,
+      "file": "sheets-threeq-t0.15.png",
+      "coverage": 0.00398,
+      "largestShare": 0.9953,
+      "raggedness": 6.18,
+      "pieces": 1
+    },
+    {
+      "look": "current",
+      "camera": "threeq",
+      "sec": 0.3,
+      "file": "current-threeq-t0.30.png",
+      "coverage": 0.00347,
+      "largestShare": 1,
+      "raggedness": 8.6,
+      "pieces": 1
+    },
+    {
+      "look": "procedural",
+      "camera": "threeq",
+      "sec": 0.3,
+      "file": "procedural-threeq-t0.30.png",
+      "coverage": 0.00068,
+      "largestShare": 0.4573,
+      "raggedness": 11.94,
+      "pieces": 3
+    },
+    {
+      "look": "sheets",
+      "camera": "threeq",
+      "sec": 0.3,
+      "file": "sheets-threeq-t0.30.png",
+      "coverage": 0.00829,
+      "largestShare": 0.9965,
+      "raggedness": 11.65,
+      "pieces": 1
+    },
+    {
+      "look": "current",
+      "camera": "threeq",
+      "sec": 0.55,
+      "file": "current-threeq-t0.55.png",
+      "coverage": 0.00978,
+      "largestShare": 0.5284,
+      "raggedness": 5.55,
+      "pieces": 6
+    },
+    {
+      "look": "procedural",
+      "camera": "threeq",
+      "sec": 0.55,
+      "file": "procedural-threeq-t0.55.png",
+      "coverage": 0.0001,
+      "largestShare": 0.1458,
+      "raggedness": 1.64,
+      "pieces": 0
+    },
+    {
+      "look": "sheets",
+      "camera": "threeq",
+      "sec": 0.55,
+      "file": "sheets-threeq-t0.55.png",
+      "coverage": 0.01727,
+      "largestShare": 0.9977,
+      "raggedness": 20.01,
+      "pieces": 1
+    },
+    {
+      "look": "current",
+      "camera": "front",
+      "sec": 0.15,
+      "file": "current-front-t0.15.png",
+      "coverage": 0.00167,
+      "largestShare": 0.64,
+      "raggedness": 7.8,
+      "pieces": 3
+    },
+    {
+      "look": "procedural",
+      "camera": "front",
+      "sec": 0.15,
+      "file": "procedural-front-t0.15.png",
+      "coverage": 0.00061,
+      "largestShare": 0.3185,
+      "raggedness": 3.96,
+      "pieces": 7
+    },
+    {
+      "look": "sheets",
+      "camera": "front",
+      "sec": 0.15,
+      "file": "sheets-front-t0.15.png",
+      "coverage": 0.00193,
+      "largestShare": 0.9665,
+      "raggedness": 6.31,
+      "pieces": 2
+    },
+    {
+      "look": "current",
+      "camera": "front",
+      "sec": 0.3,
+      "file": "current-front-t0.30.png",
+      "coverage": 0.00647,
+      "largestShare": 1,
+      "raggedness": 5.01,
+      "pieces": 1
+    },
+    {
+      "look": "procedural",
+      "camera": "front",
+      "sec": 0.3,
+      "file": "procedural-front-t0.30.png",
+      "coverage": 0.00049,
+      "largestShare": 0.4008,
+      "raggedness": 7.72,
+      "pieces": 7
+    },
+    {
+      "look": "sheets",
+      "camera": "front",
+      "sec": 0.3,
+      "file": "sheets-front-t0.30.png",
+      "coverage": 0.00451,
+      "largestShare": 0.9746,
+      "raggedness": 7.91,
+      "pieces": 3
+    },
+    {
+      "look": "current",
+      "camera": "front",
+      "sec": 0.55,
+      "file": "current-front-t0.55.png",
+      "coverage": 0.00895,
+      "largestShare": 0.5645,
+      "raggedness": 11.73,
+      "pieces": 10
+    },
+    {
+      "look": "procedural",
+      "camera": "front",
+      "sec": 0.55,
+      "file": "procedural-front-t0.55.png",
+      "coverage": 0.00014,
+      "largestShare": 0.1538,
+      "raggedness": 2.58,
+      "pieces": 0
+    },
+    {
+      "look": "sheets",
+      "camera": "front",
+      "sec": 0.55,
+      "file": "sheets-front-t0.55.png",
+      "coverage": 0.0094,
+      "largestShare": 0.9911,
+      "raggedness": 11.84,
+      "pieces": 1
+    }
+  ],
+  "repeat": {
+    "changedFrac": 0,
+    "meanAbs": 0
+  },
+  "slowmo": {
+    "times": [
+      0.3,
+      0.3033,
+      0.3067,
+      0.31,
+      0.3133
+    ],
+    "steps": [
+      0.108,
+      0.119,
+      0.154,
+      0.173
+    ]
+  },
+  "cost": {
+    "events": 8,
+    "frames": 120,
+    "rounds": 5,
+    "camera": {
+      "yaw": 1.35,
+      "pitch": 0.1,
+      "distance": 1.2
+    },
+    "sheetCards": 8,
+    "gpu": {
+      "clock": "scene pass GPU timestamps, median of each round",
+      "unit": "ms",
+      "perMode": {
+        "none": {
+          "median": 0.4788,
+          "min": 0.4776,
+          "max": 0.48
+        },
+        "procedural": {
+          "median": 0.9574,
+          "min": 0.9551,
+          "max": 0.9577
+        },
+        "sheets": {
+          "median": 1.3861,
+          "min": 1.3795,
+          "max": 1.4149
+        }
+      },
+      "noise": 0.0354,
+      "diffs": {
+        "proceduralOverNone": 0.4786,
+        "sheetsOverNone": 0.9073,
+        "sheetsOverProcedural": 0.4287
+      },
+      "resolved": {
+        "proceduralOverNone": true,
+        "sheetsOverNone": true,
+        "sheetsOverProcedural": true
+      }
+    },
+    "fenced": {
+      "clock": "fenced wall time (draw to timestamp resolve), median of each round",
+      "unit": "ms",
+      "perMode": {
+        "none": {
+          "median": 40.5,
+          "min": 40.3,
+          "max": 40.5
+        },
+        "procedural": {
+          "median": 41,
+          "min": 41,
+          "max": 41.2
+        },
+        "sheets": {
+          "median": 41.1,
+          "min": 41.1,
+          "max": 41.4
+        }
+      },
+      "noise": 0.3,
+      "diffs": {
+        "proceduralOverNone": 0.5,
+        "sheetsOverNone": 0.6,
+        "sheetsOverProcedural": 0.1
+      },
+      "resolved": {
+        "proceduralOverNone": true,
+        "sheetsOverNone": true,
+        "sheetsOverProcedural": false
+      }
+    }
+  },
+  "bench": [
+    {
+      "mode": "none",
+      "round": 0,
+      "sprites": "procedural",
+      "layer": false,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 40.5,
+      "p90Ms": 43.4,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.4788,
+        "p25Ms": 0.4739,
+        "p75Ms": 0.4837,
+        "minMs": 0.1966
+      }
+    },
+    {
+      "mode": "procedural",
+      "round": 0,
+      "sprites": "procedural",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 41.2,
+      "p90Ms": 43.1,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.9574,
+        "p25Ms": 0.9523,
+        "p75Ms": 0.9652,
+        "minMs": 0.9311
+      }
+    },
+    {
+      "mode": "sheets",
+      "round": 0,
+      "sprites": "sheets",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 8,
+      "frames": 120,
+      "medianMs": 41.2,
+      "p90Ms": 42.5,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 1.3861,
+        "p25Ms": 1.3502,
+        "p75Ms": 1.4171,
+        "minMs": 0.5834
+      }
+    },
+    {
+      "mode": "none",
+      "round": 1,
+      "sprites": "procedural",
+      "layer": false,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 40.5,
+      "p90Ms": 41.6,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.4776,
+        "p25Ms": 0.4718,
+        "p75Ms": 0.4829,
+        "minMs": 0.1625
+      }
+    },
+    {
+      "mode": "procedural",
+      "round": 1,
+      "sprites": "procedural",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 41,
+      "p90Ms": 43.4,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.9562,
+        "p25Ms": 0.9503,
+        "p75Ms": 0.9675,
+        "minMs": 0.3995
+      }
+    },
+    {
+      "mode": "sheets",
+      "round": 1,
+      "sprites": "sheets",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 8,
+      "frames": 120,
+      "medianMs": 41.1,
+      "p90Ms": 43.1,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 1.3971,
+        "p25Ms": 1.3391,
+        "p75Ms": 1.4258,
+        "minMs": 0.5658
+      }
+    },
+    {
+      "mode": "none",
+      "round": 2,
+      "sprites": "procedural",
+      "layer": false,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 40.5,
+      "p90Ms": 42,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.4792,
+        "p25Ms": 0.4738,
+        "p75Ms": 0.4854,
+        "minMs": 0.1942
+      }
+    },
+    {
+      "mode": "procedural",
+      "round": 2,
+      "sprites": "procedural",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 41,
+      "p90Ms": 43.3,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.9575,
+        "p25Ms": 0.9474,
+        "p75Ms": 0.9666,
+        "minMs": 0.3907
+      }
+    },
+    {
+      "mode": "sheets",
+      "round": 2,
+      "sprites": "sheets",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 8,
+      "frames": 120,
+      "medianMs": 41.1,
+      "p90Ms": 43.6,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 1.3849,
+        "p25Ms": 1.3494,
+        "p75Ms": 1.4241,
+        "minMs": 0.5555
+      }
+    },
+    {
+      "mode": "none",
+      "round": 3,
+      "sprites": "procedural",
+      "layer": false,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 40.4,
+      "p90Ms": 42,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.48,
+        "p25Ms": 0.4742,
+        "p75Ms": 0.4847,
+        "minMs": 0.3339
+      }
+    },
+    {
+      "mode": "procedural",
+      "round": 3,
+      "sprites": "procedural",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 41,
+      "p90Ms": 43.1,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.9577,
+        "p25Ms": 0.9499,
+        "p75Ms": 0.9645,
+        "minMs": 0.3721
+      }
+    },
+    {
+      "mode": "sheets",
+      "round": 3,
+      "sprites": "sheets",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 8,
+      "frames": 120,
+      "medianMs": 41.4,
+      "p90Ms": 42.5,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 1.3795,
+        "p25Ms": 1.3399,
+        "p75Ms": 1.4194,
+        "minMs": 0.5686
+      }
+    },
+    {
+      "mode": "none",
+      "round": 4,
+      "sprites": "procedural",
+      "layer": false,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 40.3,
+      "p90Ms": 41.9,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.4787,
+        "p25Ms": 0.4736,
+        "p75Ms": 0.4842,
+        "minMs": 0.2139
+      }
+    },
+    {
+      "mode": "procedural",
+      "round": 4,
+      "sprites": "procedural",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 0,
+      "frames": 120,
+      "medianMs": 41,
+      "p90Ms": 43.5,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 0.9551,
+        "p25Ms": 0.946,
+        "p75Ms": 0.9667,
+        "minMs": 0.3936
+      }
+    },
+    {
+      "mode": "sheets",
+      "round": 4,
+      "sprites": "sheets",
+      "layer": true,
+      "events": 8,
+      "sheetCards": 8,
+      "frames": 120,
+      "medianMs": 41.1,
+      "p90Ms": 43.6,
+      "gpu": {
+        "frames": 120,
+        "medianMs": 1.4149,
+        "p25Ms": 1.3753,
+        "p75Ms": 1.4384,
+        "minMs": 0.5698
+      }
+    }
+  ],
+  "gates": [
+    {
+      "name": "sheets side 0.30 s is mostly one piece",
+      "ok": true,
+      "detail": "largest piece 99% of the blood (current: 71%)"
+    },
+    {
+      "name": "sheets side 0.30 s is ragged, not a blob",
+      "ok": true,
+      "detail": "raggedness 4.94 (a disc is 1)"
+    },
+    {
+      "name": "sheets side 0.30 s is big enough to read",
+      "ok": false,
+      "detail": "covers 0.66% of the frame"
+    },
+    {
+      "name": "sheets threeq 0.30 s is mostly one piece",
+      "ok": true,
+      "detail": "largest piece 100% of the blood (current: 100%)"
+    },
+    {
+      "name": "sheets threeq 0.30 s is ragged, not a blob",
+      "ok": true,
+      "detail": "raggedness 11.65 (a disc is 1)"
+    },
+    {
+      "name": "sheets threeq 0.30 s is big enough to read",
+      "ok": false,
+      "detail": "covers 0.83% of the frame"
+    },
+    {
+      "name": "sheets differ from procedural sprites",
+      "ok": true,
+      "detail": "side 0.30 s: 0.70% of pixels changed"
+    },
+    {
+      "name": "a sheet frame repeats exactly",
+      "ok": true,
+      "detail": "changed 0.000%"
+    },
+    {
+      "name": "sheets cost no more than procedural sprites",
+      "ok": false,
+      "detail": "8 events, GPU pass: sheets 1.3861 ms, procedural 0.9574 ms, layer hidden 0.4788 ms; noise 0.0354 ms; difference 0.4287 ms resolved"
+    }
+  ]
+}

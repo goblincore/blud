@@ -15,7 +15,7 @@
  */
 
 export type UpscaleModelId = 's8' | 's16' | 's32' | 's64' | 's64d' | 't24' | 't16' | 'zero';
-export type UpscaleInputSet = 'rgb' | 'rgbd' | 'rgbn' | 'rgbdn';
+export type UpscaleInputSet = 'rgb' | 'rgbd' | 'rgbn' | 'rgbdn' | 'rgbp';
 export type UpscaleLayout = 'sp' | 'dc';
 
 export interface UpscaleConfig {
@@ -31,7 +31,7 @@ export interface UpscaleConfig {
 
 export const UPSCALE_MODEL_IDS: readonly UpscaleModelId[] = ['s8', 's16', 's32', 's64', 's64d', 't24', 't16', 'zero'];
 export const UPSCALE_LAYOUTS: readonly UpscaleLayout[] = ['sp', 'dc'];
-export const UPSCALE_INPUT_SETS: readonly UpscaleInputSet[] = ['rgb', 'rgbd', 'rgbn', 'rgbdn'];
+export const UPSCALE_INPUT_SETS: readonly UpscaleInputSet[] = ['rgb', 'rgbd', 'rgbn', 'rgbdn', 'rgbp'];
 /** Whether an input set carries hit*linearDepth (channel 4). */
 export function inputsUseDepth(inputs: UpscaleInputSet): boolean { return inputs === 'rgbd' || inputs === 'rgbdn'; }
 /** Whether an input set carries the view-space shading normal * hit (the last 3 channels).
@@ -41,8 +41,9 @@ export function inputsUseNormals(inputs: UpscaleInputSet): boolean { return inpu
 /** The march scale the stage is designed around: it upscales exactly 2x. */
 export const UPSCALE_SCALE = 0.5;
 /** Channels the first layer reads: rgb (zeroed off-flesh) + hit, then linear depth, then the
- *  view-space normal (rgbn/rgbdn, 2026-09-12 — dataset v3 pairs carry normal.npy). */
-export const INPUT_CHANNELS: Readonly<Record<UpscaleInputSet, number>> = { rgb: 4, rgbd: 5, rgbn: 7, rgbdn: 8 };
+ *  view-space normal (rgbn/rgbdn, 2026-09-12 — dataset v3 pairs carry normal.npy).
+ *  rgbp adds checker sample phase to RGB + hit, independent of depth and normals. */
+export const INPUT_CHANNELS: Readonly<Record<UpscaleInputSet, number>> = { rgb: 4, rgbd: 5, rgbn: 7, rgbdn: 8, rgbp: 5 };
 /** Hidden widths. 'zero' has s8's shape with every weight and bias 0. Every
  *  width is a multiple of 4 so feature maps pack into whole RGBA textures. */
 export const HIDDEN_WIDTHS: Readonly<Record<UpscaleModelId, readonly number[]>> = {

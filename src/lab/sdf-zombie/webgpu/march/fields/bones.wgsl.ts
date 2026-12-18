@@ -80,7 +80,11 @@ export const FOLD_BONE_RANGE = /* wgsl */ `fn foldBoneRange(dIn: f32, p: vec3<f3
   return d;
 }`;
 
-export const APPLY_BONES = /* wgsl */ `fn applyBones(dIn: f32, p: vec3<f32>, data: texture_2d<f32>, counts: vec4<f32>, boneCount: f32, band: i32, segVolumeAtlas: texture_3d<f32>, segVolumeMeta: texture_2d<f32>) -> f32 {
+const BONES_HEAD = /* wgsl */ `fn applyBones(dIn: f32, p: vec3<f32>, data: texture_2d<f32>, counts: vec4<f32>, boneCount: f32, band: i32, segVolumeAtlas: texture_3d<f32>, segVolumeMeta: texture_2d<f32>) -> f32 {`;
+// Eligible mesh draws have zero inside-flesh rows. This also makes the
+// optional burn reveal probes return their input without scanning the atlas.
+export const MESH_APPLY_BONES = `${BONES_HEAD} return dIn; }`;
+export const APPLY_BONES = /* wgsl */ `${BONES_HEAD}
   var d = dIn;
   let first = i32(counts.x);
   // Data-driven gate (packBoneClusters): the packer writes the bone-cluster

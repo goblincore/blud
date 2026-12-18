@@ -1,0 +1,127 @@
+{
+  "hash": "1b7b5d0e08f2c9ea7f19627d91462ec7bf85440cafd3ebea7435ca100cc1a879",
+  "eventMisses": 0,
+  "firstDivergence": 34,
+  "samples": [
+    {
+      "frame": 82,
+      "general": 0,
+      "clean": 2531,
+      "wounded": 11569
+    },
+    {
+      "frame": 94,
+      "general": 0,
+      "clean": 1900,
+      "wounded": 4020
+    },
+    {
+      "frame": 106,
+      "general": 0,
+      "clean": 2911,
+      "wounded": 0
+    },
+    {
+      "frame": 118,
+      "general": 0,
+      "clean": 4590,
+      "wounded": 0
+    },
+    {
+      "frame": 171,
+      "general": 0,
+      "clean": 2803,
+      "wounded": 11800
+    },
+    {
+      "frame": 183,
+      "general": 0,
+      "clean": 1613,
+      "wounded": 9814
+    },
+    {
+      "frame": 195,
+      "general": 0,
+      "clean": 3012,
+      "wounded": 12807
+    },
+    {
+      "frame": 207,
+      "general": 0,
+      "clean": 7450,
+      "wounded": 13007
+    },
+    {
+      "frame": 311,
+      "general": 0,
+      "clean": 0,
+      "wounded": 24761
+    },
+    {
+      "frame": 323,
+      "general": 0,
+      "clean": 812,
+      "wounded": 24362
+    },
+    {
+      "frame": 335,
+      "general": 0,
+      "clean": 964,
+      "wounded": 19500
+    },
+    {
+      "frame": 347,
+      "general": 0,
+      "clean": 5135,
+      "wounded": 17636
+    },
+    {
+      "frame": 409,
+      "general": 0,
+      "clean": 2511,
+      "wounded": 24497
+    },
+    {
+      "frame": 421,
+      "general": 0,
+      "clean": 2378,
+      "wounded": 25280
+    },
+    {
+      "frame": 433,
+      "general": 0,
+      "clean": 3340,
+      "wounded": 21578
+    },
+    {
+      "frame": 445,
+      "general": 0,
+      "clean": 1812,
+      "wounded": 11186
+    },
+    {
+      "frame": 783,
+      "general": 0,
+      "clean": 13,
+      "wounded": 25037
+    },
+    {
+      "frame": 795,
+      "general": 0,
+      "clean": 509,
+      "wounded": 29251
+    },
+    {
+      "frame": 807,
+      "general": 0,
+      "clean": 463,
+      "wounded": 26769
+    },
+    {
+      "frame": 819,
+      "general": 0,
+      "clean": 1151,
+      "wounded": 12767
+    }
+  ]
+}

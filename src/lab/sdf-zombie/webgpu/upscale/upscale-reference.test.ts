@@ -284,3 +284,17 @@ describe('run-5 refine channels in the twin', () => {
     }
   });
 });
+
+it('encodes four checker phases separately from hit coverage, including true misses', () => {
+  const march = makeImage(5, 4, 4);
+  march.data.fill(1);
+  const model = createUpscaleModel('t16', 'rgbp', 1);
+  expect(() => assembleInput(march, model, 0.1, 100)).toThrow(/phase/);
+  for (const x of [0, 1]) for (const y of [0, 1]) {
+    const a = assembleInput(march, model, 0.1, 100, undefined, [x, y]);
+    for (let i = 0; i < 20; i++) {
+      expect(a.data[5*i+3]).toBe(0);
+      expect(a.data[5*i+4]).toBe(Number((i%5)%2 === x && Math.floor(i/5)%2 === y));
+    }
+  }
+});

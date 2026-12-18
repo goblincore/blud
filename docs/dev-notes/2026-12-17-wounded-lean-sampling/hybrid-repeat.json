@@ -1,0 +1,252 @@
+{
+  "crowd": {
+    "queries": [
+      "rendercompare=1&selective=hybrid",
+      "rendercompare=1&selective=hybrid&woundedlean=1"
+    ],
+    "timing": {
+      "clean": {
+        "builds": [
+          0,
+          0
+        ],
+        "clipped": [
+          0,
+          0
+        ],
+        "summary": {
+          "cpu": {
+            "base": 8.924999997019768,
+            "candidate": 7.924999997019768,
+            "pairedMs": -0.5999999865889549,
+            "pct": -7.143869443084117,
+            "faster": 5,
+            "pairs": 6
+          },
+          "wall": {
+            "base": 29.899999998509884,
+            "candidate": 28.69999999552965,
+            "pairedMs": -0.9749999940395355,
+            "pct": -3.3138722192707206,
+            "faster": 5,
+            "pairs": 6
+          },
+          "gpu": {
+            "base": 26.41320150000047,
+            "candidate": 25.40434175000155,
+            "pairedMs": -0.9029132499990737,
+            "pct": -3.4214206447754103,
+            "faster": 5,
+            "pairs": 6
+          },
+          "march": {
+            "base": 16.475998750000144,
+            "candidate": 16.444332250001025,
+            "pairedMs": -0.17381974999989325,
+            "pct": -1.0405647898035872,
+            "faster": 4,
+            "pairs": 6
+          },
+          "upscale": {
+            "base": 1.3054382500004067,
+            "candidate": 1.305323499998849,
+            "pairedMs": 0.0024059999977907864,
+            "pct": 0.18529901250339464,
+            "faster": 3,
+            "pairs": 6
+          },
+          "p95": {
+            "base": 32.099999994039536,
+            "candidate": 30.599999994039536,
+            "pairedMs": -0.800000011920929,
+            "pct": -2.5003830638792044,
+            "faster": 4,
+            "pairs": 6
+          }
+        }
+      },
+      "wounded": {
+        "builds": [
+          0,
+          0
+        ],
+        "clipped": [
+          0,
+          0
+        ],
+        "summary": {
+          "cpu": {
+            "base": 9.650000005960464,
+            "candidate": 9.274999998509884,
+            "pairedMs": -0.2750000134110451,
+            "pct": -2.806122590588438,
+            "faster": 4,
+            "pairs": 6
+          },
+          "wall": {
+            "base": 38.900000005960464,
+            "candidate": 34.32499999552965,
+            "pairedMs": -4.550000011920929,
+            "pct": -11.703473973915777,
+            "faster": 6,
+            "pairs": 6
+          },
+          "gpu": {
+            "base": 35.07959975000085,
+            "candidate": 30.879601999999068,
+            "pairedMs": -4.250257750001765,
+            "pct": -12.098204503488477,
+            "faster": 6,
+            "pairs": 6
+          },
+          "march": {
+            "base": 24.086445250002726,
+            "candidate": 20.290325500000108,
+            "pairedMs": -3.9987310000033176,
+            "pct": -16.521837497015945,
+            "faster": 6,
+            "pairs": 6
+          },
+          "upscale": {
+            "base": 1.3180524999970658,
+            "candidate": 1.3096675000015239,
+            "pairedMs": -0.00758299999688461,
+            "pct": -0.5753752374187575,
+            "faster": 5,
+            "pairs": 6
+          },
+          "p95": {
+            "base": 40.44999998807907,
+            "candidate": 35.75000001490116,
+            "pairedMs": -4.749999985098839,
+            "pct": -11.726294926239532,
+            "faster": 6,
+            "pairs": 6
+          }
+        }
+      },
+      "motion": {
+        "builds": [
+          352,
+          352
+        ],
+        "clipped": [
+          0,
+          0
+        ],
+        "summary": {
+          "cpu": {
+            "base": 18.19999999552965,
+            "candidate": 19.774999991059303,
+            "pairedMs": 1.375,
+            "pct": 7.60399258456388,
+            "faster": 0,
+            "pairs": 6
+          },
+          "wall": {
+            "base": 34.875,
+            "candidate": 37.125,
+            "pairedMs": 2.175000011920929,
+            "pct": 6.26688263285487,
+            "faster": 0,
+            "pairs": 6
+          },
+          "gpu": {
+            "base": 21.783574500001123,
+            "candidate": 22.050944500006153,
+            "pairedMs": 0.11182025000380236,
+            "pct": 0.5164899388470948,
+            "faster": 3,
+            "pairs": 6
+          },
+          "march": {
+            "base": 12.634432250000827,
+            "candidate": 12.830210250001983,
+            "pairedMs": 0.20662149999770918,
+            "pct": 1.6445086575555314,
+            "faster": 2,
+            "pairs": 6
+          },
+          "upscale": {
+            "base": 1.1642739999988407,
+            "candidate": 1.223762750003516,
+            "pairedMs": 0.05927025000710273,
+            "pct": 5.089678831781065,
+            "faster": 1,
+            "pairs": 6
+          },
+          "p95": {
+            "base": 37.30000001192093,
+            "candidate": 39.900000005960464,
+            "pairedMs": 2.949999988079071,
+            "pct": 7.8791054852700935,
+            "faster": 1,
+            "pairs": 6
+          }
+        }
+      }
+    },
+    "shots": {
+      "clean": {
+        "hits": 324259,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "wounded": {
+        "hits": 324258,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "pose0.05": {
+        "hits": 295501,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "pose0.33": {
+        "hits": 284988,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "pose0.52": {
+        "hits": 257356,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "pose0.75": {
+        "hits": 241927,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "pose0.95": {
+        "hits": 203823,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      },
+      "motion": {
+        "hits": 165910,
+        "lost": 0,
+        "extra": 0,
+        "changed": 0
+      }
+    },
+    "sampling": "hybrid",
+    "maskTiles": {
+      "clean": 187,
+      "wounded": 187,
+      "pose0.05": 187,
+      "pose0.33": 187,
+      "pose0.52": 187,
+      "pose0.75": 187,
+      "pose0.95": 187,
+      "motion": 187
+    }
+  },
+  "demos": []
+}

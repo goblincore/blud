@@ -1,11 +1,16 @@
 // src/lab/sdf-zombie/webgpu/march/body/blocks/setup/start-bounds.wgsl.ts
 //
 // Task-3 split of the march body (2026-09-19): cone, depth-prepass and temporal ray start bounds.
-// MOVE-ONLY: spliced back into its parent string by interpolation, so the
-// joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
+// Only the mesh kernel specializes the temporal probe.
 import { LEAN_WALK_PROBE as LEAN } from '../../../lean-walk-flag';
 
-export const START_BOUNDS_BLOCK = /* wgsl */ `  // Start where the cone pre-pass proved the tile is still empty, rather than
+export function startBounds(mesh: boolean) {
+  // Keep all rewind and accept rules. The wounded evaluator also handles a
+  // zero wound count, so only one field call site is needed for this probe.
+  const probeSample = mesh
+    ? 'dres0 = mapWoundedLean(camPos + rd * s, data, woundCfg, woundCfg2, perfCfg, inst, instCfg);'
+    : `${LEAN ? 'if (leanOk) { dres0 = mapLean(camPos + rd * s, data, inst, instCfg); } else { ' : ''}dres0 = mapBody(camPos + rd * s, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}`;
+  return /* wgsl */ `  // Start where the cone pre-pass proved the tile is still empty, rather than
   // at the camera. Clamped to tMax so a stale or over-eager coarse value can
   // never push the ray straight out the back of the proxy box.
   // max(startT, shellIn): the cone pre-pass proved empty space ahead, and the
@@ -98,7 +103,7 @@ export const START_BOUNDS_BLOCK = /* wgsl */ `  // Start where the cone pre-pass
       // the three recovery probes share it — every call site is an inlined
       // copy of the field in the Metal compile. Same probes, same order.
       for (var probe = 0; probe < 4; probe = probe + 1) {
-        ${LEAN ? 'if (leanOk) { dres0 = mapLean(camPos + rd * s, data, inst, instCfg); } else { ' : ''}dres0 = mapBody(camPos + rd * s, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}
+        ${probeSample}
         if (probe == 3 || (dres0.x > 0.0 && dres0.z < 0.5)) { break; }
         let back = select(s + 2.0 * dres0.x, s - 0.15, dres0.z >= 0.5);
         if (back <= 0.0) { break; }
@@ -130,3 +135,6 @@ export const START_BOUNDS_BLOCK = /* wgsl */ `  // Start where the cone pre-pass
   // whose cone/coarse touch sits at the tile's FRONT surface, and it catches
   // the pixels whose temporal gate failed — those used to restart from the
   // shared shellIn and walk their own empty proxy space.`;
+}
+
+export const START_BOUNDS_BLOCK = startBounds(false);

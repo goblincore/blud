@@ -27,6 +27,10 @@ function boneLimb(name: string): LimbId {
 export interface Piece {
   source: THREE.SkinnedMesh;
   indices: number[];
+  /** Source vertex IDs, once each. UV seams stay distinct even at coincident positions. */
+  vertices: Uint32Array;
+  /** Original triangle order in the compact vertex list. Absent for flat shading or unshared vertices. */
+  localIndex: Uint16Array | Uint32Array | null;
   bone: string;
   /** Index of that bone in the skeleton (kit-burst-mesh.ts). */
   joint: number;
@@ -98,12 +102,16 @@ export function piecesOf(mesh: THREE.SkinnedMesh): Piece[] {
     list.push(indices[i]!,indices[i+1]!,indices[i+2]!); islands.set(key,list);
   }
   const material=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
-  const stamp = new Int32Array(pos.count).fill(-1);
-  return [...islands.values()].map((list,n)=>{
+  // Each source vertex belongs to exactly one connected island. Reuse the union-find
+  // storage as its local index now that all triangles have been grouped.
+  const local = parent.fill(-1);
+  return [...islands.values()].map(list=>{
+    const unique:number[]=[];
     const bounds=new THREE.Box3(), point=new THREE.Vector3(), votes=new Map<number,number>();
     for(const i of list) {
-      if(stamp[i]===n) continue;
-      stamp[i]=n;
+      if(local[i]!==-1) continue;
+      local[i]=unique.length;
+      unique.push(i);
       bounds.expandByPoint(point.fromBufferAttribute(pos,i));
       for(let j=0;j<4;j++) { const bone=skin.getComponent(i,j); votes.set(bone,(votes.get(bone)??0)+weight.getComponent(i,j)); }
     }
@@ -111,7 +119,14 @@ export function piecesOf(mesh: THREE.SkinnedMesh): Piece[] {
     const own=mesh.skeleton.bones[joint], bone=own?.name??'pelvis';
     const anchor=limbBone(own)?.name??bone;
     const centre=bounds.getCenter(new THREE.Vector3());
-    return {source:mesh,indices:list,bone,joint,support:kitSupportKey(bone),
+    const vertices=Uint32Array.from(unique);
+    // Without authored normals, computeVertexNormals needs a separate vertex per corner.
+    let localIndex:Uint16Array|Uint32Array|null=null;
+    if(g.hasAttribute('normal') && vertices.length<list.length) {
+      localIndex=vertices.length>65535?new Uint32Array(list.length):new Uint16Array(list.length);
+      for(let i=0;i<list.length;i++) localIndex[i]=local[list[i]!]!;
+    }
+    return {source:mesh,indices:list,vertices,localIndex,bone,joint,support:kitSupportKey(bone),
       anchor:anchor===bone?undefined:kitSupportKey(anchor),limb:boneLimb(anchor),centre,radius:bounds.getSize(point).length()*.5,
       armor:material?.name==='plate',tooth:material?.name==='tooth',released:false,damage:0};
   });
@@ -153,13 +168,13 @@ export function kitPieceAttached(limb:LimbId, support:string, index:KitSupportIn
  * with `armour`, clustered local impacts knock armor plates off to expose existing wounds. Without it (kitSheds) a
  * `plate` island is only scenery: a cleaver blade is not a breastplate. */
 export function createKitDamage(object:THREE.Object3D, armour:boolean) {
-  const pieces:Piece[]=[], originals=new Map<THREE.SkinnedMesh,number[]>();
+  const pieces:Piece[]=[], originals=new Map<THREE.SkinnedMesh,THREE.BufferAttribute|null>();
   object.traverse(o=>{
     const mesh=o as THREE.SkinnedMesh;
     if(!mesh.isSkinnedMesh) return;
     // Each glTF primitive can share attribute storage; own only its index.
     mesh.geometry=mesh.geometry.clone();
-    originals.set(mesh,mesh.geometry.index?Array.from(mesh.geometry.index.array):Array.from({length:mesh.geometry.getAttribute('position').count},(_,i)=>i));
+    originals.set(mesh,mesh.geometry.index);
     for(const piece of piecesOf(mesh)) { piece.armor&&=armour; pieces.push(piece); }
   });
   const debris=new THREE.Group(); debris.name='DetachedArmor';
@@ -174,24 +189,30 @@ export function createKitDamage(object:THREE.Object3D, armour:boolean) {
   };
   const bake=(piece:Piece,seat?:DebrisSeat|null)=>{
     const source=piece.source, g=source.geometry, pos=g.getAttribute('position'), normal=g.getAttribute('normal'), uv=g.getAttribute('uv');
-    const positions:number[]=[], normals:number[]=[], uvs:number[]=[];
-    const p=new THREE.Vector3(), n=new THREE.Vector3();
+    // Skin each shared vertex once, directly into the eventual GPU buffers.
+    const ids=piece.localIndex?piece.vertices:piece.indices;
+    const positions=new Float32Array(ids.length*3);
+    const normals=normal?new Float32Array(ids.length*3):null;
+    const uvs=uv?new Float32Array(ids.length*2):null;
+    const p=new THREE.Vector3(), n=new THREE.Vector3(), direction=new THREE.Vector3();
     source.updateWorldMatrix(true,false);
-    for(const i of piece.indices) {
+    for(let v=0;v<ids.length;v++) {
+      const i=ids[v]!;
       p.fromBufferAttribute(pos,i);
-      source.applyBoneTransform(i,p); p.applyMatrix4(source.matrixWorld); positions.push(...p.toArray());
-      if(normal) {
+      source.applyBoneTransform(i,p); p.applyMatrix4(source.matrixWorld).toArray(positions,v*3);
+      if(normal && normals) {
         // Difference of two skinned points preserves the weighted direction
         // without translation, including the current articulated pose.
-        n.fromBufferAttribute(pos,i).addScaledVector(new THREE.Vector3().fromBufferAttribute(normal,i),.01);
-        source.applyBoneTransform(i,n); n.applyMatrix4(source.matrixWorld).sub(p).normalize(); normals.push(...n.toArray());
+        n.fromBufferAttribute(pos,i).addScaledVector(direction.fromBufferAttribute(normal,i),.01);
+        source.applyBoneTransform(i,n); n.applyMatrix4(source.matrixWorld).sub(p).normalize().toArray(normals,v*3);
       }
-      if(uv) uvs.push(uv.getX(i),uv.getY(i));
+      if(uvs) { uvs[v*2]=uv.getX(i); uvs[v*2+1]=uv.getY(i); }
     }
     const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    if(normals.length) geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3)); else geometry.computeVertexNormals();
-    if(uvs.length) geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    if(piece.localIndex) geometry.setIndex(new THREE.BufferAttribute(piece.localIndex,1));
+    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    if(normals) geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3)); else geometry.computeVertexNormals();
+    if(uvs) geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
     geometry.computeBoundingBox();
     const centre=geometry.boundingBox!.getCenter(new THREE.Vector3());
     geometry.translate(-centre.x,-centre.y,-centre.z); geometry.computeBoundingBox();
@@ -212,7 +233,7 @@ export function createKitDamage(object:THREE.Object3D, armour:boolean) {
   const worldBounds=(piece:Piece)=>{
     const g=piece.source.geometry,pos=g.getAttribute('position'),box=new THREE.Box3(),p=new THREE.Vector3();
     piece.source.updateWorldMatrix(true,false);
-    for(const i of new Set(piece.indices)) { p.fromBufferAttribute(pos,i); piece.source.applyBoneTransform(i,p); p.applyMatrix4(piece.source.matrixWorld); box.expandByPoint(p); }
+    for(const i of piece.vertices) { p.fromBufferAttribute(pos,i); piece.source.applyBoneTransform(i,p); p.applyMatrix4(piece.source.matrixWorld); box.expandByPoint(p); }
     return box;
   };
   /** Advance the shed pieces. Named apart from update(): a kit the body has left (kit-remains.ts) has only this to do. */
@@ -282,14 +303,17 @@ export function createKitDamage(object:THREE.Object3D, armour:boolean) {
           }
           continue;
         }
+        // All impacts in this update see the same pose. Compute exact bounds
+        // only on the first relevant hit, never reuse them across poses.
+        let bounds:THREE.Box3|undefined;
         if(piece.armor) for(const hit of impacts) {
           if(hit.limb!==piece.limb) continue;
-          if(worldBounds(piece).distanceToPoint(new THREE.Vector3(...hit.point))<=.07) {
+          if((bounds??=worldBounds(piece)).distanceToPoint(new THREE.Vector3(...hit.point))<=.07) {
             piece.damage+=hit.weight; events.push({kind:'armor-hit',point:hit.point,limb:piece.limb});
           }
         }
         // Kit teeth float in front of the exposed skull once their gum is shot away (owner, 2026-11-02): out they come.
-        const toothOut=piece.tooth && impacts.some(hit=>worldBounds(piece).distanceToPoint(new THREE.Vector3(...hit.point))<=hit.radius);
+        const toothOut=piece.tooth && impacts.some(hit=>(bounds??=worldBounds(piece)).distanceToPoint(new THREE.Vector3(...hit.point))<=hit.radius);
         support??=kitSupportIndex(body);
         if(toothOut || !kitPieceAttached(piece.limb,piece.support,support,piece.anchor) || piece.damage>=(piece.limb==='torso'?3:2)) {
           const point=bake(piece,seat); changed.add(piece.source);
@@ -297,8 +321,16 @@ export function createKitDamage(object:THREE.Object3D, armour:boolean) {
         }
       }
       for(const mesh of changed) {
-        const index=pieces.filter(p=>p.source===mesh && !p.released).flatMap(p=>p.indices);
-        mesh.geometry.setIndex(index); mesh.visible=index.length>0;
+        // Avoid flattening the rest of a sculpted kit through a temporary JS array.
+        let count=0;
+        for(const p of pieces) if(p.source===mesh && !p.released) count+=p.indices.length;
+        const index=mesh.geometry.getAttribute('position').count>65535?new Uint32Array(count):new Uint16Array(count);
+        let offset=0;
+        for(const p of pieces) if(p.source===mesh && !p.released) {
+          index.set(p.indices,offset);
+          offset+=p.indices.length;
+        }
+        mesh.geometry.setIndex(new THREE.BufferAttribute(index,1)); mesh.visible=count>0;
       }
       stepDrops(dt,ground);
       return events;

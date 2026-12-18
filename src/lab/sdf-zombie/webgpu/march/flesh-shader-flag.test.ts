@@ -4,18 +4,40 @@ import { FLESH_SHADER_COMPOSE, FLESH_SHADER_SURFACE } from './body/blocks/light/
 import { FLESH_LAYER, FLESH_SHADER, FLESH_SHADER_CORPSE, fleshShaderCorpseOn, fleshShaderOn } from './flesh-net-flag';
 import { HELPERS } from './helpers';
 
-const boot = async (search: string) => {
+const boot = async (search: string, pathname = '') => {
   vi.resetModules();
-  vi.stubGlobal('location', { search });
+  vi.stubGlobal('location', { search, pathname });
   const { MARCH_BODY: body } = await import('./body/entry.wgsl');
   const { HELPERS: helpers } = await import('./helpers');
   return { body, helpers: helpers.join('\n') };
 };
 
-describe('the plain flesh shader is compile-time gated (?fleshshader)', () => {
+describe('the plain flesh shader in the game and standalone comparisons', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.resetModules();
+  });
+
+  it('guards the wound-list scan and corpse tint with the live mode on the game page', async () => {
+    const { body } = await boot('', '/sdf-game.html');
+    expect(body).toContain('fleshMode: f32,');
+    const gate = body.indexOf('if (fleshMode > 0.5 && fshOn)');
+    expect(gate).toBeGreaterThan(0);
+    expect(body.indexOf('let nfBlood = fleshBlood(')).toBeGreaterThan(gate);
+    expect(body).toContain('if (fleshMode > 1.5 &&');
+    expect(body.match(/let nfBlood = fleshBlood/g)).toHaveLength(1);
+    expect(body).toContain('if (fleshMode > 2.5 &&');
+    expect(body).toContain('if (netGate > 0.0)');
+    expect(body.match(/shadeFleshNet\(nfX, fleshMode\)/g)).toHaveLength(2);
+  });
+
+  it('retains the neural comparison and lab shader paths', async () => {
+    for (const [path, query] of [['/sdf-game.html', '?fleshnet=1&fleshshader=corpse'],
+      ['/sdf-game.html', '?fleshnet=wax'], ['/sdf-lab-webgpu.html', '?fleshshader=1']]) {
+      const { body } = await boot(query!, path);
+      expect(body).not.toContain('fleshMode: f32');
+      expect(body).toContain('let nfBlood = fleshBlood(');
+    }
   });
 
   it('reads the switch from the query', () => {
@@ -26,7 +48,7 @@ describe('the plain flesh shader is compile-time gated (?fleshshader)', () => {
     expect(fleshShaderOn('?fleshnet=1')).toBe(false);
   });
 
-  it('is off without ?fleshshader, and the shipped shader text carries none of it', () => {
+  it('omits the shader on lab pages without ?fleshshader', () => {
     expect(FLESH_SHADER).toBe(false);
     expect(FLESH_LAYER).toBe(false);
     expect(FLESH_SHADER_SURFACE).toBe('');

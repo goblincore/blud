@@ -1,8 +1,8 @@
 // src/lab/sdf-zombie/webgpu/march/body/trace.wgsl.ts
 //
 // Phase-1 split of march.wgsl.ts (2026-09-18): march trace setup/loop/post and assembled trace.
-// MOVE-ONLY: the WGSL text below is byte-identical to the original
-// file; see docs/dev-notes/2026-09-18-march-split/.
+// The split compute kernels share the ray lists and surface logic.
+import { WOUNDED_LEAN } from '../wound-work.wgsl';
 import { SHADE_BOUND as SHADE } from '../shade-bound-flag';
 import { LEAN_WALK as LEAN } from '../lean-walk-flag';
 import { LEAN_TEST_BLOCK } from '../lean-walk.wgsl';
@@ -14,7 +14,7 @@ import { WOUND_LIST_BLOCK } from './blocks/setup/wound-list.wgsl';
 import { HULL_BOUNDS_BLOCK } from './blocks/setup/hull-bounds.wgsl';
 import { RAY_WINDOW_BLOCK } from './blocks/setup/ray-window.wgsl';
 import { STEP_CONFIG_BLOCK } from './blocks/setup/step-config.wgsl';
-import { START_BOUNDS_BLOCK } from './blocks/setup/start-bounds.wgsl';
+import { startBounds } from './blocks/setup/start-bounds.wgsl';
 import { DEBUG_COUNTERS_BLOCK } from './blocks/loop/debug-counters.wgsl';
 import { RAY_MASK_PROBE as RAYMASK } from '../raymask-flag';
 import { SPLIT_HIT_BLOCK } from './blocks/post/split-hit.wgsl';
@@ -36,8 +36,8 @@ import { SOLDIER_MEAT_BLOCK } from './blocks/post/soldier-meat.wgsl';
 import { PAINT_CHAR_BLOCK } from './blocks/post/paint-char.wgsl';
 import { BURN_BLOCK } from './blocks/post/burn.wgsl';
 import { MELT_BLOCK } from './blocks/post/melt.wgsl';
-import { FLESH_NET_FACE_POST, FLESH_NET_FACE_PRE, FLESH_NET_FEATURES } from './blocks/light/flesh-net.wgsl';
-import { FLESH_SHADER_SURFACE } from './blocks/light/flesh-shader.wgsl';
+import { FLESH_NET_FACE_POST, FLESH_NET_FACE_PRE } from './blocks/light/flesh-net.wgsl';
+import { FLESH_POST_HIT } from './blocks/light/flesh-shader.wgsl';
 import { afterHitStop } from '../after-hit-flag';
 
 /**
@@ -48,7 +48,8 @@ import { afterHitStop } from '../after-hit-flag';
  * surface entry reuses this text verbatim. The debug early-returns and the
  * miss discard are part of the trace and behave identically in both entries.
  */
-export const MARCH_TRACE_SETUP = /* wgsl */ `  gPinSlot = -1;
+export function rayLists(preload: string): string {
+  return /* wgsl */ `  gPinSlot = -1;
   // FIRST STATEMENT, before anything folds. gWindDrift is read inside
   // sdShell, which is reached from foldGroup on every mapBody call in this
   // invocation — the march steps, calcNormal, the AO and scatter probes. Set
@@ -74,13 +75,18 @@ export const MARCH_TRACE_SETUP = /* wgsl */ `  gPinSlot = -1;
   // shipping path pays exactly one uniform branch; gDebugMode hands the
   // flag to mapBody's fold without forking its signature.
   if (debugCfg.x > 0.5) { gDebugMode = debugCfg.x; gDebugPrims = 0.0; gDebugSteps = 0.0; gDebugWoundRows = 0.0; gDebugRefolds = 0.0; gDebugRefoldWins = 0.0; gDebugBones = 0.0; gDebugVolumeSamples = 0.0; gDebugVolumeFallbacks = 0.0; }
-${TILE_PRELOAD_BLOCK}
-${WOUND_LIST_BLOCK}
+${preload}
+${WOUND_LIST_BLOCK}`;
+}
+
+export const MARCH_RAY_LISTS = rayLists(TILE_PRELOAD_BLOCK);
+export function walkSetup(mesh: boolean) {
+  return /* wgsl */ `
 ${LEAN ? `${LEAN_TEST_BLOCK}
 ` : ''}${HULL_BOUNDS_BLOCK}
 ${RAY_WINDOW_BLOCK}
 ${STEP_CONFIG_BLOCK}
-${START_BOUNDS_BLOCK}
+${startBounds(mesh)}
   // NEAR-MISS EDGE (checker edge experiment, 2026-09-23): the closest the walk came to a surface, in
   // footprint units (field distance / (t * aaCfg.x)). Tracked only while the edge switch
   // (gInstMelt.y == 2, set by the layer with the checker) is on; a missed ray then writes it
@@ -88,10 +94,29 @@ ${START_BOUNDS_BLOCK}
   // replaces the loop section and its post must still compile.
   var missNear = 1e9;
 `;
+}
+export const WALK_SETUP = walkSetup(false);
+export const MARCH_TRACE_SETUP = MARCH_RAY_LISTS + WALK_SETUP;
+
+// Keep the original clean fast path. With CPU eligibility established for
+// the whole quad, the only other possible walk is the wounded mesh fold.
+function walkSample(mesh: boolean) {
+  const general = 'mapBody(camPos + rd * t, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg)';
+  if (!LEAN) return `    let dres = ${general};`;
+  const clean = `    var dres = vec4<f32>(0.0);
+    if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); }`;
+  const wounded = `mapWoundedLean(camPos + rd * t, data, woundCfg, woundCfg2, perfCfg, inst, instCfg)`;
+  if (mesh) return `${clean}
+    else { dres = ${wounded}; }`;
+  const branch = WOUNDED_LEAN ? `
+    else if (woundedLeanOk) { dres = ${wounded}; }` : '';
+  return `${clean}${branch} else { dres = ${general}; }`;
+}
 
 /** Run 5 (plan 2026-09-13-neural-upscale-run5-sdf-refine): the walk alone — from `var t` to the
  *  line before the miss branch (`if (!hit) {`). REFINE_LOOP replaces exactly this section. */
-export const MARCH_TRACE_LOOP = /* wgsl */ `  var t = clamp(max(max(max(max(max(startT, shellIn), preStart), tempStart), bodyEntry), winFar), 0.0, tMax);
+export function traceLoop(mesh: boolean) {
+  return /* wgsl */ `  var t = clamp(max(max(max(max(max(startT, shellIn), preStart), tempStart), bodyEntry), winFar), 0.0, tMax);
   var hit = false;
   var prevRadius = 0.0;
   var stepLen = 0.0;
@@ -139,8 +164,7 @@ ${RAYMASK ? `  // RAY-MASK PROBE (?raymask): the walk's samples all lie on this 
     gCullUB = select(1e9, cullFold + 3.0 * abs(t - cullT) + 0.002, i > 0 && cullFold < 1e8);
     gCullSlot = cullSlot;
     gCullPiece = cullPiece;
-${LEAN ? `    var dres = vec4<f32>(0.0);
-    if (leanOk) { dres = mapLean(camPos + rd * t, data, inst, instCfg); } else { dres = ` : '    let dres = '}mapBody(camPos + rd * t, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);${LEAN ? ' }' : ''}
+${walkSample(mesh)}
     gWalkStep = 0.0;
     gCullUB = 1e9;
     cullFold = gLastFold;
@@ -359,8 +383,10 @@ ${SHADE ? `  // POST-HIT BOUND (shade-bound-flag.ts): the accepting sample bound
   if (hit && cullFold < 1e8) { gShadeFold = cullFold; gShadeAt = camPos + rd * cullT; gShadeSlot = cullSlot; gShadePiece = cullPiece; }
 ` : ''}${DEBUG_COUNTERS_BLOCK}
 `;
+}
+export const MARCH_TRACE_LOOP = traceLoop(false);
 
-export const MARCH_TRACE_POST = /* wgsl */ `  if (!hit) {
+export const MARCH_TRACE_MISS = /* wgsl */ `  if (!hit) {
     // NEAR-MISS EDGE: with the edge switch on, a ray that passed within 16 footprints of a surface
     // writes that distance (x) under the -7 sentinel (y; the clear colour can never be negative)
     // instead of discarding. w < 0 tells the material to write a miss depth just short of the far
@@ -374,10 +400,14 @@ export const MARCH_TRACE_POST = /* wgsl */ `  if (!hit) {
   }
   // Reload the slot whose field won the union fold. Every post-hit row read
   // below (material, rest anchor, face, wound masks) is the HIT instance's.
-  loadInstance(inst, gHitSlot);
+`;
+
+const PIN_AND_DEBUG = /* wgsl */ `  loadInstance(inst, gHitSlot);
   gPinSlot = gHitSlot;
   // DEBUG MODE 11 (crowd diagnostics 2026-09-14): per-pixel slot / prim / distortion / band readout.
-  if (debugCfg.x > 10.5 && debugCfg.x < 11.5) { return vec4<f32>(f32(gHitSlot), gFoldBestDistort, f32(hitBest), f32(gBand)); }
+  if (debugCfg.x > 10.5 && debugCfg.x < 11.5) { return vec4<f32>(f32(gHitSlot), gFoldBestDistort, f32(hitBest), f32(gBand)); }`;
+
+export const MARCH_HIT_SURFACE = /* wgsl */ `
   // FLAT-ALBEDO SEAM (close-up diagnostics task 1, 2026-09-04). Returns the
   // body's base albedo AT THE HIT and skips the entire post-hit chain —
   // calcNormal (4 field evals), the anchor, the micro-detail fbm, wound/char
@@ -434,7 +464,9 @@ ${PAINT_CHAR_BLOCK}
 
 ${BURN_BLOCK}
 
-${MELT_BLOCK}${afterHitStop(34, 'albedo + n * (wmRim + cm + gore)')}${FLESH_NET_FEATURES}${FLESH_SHADER_SURFACE}
+${MELT_BLOCK}${afterHitStop(34, 'albedo + n * (wmRim + cm + gore)')}${FLESH_POST_HIT}
 `;
+
+export const MARCH_TRACE_POST = MARCH_TRACE_MISS + PIN_AND_DEBUG + MARCH_HIT_SURFACE;
 
 export const MARCH_BODY_TRACE = /* wgsl */ `${MARCH_TRACE_SETUP}${MARCH_TRACE_LOOP}${MARCH_TRACE_POST}`;

@@ -5,8 +5,9 @@
 // masks, a blood layer stuck to the body and a few lit terms for one light, and it answers with that light's colour
 // on the pixel. It was taught offline from path-traced pictures of the game's own frames.
 //
-//   (no parameter), ?fleshnet=0   off: the shader text of before the switch, byte for byte
+//   (no parameter), ?fleshnet=0   off by default (available in the forward game menu)
 //   ?fleshnet, ?fleshnet=1        on: the network shades the flesh
+//   ?fleshnet=lite                on: smaller network distilled from the original FleshNet
 //   ?fleshnet=wax | porcelain | carapace   on, with a network taught by a NIGHTMARE TEACHER (2026-11-30): the same
 //                                 inputs, the same shader text around it, other weights (FLESH_NET_LOOKS below)
 //
@@ -31,10 +32,11 @@
 //                                         shading: all three from one boot, for a comparison
 //   ?fleshshader=corpse                   the plain shader with THE CORPSE SKIN (paler, greyer, matte skin on every
 //                                         body); mode 55 is the plain shader without it
-/** The networks the game can compile, each named for the teacher that taught it: 'flesh' is the first (skin, fat,
- *  muscle, blood); the others are the nightmare teachers of 2026-11-30 (docs/dev-notes/2026-11-28-flesh-reference-still/
- *  net_looks.py). Their weights are in body/blocks/light/flesh-nets.ts. */
-export const FLESH_NET_LOOKS = ['flesh', 'wax', 'porcelain', 'carapace'] as const;
+import { GAME_GRAPHICS } from '../game-graphics';
+
+/** 'flesh' is the original network and 'lite' its distilled version. The remaining looks use the
+ *  nightmare teachers in docs/dev-notes/2026-11-28-flesh-reference-still/net_looks.py. */
+export const FLESH_NET_LOOKS = ['flesh', 'lite', 'wax', 'porcelain', 'carapace'] as const;
 export type FleshNetLook = (typeof FLESH_NET_LOOKS)[number];
 
 /** Which network ?fleshnet asks for: null when off, 'flesh' for a bare ?fleshnet, ?fleshnet=1 or a name it does not
@@ -57,14 +59,20 @@ export const FLESH_NET_LOOK: FleshNetLook | null = (() => {
   }
 })();
 
-export const FLESH_NET: boolean = FLESH_NET_LOOK !== null;
+// Compile both networks in the forward game. Labs, special teachers and explicit
+// two-parameter debug comparisons retain the requested static shader.
+const search = globalThis.location?.search ?? '';
+export const LIVE_FLESH = GAME_GRAPHICS && new URLSearchParams(search).get('renderer') !== 'deferred'
+  && (!FLESH_NET_LOOK || ((FLESH_NET_LOOK === 'lite' || FLESH_NET_LOOK === 'flesh') && !fleshShaderOn(search)));
+export const FLESH_NET: boolean = LIVE_FLESH || FLESH_NET_LOOK !== null;
+export const FLESH_MODE_PARAM = LIVE_FLESH ? '\n  fleshMode: f32,' : '';
 
 export function fleshShaderOn(search: string): boolean {
-  const v = new URLSearchParams(search).get('fleshshader');
-  return v !== null && v !== '0';
+  const value = new URLSearchParams(search).get('fleshshader');
+  return value !== null && value !== '0';
 }
 
-export const FLESH_SHADER: boolean = (() => {
+export const FLESH_SHADER: boolean = LIVE_FLESH || (() => {
   try {
     return fleshShaderOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {
@@ -80,7 +88,7 @@ export function fleshShaderCorpseOn(search: string): boolean {
   return new URLSearchParams(search).get('fleshshader') === 'corpse';
 }
 
-export const FLESH_SHADER_CORPSE: boolean = (() => {
+export const FLESH_SHADER_CORPSE: boolean = LIVE_FLESH || (() => {
   try {
     return fleshShaderCorpseOn((globalThis as { location?: { search?: string } }).location?.search ?? '');
   } catch {

@@ -94,6 +94,9 @@
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { wgslFn, texture, texture3D, storage, uv, vec2, vec4, uniform } from 'three/tsl';
+import { GAME_GRAPHICS } from './game-graphics';
+import { displayRate, renderComparison } from './reprojection';
+import { LATE_UV_WGSL } from './reprojection.wgsl';
 import { FLASH_GRADE_WGSL } from './post-flash-grade.wgsl';
 import { ADRENALINE_EDGE_WGSL } from './post-adrenaline-edge.wgsl';
 import { ADRENALINE_BORDER_WGSL } from './post-adrenaline-border.wgsl';
@@ -655,6 +658,8 @@ export interface PostAa {
    * path, not an equivalent one.
    */
   render(chain: () => void): void;
+  /** Reuse only a completed full draw at the current size. */
+  presentRotation(map: THREE.Matrix4, guard?: boolean): boolean;
   /** Registers a layer whose output gets captured while any effect is on. */
   addSink(s: PostAaSink): void;
   /**
@@ -709,7 +714,7 @@ export interface PostAa {
    * rather than the presented image; freezing the time is a prerequisite for
    * ever extending it, not a substitute.
    */
-  setTimeFrozen(on: boolean): void;
+  setTimeFrozen(on: boolean, atSeconds?: number): void;
   /**
    * The SSCS stage (post-sscs.ts) — screen-space contact shadows occluded
    * against the capture's own depth. Default OFF here; the game page owns
@@ -1497,9 +1502,18 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
 
   // ADRENALINE EDGE (post-adrenaline-edge.wgsl.ts): (amount, time, ripple, 0); amount 0 is inert.
   const uAdrenalineEdge = uniform(new THREE.Vector4(0, 0, 1, 0));
+  const search = globalThis.location?.search ?? '';
+  const lateMap = GAME_GRAPHICS || displayRate(search) || renderComparison(search)
+    ? uniform(new THREE.Matrix4().multiplyScalar(0)) : null;
+  const guardDefault = new URLSearchParams(search).get('fpvguard') !== '0';
+  const lateGuard = lateMap ? uniform(1) : null;
+  const blitDepth = texture(sceneTarget.depthTexture!);
+  const blitUV = lateMap ? wgslFn(LATE_UV_WGSL)({
+    coord: uv(), clipMap: lateMap, lens: uLens, depth: blitDepth, curve: uBlastShellZ, guard: lateGuard!,
+  }) : uv();
   const blitOut = wgslFn(POST_AA_BLIT_WGSL)({
     srcTex: blitSrcTex,
-    texCoord: uv(),
+    texCoord: blitUV as never,
     cfg: uBlitCfg,
     dstSize: uBlitDst,
     lens: uLens,
@@ -1512,7 +1526,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     heatSamp: fireResolvedTex,
     heat: uFireHeat,
     adr: uAdrenalineEdge,
-    depthTex: texture(sceneTarget.depthTexture!),
+    depthTex: blitDepth,
     shellR: uBlastShellR,
     shellW: uBlastShellW,
     shellZ: uBlastShellZ,
@@ -1538,6 +1552,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
 
   const sinks: PostAaSink[] = [];
   let redirected = false;
+  let reusable = false;
   /**
    * PRE-POST CAPTURE STAGE (shutter game integration, 2026-09-17). Runs after
    * the chain has drawn the clean captured frame and BEFORE SSCS/FXAA/VHS, so
@@ -1603,6 +1618,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     el.style.top = (sharpOn ? 0 : css.top) + 'px';
     el.style.width = cssW + 'px';
     el.style.height = cssH + 'px';
+    reusable = false;
     sceneTarget.setSize(content.width, content.height);
     fxaaTarget.setSize(content.width, content.height);
     histA.setSize(content.width, content.height);
@@ -1644,7 +1660,25 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
 
   return {
     get captureTarget() { return sceneTarget; },
+    presentRotation(map, guard = guardDefault) {
+      if (!lateMap || !reusable || !redirected) return false;
+      reusable = false;
+      lateGuard!.value = guard ? 1 : 0;
+      lateMap.value.copy(map);
+      setPassLabel('post:reproject');
+      renderer.setRenderTarget(null);
+      const saved = renderer.autoClear;
+      renderer.autoClear = false;
+      try {
+        void renderer.render(blitScene, quadCam);
+      } finally {
+        renderer.autoClear = saved;
+        lateMap.value.multiplyScalar(0);
+      }
+      return true;
+    },
     render(chain) {
+      reusable = false;
       const smear = uSmear.value;
       const vhsOn = vhsPreset !== null;
       // A narrowing lens is an effect like any other: it needs the capture
@@ -1923,6 +1957,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       renderer.autoClear = false;
       void renderer.render(blitScene, quadCam);
       renderer.autoClear = prevAutoClear;
+      reusable = true;
     },
     addSink(s) {
       sinks.push(s);
@@ -2034,9 +2069,9 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       refit();
     },
     setBlitFlipY(on) { uFlipY.value = on ? 1 : 0; },
-    setTimeFrozen(on) {
+    setTimeFrozen(on, atSeconds) {
       vhsTimeFrozen = on;
-      if (on) vhsFrozenAt = performance.now() / 1000;
+      if (on) vhsFrozenAt = atSeconds ?? performance.now() / 1000;
     },
     setVhs(preset) {
       vhsPreset = preset;

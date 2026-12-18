@@ -16,8 +16,13 @@ import { WOUND_GRID } from './march/wound-grid-flag';
 import { NG_WOUND_ANALYTIC, NG_WOUND_COMPLETE, NG_WOUND_RAGGED, NG_WOUND_RIM } from './march/normal-wound-flag';
 import { wgLoopHead } from './march/fields/wound-grid.wgsl';
 import { TILE_MAX_ENTRIES } from './tile-cull';
-import { TILE_REF as TR } from './march/tile-ref-flag';
+import { TILE_REF as TR, TILE_REF_GROUPS } from './march/tile-ref-flag';
 import { DATA_ROWS } from './march/layout';
+import { NG_FAST } from './march/normal-loose-flag';
+
+// ?ngfast=1 builds membership during the hit instance's existing tile walk. The
+// legacy tile layout has no group index, so it still compares primitive ranges.
+const NG_MASK = TR && NG_FAST;
 
 // Local diagnostic validity. The declaration follows the first function
 // because three's wgslFn parser requires every source to start at fn.
@@ -533,11 +538,13 @@ var<private> gNgOwner: i32;
 var<private> gNgExcluded: f32;
 `;
 
-const NG_GROUP = /* wgsl */ `fn ngGroup(dIn: vec4<f32>, p: vec3<f32>, data: texture_2d<f32>, counts: vec4<f32>, band: i32, bounds: vec4<f32>, grp: vec4<f32>) -> vec4<f32> {
+// In the loose mesh path the hit band's tile entries are sufficient.
+function normalGroup(scan: boolean) {
+  return /* wgsl */ `fn ngGroup(dIn: vec4<f32>, p: vec3<f32>, data: texture_2d<f32>, counts: vec4<f32>, band: i32, bounds: vec4<f32>, grp: vec4<f32>) -> vec4<f32> {
   let R = 0.002598076211;
   var d = dIn;
   if (length(p - bounds.xyz) - bounds.w > (d.x + counts.w * 4.0) * grp.z) {
-    let excluded = ngExcluded(p, bounds, grp, data, band);
+    ${scan ? '' : 'let excluded = ngExcluded(p, bounds, grp, data, band);'}
     return d;
   }
   let flags = i32(grp.w + 0.5);
@@ -590,6 +597,8 @@ const NG_GROUP = /* wgsl */ `fn ngGroup(dIn: vec4<f32>, p: vec3<f32>, data: text
   }
   return d;
 }`;
+}
+const NG_GROUP = normalGroup(false);
 
 // Local Lipschitz certificate on the full tetrahedron ball. The original
 // carved base is 1-Lipschitz: supported capsule smin/smax weights are convex.
@@ -783,7 +792,8 @@ const NG_BONES = /* wgsl */ `fn ngBones(flesh: vec4<f32>, p: vec3<f32>, data: te
   return flesh;
 }`;
 
-export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>, noiseCfg: vec4<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, perfCfg: vec4<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
+function normalBody(reuse: boolean) {
+  return /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>, noiseCfg: vec4<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, perfCfg: vec4<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
   // CROWD (2026-09-14): DO NOT reload an instance here. The caller owns the
   // band: MARCH_TRACE_POST loads the HIT slot (loadInstance(inst, gHitSlot))
   // and pins it before calling, and ngBodyPoint loads its own base slot.
@@ -800,7 +810,8 @@ export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>
   if (gInstVolPose0.w > 0.5) { gNgReason = 6; return d; }
   if (gInstCounts2.y > 0.5) { gNgReason = 1; return d; }
   let R = 0.002598076211;
-  let useTiles = gTileActive > 0.5 && (gNgDebugMask & 16u) == 0u;
+  let useTiles = gTileActive > 0.5 && (gNgDebugMask & 16u) == 0u;${!reuse && NG_MASK ? `
+  var ngListed: array<u32, ${TILE_REF_GROUPS / 32}>;` : ''}
   if (useTiles) {
     for (var e = 0; e < ${TILE_MAX_ENTRIES}; e = e + 1) {
       if (f32(e) >= gTileN) { break; }
@@ -809,14 +820,16 @@ export const NG_BODY = /* wgsl */ `fn ngBody(p: vec3<f32>, data: texture_2d<f32>
       // this pixel's entries that belong to the hit band (gBand, pinned by
       // MARCH_TRACE_POST); other instances' entries are not part of the
       // winner's field. A per-body view has one band, so nothing changes.
-${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { continue; }
+${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { continue; }${!reuse && NG_MASK ? `
+      let groupId = gTileRef[e] & 255u;
+      ngListed[groupId >> 5u] |= 1u << (groupId & 31u);` : ''}
       d = ngGroup(d, p, data, gInstCounts, gBand, tileBounds(data, e, gBand), tileRange(data, e, gBand));
 ` : `      if (gTileBand[e] != f32(gBand)) { continue; }
       d = ngGroup(d, p, data, gInstCounts, gBand, gTileBounds[e], gTileGrp[e]);
 `}      if (gNgReason == 1) { return d; }
     }
   }
-  for (var c = 0; c < 8; c = c + 1) {
+${reuse ? '' : `  for (var c = 0; c < 8; c = c + 1) {
     if (c >= i32(gInstCounts.y)) { break; }
     let crange = textureLoad(data, vec2<i32>(c, ${ROW_CLUSTER_RANGE} + gBand), 0);
     if (crange.z < 0.5) { continue; }
@@ -825,10 +838,13 @@ ${TR ? `      if (f32(gTileRef[e] >> 8u) * ${DATA_ROWS}.0 != f32(gBand)) { conti
     let clusterSkipped = length(p - cbounds.xyz) - cbounds.w > (d.x + gInstCounts.w * 4.0) * gspan.z;
     for (var gi = 0; gi < 64; gi = gi + 1) {
       if (gi >= i32(gspan.y)) { break; }
-      let g = i32(gspan.x) + gi;
+      let g = i32(gspan.x) + gi;${!reuse && NG_MASK ? `
+      // Groups already folded above need neither another search nor another texture read.
+      if (useTiles && (ngListed[u32(g) >> 5u] & (1u << (u32(g) & 31u))) != 0u) { continue; }` : ''}
       let grp = textureLoad(data, vec2<i32>(g, ${ROW_GROUP_RANGE} + gBand), 0);
       let bounds = textureLoad(data, vec2<i32>(g, ${ROW_GROUP_BOUNDS} + gBand), 0);
-      if (useTiles) {
+${!reuse && NG_MASK ? `      if (useTiles || clusterSkipped) {
+` : `      if (useTiles) {
         var listed = false;
         for (var e = 0; e < ${TILE_MAX_ENTRIES}; e = e + 1) {
           if (f32(e) >= gTileN) { break; }
@@ -839,14 +855,14 @@ ${TR ? `          if ((gTileRef[e] & 255u) == u32(g) && f32(gTileRef[e] >> 8u) *
         // include omitted candidates via their group bounds at this hit.
         if (!listed) { let excluded = ngExcluded(p, bounds, grp, data, gBand); }
       } else if (clusterSkipped) {
-        let excluded = ngExcluded(p, bounds, grp, data, gBand);
+`}        let excluded = ngExcluded(p, bounds, grp, data, gBand);
       } else { d = ngGroup(d, p, data, gInstCounts, gBand, bounds, grp); }
       // Unsupported is final throughout the group walk. Numerical reasons
       // may still be superseded by unsupported, so retain their diagnostic order.
       if (gNgReason == 1) { return d; }
     }
   }
-  if (gNgReason ${NG_WOUND_COMPLETE ? '== 1' : '!= 0'}) { return d; }
+`}  if (gNgReason ${NG_WOUND_COMPLETE ? '== 1' : '!= 0'}) { return d; }
   if (gNgOwner < 0) { gNgReason = 7; return d; }
   // Preserve the production cluster/primitive carve order. Smooth max of
   // 1-Lipschitz capsule fields remains 1-Lipschitz.
@@ -881,11 +897,13 @@ ${TR ? `          if ((gTileRef[e] & 255u) == u32(g) && f32(gTileRef[e] >> 8u) *
   }
   if ((gNgDebugMask & 2u) == 0u && gNgNear > 0.5 && gInstCounts2.x > 0.0) { d = ngBones(d, p, data, gInstCounts, gInstCounts2.x); }
   if (gNgReason != 0) { return d; }
-  if (noiseCfg.x > 0.0 && gNgOwner < i32(gInstCounts.x) && (gNgSecond - gNgBest <= 2.0 * R || gNgExcluded <= gNgBest + R)) {
+${reuse ? '' : `  if (noiseCfg.x > 0.0 && gNgOwner < i32(gInstCounts.x) && (gNgSecond - gNgBest <= 2.0 * R || gNgExcluded <= gNgBest + R)) {
     gNgReason = 4;
   }
-  return d;
+`}  return d;
 }`;
+}
+export const NG_BODY = normalBody(false);
 
 const NG_DETAIL = /* wgsl */ `fn ngDetail(p: vec3<f32>, data: texture_2d<f32>, owner: i32, noiseShift: vec3<f32>, amplitude: f32) -> vec3<f32> {
   if (amplitude <= 0.0) { return vec3<f32>(0.0); }
@@ -906,6 +924,17 @@ const NG_DETAIL = /* wgsl */ `fn ngDetail(p: vec3<f32>, data: texture_2d<f32>, o
 }`;
 
 export const NORMAL_GRADIENT_GAME_HELPERS = [NG_CONE, NG_BEND, NG_BOX, NG_SHAPE, NG_SHAPE_ORIENTED, NG_SHELL, NG_SMIN_CHAMFER, NG_EXCLUDED, NG_GROUP, NG_WOUND_LIP, NG_WOUNDS, NG_INTERNAL_LOWER, NG_BONES, NG_BODY, NG_DETAIL] as const;
+
+// The default loose path already accepts the analytic gradient for uncertain
+// stencil ownership. Replay only the hit band's ordered tile groups, without
+// the second inventory of excluded groups. Retain carves and wound gradients.
+export function meshGradientHelpers(specialize: (src: string) => string) {
+  return NORMAL_GRADIENT_GAME_HELPERS.map(src => {
+    if (src === NG_GROUP) return normalGroup(true);
+    if (src === NG_BODY) return specialize(normalBody(true));
+    return src;
+  });
+}
 
 /** Diagnostic point entry reuses the complete production scalar and gradient
  * helper chains. It never runs in a game material or timed beauty pass. */

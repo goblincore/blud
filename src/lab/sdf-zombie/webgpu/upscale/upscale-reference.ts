@@ -43,7 +43,7 @@ export function f16round(v: number): number {
 /** The first layer's input (spec §2): rgb*hit, hit[, hit*linearDepth][, normal*hit], normalized.
  *  `normal` (3 or 4 channels, view space) is required by the rgbn/rgbdn sets and ignored otherwise;
  *  channel order mirrors nupscale/model.py `assemble`. */
-export function assembleInput(march: FloatImage, model: UpscaleModel, near: number, far: number, normal?: FloatImage): FloatImage {
+export function assembleInput(march: FloatImage, model: UpscaleModel, near: number, far: number, normal?: FloatImage, checkerPhase?: readonly [number, number]): FloatImage {
   const inC = model.layers[0]!.inC;
   const useDepth = inputsUseDepth(model.inputs);
   const useNormal = inputsUseNormals(model.inputs);
@@ -62,6 +62,10 @@ export function assembleInput(march: FloatImage, model: UpscaleModel, near: numb
     raw[1] = march.data[b + 1]! * hit;
     raw[2] = march.data[b + 2]! * hit;
     raw[3] = hit;
+    if (model.inputs === 'rgbp') {
+      if (!checkerPhase) throw new Error('upscale: rgbp requires a checker phase');
+      raw[4] = Number((p % march.w) % 2 === checkerPhase[0] && Math.floor(p / march.w) % 2 === checkerPhase[1]);
+    }
     if (useDepth) raw[4] = hit * linearDepth(a, near, far);
     if (useNormal) {
       const nb = p * normal!.c;
@@ -136,6 +140,7 @@ export interface ReferenceOptions {
   /** Filled per output pixel with ownHit + coverageResidual - 0.5 (signed
    *  distance of the coverage decision from its threshold). */
   marginOut?: Float32Array;
+  checkerPhase?: readonly [number, number];
   /** The view-space normal image (3 or 4 channels, march size) for the rgbn/rgbdn sets. */
   normal?: FloatImage;
   /** Run-4 detail field (4 channels, OUTPUT size: noise xyz, w = gate) — required by a model with a head. */
@@ -217,7 +222,7 @@ export function upscaleReference(
   };
   const layers = model.layers;
   const lastLayer = layers[layers.length - 1]!;
-  let hidden = assembleInput(march, model, near, far, opts.normal);
+  let hidden = assembleInput(march, model, near, far, opts.normal, opts.checkerPhase);
   for (let l = 0; l < layers.length - 1; l++) hidden = store(conv3x3(hidden, layers[l]!));
   const last = layout === 'sp' ? store(conv3x3(hidden, lastLayer)) : null;
   const out = makeImage(outW, outH, 4);
