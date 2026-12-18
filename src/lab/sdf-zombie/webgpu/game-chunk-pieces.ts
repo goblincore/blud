@@ -117,6 +117,8 @@ export function spawnChunkPiece(ctx: GameContext,
   if (piece.restitution !== undefined) state.restitution = piece.restitution;
   if (piece.wallRestitution !== undefined) state.wallRestitution = piece.wallRestitution;
   const tag = piece.tag;
+  const torn = piece.tornAt.length
+    ? { tornLocal: piece.tornAt.map((p): Vec3 => [p[0] - piece.origin[0], p[1] - piece.origin[1], p[2] - piece.origin[2]]) } : {};
   // FLESH CAP (flesh-bits.ts): over FLESH_BITS.cap live flesh bits, the oldest one gives up its view.
   let recycled: ChunkGpuView | undefined;
   if (tag === 'flesh') {
@@ -143,11 +145,11 @@ export function spawnChunkPiece(ctx: GameContext,
     recycled.reset(state, piece.prims,
       piece.tornAt.length ? piece.tornAt : undefined, piece.bones, template.uniforms);
     dressPieceView(ctx, recycled, kind, boneOnly);
-    ctx.bake.liveChunks.push({ id: ctx.bake.nextId++, state, view: recycled, template, kind, boneOnly, ...(tag ? { tag } : {}) });
+    ctx.bake.liveChunks.push({ id: ctx.bake.nextId++, state, view: recycled, template, kind, boneOnly, ...(tag ? { tag } : {}), ...torn });
   } else {
     const view = createPieceView(ctx, state, piece.prims,
       piece.tornAt.length ? piece.tornAt : undefined, piece.bones, template, kind, boneOnly);
-    ctx.bake.liveChunks.push({ id: ctx.bake.nextId++, state, view, template, kind, boneOnly, ...(tag ? { tag } : {}) });
+    ctx.bake.liveChunks.push({ id: ctx.bake.nextId++, state, view, template, kind, boneOnly, ...(tag ? { tag } : {}), ...torn });
   }
   // SECTOR LEVELS: seat the piece inside the level AFTER the view recentred its prims on the spawn origin (a new
   // state object, so a later re-pack from the view's stored reset args keeps that origin). Room levels: the same

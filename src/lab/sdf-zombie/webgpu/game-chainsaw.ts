@@ -36,7 +36,7 @@ import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import type { ZombieActor } from './game-actor';
 import {
-  SAW_CALIBRE, SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, fleshDue, growBite, limbThickness, nearThrough, openBite, throughDue,
+  SAW_CALIBRE, SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, fleshDue, growBite, nearThrough, openBite, throughDue, throughThickness,
   type SawBite, type SawSample,
 } from './saw-cut';
 import { chainBloodScroll, makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
@@ -502,11 +502,11 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (fresh || sinceRegrow >= SAW_CUT.regrowSec) { sinceRegrow = 0; writeCut(a, c); }
     return true;
   }
-  /** The flesh under the bar on the open cut's prim (saw-cut.ts limbThickness, on the posed body). */
+  /** The flesh under the bar on the open cut's prim (saw-cut.ts throughThickness, on the posed body). */
   function measure(a: ZombieActor, c: SawContact): number {
     const primIdx = cutWound!.primIdx;
     if (deps.thickness) return deps.thickness(a, primIdx, c.point, c.bar);
-    return limbThickness(a.posed(), primIdx, c.point, c.bar);
+    return throughThickness(a.posed(), primIdx, c.point, c.bar, cutNormal);
   }
   /** The open cut goes through: the body comes apart there, the bite ends and the saw kicks (the next stepSaw).
    *  Null, and the cut is not asked again, when the body refuses. */

@@ -148,6 +148,9 @@ export function createWorldSeams(ctx: GameContext) {
         hit: a.hit, hitSlug: a.hitSlug,
         /** Sever a limb outright, or from that chain position (game-actor debugSever): the shot-off-arm repro. */
         sever: a.debugSever,
+        /** The chainsaw's sever, asked of the body directly (game-actor sawThrough): the gate's cut on a limb the
+         *  standing player's saw cannot reach (a shin). */
+        sawThrough: a.sawThrough,
         woundCount: () => a.wounds().length,
         woundList: () => [...a.wounds()],
         visualWoundList: () => [...a.visualWounds()],

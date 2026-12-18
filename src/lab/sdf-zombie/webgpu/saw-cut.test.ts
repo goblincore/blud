@@ -1,5 +1,6 @@
 // src/lab/sdf-zombie/webgpu/saw-cut.test.ts
 import { describe, expect, it } from 'vitest';
+import { sdBody } from '../validate';
 import { CUT } from '../cut-wound';
 import type { Vec3 } from '../types';
 import { buildBody } from '../build-body';
@@ -7,7 +8,7 @@ import { parseBlob } from '../blob-parse';
 import { compileBlob, compileFace } from '../blob-compile';
 import zombieSource from '../characters/zombie.blob?raw';
 import {
-  SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite,
+  SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite, throughThickness,
   throughDue,
   type SawBite, type SawSample,
 } from './saw-cut';
@@ -202,12 +203,54 @@ describe('the through test', () => {
     expect(fleshThickness(slab(0.05), [0, 0, 0.2], [0, 0, -1])).toBe(0);  // not on flesh
     expect(fleshThickness(slab(1), [0, 0, 1], [0, 0, -1])).toBe(SAW_THROUGH.maxThick);
   });
+  it('measures from a contact that sits a few millimetres off the skin, as a traced hit does', () => {
+    // game-weapon.ts traceProjectile gives a point on its hit shell when the bisection does not reach the surface,
+    // and the body shakes on every beat: in the game the contact was up to 6 mm outside the posed field, the bar at
+    // 45 degrees to the skin, and the flesh then read 0 for four beats in five (the gate's first forearm).
+    const dir: Vec3 = [0, -Math.SQRT1_2, -Math.SQRT1_2];
+    const across = 0.1 * Math.SQRT2;
+    for (const off of [0, 0.003, 0.006, 0.01]) {
+      const t = fleshThickness(slab(0.05), [0, 0, 0.05 + off], dir);
+      expect(t, `${off} m off the skin`).toBeGreaterThan(across - 2 * SAW_THROUGH.step);
+      expect(t, `${off} m off the skin`).toBeLessThan(across + 2 * SAW_THROUGH.step);
+    }
+    expect(fleshThickness(slab(0.05), [0, 0, 0.05 + SAW_THROUGH.skin * 2], dir)).toBe(0);   // too far off to be on it
+    // A graze, in and out of the flesh inside two steps, is not flesh under the bar.
+    const ball = (p: Vec3) => Math.hypot(p[0], p[1], p[2]) - 0.05;
+    expect(fleshThickness(ball, [0.0499, 0, 0.02], [0, 0, -1])).toBe(0);     // a chord of 6 mm
+    expect(fleshThickness(ball, [0, 0, 0.06], [0, 0, -1])).toBeCloseTo(0.1, 2);
+  });
+  it('follows a bar that skims the skin before it goes in', () => {
+    // The gate's neck, met from the front: the trace called its hit 7 mm off the jaw, and the bar ran 5 cm at that
+    // height before the flesh took it. The flesh then read 0 on every beat and the head never came off.
+    const skim = (p: Vec3) => (p[0] < 0.05 ? 0.007 : p[0] < 0.15 ? -Math.min(p[0] - 0.05, 0.15 - p[0]) - 1e-4 : p[0] - 0.15);
+    const t = fleshThickness(skim, [0, 0, 0], [1, 0, 0]);
+    expect(t).toBeGreaterThan(0.1 - 2 * SAW_THROUGH.step);
+    expect(t).toBeLessThan(0.1 + 2 * SAW_THROUGH.step);
+    // Not for ever: past `lead` it is not the flesh the bar is on.
+    const far = (p: Vec3) => (p[0] < SAW_THROUGH.lead + 0.02 ? 0.007 : -0.01);
+    expect(fleshThickness(far, [0, 0, 0], [1, 0, 0])).toBe(0);
+    // And not across open air: the bar has left the shell.
+    const gap = (p: Vec3) => (p[0] < 0.05 ? 0.03 : -0.01);
+    expect(fleshThickness(gap, [0, 0, 0], [1, 0, 0])).toBe(0);
+  });
   it('is due once the cut is most of the way through and the bite has lasted', () => {
     expect(throughDue(0.07, 0.08, SAW_THROUGH.minSec)).toBe(true);
     expect(throughDue(0.07, 0.08, SAW_THROUGH.minSec - 0.01)).toBe(false);
     expect(throughDue(0.05, 0.08, 9)).toBe(false);
     expect(throughDue(0.15, 0, 9)).toBe(false);                            // no thickness measured
     expect(throughDue(0.15, SAW_THROUGH.maxThick, 9)).toBe(false);        // too thick to be a limb
+  });
+  it('a cut as deep as a cut gets is through anything thin enough to be a limb', () => {
+    // The depth stops at CUT.maxDepth (0.15 m). A thigh met from standing height is 0.25 m along the bar, and a neck
+    // behind its jaw 0.21 m: neither could ever be 85% cut, and the gate's first neck was ground for 3 s for nothing.
+    const thick = 0.25;
+    expect(SAW_THROUGH.frac * thick).toBeGreaterThan(CUT.maxDepth);
+    expect(throughDue(CUT.maxDepth, thick, 9)).toBe(true);
+    expect(throughDue(CUT.maxDepth - 0.01, thick, 9)).toBe(false);
+    expect(throughDue(CUT.maxDepth, SAW_THROUGH.maxThick, 9)).toBe(false);     // still not a torso
+    expect(nearThrough(CUT.maxDepth, thick, 9)).toBe(1);
+    expect(nearThrough(CUT.maxDepth * (1 - SAW_THROUGH.lastFrac / 2), thick, 9)).toBeCloseTo(0.5, 5);
   });
   it('nearThrough follows the progress to the through, the slower of the depth and the bite\'s age', () => {
     const T = SAW_THROUGH, deep = 0.1 * T.frac;
@@ -259,6 +302,32 @@ describe('limbThickness on the zombie', () => {
     const thick = limbThickness(body, i, [m[0] + side * p.radius, m[1], m[2]], [-side, 0, 0]);
     expect(thick).toBeGreaterThan(0);
     expect(thick).toBeLessThan(p.radius * 2.6);
+  });
+  it('a head only comes off at the neck: the flesh counts when the blade plane crosses the neck, whatever prim the cut is on', () => {
+    const neck = bar('neck'), n = body.prims[neck]!;
+    const jaw = body.prims.findIndex((p, k) => p.limb === 'head' && k !== neck && p.a[1] < n.b[1] + 0.02);
+    expect(jaw).toBeGreaterThanOrEqual(0);
+    const j = body.prims[jaw]!;
+    // From the front, level with the neck's middle: the bar meets the jaw first (the zombie's chin hangs over its neck).
+    const y = (n.a[1] + n.b[1]) / 2;
+    let z = j.a[2] + 0.2;
+    const head = { prims: body.prims, clusters: body.clusters.filter(c => c.limb === 'head') };
+    while (z > j.a[2] - 0.2 && sdBody([j.a[0], y, z], head) > 0) z -= 0.002;
+    const skin: Vec3 = [j.a[0], y, z];
+    const level = throughThickness(body, jaw, skin, [0, 0, -1], [0, 1, 0]);
+    expect(level).toBe(limbThickness(body, jaw, skin, [0, 0, -1]));
+    expect(level).toBeGreaterThan(0.05);
+    expect(level).toBeLessThan(SAW_THROUGH.maxThick);
+    // Across the brow: the plane passes over the neck's top. Not a decapitation.
+    const top = Math.max(...body.prims.filter(p => p.limb === 'head').map(p => p.a[1]));
+    let zb = j.a[2] + 0.3;
+    while (zb > j.a[2] - 0.3 && sdBody([j.a[0], top, zb], head) > 0) zb -= 0.002;
+    expect(limbThickness(body, jaw, [j.a[0], top, zb], [0, 0, -1])).toBeGreaterThan(0.05);
+    expect(throughThickness(body, jaw, [j.a[0], top, zb], [0, 0, -1], [0, 1, 0])).toBe(SAW_THROUGH.maxThick);
+    // A limb is measured as before.
+    const i = bar('foreArm.l');
+    expect(throughThickness(body, i, [body.prims[i]!.a[0], body.prims[i]!.a[1] - 0.1, body.prims[i]!.a[2] + 0.05], [0, 0, -1], [0, 1, 0]))
+      .toBe(limbThickness(body, i, [body.prims[i]!.a[0], body.prims[i]!.a[1] - 0.1, body.prims[i]!.a[2] + 0.05], [0, 0, -1]));
   });
   it('a point off the limb, a dead limb and a prim of no cluster read 0', () => {
     const i = bar('foreArm.l'), p = body.prims[i]!;

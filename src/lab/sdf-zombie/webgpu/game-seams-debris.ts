@@ -8,6 +8,7 @@
 import type { GameContext } from './game-context';
 import type { BakeState } from './game-state-bake';
 import { chunkSettled, chunkSupportOffset } from '../gib-chunks';
+import { qRotate } from '../vec';
 import { spritePieceStates } from './gib-sprite-pieces';
 import { burst } from '../blood-sim';
 import { makeFlight } from '../dynamite-flight';
@@ -34,6 +35,8 @@ export function createDebrisSeams(ctx: GameContext) {
       chunks: ctx.bake.liveChunks.map(c => ({
         id: c.id, tag: c.tag ?? null, pos: [...c.state.pos], settled: chunkSettled(c.state),
         support: chunkSupportOffset(c.state), floorY: c.state.floorY ?? 0,
+        // Where its torn ends are now (world), and its velocity: the chainsaw gate's piece checks.
+        vel: [...c.state.vel], torn: (c.tornLocal ?? []).map(l => { const r = qRotate(c.state.quat, l); return [c.state.pos[0] + r[0], c.state.pos[1] + r[1], c.state.pos[2] + r[2]]; }),
       })),
       meshGibs: ctx.gibs.meshGibs.map(g => ({
         id: g.id ?? -1, tag: g.tag, pos: [...g.state.pos], settled: chunkSettled(g.state),

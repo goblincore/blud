@@ -23,7 +23,7 @@ export const PLANE_SEVER = {
    *  the shorter half, so a pulled-back end cannot pass the end it is pulled toward. */
   pullBack: 0.6,
   /** The stump crater, in radii of the limb at the cut. */
-  stumpRadius: 1.25, stumpDepth: 0.5,
+  stumpRadius: 1.0, stumpDepth: 0.25,
 } as const;
 
 export interface PlaneCut { limb: LimbId; primIdx: number; /** 0 at the prim's `a`, 1 at its `b`. */ t: number }

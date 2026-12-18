@@ -161,23 +161,34 @@ export function biteSeg(b: SawBite): SawSeg {
 
 /** Going through (spec section 5; milestone 3). `frac`: the share of the flesh the cut's depth must pass. `minSec`:
  *  the least time a bite grinds before it can go through (a forearm is thinner than a quarter second of depth).
+ *  `skin`: how far short of the flesh the contact may sit and still be measured (fleshThickness).
  *  `lastFrac`: the last stretch of the way to the through (nearThrough's progress), over which the judder and the
  *  spray build (`judderGain`, `sprayGain` at through). It was 0.15 of the depth alone: under 0.1 s of depth growth,
  *  and on a thin limb over long before `minSec`, so the build was a step. 0.4 of the progress is 0.18 s on a limb
  *  whose depth is not the limit. `step`/`maxThick`: the thickness march; a reading of `maxThick` means "not a limb" (a torso,
  *  milestone 4). `push`: the piece's launch along the chain, m/s, and `lift`, its upward part. */
 export const SAW_THROUGH = {
-  frac: 0.85, minSec: 0.45, lastFrac: 0.4, step: 0.004, maxThick: 0.3,
+  frac: 0.85, minSec: 0.45, lastFrac: 0.4, step: 0.004, skin: 0.02, shell: 0.012, lead: 0.1, maxThick: 0.3,
   push: 2.2, lift: 1.4, sprayGain: 2, judderGain: 1.8,
 } as const;
 
-/** The flesh along `dir` (unit) from a point on the skin: marched in from the point until the field turns positive.
- *  0 when the point is not on flesh; `maxThick` when it never comes out. */
+/** The flesh along `dir` (unit) from a point on the skin: marched in from where the field first turns negative until
+ *  it turns positive again. The point may sit up to `skin` short of the flesh (a traced hit is on the trace's hit
+ *  shell, and the body shakes on every beat), or the bar may skim the skin from there: past `skin` the march goes on
+ *  while the field stays within `shell`, up to `lead`. 0 when no flesh starts so, or it ends inside two steps (a
+ *  graze); `maxThick` when it never comes out. */
 export function fleshThickness(field: (p: Vec3) => number, skin: Vec3, dir: Vec3): number {
   const at = (s: number): Vec3 => [skin[0] + dir[0] * s, skin[1] + dir[1] * s, skin[2] + dir[2] * s];
-  if (field(at(SAW_THROUGH.step * 2)) > 0) return 0;
-  for (let s = SAW_THROUGH.step * 3; s < SAW_THROUGH.maxThick; s += SAW_THROUGH.step) if (field(at(s)) > 0) return s;
-  return SAW_THROUGH.maxThick;
+  const T = SAW_THROUGH;
+  let s0 = -1;
+  for (let s = 0; s <= T.lead + 1e-9; s += T.step) {
+    const f = field(at(s));
+    if (f <= 0) { s0 = s; break; }
+    if (s >= T.skin && f > T.shell) break;
+  }
+  if (s0 < 0 || field(at(s0 + T.step * 2)) > 0) return 0;
+  for (let s = s0 + T.step * 3; s < s0 + T.maxThick; s += T.step) if (field(at(s)) > 0) return s - s0;
+  return T.maxThick;
 }
 
 /** fleshThickness on `body` with only the cluster of prim `primIdx` in it, so a forearm held across the chest reads
@@ -190,26 +201,49 @@ export function limbThickness(body: { prims: Primitive[]; clusters: ClusterInfo[
   return fleshThickness(p => sdBody(p, only), skin, dir);
 }
 
+/** The depth a cut on `thick` m of flesh has to reach: most of the way through it, or as deep as a cut gets
+ *  (CUT.maxDepth: a thigh met from standing height is 0.25 m along the bar, a neck behind its jaw 0.21 m, and neither
+ *  could ever be `frac` cut). */
+const throughDepth = (thick: number): number => Math.min(SAW_THROUGH.frac * thick, CUT.maxDepth);
+
 /** The cut goes through: flesh was measured and is a limb's, the bite has lasted, the depth is most of the way. */
 export function throughDue(depth: number, thick: number, biteSec: number): boolean {
-  return thick > 0 && thick < SAW_THROUGH.maxThick && biteSec >= SAW_THROUGH.minSec && depth >= SAW_THROUGH.frac * thick;
+  return thick > 0 && thick < SAW_THROUGH.maxThick && biteSec >= SAW_THROUGH.minSec && depth >= throughDepth(thick) - 1e-9;
 }
 
 /** 0 until the last stretch before through, 1 at through. The way there is the slower of the two things throughDue
  *  waits on: the cut's depth against the flesh, and the bite's age against `minSec`. */
 export function nearThrough(depth: number, thick: number, biteSec: number): number {
   if (!(thick > 0) || thick >= SAW_THROUGH.maxThick) return 0;
-  const progress = Math.min(depth / (SAW_THROUGH.frac * thick), biteSec / SAW_THROUGH.minSec);
+  const progress = Math.min(depth / throughDepth(thick), biteSec / SAW_THROUGH.minSec);
   return Math.min(1, Math.max(0, (progress - (1 - SAW_THROUGH.lastFrac)) / SAW_THROUGH.lastFrac));
+}
+
+/** The flesh a through on prim `primIdx` has to pass: limbThickness, with the blade plane (through `skin`, unit
+ *  normal `n`) asked one more thing on the head. A head comes off at the neck and nowhere else, and the neck is
+ *  rarely the prim the cut is on (the zombie's jaw hangs in front of it): the flesh counts when the plane crosses the
+ *  neck's bar, and reads `maxThick` (not a through) when it passes over it, across the face or the crown. A head with
+ *  no neck bar is measured like a limb. */
+export function throughThickness(body: { prims: Primitive[]; clusters: ClusterInfo[] }, primIdx: number, skin: Vec3, dir: Vec3, n: Vec3): number {
+  const thick = limbThickness(body, primIdx, skin, dir);
+  if (!(thick > 0) || body.prims[primIdx]?.limb !== 'head') return thick;
+  const neck = body.prims.find(p => p.limb === 'head' && p.bone === 'neck' && !p.dead && norm(sub(p.b, p.a)) > 1e-4);
+  if (!neck) return thick;
+  const t = alongRaw(neck.a, neck.b, skin, n);
+  return t >= 0 && t <= 1 ? thick : SAW_THROUGH.maxThick;
+}
+
+/** cutAlong before its clamp. */
+function alongRaw(a: Vec3, b: Vec3, point: Vec3, n: Vec3): number {
+  const ax = sub(b, a), L = norm(ax);
+  const rel = sub(point, a);
+  const dn = dot(ax, n) / L;
+  return Math.abs(dn) >= 0.35 ? dot(rel, n) / (dn * L) : dot(rel, ax) / (L * L);
 }
 
 /** Where along a limb prim (0 at `a`, 1 at `b`) the blade plane through `point` with unit normal `n` crosses its
  *  axis; when the plane runs nearly along the limb, the point's own place along it. Clamped to [0, 1]. */
 export function cutAlong(a: Vec3, b: Vec3, point: Vec3, n: Vec3): number {
-  const ax = sub(b, a), L = norm(ax);
-  if (L < 1e-6) return 0;
-  const rel = sub(point, a);
-  const dn = dot(ax, n) / L;
-  const t = Math.abs(dn) >= 0.35 ? dot(rel, n) / (dn * L) : dot(rel, ax) / (L * L);
-  return Math.min(1, Math.max(0, t));
+  if (norm(sub(b, a)) < 1e-6) return 0;
+  return Math.min(1, Math.max(0, alongRaw(a, b, point, n)));
 }
