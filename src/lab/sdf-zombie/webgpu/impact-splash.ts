@@ -773,6 +773,19 @@ export function buildImpactSplashFrame(
     }
   }
 
+  return {
+    positions, normals, tangents, uvs, masks, seeds, indices,
+    ...buildDroplets(ev, tuning, basis, strands),
+    vertexCount, triangleCount,
+    progress: scales.progress, dissolve: scales.dissolve, basis,
+  };
+}
+
+// Both card modes hide the procedural crown. The small spray only needs
+// seeded strand parameters at birth, independent of the tessellated mesh.
+function buildDroplets(ev: ImpactSplashEvent, tuning: ImpactSplashTuning,
+  basis: ImpactSplashFrame['basis'], strands: Strand[]) {
+  const lp: [number, number, number] = [0, 0, 0];
   // DETACHED DROPLETS / FRAGMENTS. Born across the tear window along a
   // strand's direction, frozen at the birth position, then integrated
   // ballistically with real gravity. Nearly round (stretch ~1.25 in the
@@ -827,13 +840,22 @@ export function buildImpactSplashFrame(
   }
 
   return {
-    positions, normals, tangents, uvs, masks, seeds, indices,
     // Trim to the live droplets so the array LENGTH is the documented
     // stride * count contract (a subarray view shares the same buffer).
     droplets: live > 0 ? droplets.subarray(0, live * IMPACT_SPLASH_DROPLET_STRIDE) : droplets.subarray(0, 0),
     dropletCount: live,
-    vertexCount, triangleCount,
-    progress: scales.progress, dissolve: scales.dissolve, basis,
+  };
+}
+
+function sprayFrame(ev: ImpactSplashEvent) {
+  if (!(ev.lifetime > 0) || ev.time < 0 || ev.time >= ev.lifetime) return null;
+  const tuning = IMPACT_SPLASH_TUNING;
+  return {
+    // Topology is fixed by tuning. Keep the lab's vertex budget and capacity cutoff.
+    vertexCount: impactSplashMaxVerticesPerEvent(tuning),
+    dissolve: burstScales(ev.time, tuning).dissolve,
+    ...(ev.layers?.droplets === false ? { droplets: new Float32Array(0), dropletCount: 0 }
+      : buildDroplets(ev, tuning, impactSplashBasis(ev.direction), buildStrands(ev.seed, tuning))),
   };
 }
 
@@ -1158,9 +1180,7 @@ export function createImpactSplashLayer(options: {
   );
   droplets.frustumCulled = false;
   droplets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < droplets.count; i++) droplets.setMatrixAt(i, zero);
-  droplets.instanceMatrix.needsUpdate = true;
+  droplets.count = 0;
 
   // Fine atomized blood: soft coverage around a subset of flying drops.
   const mistMaterial = new MeshBasicNodeMaterial();
@@ -1290,40 +1310,42 @@ export function createImpactSplashLayer(options: {
     const idx = idxAttr.array as Uint32Array;
     let vOff = 0;
     let iOff = 0;
-    let vBase = 0;
+    const drawCrown = sheet.visible || membranes.visible;
     let dOff = 0;
     const transparentTriangles: { a: number; b: number; c: number; z: number }[] = [];
     const view = _camera.matrixWorldInverse.elements;
     for (const ev of events) {
-      const frame = buildImpactSplashFrame(ev);
+      const frame = drawCrown ? buildImpactSplashFrame(ev) : sprayFrame(ev);
       if (!frame) continue;
       const vCount = frame.vertexCount;
-      const iCount = frame.indices.length;
-      if (vOff + vCount > maxVerts || iOff + iCount > maxIndices) break;
-      pos.set(frame.positions, vOff * 3);
-      nrm.set(frame.normals, vOff * 3);
-      tan.set(frame.tangents, vOff * 3);
-      uv.set(frame.uvs, vOff * 2);
-      msk.set(frame.masks, vOff);
-      sed.set(frame.seeds, vOff);
-      // Per-event dissolve rides a vertex attribute, so several live events at
-      // different ages each get their OWN dissolve (a single shared uniform
-      // would apply the oldest event's dissolve to every burst).
-      dis.fill(frame.dissolve, vOff, vOff + vCount);
-      for (let k = 0; k < iCount; k += 3) {
-        const a = frame.indices[k]! + vBase;
-        const b = frame.indices[k + 1]! + vBase;
-        const c = frame.indices[k + 2]! + vBase;
-        if (sed[a]! < 0) {
-          const x = (pos[a*3]! + pos[b*3]! + pos[c*3]!) / 3;
-          const y = (pos[a*3+1]! + pos[b*3+1]! + pos[c*3+1]!) / 3;
-          const z = (pos[a*3+2]! + pos[b*3+2]! + pos[c*3+2]!) / 3;
-          transparentTriangles.push({a,b,c,z: view[2]! * x + view[6]! * y + view[10]! * z + view[14]!});
-        } else { idx[iOff++] = a; idx[iOff++] = b; idx[iOff++] = c; }
+      if (vOff + vCount > maxVerts) break;
+      if ('indices' in frame) {
+        const iCount = frame.indices.length;
+        if (iOff + iCount > maxIndices) break;
+        pos.set(frame.positions, vOff * 3);
+        nrm.set(frame.normals, vOff * 3);
+        tan.set(frame.tangents, vOff * 3);
+        uv.set(frame.uvs, vOff * 2);
+        msk.set(frame.masks, vOff);
+        sed.set(frame.seeds, vOff);
+        // Per-event dissolve rides a vertex attribute, so several live events at
+        // different ages each get their OWN dissolve (a single shared uniform
+        // would apply the oldest event's dissolve to every burst).
+        dis.fill(frame.dissolve, vOff, vOff + vCount);
+        for (let k = 0; k < iCount; k += 3) {
+          const a = frame.indices[k]! + vOff;
+          const b = frame.indices[k + 1]! + vOff;
+          const c = frame.indices[k + 2]! + vOff;
+          if (sed[a]! < 0) {
+            const x = (pos[a*3]! + pos[b*3]! + pos[c*3]!) / 3;
+            const y = (pos[a*3+1]! + pos[b*3+1]! + pos[c*3+1]!) / 3;
+            const z = (pos[a*3+2]! + pos[b*3+2]! + pos[c*3+2]!) / 3;
+            transparentTriangles.push({a,b,c,z: view[2]! * x + view[6]! * y + view[10]! * z + view[14]!});
+          } else { idx[iOff++] = a; idx[iOff++] = b; idx[iOff++] = c; }
+        }
       }
       vOff += vCount;
 
-      vBase += vCount;
       // Droplets into the instance matrices. The loop bound is the BUFFER
       // capacity, never `droplets.count` (the previous frame's draw count,
       // which may be smaller and would silently drop this frame's droplets).
@@ -1359,12 +1381,15 @@ export function createImpactSplashLayer(options: {
         dOff++;
       }
     }
-    const dropletSlots = dOff;
-    mist.count = dOff;
-    mist.instanceMatrix.needsUpdate = true;
-    while (dOff < droplets.instanceMatrix.count) { droplets.setMatrixAt(dOff, zero); dOff++; }
-    droplets.instanceMatrix.needsUpdate = true;
-    droplets.count = Math.max(0, Math.min(droplets.instanceMatrix.count, dropletSlots));
+    // Both instancers draw exactly the newly written prefix, including on
+    // shrink and regrowth. Nothing ever consumes the unused capacity.
+    mist.count = droplets.count = dOff;
+    if (dOff) {
+      mist.instanceMatrix.needsUpdate = true;
+      droplets.instanceMatrix.needsUpdate = true;
+    }
+    lastVertexCount = vOff;
+    if (!drawCrown) return;
     // Sort all translucent triangles across events back-to-front. Sorting
     // just the mesh would fail for intersecting sheets or camera orbit.
     transparentTriangles.sort((a,b) => a.z - b.z);
@@ -1380,7 +1405,6 @@ export function createImpactSplashLayer(options: {
     posAttr.needsUpdate = true; nrmAttr.needsUpdate = true; tanAttr.needsUpdate = true;
     uvAttr.needsUpdate = true; maskAttr.needsUpdate = true; seedAttr.needsUpdate = true;
     disAttr.needsUpdate = true; idxAttr.needsUpdate = true;
-    lastVertexCount = vOff;
   }
 
   return {

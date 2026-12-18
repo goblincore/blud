@@ -389,16 +389,20 @@ function marchCull(ctx: GameContext, view: THREE.PerspectiveCamera, lastSeen: Ma
  *  in this frame's march set OR the tick's visual set (the padded cone, last frame's visible, the
  *  bodies within 3 m — all in sight), so the kit never leaves before the flesh does. A released prop
  *  lies on its own and stays shown. Sector levels only (ctx.world.sightOccluder set): room levels are
- *  untouched. */
+ *  unchanged for kits. Both paths settle any deferred poses before drawing. */
 const kitDrawn = new Set<ZombieActor>();
 export function syncKitVisibility(ctx: GameContext): void {
-  if (!ctx.world.sightOccluder) return;
-  kitDrawn.clear();
-  for (const a of ctx.render.drawnActors) kitDrawn.add(a);
+  const sector = !!ctx.world.sightOccluder;
+  if (!sector && (ctx.world.level.def?.sectors || ctx.boot.deferredApi)) return;
+  if (sector) {
+    kitDrawn.clear();
+    for (const a of ctx.render.drawnActors) kitDrawn.add(a);
+  }
   let now = NaN;
-  for (const a of ctx.world.actors) {
+  // Room kits keep their own visibility. Only visit the actual march set.
+  for (const a of sector ? ctx.world.actors : ctx.render.drawnActors) {
     const visual = ctx.render.drawnVisual.has(a);
-    if (kitDrawn.has(a)) {
+    if (!sector || kitDrawn.has(a)) {
       // The tick skipped the view upload of a body outside its visual set (game-tick VIEW SYNC): one the
       // march draws anyway is uploaded now, before the draw reads it. Back off again next tick if still out.
       a.setViewSync(true);
@@ -411,6 +415,7 @@ export function syncKitVisibility(ctx: GameContext): void {
         if (skull) a.view.setHeadShape(skull.centre, skull.axes);
       }
     }
+    if (!sector) continue;
     const ch = a.character;
     if (!ch) continue;
     const on = visual || kitDrawn.has(a);

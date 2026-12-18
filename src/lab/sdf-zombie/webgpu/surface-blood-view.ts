@@ -7,7 +7,7 @@ import { uniform } from 'three/tsl';
 import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
 import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
-  type SurfaceHit, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
+  type SurfaceHit, type Stain, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
 import { PAINT_MIN_NY, spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 import { bloodSurfaceGeometry, bloodSurfaceMaterial } from './blood-surface-material';
@@ -24,7 +24,14 @@ export const STAMP_HARD_MS = 4;
 /** The paint's stats plus the stamp queue: landings waiting, and the ms the last sync() spent stamping. */
 export type SurfacePaintStats = BloodPaintStats & { queued: number; stampMsLastFrame: number };
 
+// Keep the values that can change on a merge separate from the mutable stain.
+// Entry identity then represents exactly what was packed into the last draw.
+interface ProjectedStain {
+  stain: Stain; width: number; height: number; born: number; soup: DecalSoup;
+}
+
 interface Receiver {
+  drawn: ProjectedStain[];
   id: number; mesh: THREE.Mesh; index: TriangleIndex; inverse: THREE.Matrix4;
   bounds: THREE.Box3; decal: THREE.Mesh; room: number;
   /** Static: paint may bake on it. Paint is a world-space copy that never follows a mesh, so a receiver that moves
@@ -116,7 +123,7 @@ export function createSurfaceBloodView(opts: {
   let built = false, revision = -1, vertices = 0, clipped = 0;
   /** The camera of a precompile that found the view disabled: a later setEnabled(true) compiles with it. */
   let skippedCamera: THREE.Camera | null = null;
-  const cached = new Map<number, { signature: string; soup: DecalSoup }>();
+  const cached = new Map<number, ProjectedStain>();
   const worldBox = new THREE.Box3(), fromV = new THREE.Vector3(), toV = new THREE.Vector3(), normalV = new THREE.Vector3();
   function material(receiver: THREE.Mesh, room: number): THREE.MeshStandardNodeMaterial {
     const old = materials.get(room); if (old) return old;
@@ -141,7 +148,7 @@ export function createSurfaceBloodView(opts: {
       modes.add(mesh.receiveShadow);
       decal.visible = false; group.add(decal);
       const paintable = !isDynamicReceiver(mesh);
-      receivers.push({ id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room, paintable });
+      receivers.push({ drawn: [], id: receivers.length, mesh, index, inverse: new THREE.Matrix4(), bounds: new THREE.Box3(), decal, room, paintable });
       if (paint && paintable) {
         // snapshotted in world space at build: paint does not follow a receiver that moves later (phase A)
         mesh.updateWorldMatrix(true, false);
@@ -155,12 +162,16 @@ export function createSurfaceBloodView(opts: {
   function transforms() {
     for (const r of receivers) {
       r.mesh.updateWorldMatrix(true, false);
-      r.inverse.copy(r.mesh.matrixWorld).invert();
-      r.bounds.min.fromArray(r.index.root.min); r.bounds.max.fromArray(r.index.root.max);
-      r.bounds.applyMatrix4(r.mesh.matrixWorld);
-      r.decal.matrix.copy(r.mesh.matrixWorld);
-      r.decal.matrixWorldNeedsUpdate = true;
-      r.decal.visible = r.decal.geometry.getAttribute('position').count > 0 && r.mesh.visible;
+      // An identity transform still needs its initial bounds. Visibility can
+      // change independently of the matrix (doors and breakable barrels).
+      if (r.bounds.isEmpty() || !r.decal.matrix.equals(r.mesh.matrixWorld)) {
+        r.inverse.copy(r.mesh.matrixWorld).invert();
+        r.bounds.min.fromArray(r.index.root.min); r.bounds.max.fromArray(r.index.root.max);
+        r.bounds.applyMatrix4(r.mesh.matrixWorld);
+        r.decal.matrix.copy(r.mesh.matrixWorld);
+        r.decal.matrixWorldNeedsUpdate = true;
+      }
+      r.decal.visible = r.drawn.length > 0 && r.mesh.visible;
     }
   }
   /** Today's geometry stain for a landing (walls, other, paint off, or a stamp the paint refused). */
@@ -275,22 +286,45 @@ export function createSurfaceBloodView(opts: {
       paint?.sync(view.enabled); // no brush warm-up while surface blood is off
       if (!built || revision === state.revision) return;
       revision = state.revision; vertices = 0; clipped = 0;
-      const ids = new Set(state.stains.map(s => s.id)); for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id);
+      // Group once, preserving receiver order and the global vertex budget.
+      // A change to one receiver can still clip or reveal a later one.
+      const byReceiver = new Map<number, ProjectedStain[]>();
+      const ids = new Set<number>();
+      for (const d of state.stains) {
+        ids.add(d.id);
+        const prev = cached.get(d.id);
+        const soup = prev && prev.width === d.width && prev.height === d.height
+          ? prev.soup : projectStain(receivers[d.receiver]!.index, d);
+        const entry = prev && prev.soup === soup && prev.born === d.born
+          ? prev : { stain: d, width: d.width, height: d.height, born: d.born, soup };
+        cached.set(d.id, entry);
+        const batch = byReceiver.get(d.receiver);
+        if (batch) batch.push(entry);
+        else byReceiver.set(d.receiver, [entry]);
+      }
+      for (const id of cached.keys()) if (!ids.has(id)) cached.delete(id);
       for (const r of receivers) {
-        const data: DecalSoup = { positions: [], normals: [], uvs: [] }, tangents: number[] = [], params: number[] = [];
-        for (const d of state.stains) {
-          if (d.receiver !== r.id) continue;
-          const signature = `${d.width},${d.height}`;
-          let entry = cached.get(d.id);
-          if (!entry || entry.signature !== signature) { entry = { signature, soup: projectStain(r.index, d) }; cached.set(d.id, entry); }
+        const batch = byReceiver.get(r.id);
+        if (!batch && !r.drawn.length) continue;
+        const next: ProjectedStain[] = [];
+        for (const entry of batch ?? []) {
           const count = entry.soup.positions.length / 3;
           if (count === 0 || vertices + count > MAX_VERTICES) { clipped++; continue; }
-          data.positions.push(...entry.soup.positions); data.normals.push(...entry.soup.normals); data.uvs.push(...entry.soup.uvs);
-          for (let i = 0; i < count; i++) { tangents.push(...d.tangent); params.push(d.seed, d.born, d.look === 'dry' ? 1 : d.look === 'smear' ? 2 : 0, 1); }
+          next.push(entry);
           vertices += count;
         }
+        if (next.length === r.drawn.length && next.every((e, i) => e === r.drawn[i])) continue;
+        r.drawn = next;
+        const data: DecalSoup = { positions: [], normals: [], uvs: [] }, tangents: number[] = [], params: number[] = [];
+        for (const { soup, stain: d } of next) {
+          for (const key of ['positions', 'normals', 'uvs'] as const) for (const value of soup[key]) data[key].push(value);
+          for (let i = 0; i < soup.positions.length / 3; i++) {
+            tangents.push(...d.tangent);
+            params.push(d.seed, d.born, d.look === 'dry' ? 1 : d.look === 'smear' ? 2 : 0, 1);
+          }
+        }
         const old = r.decal.geometry; r.decal.geometry = geometry(data, tangents, params); old.dispose();
-        r.decal.visible = data.positions.length > 0;
+        r.decal.visible = r.drawn.length > 0 && r.mesh.visible;
       }
     },
     stats: () => ({ enabled: view.enabled, stains: state.stains.length, vertices, receivers: receivers.length,

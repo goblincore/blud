@@ -9,7 +9,7 @@ import { LEAN_WALK as LEAN } from './lean-walk-flag';
 import { TILE_REF as TR } from './tile-ref-flag';
 import { WOUND_FOLD } from './wound-fold-flag';
 import { WOUND_VOL } from './wound-volume-flag';
-import { MAP_LEAN } from './lean-walk.wgsl';
+import { MAP_LEAN, meshSurfaceField } from './lean-walk.wgsl';
 import { MAX_CROWD_INSTANCES } from '../crowd-records';
 import { ROW_CLUSTER_BOUNDS, ROW_CLUSTER_GROUPS, ROW_CLUSTER_RANGE, ROW_GROUP_BOUNDS, ROW_GROUP_RANGE } from './layout';
 import { REGION_MARGIN } from '../../head-split';
@@ -21,7 +21,8 @@ const f = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x)
 
 // The tail also carries mapLean (lean-walk.wgsl.ts), the walk's clean-body fast path, the way FOLD_GROUP's tail
 // carries limbLoad under `?limbs`. `?leanwalk=0` (lean-walk-flag.ts) leaves it out.
-export const MAP_BODY = /* wgsl */ `fn mapBody(pIn: vec3<f32>, data: texture_2d<f32>, noiseCfg: vec4<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, segVolumeAtlas: texture_3d<f32>, segVolumeMeta: texture_2d<f32>, perfCfg: vec4<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
+const BODY_HEAD = /* wgsl */ `fn mapBody(pIn: vec3<f32>, data: texture_2d<f32>, noiseCfg: vec4<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, segVolumeAtlas: texture_3d<f32>, segVolumeMeta: texture_2d<f32>, perfCfg: vec4<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {`;
+const BODY_FIELD = /* wgsl */ `${BODY_HEAD}
   gRefoldWin = 0.0;
   gWalkGapNew = 1e9;
   gWalkAttempted = 0.0;
@@ -531,7 +532,8 @@ ${LIMBS ? `      let savedBest = gFoldBest;
   let wantSlot = select(bestSlot, gPinSlot, gPinSlot >= 0);
   if (gSlot != wantSlot) { loadInstance(inst, wantSlot); }
   return vec4<f32>(dUnion, bestIdxU, nearWoundU, carvedU);
-}
+}`;
+const BODY_GLOBALS = /* wgsl */ `
 // UPPER-BOUND CULL plumbing (see gCullRef): the march loop writes gCullUB /
 // gCullSlot / gCullPiece before its mapBody call and clears the bound after;
 // mapBody leaves the winning slot's pre-carve FOLD, and the split piece it was
@@ -547,6 +549,22 @@ var<private> gShadeFold: f32 = 1e9;
 var<private> gShadeAt: vec3<f32> = vec3<f32>(0.0);
 var<private> gShadeSlot: i32 = -1;
 var<private> gShadePiece: i32 = 0;` : ''}${LEAN ? `\n${MAP_LEAN}` : ''}`;
+
+export const MAP_BODY = BODY_FIELD + BODY_GLOBALS;
+
+// Same signature for calcNormal, woundShadow and other surface probes.
+// Leave the helper chain of the geometry and fallback kernels untouched.
+export function meshShadeBody(): string {
+  return meshSurfaceField(BODY_HEAD) + BODY_GLOBALS;
+}
+
+// Only for NG_BODY and the mesh shade entry, where these are read-only.
+// meshWalkEligible verifies the exact record lanes before dispatch. Keep
+// bare-bone flags, wound ownership and other melt lanes (e.g. grain) live.
+export function meshSurfaceReads(source: string): string {
+  return source.replace(/\bgInstSplitOpen\b/g, 'false')
+    .replace(/\bgInst(?:Counts2\.x|VolPose0\.w|Melt\.x)\b/g, '0.0');
+}
 
 // Tetrahedron differences. Epsilon stays SMALL: the prior blendshell experiment
 // used 0.02 (2 cm on 6 cm limbs) and smeared normals exactly at the

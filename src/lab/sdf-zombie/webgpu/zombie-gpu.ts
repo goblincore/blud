@@ -45,7 +45,7 @@ import { LIST_VEC4S } from './light-list';
 import {
   TILE_SIZE_PX,
 } from './tile-cull';
-import { NORMAL_GRADIENT_HELPERS, NORMAL_GRADIENT_GAME_HELPERS } from './normal-gradient.wgsl';
+import { meshGradientHelpers, NORMAL_GRADIENT_HELPERS, NORMAL_GRADIENT_GAME_HELPERS } from './normal-gradient.wgsl';
 import { withCullSphere, type TileGroupInput } from './tile-cull';
 import type { ComputeTileBinding } from './tile-bin-compute';
 import {
@@ -78,7 +78,10 @@ export const WOUND_EXACT_BIT = 8;
 export const SHIP_COUNTS2_Z = SHIP_REFOLD_MODE + 32 + WOUND_EXACT_BIT;
 import { marchNormalRead, marchAnchorRead, marchMotionRead } from './march-private-reads';
 import { TEMPORAL_START_WGSL } from './temporal-start';
-import { MARCH_COMPUTE, MARCH_DISCARD_READ, marchBodyForCompute } from './march/compute-flag';
+import { SPLIT_INFO_READ, splitMarchEntries } from './march/body/entry.wgsl';
+import { MAP_BODY, meshShadeBody, meshSurfaceReads } from './march/map-body.wgsl';
+import { APPLY_BONES, MESH_APPLY_BONES } from './march/fields/bones.wgsl';
+import { SPLIT_MARCH, MARCH_COMPUTE, MARCH_DISCARD_READ, marchBodyForCompute } from './march/compute-flag';
 import type { MarchStage, MarchComputeNodes } from './march-compute';
 import { bareBonesFlag, createCrowdRecords, fallbackCrowdRecords, allocateSlot, MAX_CROWD_INSTANCES, type CrowdRecords } from './crowd-records';
 import { createCrowdPrimAtlas, type PrimSink } from './crowd-atlas';
@@ -323,7 +326,7 @@ export const detailFieldFn = (() => {
   return wgslFn(DETAIL_FIELD, chain.slice(-1));
 })();
 
-function buildEntryFn(entry: string, seed: ReturnType<typeof wgslFn> = marchNormalRead) {
+function buildEntryFn(entry: string, seed: ReturnType<typeof wgslFn> = marchNormalRead, meshShade = false) {
   // mapBody sits at a fixed place in HELPERS — after the things it calls,
   // before calcNormal which calls it — so any future per-body variant of it
   // would have to go in the SAME slot or WGSL's declaration-before-use rule
@@ -331,7 +334,15 @@ function buildEntryFn(entry: string, seed: ReturnType<typeof wgslFn> = marchNorm
   // perf r2 task 4: its emitted call signature had rotted against SD_PRIM's.)
   // TEMPORAL_START_WGSL last: MARCH_BODY calls temporalStartFetch (plan
   // 2026-09-10); it depends on nothing, and the chain carries it through.
-  const sources = [...HELPERS, ...NORMAL_GRADIENT_HELPERS, ...NORMAL_GRADIENT_GAME_HELPERS, TEMPORAL_START_WGSL];
+  const helpers = meshShade ? HELPERS.map(src => {
+    if (src === MAP_BODY) return meshShadeBody();
+    if (src === APPLY_BONES) return MESH_APPLY_BONES;
+    return src;
+  }) : HELPERS;
+  const gradients = meshShade
+    ? meshGradientHelpers(meshSurfaceReads)
+    : NORMAL_GRADIENT_GAME_HELPERS;
+  const sources = [...helpers, ...NORMAL_GRADIENT_HELPERS, ...gradients, TEMPORAL_START_WGSL];
   // marchNormalRead seeds the chain (rather than being a source string) so the SAME node — and
   // its single `var<private> gMarchNormal` — is what the layer's MRT read includes. See MARCH_NORMAL_OUT.
   // EACH HELPER DEPENDS ON THE PREVIOUS ONE ONLY, not on every earlier one.
@@ -349,11 +360,31 @@ function buildEntryFn(entry: string, seed: ReturnType<typeof wgslFn> = marchNorm
 /** THE COMPUTE MARCH (march/compute-flag.ts): the march entry with its discards as a flag, and the flag's read.
  *  LAZY, as earlyzBoxExitFn below and for the same reason: built at import these would renumber the shipped
  *  programs' buffers. First use is a crowd type's compute twin, which only exists under ?marchcompute. */
+type ComputeFn = ReturnType<typeof wgslFn>;
+// Keep a single-pass compute entry for the in-game comparison. Labs and
+// replay captures select their fixed program without any extra nodes.
+export const LIVE_SCAN = SPLIT_MARCH && LIVE_WOUNDED_LEAN;
+let optimizedMarch = !LIVE_SCAN || graphicsSettings(location.search).optimizedMarch !== false;
+export function setOptimizedMarch(on: boolean): void { optimizedMarch = on; }
+
+let splitComputeFns: { original?: ComputeFn; mesh: ComputeFn; meshShade: ComputeFn; shade: ComputeFn; info: ComputeFn } | undefined;
 let marchComputeFns: { march: ReturnType<typeof wgslFn>; discardRead: ReturnType<typeof wgslFn> } | null = null;
 function marchComputeEntry() {
   if (!marchComputeFns) {
     const discardRead = wgslFn(MARCH_DISCARD_READ, [marchNormalRead] as never);
-    marchComputeFns = { march: buildEntryFn(marchBodyForCompute(MARCH_BODY), discardRead), discardRead };
+    if (SPLIT_MARCH) {
+      const { geometry, shading } = splitMarchEntries();
+      const info = wgslFn(SPLIT_INFO_READ, [discardRead] as never);
+      const meshEntries = splitMarchEntries(true);
+      const mesh = buildEntryFn(marchBodyForCompute(meshEntries.geometry), info);
+      const surface = marchBodyForCompute(shading);
+      const meshShade = buildEntryFn(meshSurfaceReads(surface), discardRead, true);
+      const original = LIVE_SCAN ? buildEntryFn(marchBodyForCompute(MARCH_BODY), discardRead) : undefined;
+      splitComputeFns = { original, mesh, meshShade, info, shade: buildEntryFn(surface, discardRead) };
+      marchComputeFns = { march: buildEntryFn(marchBodyForCompute(geometry), info), discardRead };
+    } else {
+      marchComputeFns = { march: buildEntryFn(marchBodyForCompute(MARCH_BODY), discardRead), discardRead };
+    }
   }
   return marchComputeFns;
 }
@@ -1492,7 +1523,8 @@ export function createMarchMaterial(
       ? (levelShadow.light.shadow.map?.depthTexture ?? fallbackLevelShadowTexture())
       : fallbackLevelShadowTexture(),
   );
-  const callMarch = () => (output === 'surface' ? sdfSurfaceMarch : march)({
+  const callMarch = (split?: { splitRay: unknown; splitInfo: unknown }, geometry = march, shade = splitComputeFns?.shade) =>
+    (split ? shade! : output === 'surface' ? sdfSurfaceMarch : geometry)({
     worldPos: (rays?.worldPos ?? positionWorld) as never,
     camPos: stCamPos,
     data: dataNode,
@@ -1684,6 +1716,8 @@ export function createMarchMaterial(
     bodyNormCfg: u.bodyNormCfg,
     bodyNormAxis: u.bodyNormAxis,
     ...(extra ?? {}),
+    // Geometry already consumed the occluder, shell and previous-depth taps.
+    ...(split ? { ...split, occT: float(1e9), shellIn: float(0), shellOut: float(1e9), prevT: float(1e9) } : {}),
   }) as unknown as Swizzled;
 
   // QUAD EMPTY-TILE GATE (crowd firefight cost, task 2). The quad crowd
@@ -1710,8 +1744,24 @@ export function createMarchMaterial(
     // THE COMPUTE MARCH has no discard: the kernel takes the same gate as a condition and skips the march.
     if (st) {
       marched = callMarch();
+      const split = splitComputeFns;
       st.capture({
         marched,
+        split: split && {
+          original: split.original && {
+            marched: callMarch(undefined, split.original as unknown as typeof marchBody),
+            enabled: () => !optimizedMarch,
+          },
+          mesh: {
+            marched: callMarch(undefined, split.mesh as unknown as typeof marchBody),
+            shade: (splitRay, splitInfo) =>
+              callMarch({ splitRay, splitInfo }, march, split.meshShade),
+            enabled: () => (!woundedLeanMode || Number(woundedLeanMode.value) > 0.5) &&
+              u.normalGradientCfg.value.z === 0 && u.normalGradientCfg.value.y === 0 && u.debugCfg.value.x !== 12,
+          },
+          info: (dep) => split.info({ dep: dep as never }),
+          shade: (splitRay, splitInfo) => callMarch({ splitRay, splitInfo }),
+        },
         emptyTile: (gateInstCfg.y.greaterThan(1.5).and(u.tileCfg.x.greaterThan(0.5)).and(tileEmpty as never)),
         discarded: (dep: unknown) => marchComputeEntry().discardRead({ dep: dep as never }),
       } as MarchComputeNodes);
@@ -2840,7 +2890,9 @@ export function createZombieGpuView(
     }
     if (advanceMotion && motionCur.count >= 0 && motionCur.frame !== motionFrame) {
       motionPrev.a.set(motionCur.a); motionPrev.b.set(motionCur.b); motionPrev.q.set(motionCur.q);
-      motionPrev.count = motionCur.count;
+      // After missing a draw the stored pose can be many frames old. Use
+      // the existing invalid-motion encoding for the first frame back.
+      motionPrev.count = motionCur.frame >= 0 && motionFrame - motionCur.frame > 1 ? -1 : motionCur.count;
     }
     motionCur.a.set(p.primA.subarray(0, MAX_PRIMS * 4));
     motionCur.b.set(p.primB.subarray(0, MAX_PRIMS * 4));

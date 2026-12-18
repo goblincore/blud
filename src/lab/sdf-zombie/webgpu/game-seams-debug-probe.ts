@@ -55,7 +55,43 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
         return { w, h, rgba32f: btoa(binary) };
       };
       (window as unknown as { __sdfGameDebug: unknown }).__sdfGameDebug = {
-        /** One diagnostic frame only. CPU submission includes the entire dirty atlas prefix,
+        /** A staged damage bundle would otherwise drop the entire front row.
+         * Force a single standing swing without changing normal damage rules. */
+        poseWoundCrowd(ids: number[], phase: number) {
+          if (!import.meta.env.DEV || !ctx.demo.hold) throw Error('requires held development scene');
+          for (const id of ids) ctx.world.actors.find(a => a.id === id)!.forceSwing(phase, 'R', 'hook', true);
+        },
+        crowdPose(ids: number[]) {
+          return { camera: camera.matrixWorld.toArray(), bodies: ids.map(id =>
+            ctx.world.actors.find(a => a.id === id)!.posed().prims.map(p => [...p.a, ...p.b])) };
+        },
+        /** Cumulative totals for the optional offscreen packing diagnostic.
+         * Read outside of the measured step. One band is stride * DATA_ROWS texels. */
+        poseUploadTotals() {
+          let bytes = 0, writes = 0;
+          for (const type of ctx.crowd.types.values()) {
+            const info = type.info();
+            bytes += info.atlasRows * type.atlas.stride * 16;
+            writes += info.atlasFlushes;
+          }
+          return { bytes, writes, drawn: ctx.render.drawnActors.map(a => a.id) };
+        },
+        /** Time the synchronous tick and draw only, even when driving an async
+         * replay. Restore the original method before any GPU readback. */
+        async timeStep(run: () => unknown) {
+          const handle = ctx.boot.handle;
+          const original = handle.step;
+          const rows: ReturnType<typeof handle.stepTimed>[] = [];
+          try {
+            handle.step = dt => { rows.push(handle.stepTimed(dt)); };
+            const result = await run();
+            if (rows.length !== 1) throw Error('expected one simulation step');
+            return { ...rows[0], result };
+          } finally {
+            handle.step = original;
+          }
+        },
+        /** One diagnostic frame only. CPU submission includes all uploaded atlas rows,
          *  not just the grid. Never enable these wrappers in GPU timing blocks. */
         profileWoundFrame() {
           const undo: (() => void)[] = [];
@@ -77,12 +113,12 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
             for (const { atlas } of ctx.crowd.types.values()) {
               const flush = atlas.flush;
               undo.push(() => { atlas.flush = flush; });
-              atlas.flush = (maxBand) => {
+              atlas.flush = (...args) => {
                 const t = performance.now();
-                const rows = flush.call(atlas, maxBand);
+                const rows = flush.call(atlas, ...args);
                 atlasMs += performance.now() - t;
                 atlasBytes += rows * atlas.stride * 16;
-                if (rows) writes++;
+                writes += atlas.lastWrites;
                 return rows;
               };
             }

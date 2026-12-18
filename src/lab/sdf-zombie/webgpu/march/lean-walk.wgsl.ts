@@ -19,8 +19,9 @@ import { MAX_CROWD_INSTANCES, REC_ANCHOR_BAND, REC_COUNTS, REC_COUNTS2, REC_NOIS
 // Share the tile fold, cull, union and hit bookkeeping. In the wounded version
 // applyWounds reads only the selected record fields below. No owner re-fold or
 // inside-flesh pass consumes its scratch state on this specialization.
-function leanMap(wounded: boolean): string {
-  return /* wgsl */ `fn ${wounded ? 'mapWoundedLean' : 'mapLean'}(pIn: vec3<f32>, data: texture_2d<f32>, ${wounded ? 'woundCfg: vec4<f32>, woundCfg2: vec4<f32>, perfCfg: vec4<f32>, ' : ''}inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {
+function leanMap(wounded: boolean, surfaceHead?: string): string {
+  const head = surfaceHead ?? `fn ${wounded ? 'mapWoundedLean' : 'mapLean'}(pIn: vec3<f32>, data: texture_2d<f32>, ${wounded ? 'woundCfg: vec4<f32>, woundCfg2: vec4<f32>, perfCfg: vec4<f32>, ' : ''}inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> vec4<f32> {`;
+  return /* wgsl */ `${head}
   gRefoldWin = 0.0;
   gWalkGapNew = 1e9;
   gWalkAttempted = 0.0;
@@ -83,7 +84,14 @@ ${wounded ? `    var result = vec2<f32>(carved, 0.0);
       gWoundThreat = 0u;
       gWoundAmp = array<f32, 9>();
       result = applyWounds(carved, pIn, data, woundCfg, woundCfg2, perfCfg, (*inst)[rb + ${REC_WOUND_BOUND}], band);
-    }
+    }${surfaceHead ? `
+    // Apply displacement in each slot's rest frame before the union min.
+    // A normal tap may cross the pinned actor's silhouette.
+    if (noiseCfg.x > 0.0) {
+      let shift = (*inst)[rb + ${REC_NOISE_YAW}].xyz;
+      let anchor = restPoint(pIn, data, i32(gFoldBestIdx), noiseLocal(pIn, shift), band);
+      result.x = result.x + fbm(anchor * 3.0) * noiseCfg.x;
+    }` : ''}
     if (result.x < dUnion) {
       nearU = result.y;
       dUnion = result.x;` : `    if (carved < dUnion) {
@@ -115,6 +123,12 @@ ${wounded ? `  // Partial slot reads changed yaw, count and split state even if 
   gBodyAnchor = gInstAnchor;
   return vec4<f32>(dUnion, bestIdxU, ${wounded ? 'nearU' : '0.0'}, carvedU);
 }`;
+}
+
+// The mesh surface uses the same tile fold and full wound evaluation as
+// the wounded walk. loadInstance at the tail restores the pinned material.
+export function meshSurfaceField(head: string): string {
+  return leanMap(true, head);
 }
 
 export const MAP_LEAN = leanMap(false) + (WOUNDED_LEAN ? '\n' + leanMap(true) : '');
@@ -179,4 +193,21 @@ export function leanSlotExact(floats: ArrayLike<number>, slot: number): boolean 
   const c2 = b + REC_COUNTS2 * 4;
   const bareBones = floats[c2 + 1]! > 0.5 && floats[c2]! > 0;
   return floats[b + REC_HEAD_WCOUNT * 4 + 3]! < 0.5 && !open && !(floats[b + REC_VOL_POSE0 * 4 + 3]! > 0.5) && !bareBones;
+}
+
+// Only the drawn slots can appear in a quad's tile lists. Slot zero supplies
+// the shared per-ray wound list gate even if its own body is off screen.
+// Reject the entire dispatch if any ray could need the general evaluator.
+export function meshWalkEligible(records: Float32Array, drawn: readonly number[]): boolean {
+  if (!drawn.length || records[REC_COUNTS2 * 4 + 3] !== 0) return false;
+  for (const slot of drawn) {
+    const base = slot * REC_VEC4S * 4;
+    const n = base + REC_SPLIT_N * 4;
+    if (records[base + REC_COUNTS2 * 4] !== 0 ||
+        records[base + REC_VOL_POSE0 * 4 + 3] !== 0 ||
+        records[base + REC_MELT * 4] !== 0 ||
+        !(records[base + REC_HEAD_WCOUNT * 4 + 3]! >= 0) ||
+        records[n] !== 0 || records[n + 1] !== 0 || records[n + 2] !== 0) return false;
+  }
+  return true;
 }

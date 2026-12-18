@@ -1,13 +1,18 @@
 // src/lab/sdf-zombie/webgpu/march/body/entry.wgsl.ts
 //
 // Phase-1 split of march.wgsl.ts (2026-09-18): marchBody entry and the refine pass.
-// MOVE-ONLY: the WGSL text below is byte-identical to the original
-// file; see docs/dev-notes/2026-09-18-march-split/.
+// The split reuses the fused shader sections in independent compute pipelines.
+import { MAX_CLUSTERS, MAX_PRIMS } from '../../../validate';
+import { MAX_CROWD_INSTANCES } from '../../crowd-records';
+import { restoreTileRefs, tilePreload } from './blocks/setup/tile-preload.wgsl';
 import { MARCH_IN_PACK, MARCH_IN_STRUCT } from './io.wgsl';
 import { MARCH_BODY_LIGHT } from './light.wgsl';
 import { MARCH_BODY_PARAMS } from './params.wgsl';
 import { MARCH_BODY_SURFACE_PREP } from './surface.wgsl';
-import { MARCH_BODY_TRACE, MARCH_TRACE_POST, MARCH_TRACE_SETUP } from './trace.wgsl';
+import {
+  MARCH_BODY_TRACE, MARCH_TRACE_LOOP, MARCH_TRACE_POST, MARCH_TRACE_SETUP,
+  rayLists, walkSetup, traceLoop, MARCH_TRACE_MISS, MARCH_HIT_SURFACE,
+} from './trace.wgsl';
 
 /**
  * The legacy lit entry — the default expansion. Assembled from the sections
@@ -126,3 +131,68 @@ export const REFINE_PARAMS = MARCH_BODY_PARAMS.slice(0, MARCH_BODY_PARAMS.lastIn
   `,\n  marchTex: texture_2d<f32>,\n  cosRay: f32,\n  nearFar: vec2<f32>,\n  refineCfg: vec4<f32>,\n  normalTex: texture_2d<f32>\n) -> vec4<f32> {\n`;
 
 export const REFINE_BODY = `fn refineBody${REFINE_PARAMS}${MARCH_IN_PACK}${MARCH_TRACE_SETUP}${REFINE_LOOP}${MARCH_TRACE_POST}${MARCH_BODY_SURFACE_PREP}${MARCH_BODY_LIGHT}${MARCH_IN_STRUCT}`;
+
+// The two compute entries share the original accept/retract logic and the
+// whole post-hit shader. Only a successful walk sets gSplitInfo.w positive.
+// Zero forwards debug output or a writing near miss. Negative discards.
+export const SPLIT_INFO_READ = /* wgsl */ `fn readSplitInfo(dep: vec4<f32>) -> vec4<f32> {
+  return select(gSplitInfo, vec4<f32>(0.0, 0.0, 0.0, -1.0), gCmpDiscard > 0.5);
+}
+var<private> gSplitInfo: vec4<f32>;
+`;
+
+export function splitMarchEntries(mesh = false) {
+  // The packed integer fits exactly in f32. Reserve zero for direct
+  // returns and negative for discard. Keep all four distances as f32.
+  if (MAX_CROWD_INSTANCES > 64 || MAX_PRIMS > 511 || MAX_CLUSTERS > 15) {
+    throw Error('compact march hit exceeds its integer layout');
+  }
+  const traceSetup = '  var splitKeep = vec3<u32>(0u);\n' + rayLists(tilePreload(true)) + walkSetup(mesh);
+  const lists = rayLists(restoreTileRefs());
+  // Heatmaps need the original walk counts. In debug mode the second
+  // kernel rebuilds the lists instead of consuming the mask.
+  const counters = 'vec3<f32>(gDebugSteps, gDebugPrims, gDebugWoundRows)';
+  const payload = `select(vec3<f32>(splitKeep), ${counters}, debugCfg.x > 0.5)`;
+  const save = /* wgsl */ `
+  let packedHit = u32(gHitSlot) | (u32(hitPiece) << 6u) | (u32(hitBest + 1) << 8u)
+    | (select(0u, 1u, hitNearWound) << 17u) | (u32(hitRefold) << 18u);
+  gSplitInfo = vec4<f32>(${payload}, f32(packedHit + 1u));
+  return vec4<f32>(hitField.x, hitField.w, hitSplitF, t);`;
+  const restore = /* wgsl */ `  let packedHit = u32(splitInfo.w) - 1u;
+  gHitSlot = i32(packedHit & 63u);
+  let hitPiece = i32((packedHit >> 6u) & 3u);
+  let hitSplitF = splitRay.z;
+  var t = splitRay.w;
+  let hitBest = i32((packedHit >> 8u) & 511u) - 1;
+  let hitNearWound = (packedHit & (1u << 17u)) != 0u;
+  let hitRefold = f32(packedHit >> 18u);
+  let hitField = vec4<f32>(splitRay.x, f32(hitBest), select(0.0, 1.0, hitNearWound), splitRay.y);`;
+  const debug = /* wgsl */ `  if (debugCfg.x > 0.5) {
+    gDebugSteps = splitInfo.x;
+    gDebugPrims = splitInfo.y;
+    gDebugWoundRows = splitInfo.z;
+  }`;
+  // Keep mode 11 in geometry, where the last fold distortion is live.
+  const geometry = /* wgsl */ `fn traceGeometry${MARCH_BODY_PARAMS}${MARCH_IN_PACK}${traceSetup}${mesh ? traceLoop(true) : MARCH_TRACE_LOOP}${MARCH_TRACE_MISS}
+  if (debugCfg.x > 10.5 && debugCfg.x < 11.5) {
+    loadInstance(inst, gHitSlot);
+    return vec4<f32>(f32(gHitSlot), gFoldBestDistort, f32(hitBest), f32(gBand));
+  }${save}
+}${MARCH_IN_STRUCT}`;
+  // Replay just the per-ray lists for pinned normal, AO and shadow reads.
+  // No bounds, temporal probes or extra field evaluation to rediscover a hit.
+  const shading = /* wgsl */ `fn shadeGeometry(
+  splitRay: vec4<f32>, splitInfo: vec4<f32>,${MARCH_BODY_PARAMS.slice(1)}  if (splitInfo.w <= 0.0) {
+    if (splitInfo.w < 0.0) { gCmpDiscard = 1.0; }
+    return splitRay;
+  }
+${MARCH_IN_PACK}${lists}
+  let noiseShift = vec3<f32>(gInstNoiseShift.x, gInstYaw, gInstNoiseShift.z);
+  let noiseCfg = vec4<f32>(marchCfg.z, 0.0, 0.0, 0.0);
+${restore}
+${debug}
+  loadInstance(inst, gHitSlot);
+  gPinSlot = gHitSlot;
+${MARCH_HIT_SURFACE}${MARCH_BODY_SURFACE_PREP}${MARCH_BODY_LIGHT}${MARCH_IN_STRUCT}`;
+  return { geometry, shading };
+}

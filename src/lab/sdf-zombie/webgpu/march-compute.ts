@@ -43,6 +43,16 @@ export interface MarchStage {
 export interface MarchComputeNodes {
   /** The march call: xyz the colour (or the miss payload), w the hit distance (negative = a miss that writes). */
   marched: unknown;
+  split?: {
+    original?: { marched: unknown; enabled(): boolean };
+    mesh?: {
+      marched: unknown;
+      enabled(): boolean;
+      shade?(ray: unknown, info: unknown): unknown;
+    };
+    info(dep: unknown): unknown;
+    shade(ray: unknown, info: unknown): unknown;
+  };
   /** True where the fragment's own gate discards before marching (quad dispatch, tile lists on, an empty tile). */
   emptyTile: unknown;
   /** 1.0 after a march that discarded. Takes the march result so the read is ordered after it. */
@@ -77,6 +87,7 @@ export function createCrowdMarchCompute(
   quadRect: { value: THREE.Vector4 },
   quadClip: unknown,
   name: string,
+  meshEligible?: () => boolean,
 ): CrowdMarchCompute {
   const B = MARCH_COMPUTE_BLOCK;
   // The pixel: the block's origin, the workgroup and the invocation. Its centre is the fragment's fragCoord.
@@ -138,7 +149,7 @@ export function createCrowdMarchCompute(
     .and((pix.x as unknown as { lessThan: (v: unknown) => unknown }).lessThan(uRect.z))
     .and((pix.y as unknown as { lessThan: (v: unknown) => unknown }).lessThan(uRect.w));
 
-  let storeNode: { value: THREE.Texture } | null = null;
+  const stores = new Set<{ value: THREE.Texture }>();
   const gate = ADAPTIVE_CHECKER === 2 ? wgslFn(CHECKER_REFRESH_WGSL) : null;
   const offset = gate ? uniform(new THREE.Vector2()) : null;
   const dummy = gate ? new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType) : null;
@@ -147,15 +158,64 @@ export function createCrowdMarchCompute(
   const detailGate = detailMap ? wgslFn(DETAIL_GATE)({
     tiles: texture(detailMap), p: pixI, phase: halfPhase,
   } as never) as unknown as N : null;
-  const kernel = Fn(() => {
+  // Separate f32 planes keep slot/piece, the exact accepted field and
+  // diagnostic counters lossless. Both kernels use the same mapped pixels.
+  const plane = () => {
+    let image = new THREE.StorageTexture(4, 4);
+    configure(image);
+    const read = textureLoad(image, pixI as never);
+    const writers = new Set<{ value: THREE.Texture }>();
+    return {
+      read,
+      write(value: unknown) {
+        const store = textureStore(image, pixI as never, value as never);
+        writers.add(store as unknown as { value: THREE.Texture });
+        store.toWriteOnly();
+      },
+      resize(width: number, height: number) {
+        const old = image;
+        image = new THREE.StorageTexture(width, height);
+        configure(image);
+        for (const writer of writers) writer.value = image;
+        (read as unknown as { value: THREE.Texture }).value = image;
+        old.dispose();
+      },
+      dispose() { image.dispose(); },
+    };
+  };
+  const split = got.split;
+  const planes = split ? { ray: plane(), info: plane() } : null;
+  const selectedPixel = () => {
+    const nonempty = (got.emptyTile as { not: () => { and: (rhs: unknown) => unknown } }).not();
+    const active = gate ? nonempty.and((gate({ primary, cell: pixI, offset } as never) as unknown as N).greaterThan(0.5)) : nonempty;
+    return detailGate ? nonempty.and(detailGate.greaterThan(0.5)) : active;
+  };
+  const geometryKernel = (marched: unknown) => planes && split ? computeKernel(Fn(() => {
+    If(inside as never, () => {
+      const ray = vec4(0).toVar();
+      // Clear even skipped checker pixels. A previous hit must never survive.
+      const info = vec4(0, 0, 0, -1).toVar();
+      If(selectedPixel() as never, () => {
+        const m = (marched as { toVar(): unknown }).toVar();
+        ray.assign(m as never);
+        info.assign(split.info(m) as never);
+      });
+      planes.ray.write(ray);
+      planes.info.write(info);
+    });
+  })() as never, [B, B, 1]) : null;
+  const geometry = geometryKernel(got.marched);
+  const meshGeometry = split?.mesh && geometryKernel(split.mesh.marched);
+  // The original entry selects its own pixels and never samples a split
+  // texture. All variants write the same output and share its resize handling.
+  const surfaceKernel = (shade: NonNullable<MarchComputeNodes['split']>['shade'] | undefined, marched = got.marched) => computeKernel(Fn(() => {
     If(inside as never, () => {
       const out = vec4(0, 0, 0, 2).toVar();
       const evidence = probe ? vec4(0).toVar() : null;
-      const nonempty = (got.emptyTile as { not: () => { and: (rhs: unknown) => unknown } }).not();
-      const active = gate ? nonempty.and((gate({ primary, cell: pixI, offset } as never) as unknown as N).greaterThan(0.5)) : nonempty;
-      const selected = detailGate ? nonempty.and(detailGate.greaterThan(0.5)) : active;
+      const selected = planes && shade ? planes.info.read.w.greaterThanEqual(0) : selectedPixel();
       If(selected as never, () => {
-        const m = (got.marched as { toVar: () => { xyz: N; w: N } }).toVar();
+        const result = planes && shade ? shade(planes.ray.read, planes.info.read) : marched;
+        const m = (result as { toVar: () => { xyz: N; w: N } }).toVar();
         if (evidence && probeRead) evidence.assign(probeRead(m as never) as never);
         If((got.discarded(m) as { lessThan: (v: number) => unknown }).lessThan(0.5) as never, () => {
           // The fragment's depth node: the hit's clip z over w.
@@ -166,7 +226,7 @@ export function createCrowdMarchCompute(
         });
       });
       const store = textureStore(tex, pixI as never, out as never);
-      storeNode = store as unknown as { value: THREE.Texture };
+      stores.add(store as unknown as { value: THREE.Texture });
       store.toWriteOnly();
       if (probe && evidence) {
         const extra = textureStore(probe, pixI as never, evidence);
@@ -174,8 +234,10 @@ export function createCrowdMarchCompute(
         extra.toWriteOnly();
       }
     });
-  })();
-  const node = computeKernel(kernel as never, [B, B, 1]);
+  })() as never, [B, B, 1]);
+  const node = surfaceKernel(split?.shade);
+  const original = split?.original && surfaceKernel(undefined, split.original.marched);
+  const meshSurface = split?.mesh?.shade && surfaceKernel(split.mesh.shade);
 
   // THE COPY. One texel load a pixel: nothing discards, a hit writes colour and depth, a writing miss its payload.
   const loadNode = textureLoad(tex, ivec2(screenCoordinate.xy as never) as never);
@@ -215,13 +277,14 @@ export function createCrowdMarchCompute(
         tex = new THREE.StorageTexture(width, height);
         texW = width; texH = height;
         configure(tex);
+        if (planes) for (const p of Object.values(planes)) p?.resize(width, height);
         if (probe) {
           probe.dispose();
           probe = new THREE.StorageTexture(width, height);
           configure(probe);
           if (probeStore) probeStore.value = probe;
         }
-        if (storeNode) storeNode.value = tex;
+        for (const store of stores) store.value = tex;
         (loadNode as unknown as { value: THREE.Texture }).value = tex;
         old.dispose();
       }
@@ -248,7 +311,16 @@ export function createCrowdMarchCompute(
       (uWorld.value as THREE.Matrix4).copy(camera.matrixWorld);
       uNear.value = camera.near;
       uFar.value = camera.far;
-      withPassLabel('compute:sdf-march', () => renderer.compute(node as never, [gx, gy, 1] as never));
+      // Decide once per dispatch so the two kernels agree on slot eligibility.
+      const single = original && split?.original?.enabled() ? original : undefined;
+      const mesh = !single && meshGeometry && split?.mesh?.enabled() && meshEligible?.();
+      if (!single && geometry) {
+        withPassLabel(mesh ? 'compute:sdf-mesh-geometry' : 'compute:sdf-geometry',
+          () => renderer.compute((mesh ? meshGeometry : geometry) as never, [gx, gy, 1] as never));
+      }
+      const surface = mesh && meshSurface;
+      withPassLabel(surface ? 'compute:sdf-mesh-shade' : !single && geometry ? 'compute:sdf-shade' : 'compute:sdf-march',
+        () => renderer.compute((single || surface || node) as never, [gx, gy, 1] as never));
       stats.frames++;
       stats.groups = [gx, gy];
       stats.rect = [x0, y0, x1, y1];
@@ -258,6 +330,12 @@ export function createCrowdMarchCompute(
     dispose() {
       dummy?.dispose();
       probe?.dispose();
+      if (planes) for (const p of Object.values(planes)) p?.dispose();
+      geometry?.dispose();
+      meshGeometry?.dispose();
+      meshSurface?.dispose();
+      original?.dispose();
+      node.dispose();
       tex.dispose();
       blit.dispose();
     },

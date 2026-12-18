@@ -25,6 +25,8 @@ export interface GraphicsSettings {
   flesh: FleshPreset;
   sampling: SamplingPreset;
   woundedLean: boolean;
+  /** Omitted when the active renderer cannot offer the live comparison. */
+  optimizedMarch?: boolean;
   reproject: boolean;
 }
 export interface GraphicsControls {
@@ -52,7 +54,7 @@ export const GAME_GRAPHICS = supportsGraphicsMenu(globalThis.location?.pathname 
 export function graphicsSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
   const preset = q.get('sampling');
-  const sampling = preset === 'performance' || preset === 'quality' ? preset : 'original';
+  const sampling = preset === 'performance' || preset === 'original' ? preset : 'quality';
   const lean = q.get('woundedlean');
   const shader = q.get('fleshshader');
   const net = q.get('fleshnet');
@@ -61,6 +63,7 @@ export function graphicsSettings(search: string): GraphicsSettings {
       : shader === 'corpse' ? 'corpse' : shader === null || shader === '0' ? 'original' : 'flesh',
     sampling,
     woundedLean: lean === '1' || (lean !== '0' && woundedLeanDefault(sampling)),
+    optimizedMarch: q.get('singlepass') !== '1',
     reproject: q.get('reproject') === '60',
   };
 }
@@ -68,7 +71,7 @@ export function graphicsSettings(search: string): GraphicsSettings {
 // Level changes already preserve the URL. Keep settings scoped to this game tab.
 export function graphicsUrl(href: string, settings: GraphicsSettings, liveFlesh = true): string {
   const url = new URL(href);
-  if (settings.sampling === 'original') url.searchParams.delete('sampling');
+  if (settings.sampling === 'quality') url.searchParams.delete('sampling');
   else url.searchParams.set('sampling', settings.sampling);
   // Leave developer comparison URLs intact when the material is fixed at boot.
   if (liveFlesh) {
@@ -83,6 +86,10 @@ export function graphicsUrl(href: string, settings: GraphicsSettings, liveFlesh 
   // Hybrid needs an explicit 0 to keep a manual opt-out across level loads.
   if (settings.woundedLean === woundedLeanDefault(settings.sampling)) url.searchParams.delete('woundedlean');
   else url.searchParams.set('woundedlean', settings.woundedLean ? '1' : '0');
+  if (settings.optimizedMarch !== undefined) {
+    if (settings.optimizedMarch) url.searchParams.delete('singlepass');
+    else url.searchParams.set('singlepass', '1');
+  }
   if (settings.reproject) url.searchParams.set('reproject', '60');
   else url.searchParams.delete('reproject');
   return url.href;

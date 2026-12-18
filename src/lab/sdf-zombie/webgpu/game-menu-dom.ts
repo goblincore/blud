@@ -93,6 +93,12 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       refresh();
     });
     wounded.dataset.setting = 'woundedLean';
+    const march = button('Character march', () => {
+      const current = controls.read();
+      controls.change({ ...current, optimizedMarch: !current.optimizedMarch });
+      refresh();
+    });
+    march.dataset.setting = 'optimizedMarch';
     const toggle = button('Camera reprojection', () => {
       const current = controls.read();
       controls.change({ ...current, reproject: !current.reproject });
@@ -119,6 +125,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       }
       wounded.setAttribute('aria-pressed', String(current.woundedLean));
       wounded.textContent = current.woundedLean ? 'Wounded Lean · On' : 'Wounded Lean · Off';
+      march.setAttribute('aria-pressed', String(!!current.optimizedMarch));
+      march.textContent = current.optimizedMarch ? 'Character march · Optimized' : 'Character march · Original';
       toggle.setAttribute('aria-pressed', String(current.reproject));
       target.textContent = current.reproject ? 'On · 30 rendered → 60 displayed FPS target' : 'Off · 30 rendered FPS target';
     };
@@ -127,6 +135,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
       ...(controls.networkLabel ? [sub(controls.networkLabel)] : []),
       sub('Character detail'), ...choices.map(c => c.choice), status,
+      ...(controls.read().optimizedMarch !== undefined ? [march] : []),
       ...(controls.liveWoundedLean ? [wounded] : []),
       ...(materials.length ? [sub('Flesh shading'), ...materials.map(c => c.choice)] : []),
       sub('Motion'), toggle, target,

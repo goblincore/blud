@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { STAIN_CAP } from '../blood-surface';
 import { createBloodSim } from '../blood-sim';
 import { createSurfaceBloodView } from './surface-blood-view';
 import { BS_ROUGHNESS_WGSL, SBROUGHNESS_WGSL, SBSURFACE_WGSL, wgslFloat } from './surface-blood.wgsl';
@@ -64,6 +65,46 @@ describe('blood paint routing', () => {
     view.setEnabled(true); view.advance(0);
     return view;
   }
+  it('retains unrelated receiver buffers, refreshes merged marks and clears evicted receivers', () => {
+    const view = paintFixture(false);
+    try {
+      const [floor, wall] = view.group.children as THREE.Mesh[];
+      const wallHit = view.sweep([0, 1, 0], [0, 1, -3])!;
+      const drop = { vel: [0, 0, -3] as [number, number, number], size: 0.05 };
+      const empty = floor!.geometry;
+      view.deposit(wallHit, drop);
+      view.sync();
+      expect(floor!.geometry).toBe(empty);
+      const first = wall!.geometry;
+      for (let i = 0; i < 32; i++) view.deposit(wallHit, drop);
+      view.sync();
+      expect(wall!.geometry).not.toBe(first);
+      const capped = wall!.geometry;
+      view.advance(1);
+      view.deposit(wallHit, drop);
+      view.sync();
+      expect(wall!.geometry).not.toBe(capped);
+      expect(wall!.geometry.getAttribute('stainData').getY(0)).toBe(1);
+      const merged = wall!.geometry;
+      for (let i = 0; i < STAIN_CAP; i++) {
+        const x = (i % 16) * 0.25 - 2, z = Math.floor(i / 16) * 0.25 - 1;
+        view.deposit(view.sweep([x, 1, z], [x, -1, z])!, { vel: [0, -4, 0], size: 0.05 });
+        if (!i) {
+          view.sync();
+          expect(wall!.geometry).toBe(merged);
+          expect(wall!.visible).toBe(true);
+        }
+      }
+      view.sync();
+      expect(view.stats().evicted).toBe(1);
+      expect(wall!.visible).toBe(false);
+      expect(wall!.geometry.getAttribute('position').count).toBe(0);
+      expect(floor!.visible).toBe(true);
+      view.clear();
+      expect(floor!.visible).toBe(false);
+    } finally { view.dispose(); }
+  });
+
   it('floor landings are baked, wall landings stay geometry stains', () => {
     const view = paintFixture(true);
     view.deposit(view.sweep([0.25, 1, 0.25], [0.25, -1, 0.25])!, { vel: [0, -4, 0], size: 0.05 });

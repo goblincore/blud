@@ -8,7 +8,7 @@ import { GAME_GRAPHICS, graphicsSettings, graphicsUrl, type GraphicsControls, ty
 import { applySdfScale } from './game-render-controls';
 import { FLESH_NET_LOOK, LIVE_FLESH } from './march/flesh-net-flag';
 import { LIVE_WOUNDED_LEAN } from './march/wound-work.wgsl';
-import { setFleshShader, setWoundedLean } from './zombie-gpu';
+import { LIVE_SCAN, setFleshShader, setOptimizedMarch, setWoundedLean } from './zombie-gpu';
 import { prepareDetail } from './selective-march';
 import { upscaleMarchScale } from './upscale/upscale-scale-guard';
 import { installRenderCompare } from './game-render-compare';
@@ -23,6 +23,7 @@ interface Sample {
 function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): GraphicsControls {
   const layer = ctx.render.sdfLayer;
   const initial = graphicsSettings(location.search);
+  if (!LIVE_SCAN) delete initial.optimizedMarch;
   let current: GraphicsSettings = { ...initial, sampling: 'original', reproject: false };
   const available = () => !ctx.demo.replayActive && ctx.crowd.on && !ctx.crowd.earlyz.on
     && !ctx.boot.deferredMode && ctx.render.upscaleAb.mode === 'model'
@@ -36,7 +37,9 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
     }
     if (next.flesh !== current.flesh) setFleshShader(next.flesh);
     if (next.woundedLean !== current.woundedLean) setWoundedLean(next.woundedLean);
-    if (next.flesh !== current.flesh || next.woundedLean !== current.woundedLean) layer.resetTemporalAccum();
+    const marchChanged = next.optimizedMarch !== current.optimizedMarch;
+    if (marchChanged && next.optimizedMarch !== undefined) setOptimizedMarch(next.optimizedMarch);
+    if (marchChanged || next.flesh !== current.flesh || next.woundedLean !== current.woundedLean) layer.resetTemporalAccum();
     current = next;
     // A mode change must present a new real frame before any camera-only blit.
     reset(next.reproject ? 60 : 0);

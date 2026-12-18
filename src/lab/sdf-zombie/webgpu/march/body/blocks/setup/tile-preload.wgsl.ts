@@ -7,7 +7,8 @@ import { TILE_MAX_ENTRIES } from '../../../../tile-cull';
 import { DATA_ROWS, QUAD_ENTRY_SLACK, RAY_CULL_SLACK } from '../../../layout';
 import { TILE_REF as TR, TILE_REF_GROUPS } from '../../../tile-ref-flag';
 
-export const TILE_PRELOAD_BLOCK = /* wgsl */ `  // TILE-LIST PRELOAD (perf task 5 step 2). Read ONCE per pixel, here at the
+export function tilePreload(record: boolean) {
+  return /* wgsl */ `  // TILE-LIST PRELOAD (perf task 5 step 2). Read ONCE per pixel, here at the
   // march entry — never per step. The entry's groups then ride every mapBody
   // call in this fragment through gTileActive (march steps AND the post-hit
   // normal/AO/scatter probes, so shading sees exactly the field the ray
@@ -78,7 +79,7 @@ ${TR ? `      // THE TILE REFERENCE LIST (tile-ref-flag.ts): the entry is kept a
       // which the meta lane carries as slot + index / ${TILE_REF_GROUPS} (tile-cull.ts tileMetaX). The per-step cull's
       // sphere is then the group's own data row, not a copy rebuilt from this entry's offset.
       let entMeta = (*tileEnt)[lin + 2u];
-      gTileRef[w] = u32(floor(entMeta.x)) * 256u + u32(fract(entMeta.x) * ${TILE_REF_GROUPS}.0 + 0.5);
+${record ? '      splitKeep[u32(e) / 22u] |= 1u << (u32(e) % 22u);\n' : ''}      gTileRef[w] = u32(floor(entMeta.x)) * 256u + u32(fract(entMeta.x) * ${TILE_REF_GROUPS}.0 + 0.5);
       w = w + 1;
 ` : `      let entMeta = (*tileEnt)[lin + 2u];
       gTileBounds[w] = vec4<f32>(b.xyz + entMeta.yzw, b.w - length(entMeta.yzw));
@@ -133,3 +134,40 @@ ${TR ? `    // THE TILE REFERENCE LIST: no table, only how many slot runs the li
     // only ever a lower bound), slow, and debug-only: sync() logs once.
     gTileEntryT = 0.0;
   }`;
+}
+
+export const TILE_PRELOAD_BLOCK = tilePreload(false);
+
+// One bit per original tile entry, after ray culling. Three 22-bit
+// integers survive an ordinary f32 texture round trip, even with all bits
+// set. Walk the bits in input order to keep the smooth union unchanged.
+// Post-hit probes need neighbouring slots too, not just the winning slot.
+export function restoreTileRefs(): string {
+  if (!TR || TILE_MAX_ENTRIES > 66) throw Error('split tile mask requires at most 66 tile references');
+  return /* wgsl */ `  if (debugCfg.x > 0.5) {
+${TILE_PRELOAD_BLOCK}
+  } else if (tileCfg.x > 0.5) {
+    gTileActive = 1.0;
+    let size = max(vec2<i32>(tileCfg.yw), vec2<i32>(1));
+    let xy = clamp(vec2<i32>(floor(screenUV * vec2<f32>(size))), vec2<i32>(0), size - 1);
+    let head = (*tileHdr)[xy.y * size.x + xy.x];
+    var count = 0;
+    var prevSlot = 0xffffffffu;
+    gPixN = 0;
+    for (var lane = 0u; lane < 3u; lane++) {
+      var bits = u32(splitInfo[lane]);
+      while (bits != 0u) {
+        let index = lane * 22u + countTrailingZeros(bits);
+        bits &= bits - 1u;
+        let slotAndGroup = (*tileEnt)[(head.x + index) * 3u + 2u].x;
+        let slot = u32(floor(slotAndGroup));
+        gTileRef[count] = (slot << 8u) | u32(fract(slotAndGroup) * ${TILE_REF_GROUPS}.0 + 0.5);
+        if (slot != prevSlot) { gPixN++; prevSlot = slot; }
+        count++;
+      }
+    }
+    gTileN = f32(count);
+  } else {
+    gTileActive = 0.0;
+  }`;
+}

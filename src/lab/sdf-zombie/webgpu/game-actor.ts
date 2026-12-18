@@ -548,7 +548,7 @@ export interface ZombieActor {
   stampWorldOf: (wound: Wound) => Vec3 | null;
   /** CAPTURE SEAM: pin the next step()'s swing pose. Overwritten by the brain
    *  on the following step; null clears it. Never used by the game itself. */
-  forceSwing(phase: number, side: 'L' | 'R', variant: SwingVariant): void;
+  forceSwing(phase: number, side: 'L' | 'R', variant: SwingVariant, stationary?: boolean): void;
   /** Choreography + motion diagnostics from the LAST step() — the heavy-hit
    *  tuning seam (is the hold engaged? did the knock decay? did the meter
    *  cross?) and the capture driver's oracle. Not a simulation input. */
@@ -1279,6 +1279,9 @@ export function createZombieActor(opts: {
   let brainAlerted = false;
   let ringToken = false;
   let ringDrift: -1 | 0 | 1 = 0;
+  // One-step opt-in for the upright wound benchmark only. Keep the posed
+  // wound ring, but don't feed its synthetic stamps into the collapse meter.
+  let stationaryCapture = false;
   let forcedSwing: { phase: number; side: 'L' | 'R'; variant: SwingVariant } | null = null;
   let lastEngaged = false;
   let lastCommitted = false;
@@ -1979,6 +1982,9 @@ export function createZombieActor(opts: {
     // pose without the attack, and the photographed frame would not show it.)
     const swingPin = forcedSwing;
     forcedSwing = null;
+    const pinRoot = stationaryCapture;
+    stationaryCapture = false;
+    if (pinRoot) pendingWounds.length = 0;
     const steps = subSteps(dt);
     // The drawn corpse sits the banked share of a step past the one before the latest (corpseDrawn).
     if (lastFrame?.collapsed) corpseBlend = corpseBank / CORPSE_STEP;
@@ -2154,6 +2160,7 @@ export function createZombieActor(opts: {
       lastCommitted = think.committed;
       // Facing and travel are independent for a ranged actor. The motion
       // profile owns the turn rate; the mind gates release on actual yaw.
+      if (pinRoot) think = { ...think, halt: true, advance: null, faceHeading: null };
       if (think.faceHeading !== null) {
         state = { ...state, wander: { ...state.wander, heading: think.faceHeading } };
       }
@@ -2366,7 +2373,7 @@ export function createZombieActor(opts: {
       // the body would press the same spot forever. A plain wanderer (no
       // brain target) additionally drops its target and pauses: the next leg
       // starts somewhere else, the designed unstick.
-      if (insideFurniture(state.wander.pos)) {
+      if (!pinRoot && insideFurniture(state.wander.pos)) {
         correctFrame(pushOutOfFurniture(state.wander.pos, opts.furniture));
         let w = state.wander;
         if (!think.target) {
@@ -2687,7 +2694,7 @@ export function createZombieActor(opts: {
    *  wander step: room bounds, then the furniture rejection. Separation must
    *  never be able to push a body into a crate or through a wall. */
   function nudge(dx: number, dz: number) {
-    if ((dx === 0 && dz === 0) || state.collapse.phase !== 'standing') return;
+    if (stationaryCapture || (dx === 0 && dz === 0) || state.collapse.phase !== 'standing') return;
     const w = state.wander;
     const next: Vec3 = [
       Math.min(Math.max(w.pos[0] + dx, opts.navigation?.bounds.minX ?? opts.bounds.minX), opts.navigation?.bounds.maxX ?? opts.bounds.maxX),
@@ -3351,7 +3358,8 @@ export function createZombieActor(opts: {
       ringToken = hasToken;
       ringDrift = drift;
     },
-    forceSwing: (phase: number, side: 'L' | 'R', variant: SwingVariant) => {
+    forceSwing: (phase: number, side: 'L' | 'R', variant: SwingVariant, stationary = false) => {
+      stationaryCapture = import.meta.env.DEV && stationary;
       forcedSwing = { phase, side, variant };
     },
     engagedForCrowd: () => !doomed && lastEngaged,

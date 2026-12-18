@@ -454,13 +454,12 @@ export function tick(ctx: GameContext, dt: number) {
 
     const bodyTiming = ctx.telemetry.telemetry.begin();
     ctx.world.soldierCorpses?.update(ctx.world.actors,dt,demoAsyncGate(ctx));
-    // VIEW SYNC (sector levels): a CROWD-ATTACHED body outside the visual set steps, poses and thinks but
-    // skips its GPU view upload; the draw catches up any body the march cull then keeps (syncKitVisibility)
-    // before the crowd's visible set or the fallback proxies (shown = the march set) can read it. A
-    // per-body view (?crowd=0, an unattached actor) is marched by its own `.visible`, which the cull does
-    // not drive, so it always uploads. Room levels: every view uploads every frame, as before.
-    // catchUp false: a body coming back in is uploaded by its own step() just below, once.
-    const viewCull = !!ctx.world.sightOccluder;
+    // The visual set includes the previous march set plus a padded cone.
+    // It predicts the next draw, but the draw makes the final decision and
+    // catches up any newly visible actor before its crowd atlas is consumed.
+    // Per-body proxies and the deferred router can draw independently.
+    const sector = !!ctx.world.sightOccluder;
+    const room = !ctx.world.level.def?.sectors && !ctx.boot.deferredApi;
     // UPDATE LOD (sector levels, game-zone-cull.ts / actor-lod.ts): a body the player cannot see and that is not
     // engaged steps at a quarter rate with its time accumulated (alert, far) or not at all (idle); everything else,
     // and every body with ?cull=0 or on a room level, steps with `dt` as before.
@@ -471,7 +470,12 @@ export function tick(ctx: GameContext, dt: number) {
     for (const a of ctx.world.actors) {
       const adt = lodDt.get(a) ?? dt;
       if (adt <= 0) continue;
-      if (viewCull) a.setViewSync(!a.crowd || ctx.render.drawnVisual.has(a), false);
+      if (sector || room) {
+        // An open skull's rendered split is also queried by projectile hits.
+        const eager = !a.crowd || ctx.render.drawnVisual.has(a)
+          || (room && (!ctx.render.actorCullEnabled || !!a.posed().split || !!a.view.splitDrawn));
+        a.setViewSync(eager, false);
+      }
       a.step(adt);
     }
     // A thrown corpse knocks the standing body it struck (game-actor.ts BODY_KNOCK).
