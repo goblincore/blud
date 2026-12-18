@@ -12,16 +12,17 @@ export * from './march/fields/wounds.wgsl';
 export * from './march/fields/tissue.wgsl';
 export * from './march/fields/volume.wgsl';
 export * from './march/fields/groups.wgsl';
-export * from './march/fields/bones.wgsl';
-export * from './march/map-body.wgsl';
+export { FOLD_BONE_RANGE, APPLY_BONES } from './march/fields/bones.wgsl';
+export { MAP_BODY, CALC_NORMAL } from './march/map-body.wgsl';
 export * from './march/cone-march.wgsl';
 export * from './march/body/params.wgsl';
 export * from './march/body/io.wgsl';
-export * from './march/body/trace.wgsl';
+// Keep the split compute handoff internal to the compute pipeline.
+export { MARCH_BODY_TRACE, MARCH_TRACE_SETUP, MARCH_TRACE_LOOP, MARCH_TRACE_POST } from './march/body/trace.wgsl';
 export * from './march/body/face.wgsl';
 export * from './march/body/surface.wgsl';
-export * from './march/body/light.wgsl';
-export * from './march/body/entry.wgsl';
+export { MARCH_BODY_LIGHT } from './march/body/light.wgsl';
+export { MARCH_BODY, REFINE_BODY, REFINE_LOOP, REFINE_PARAMS } from './march/body/entry.wgsl';
 export * from './march/helpers';
 
 // src/lab/sdf-zombie/webgpu/march.wgsl.ts

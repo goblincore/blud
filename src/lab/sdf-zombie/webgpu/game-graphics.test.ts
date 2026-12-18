@@ -20,7 +20,10 @@ describe('player graphics menu', () => {
       '?upscale=trained', '?crowd=0', '?crowddispatch=boxes', '?reproject=30', '?demo=replay', '?demofile=latest']) {
       expect(supportsGraphicsMenu(path, search)).toBe(false);
     }
-    expect(graphicsSettings('?sampling=unknown')).toEqual({ sampling: 'original', flesh: 'original', woundedLean: false, reproject: false });
+    expect(graphicsSettings('')).toEqual({
+      sampling: 'quality', woundedLean: true, optimizedMarch: true, flesh: 'original', reproject: false,
+    });
+    expect(graphicsSettings('?sampling=unknown')).toEqual(graphicsSettings(''));
   });
 
   it.each([
@@ -65,15 +68,44 @@ describe('player graphics menu', () => {
 
   it('preserves developer comparison settings across sampling changes', () => {
     const href = 'http://localhost/sdf-game.html?fleshnet=wax&fleshshader=corpse';
-    expect(graphicsUrl(href, graphicsSettings('?sampling=quality'), false)).toBe(href + '&sampling=quality');
+    expect(graphicsUrl(href, graphicsSettings('?sampling=quality'), false)).toBe(href);
   });
 
   it('keeps the selection across levels and drops only default graphics parameters', () => {
     const base = 'http://localhost/sdf-game.html?seed=6#start';
-    const next = { sampling: 'quality', flesh: 'corpse', woundedLean: true, reproject: true } as const;
+    const next = { sampling: 'original', flesh: 'corpse', woundedLean: false, optimizedMarch: false, reproject: true } as const;
     const chosen = graphicsUrl(base, next);
     expect(graphicsSettings(new URL(levelUrl(chosen, 'night-train')).search)).toEqual(next);
     expect(graphicsUrl(chosen, graphicsSettings(''))).toBe(base);
+  });
+
+  it('switches character marching live without disturbing the other settings or level URL', () => {
+    const href = 'http://localhost/sdf-game.html?reproject=60&fleshnet=lite#start';
+    const initial = graphicsSettings(new URL(href).search);
+    expect(initial.optimizedMarch).toBe(true);
+    let current = initial;
+    const canvas = document.createElement('canvas');
+    mountGameMenu(canvas, 'ring', {
+      liveWoundedLean: true, liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
+      read: () => current, change: next => { current = next; },
+    });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Array.from(document.querySelectorAll<HTMLButtonElement>('#menu button')).find(b => b.textContent === 'Graphics')!.click();
+    const march = document.querySelector<HTMLButtonElement>('[data-setting=optimizedMarch]')!;
+    expect(march.textContent).toBe('Character march · Optimized');
+    march.click();
+    expect(march.textContent).toBe('Character march · Original');
+    expect(march.getAttribute('aria-pressed')).toBe('false');
+    expect(current).toEqual({ ...initial, optimizedMarch: false });
+    const original = graphicsUrl(href, current);
+    expect(graphicsSettings(new URL(levelUrl(original, 'night-train')).search)).toEqual(current);
+    march.click();
+    expect(march.getAttribute('aria-pressed')).toBe('true');
+    expect(current).toEqual(initial);
+    expect(graphicsUrl(original, current)).toBe(href);
   });
 
   it('changes sampling, flesh shading and reprojection independently across menu transitions', () => {
@@ -162,6 +194,18 @@ describe('player graphics menu', () => {
     expect(status.textContent).toContain('Crowd shader ' + end);
     vi.advanceTimersByTime(2000);
     expect(crowdState).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['', true], ['?splitmarch=scan', true], ['?singlepass=1', true],
+    ['?splitmarch=0', false], ['?renderer=deferred', false], ['?marchcompute=0', false],
+    ['?rendercompare=1', false], ['?demofile=latest', false], ['?tileref=0', false],
+    ['?ngloose=0', false], ['?crowddispatch=boxes', false],
+  ] as const)('reserves split compute for supported gameplay %s', async (search, expected) => {
+    vi.resetModules();
+    vi.stubGlobal('location', { pathname: '/sdf-game.html', search });
+    const flags = await import('./march/compute-flag');
+    expect(flags.SPLIT_MARCH).toBe(expected);
   });
 
   it.each(['', '?sampling=quality', '?sampling=performance'])('prepares the same capped pipelines at boot %s', async search => {

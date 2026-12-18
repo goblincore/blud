@@ -14,6 +14,7 @@
 // test keeps the nearest. Per-tile screen quads (true one-ray-per-pixel) are
 // stage a-2.
 
+import { meshWalkEligible } from './march/lean-walk.wgsl';
 import * as THREE from 'three/webgpu';
 import { uniform, texture } from 'three/tsl';
 import { createCrowdPrimAtlas, type CrowdPrimAtlas } from './crowd-atlas';
@@ -331,11 +332,14 @@ export function createCrowdType(
   mesh.frustumCulled = false; // the box attributes ARE the bounds; no double cull
   const depthPreMesh = new THREE.Mesh(activeGeometry(), activeHandles().depthPreMaterial);
   depthPreMesh.frustumCulled = false;
+  const drawnSlots: number[] = [];
   // THE COMPUTE MARCH (?marchcompute; march-compute.ts). buildCompute exists only under the flag, on the quad
   // material with tile lists. The layer dispatches it and swaps the copy material onto `mesh` around the march's
   // render, and only while the mesh is drawing the quad material.
   if (quadHandles.buildCompute && quadHandles.quadClip !== undefined) {
-    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip, name));
+    registerMarchCompute(mesh, quadHandles.material, createCrowdMarchCompute(quadHandles.buildCompute, quadRect, quadHandles.quadClip, name,
+      () => instCfg.value.y === 2 && instCfg.value.z === 0 && instCfg.value.x > 0 &&
+        uniforms.tileCfg.value.x > 0.5 && uniforms.debugCfg.value.x > -0.5 && meshWalkEligible(records.floats, drawnSlots)));
   }
   const frontMesh = front && frontHandles ? new THREE.Mesh(front.geo, frontHandles.material) : null;
   if (frontMesh) {
@@ -373,7 +377,6 @@ export function createCrowdType(
     slot: number; centre: [number, number, number]; half: [number, number, number];
     groups: TileGroupInput[]; blendK: number;
   }[] = [];
-  const drawnSlots: number[] = [];
   const groups: TileGroupInput[] = [];
   // Reused inputs for the quad's screen rect (the drawn instances).
   const rectList: { centre: ArrayLike<number>; half: ArrayLike<number> }[] = [];
