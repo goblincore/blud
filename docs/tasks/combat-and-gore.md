@@ -422,13 +422,15 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
 
 ## The chainsaw — designed 2026-12-06
 
-- [~] **The chainsaw (slot 9).** Hold fire to grind. Drag the aim to roll the motor, blade and hands together.
-  The chain walks along the cut. Steer against it to stay on target. The first contact with a posed bone
-  slows penetration and the links, then pulls the saw forward and along the cut. Use `?sawpull=0` for comparison.
-  The original M1 build established two grips, rev, push-out, bite shake and contact reporting.
-  [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
-  [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
-  checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
+- [x] **Chainsaw, slot 9.** [#147](https://github.com/goblincore/blud/pull/147) and
+  [#158](https://github.com/goblincore/blud/pull/158) merged on 2026-12-19.
+  [Playtest, thresholds and verification](../dev-notes/2026-12-19-chainsaw/NOTES.md).
+  Hold fire and drag to roll the motor, bar and hands together. The first tooth to catch bone briefly
+  slows the chain. Steer against the surge to keep the teeth on the wound.
+  - [x] **M1, saw in hand.** The current model has moving steel cutters, a more centered carry and
+    two grips that follow the roll. [Original spec](../superpowers/specs/2026-12-06-chainsaw-design.md) ·
+    [M1 plan](../superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) ·
+    [early build notes](../dev-notes/2026-12-06-chainsaw/NOTES.md).
   - [x] **M2a, the growing cut (2026-12-06).** A bite stamps ONE cut at the saw's calibre and rewrites it in place at
     30 Hz (deeper with time, longer and tilted with the drag); the body is held in beats, bleeds from one emitter and
     takes meter; a slight pull. No shader change. [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2a-growing-cut.md) ·
@@ -437,7 +439,7 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
     (`march/saw-walls.ts`), the `sawn` and `live` flag bits, on by default, `?saw=plain` the old shader text to the
     byte. About +0.4 ms in a bite, idle not measurable. Partly done by the photos: a still chest cut has its walls,
     but a dragged cut's upper third is bare (the walls stand on the cut's chord plane, not the skin: a design
-    change), the fingers slide along a growing cut, and the motion has not been watched. Not yet seen by the owner.
+    change), and the fingers can slide along a growing cut. These observations date to the M2b build.
     [Plan](../../docs/superpowers/plans/2026-12-06-chainsaw-m2b-sawn-walls.md) · gate 64 checks, with the walls and
     under `SAW_PLAIN=1` · spec section 11.
   - [~] **M2c, the mulched interior, blood on the bar, flesh off the cut (2026-12-07).** After a merge of `main`
@@ -466,10 +468,10 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
     clipped bones, organs and torn tissue. Use `?sawslice=0` to examine a sustained cut without separating it.
     Run `scripts/chainsaw-gate.mjs` with `ONLY=SLICE` for three angles, `ONLY=WALK` for moving targets,
     `ONLY=SWEEP` for a broad chest cut or `ONLY=SKULL,PULL,ANGLE` for skull, countersteering and grip checks.
-  - [~] **Cut difficulty** for the next playtest. A crosscut takes 0.6 seconds and 11 cm of penetration.
-    A diagonal takes longer as the roll increases. A lengthwise cut needs 1.6 seconds, 14.5 cm of depth
-    and a deliberate 14 cm stroke. The saw keeps its roll as the zombie turns and its depth as a continuous
-    sweep crosses wound segments. A short vertical stroke followed by a hold leaves a wound open.
+  - [x] **Cut difficulty, #158.** A level cut takes 0.6 seconds and 11 cm of penetration. Both increase
+    with roll, reaching 1.6 seconds and 14.5 cm for a vertical split. Above 60° the player must also
+    travel 14 cm along the torso in a deliberate stroke. A short stroke followed by a hold leaves the
+    wound open. Recoil preserves the blade roll and a continuous sweep keeps its depth across slots.
 
 ## Cut wounds and the head split — designed 2026-10-03
 
