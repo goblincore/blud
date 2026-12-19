@@ -68,6 +68,7 @@
 // rolling diagonally during rev-up and dragging vertically. Capture each bite, the separation, and both moving cut faces at one instant.
 // ONLY=ANGLE checks the visible guide against opposite diagonal wound planes.
 // ONLY=PULL counters the loaded saw with player input and checks the actual trace and release.
+// ONLY=SWEEP moves across the chest far enough to open a second wound slot.
 // ONLY=SKULL holds a single bite across the face and checks the split opens on a still-attached head.
 // ONLY=WALK tests three torso heights on moving zombies in the arena, with blood enabled and a respawn per cut.
 // The older scenarios keep ?sawslice=0 so their long chest bites can still measure an open wound.
@@ -93,8 +94,9 @@ const SAW_AGE = Number(process.env.SAW_AGE ?? 0.6);
 const CROWN_AGE = Number(process.env.CROWN_AGE ?? 1.5);
 const SLICE = process.env.ONLY === "SLICE";
 const WALK = process.env.ONLY === "WALK";
+const SWEEP = process.env.ONLY === "SWEEP";
 const SCENE = WALK ? "level=arena&spawn=zombie" : "frozen=1";
-const QUERY = `seed=1&${SCENE}&vhs=off&loader=0&crownage=${CROWN_AGE}&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${SLICE || WALK ? "" : "&sawslice=0"}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
+const QUERY = `seed=1&${SCENE}&vhs=off&loader=0&crownage=${CROWN_AGE}&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${SLICE || WALK || SWEEP ? "" : "&sawslice=0"}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
 const SUFFIX = SAW_PLAIN ? "-plain" : "";
 const EYE_H = 1.62;
 /** A clipped pixel: any channel at or over this. */
@@ -114,7 +116,9 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.lengt
 mkdirSync(OUT, { recursive: true });
 /** ONLY=K,T runs just those scenarios. Unset runs the standard suite. */
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
-if ((ONLY?.has("SLICE") || ONLY?.has("WALK")) && !SLICE && !WALK) die("Run ONLY=SLICE or ONLY=WALK separately.");
+if (ONLY && ONLY.size > 1 && ["SLICE", "WALK", "SWEEP"].some(k => ONLY.has(k))) {
+  die("Run ONLY=SLICE, ONLY=WALK or ONLY=SWEEP separately.");
+}
 const run = (k) => !ONLY || ONLY.has(k);
 
 // ---- A CDP session (a tab), one at a time ---------------------------------------------
@@ -629,8 +633,11 @@ async function sliceTorso(direction) {
   const [tissues, guts] = await countLayers();
   let s, bite;
   for (let k = 1; k <= 150; k++) {
-    if (vertical && k > 14 && k <= 32) {
-      await evaluate(`__sdfGame.setAimPoint(0, ${-0.20 + 0.24 * (k - 14) / 18})`);
+    if (vertical) {
+      // First score a short vertical line. Even a long hold must not
+      // separate the sides until the player drives the stroke further.
+      if (k > 14 && k <= 26) await evaluate(`__sdfGame.setAimPoint(0, ${-0.20 + 0.19 * (k - 14) / 12})`);
+      if (k > 116 && k <= 128) await evaluate(`__sdfGame.setAimPoint(0, ${-0.01 + 0.19 * (k - 116) / 12})`);
     }
     if (diagonal && k <= 6) {
       const t = 1 - k / 6;
@@ -638,12 +645,15 @@ async function sliceTorso(direction) {
     }
     await stepOne();
     s = await evaluate("__sdfGame.saw()");
+    if (vertical && k === 116) check(s.biteSec > 1.6 && Math.abs(s.cut?.normal[1]) < 0.2 && s.throughs === before,
+      `${name}: a short stroke stays open after ${s.biteSec.toFixed(2)} s`);
     if (s.throughs > before) break;
     if (s.cut) bite = s;
-    if (k === 45) await capture(`${name}-bite`, { lock: false });
+    if (k === 30) await capture(`${name}-bite`, { lock: false });
   }
   await evaluate("__sdfGame.sawRelease()");
-  check(bite?.cut.actorId === z.id && bite.biteSec >= 1.2 - 1 / 60 - 1e-5,
+  const required = vertical ? 1.7 : diagonal ? 0.65 : 0.6;
+  check(bite?.cut.actorId === z.id && bite.biteSec >= required - 1 / 60 - 1e-5 && (vertical || diagonal || bite.biteSec < 0.8),
     `${name}: the bite stays on zombie ${z.id} until the torso threshold (last bite ${bite?.biteSec?.toFixed(3)} s, ${J(bite?.cut)})`);
   check(s.throughs === before + 1 && s.lastThrough === "torso" && s.phase === "through" && !s.cut,
     `${name}: one torso through, open bite closed, saw kicked back (${before} -> ${s.throughs}, ${s.lastThrough}, ${s.phase})`);
@@ -813,12 +823,41 @@ try {
     }
   }
 
+  // A chest sweep outgrows a 45 cm wound (24 cm starting slot plus 21 cm of travel).
+  if (SWEEP) {
+    const z = fresh(), front = await frontOf(z.id);
+    const target = add(add(z.pos, [0, 1.21, 0]), mul(front, 0.03));
+    await standAt(target, front, Math.hypot(EYE_H - target[1], 0.58));
+    await evaluate("__sdfGame.setAimPoint(-0.20, 0)");
+    await stepN(3);
+    await evaluate("__sdfGame.sawPress()");
+    let previous, rollover, result;
+    for (let k = 1; k <= 70; k++) {
+      if (k > 10 && k <= 36) await evaluate(`__sdfGame.setAimPoint(${-0.20 + 0.42 * (k - 10) / 26}, 0)`);
+      await stepOne();
+      result = await evaluate("__sdfGame.saw()");
+      if (result.throughs) break;
+      const cut = result.cut;
+      if (previous && cut && cut.cuts > previous.cuts) rollover = [previous.depth, cut.depth];
+      previous = cut;
+    }
+    await evaluate("__sdfGame.sawRelease()");
+    check(rollover && rollover[1] >= rollover[0] && rollover[0] > 0.05,
+      `SWEEP: crossing wound slots preserves depth on the same drag (${J(rollover)})`);
+    const slice = result.slice;
+    check(result.lastThrough === "torso" && slice?.actorId === z.id && slice.pieces.length === 2 &&
+        slice.boneCaps > 0 && Math.abs(slice.pieces[0].normal[1]) > 0.78 && previous?.actorId === z.id,
+      `SWEEP: chest separates across the ribs (last cut ${J(previous)}, result ${result.lastThrough})`);
+    await capture("SWEEP-through", { lock: false });
+    await letGo();
+  }
+
   // -------- WALK. Meet a moving enemy at the waist, lower chest and upper chest, using the game's walk and mouse.
   if (WALK) {
     const mouseK = await measureMouse();
     let [z] = await evaluate("__sdfGame.actorList()");
-    for (const height of [1.08, 1.21, 1.30]) {
-      const label = "WALK-" + height;
+    for (const [height, track] of [[1.08, true], [1.21, true], [1.30, true], [1.21, false]]) {
+      const label = "WALK-" + height + (track ? "" : "-fixed");
       const focus = add(z.pos, [0, height, 0]);
       await standAt(focus, await frontOf(z.id), Math.hypot(EYE_H - height, 1.2));
       await evaluate("__sdfGame.setFreeAim(false)");
@@ -832,8 +871,9 @@ try {
         const [target] = await evaluate("__sdfGame.actorList()");
         if (!target) break;
         moved = Math.max(moved, len(sub(z.pos, target.pos)));
-        // Track the same height over its feet. Don't warp the player once the approach has begun.
-        await turnTo(add(target.pos, [0, height, 0]), mouseK);
+        // In the last run stop correcting the view as soon as the teeth touch.
+        // Turning to follow every flinch can hide a level cut rolling vertical.
+        if (track || !first) await turnTo(add(target.pos, [0, height, 0]), mouseK);
         if (!s || s.biteSec < H_BITE_SEC) await evaluate(`__sdfGame.walkTo(${target.pos[0]}, ${target.pos[2]})`);
         else await evaluate("__sdfGame.walkCancel()");
         await stepOne();
@@ -848,6 +888,9 @@ try {
       check(moved > 0.05 && first?.actorId === z.id,
         `${label}: moving zombie met the bar (moved ${moved.toFixed(3)} m, first hit ${first?.dist.toFixed(3)} m)`);
       const slice = s?.slice;
+      const upright = Math.abs(slice?.pieces[0]?.normal[1] ?? 0);
+      check(upright >= 0.65 && longest < 0.8,
+        `${label}: a level approach gives a crosscut (vertical normal component ${upright.toFixed(3)}, ${longest.toFixed(2)} s)`);
       check(s?.throughs > before && s.lastThrough === "torso" && slice?.actorId === z.id && slice.pieces.length === 2,
         `${label}: torso separated (longest bite ${longest.toFixed(2)} s, last through ${s?.lastThrough})`);
       await stepN(10);

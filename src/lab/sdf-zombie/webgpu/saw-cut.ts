@@ -13,7 +13,7 @@
 import { CUT, type CutCalibre } from '../cut-wound';
 import type { ClusterInfo, Primitive, Vec3 } from '../types';
 import { sdBody } from '../validate';
-import { levelNormal } from './saw-contact';
+import { levelChain, levelNormal } from './saw-contact';
 
 export const SAW_CALIBRE: Omit<CutCalibre, 'depth'> = { kerf: 0.035, lip: 1.1 };
 
@@ -55,6 +55,39 @@ export function fleshDue(since: number, dt: number): { n: number; since: number 
 
 /** One tick's contact, in the body's frame: where the bar meets the flesh and the way the bar points (unit). */
 export interface SawSample { point: Vec3; bar: Vec3; normal?: Vec3; steer?: Vec3 }
+
+export interface TorsoStroke {
+  /** Unpulled world aim and body-local point at first torso contact. */
+  aim: Vec3; point: Vec3; range: number;
+  /** Furthest deliberate vertical excursion, never a sum of jitter. */
+  travel: number;
+}
+
+/** Recoil moves the skin under a still reticle. Walking in changes the pitch
+ * even when tracking one spot. A lengthwise stroke needs both hand motion
+ * and travel over the torso in the same direction. */
+export function torsoDrag(start: TorsoStroke, aim: Vec3, sample: SawSample) {
+  const up = levelNormal(sample.bar), side = levelChain(sample.bar);
+  const hand = mul(sub(aim, start.aim), start.range);
+  const skin = sub(sample.steer ?? sample.point, start.point);
+  const rise = dot(hand, levelNormal(start.aim));
+  const along = Math.max(0, Math.min(Math.abs(rise), Math.sign(rise) * dot(skin, up)));
+  const horizontal = dot(hand, levelChain(start.aim));
+  // Preserve lateral strafing, but don't let the body swaying under the teeth
+  // turn a deliberate up/down stroke sideways.
+  const dx = along >= 0.035 ? horizontal : dot(skin, side);
+  const dy = along >= 0.035 ? Math.sign(rise) * along : 0;
+  const travel = Math.max(start.travel, Math.abs(horizontal) <= along * 0.6 ? along : 0);
+  return { drag: add(mul(side, dx), mul(up, dy)), travel };
+}
+
+// The torso may spin underneath the tool during a flinch. Carry the roll
+// across the change in bar direction, so the actor cannot turn a level
+// swipe into a lengthwise one by turning to face the player.
+function carryRoll(v: Vec3, from: Vec3, to: Vec3): Vec3 {
+  const side = dot(v, levelChain(from)), up = dot(v, levelNormal(from));
+  return add(mul(levelChain(to), side), mul(levelNormal(to), up));
+}
 
 export interface SawBite {
   actorId: number;
@@ -122,16 +155,19 @@ export function openBite(actorId: number, s: SawSample): SawBite {
  *  `strayed`: the bar has left the open cut: off its line by more than a start length (across both the drag and the
  *  bar), or, on the last cut, more than a start length past either end. The bite is returned unchanged (a strayed
  *  tick does not deepen); the caller ends it, and the next contact opens a new bite where the bar is. */
-export function growBite(b: SawBite, s: SawSample, dt: number, rate: number = SAW_CUT.depthRate): { bite: SawBite; closed: boolean; strayed: boolean } {
+export function growBite(b: SawBite, s: SawSample, dt: number, rate: number = SAW_CUT.depthRate, sweep?: Vec3): { bite: SawBite; closed: boolean; strayed: boolean } {
   const depth = Math.min(CUT.maxDepth, b.depth + rate * Math.max(0, dt));
   const rel = sub(s.point, b.first);
-  let along = b.along;
+  let along = b.along && sweep ? carryRoll(b.along, b.bar, s.bar) : b.along;
   if (!along) {
     // Grip load moves the contact point, but only the player's travel can latch
     // a new blade angle. Keep the actual teeth and wound length on the pulled ray.
-    const intended = b.steer && s.steer ? sub(s.steer, b.steer) : rel;
+    const intended = sweep ?? (b.steer && s.steer ? sub(s.steer, b.steer) : rel);
     const d = acrossBar(intended, s.bar), l = norm(d);
-    if (l < SAW_CUT.minDrag) return { bite: { ...b, last: s.point, bar: s.bar, depth }, closed: false, strayed: false };
+    if (l < SAW_CUT.minDrag) {
+      const initialNormal = sweep && b.initialNormal ? carryRoll(b.initialNormal, b.bar, s.bar) : b.initialNormal;
+      return { bite: { ...b, initialNormal, last: s.point, bar: s.bar, depth }, closed: false, strayed: false };
+    }
     along = NO_ZERO_SIGN(mul(d, 1 / l));
   }
   const t = dot(rel, along);
@@ -140,7 +176,11 @@ export function growBite(b: SawBite, s: SawSample, dt: number, rate: number = SA
   let lo = Math.min(b.lo, t), hi = Math.max(b.hi, t);
   if (hi - lo > room()) {
     if (b.closed < SAW_CUT.cutsPerBite - 1) {
-      return { bite: { ...openBite(b.actorId, s), closed: b.closed + 1, along }, closed: true, strayed: false };
+      // A continuous sweep can outgrow the wound record. The new slot is
+      // part of the same torso kerf. A newly contacted limb starts shallow.
+      const next = openBite(b.actorId, s);
+      if (sweep) next.depth = depth;
+      return { bite: { ...next, closed: b.closed + 1, along }, closed: true, strayed: false };
     }
     // The bite's last cut: its extent is frozen at its room, grown toward the bar as far as that goes.
     if (t > b.hi) { lo = b.lo; hi = b.lo + room(); } else { hi = b.hi; lo = b.hi - room(); }

@@ -464,10 +464,12 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
   - [x] **M3** cuts through limbs and the neck. A saw above the neck opens a zombie skull in place.
   - [x] **M4** splits a zombie torso along the cut in the forward mesh skeleton path. Both halves carry
     clipped bones, organs and torn tissue. Use `?sawslice=0` to examine a sustained cut without separating it.
-    Run `scripts/chainsaw-gate.mjs` with `ONLY=SLICE` for three angles, `ONLY=WALK` for moving targets
-    or `ONLY=SKULL,PULL,ANGLE` for skull, countersteering and grip checks.
-  - [ ] **Balance** across the chest versus down the length of the body. Both currently require 1.2 seconds
-    of contact and 14 cm of penetration. Horizontal cuts should be easier to finish in normal movement.
+    Run `scripts/chainsaw-gate.mjs` with `ONLY=SLICE` for three angles, `ONLY=WALK` for moving targets,
+    `ONLY=SWEEP` for a broad chest cut or `ONLY=SKULL,PULL,ANGLE` for skull, countersteering and grip checks.
+  - [~] **Cut difficulty** for the next playtest. A crosscut takes 0.6 seconds and 11 cm of penetration.
+    A diagonal takes longer as the roll increases. A lengthwise cut needs 1.6 seconds, 14.5 cm of depth
+    and a deliberate 14 cm stroke. The saw keeps its roll as the zombie turns and its depth as a continuous
+    sweep crosses wound segments. A short vertical stroke followed by a hold leaves a wound open.
 
 ## Cut wounds and the head split — designed 2026-10-03
 

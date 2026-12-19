@@ -814,7 +814,7 @@ describe('chainsaw harness: going through', () => {
     expect(f.saw.debug().cut?.cuts).toBe(2);
     f.actor.at.pos = [0, -0.08, -0.5]; // the kerf moves down while the aim stays at y=1.6
     segment.limb = 'head'; // nearest skin during the flinch
-    f.ticks(48);
+    f.ticks(14);
     expect(sawThrough).not.toHaveBeenCalled();
     expect(f.saw.debug().near).toBeGreaterThan(0);
     expect(sliceZombie).not.toHaveBeenCalled();

@@ -21,8 +21,13 @@ export interface SliceHalf {
   spin: Vec3;
 }
 
-export function torsoSliceProgress(depth: number, seconds: number): number {
-  return Math.max(0, Math.min(1, depth / 0.14, seconds / 1.2));
+/** Level is the absolute cosine of the roll about the bar. Looking down at
+ * the waist does not turn a crosscut into a lengthwise cut. A steep cut
+ * also needs a deliberate stroke through flesh, regardless of hold time. */
+export function torsoSliceProgress(depth: number, seconds: number, level: number, travel: number): number {
+  const steep = Math.max(0, Math.min(1, (0.94 - level) / 0.62));
+  const stroke = level < 0.5 ? travel / 0.14 : 1;
+  return Math.max(0, Math.min(1, depth / (0.11 + 0.035 * steep), seconds / (0.6 + steep), stroke));
 }
 
 /** Inverse transpose of the chunk's S · R for the normal, including the landing squash. */

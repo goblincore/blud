@@ -35,19 +35,19 @@ import { GOBLIN_ARM_GLB, loadGoblinArms } from './game-arms';
 import { createViewmodelLights } from './viewmodel-lights';
 import { SAW_POSE, chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawPhase, type SawState } from './saw-pose';
 import { bladeRollForWorldPlane, makeSawAngle, sawAngleNormal, stepSawRoll, stepSawAngle } from './saw-angle';
-import { SAW, levelChain, sawContact, type SawContact, type SawTrace } from './saw-contact';
+import { SAW, levelChain, levelNormal, sawContact, type SawContact, type SawTrace } from './saw-contact';
 import { rotateYaw } from '../gait';
 import { stampCut, unwarpCutSeg, type CutSeg } from '../cut-wound';
 import type { Wound } from '../damage';
 import { torsoSliceProgress, touchesTorso } from '../saw-slice';
-import { add, lerp, scale, sub } from '../vec';
+import { add, dot as dot3, lerp, scale, sub } from '../vec';
 import { spraySawSlice } from './game-saw-spray';
 import { sliceZombie, type SawSliceDebug } from './game-saw-slice';
 import { SAW_WALLS } from './march/saw-walls';
 import type { ZombieActor } from './game-actor';
 import {
   SAW_CALIBRE, SAW_CUT, SAW_FLESH, SAW_THROUGH, aboveNeck, biteSeg, fleshDue, growBite, nearThrough, openBite, throughBuild, throughDue, throughThickness,
-  type SawBite, type SawSample,
+  torsoDrag, type TorsoStroke, type SawBite, type SawSample,
 } from './saw-cut';
 import { chainBloodScroll, makeSawBlood, setBloodLevel, soakBlood, stepBlood } from './saw-blood';
 import { bindSawGrip } from './saw-grip';
@@ -429,7 +429,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   // A moving target's chin or elbow can become the nearest skin on one rewrite.
   // Keep a torso bite through all the short wound segments of that same drag.
   // Letting go or straying ends the bite. The final plane must still cross the torso.
-  let torsoBite = false;
+  let stroke: TorsoStroke | null = null;
+  let pressAim: Vec3 | null = null;
   // A wound is drawn at the slot midpoint. Its nearest skin can move to another
   // limb while the teeth still have purchase on the original arm or leg.
   let targetPrim = -1;
@@ -489,12 +490,12 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   }
   function endBite(): void {
     if (bite) settleCut(actorOf(bite.actorId));
-    bite = null; torsoBite = false; biteCuts = 0; sinceRegrow = 0; swapEnds = null; swapLatched = false;
+    bite = null; stroke = null; biteCuts = 0; sinceRegrow = 0; swapEnds = null; swapLatched = false;
     boneAt = null; bone = FREE_CHAIN;
     biteSec = 0; sinceBeat = 0; sinceGout = 0; beatSign = 1; heavyDone = false;
   }
   /** Stamp the open cut from the bite, or rewrite it in place. World space at the body's CURRENT pose. */
-  function writeCut(a: ZombieActor, c: SawContact, posed: BuildResult): void {
+  function writeCut(a: ZombieActor, c: SawContact, posed: BuildResult, steer: Vec3, bodyAim: Vec3): void {
     const { pos, yaw } = a.pose();
     const s = biteSeg(bite!);
     const toWorld = (p: Vec3): Vec3 => { const r = rotateYaw(p, yaw); return [pos[0] + r[0], pos[1] + r[1], pos[2] + r[2]]; };
@@ -528,10 +529,17 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     a.blast({ wounds: [w], meterCredit: 0, impulse: null, reaction: 'none' });
     if (w.eventId === undefined) return;   // the body took nothing (it is melting): no cut to count, bleed or report
     cutWound = w; cutId = w.eventId; bleedKey = w;
-    torsoBite ||= sliceEnabled && posed.prims[w.primIdx]?.limb === 'torso'
-      && a.characterName() === 'zombie' && !!ctx.render.segMeshCache;
     const limb = posed.prims[w.primIdx]?.limb;
-    if (!torsoBite && limb && limb !== 'torso') targetPrim = w.primIdx;
+    if (!stroke && limb === 'torso' && sliceEnabled && a.characterName() === 'zombie' && ctx.render.segMeshCache) {
+      stroke = { aim: steer, point: bodyAim, range: c.dist, travel: 0 };
+      // Pitch changes on approach are usually sighting down at the chest.
+      // Keep a pre-rolled diagonal if there was lateral input on the way in.
+      if (!pressAim || Math.abs(dot3(pressAim, levelChain(steer))) < 0.025) {
+        bite!.initialNormal = undefined;
+        cutNormal = levelNormal(c.bar);
+      }
+    }
+    if (!stroke && limb && limb !== 'torso') targetPrim = w.primIdx;
     biteCuts++; cutsTotal++; sinceGout = 0;
     sinceFlesh = SAW_FLESH.everySec - SAW_FLESH.firstSec;
     deps.bleed(a, w, c.point, c.chain);
@@ -540,17 +548,20 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
   /** False when the bar strayed off the open cut: the bite is over, and the next tick's contact opens a new one. */
   function grind(a: ZombieActor, c: SawContact, dt: number, steer: Vec3): boolean {
     const { pos, yaw } = a.pose();
+    const bodyAim = rotateYaw(add(sub(c.point, pos), scale(sub(steer, c.bar), c.dist)), -yaw);
     const sample: SawSample = {
       point: rotateYaw([c.point[0] - pos[0], c.point[1] - pos[1], c.point[2] - pos[2]], -yaw),
       bar: rotateYaw(c.bar, -yaw),
       normal: rotateYaw(c.normal, -yaw),
-      steer: rotateYaw(add(sub(c.point, pos), scale(sub(steer, c.bar), c.dist)), -yaw),
+      steer: bodyAim,
     };
     let fresh = false;
     if (!bite || bite.actorId !== a.id) { endBite(); bite = openBite(a.id, sample); fresh = true; }
     else {
       const rate = targetPrim >= 0 ? SAW_THROUGH.depthRate : SAW_CUT.depthRate;
-      const g = growBite(bite, sample, dt, rate * biteDrive(bone));
+      const motion = stroke && torsoDrag(stroke, steer, sample);
+      if (motion && stroke) stroke.travel = motion.travel;
+      const g = growBite(bite, sample, dt, rate * biteDrive(bone), motion?.drag);
       if (g.strayed) { endBite(); return false; }
       if (g.closed) { settleCut(a); fresh = true; }
       bite = g.bite;
@@ -559,7 +570,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     if (fresh || sinceRegrow >= SAW_CUT.regrowSec) {
       sinceRegrow = 0;
       const posed = a.posed();
-      writeCut(a, c, posed);
+      writeCut(a, c, posed, steer, bodyAim);
       // Latch once per continuous bite. Rewriting the slot or grazing the
       // same rib for several ticks must not keep stalling the motor.
       if (pullEnabled && boneAt === null && cutWound &&
@@ -617,8 +628,12 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
     // The flesh is measured on the beat; how near through the cut is follows its depth every tick.
     if (onBeat && open && cutId !== refusedCut) thick = measure(a, c);
     // Torso sections take longer than a limb. Build the shake and spray over their own last stretch.
-    const progress = torsoBite && open && bite ? torsoSliceProgress(bite.depth, biteSec) : 0;
-    near = torsoBite ? throughBuild(progress) : open && bite ? nearThrough(bite.depth, thick, biteSec) : 0;
+    const progress = stroke && open && bite
+      ? torsoSliceProgress(bite.depth, biteSec, Math.abs(dot3(c.normal, levelNormal(c.bar))), stroke.travel) : 0;
+    // Release on the crossing tick, before recoil can separate the teeth.
+    // If the plane misses the posed torso, retry only at the normal beat rate.
+    const reached = progress >= 1 && near < 1;
+    near = stroke ? throughBuild(progress) : open && bite ? nearThrough(bite.depth, thick, biteSec) : 0;
     if (onBeat) {
       // A tick that spans several beats is ONE blast with the credit of them all (not a beat a tick until caught up).
       const n = Math.floor(sinceBeat / SAW_CUT.beatSec);
@@ -657,8 +672,8 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       for (let i = 0; fleshOn && i < due.n; i++) { deps.flesh(a, bleedKey, c.point, c.chain); fleshThrown++; }
     }
     // Last: a through ends the bite.
-    if (onBeat && cutWound && bite) {
-      if (torsoBite) {
+    if ((onBeat || reached) && cutWound && bite) {
+      if (stroke) {
         if (progress < 1) return;
         // The body can recoil across the bar while the kerf stays on its original line.
         // Transform that line with the actor so the release passes through the actual wound.
@@ -707,6 +722,7 @@ export function createChainsawHarness(ctx: GameContext, deps: ChainsawDeps): Cha
       }
       const aim = deps.aimDir();
       const steer = drift === NO_PULL ? aim : deps.aimDir(true);
+      pressAim = held ? pressAim ?? steer : null;
       bladeAngle = held && autoBladeAngle ? stepSawAngle(bladeAngle, steer, dt) : { angle: 0, previousAim: steer };
       bladeNormal = bite ? cutNormal : sawAngleNormal(aim, bladeAngle.angle);
       const next = held ? sawContact(deps.eye(), aim, state.rev, deps.traceMelee, bladeNormal) : null;
