@@ -1,19 +1,19 @@
-// src/lab/sdf-zombie/webgpu/game-actor-step.ts
+// src/lab/sdf-zombie/webgpu/actors/step.ts
 //
 // Enemy decisions, crowd separation, body simulation and occluder updates.
 
-import type { GameContext } from './game-context';
-import { separate, type CrowdAgent } from '../crowd';
-import { woundWorldPos } from '../damage';
-import { rotateYaw } from '../gait';
-import { arbitrate, type RingClaimant } from '../melee-ring';
-import type { EncounterAgent } from './encounter-director';
-import { demoAsyncGate } from './game-demo-record';
-import { shellAmpOf } from './game-hit-trace';
-import { PLAYER } from './game-player';
-import { headShape } from './game-zombie-face';
-import { kitPoseSkippable, lodStepDts } from './game-zone-cull';
-import { simTimeMs } from './sim-clock';
+import type { GameContext } from '../game-context';
+import { separate, type CrowdAgent } from '../../crowd';
+import { woundWorldPos } from '../../damage';
+import { rotateYaw } from '../../gait';
+import { arbitrate, type RingClaimant } from '../../melee-ring';
+import type { EncounterAgent } from '../encounter-director';
+import { demoAsyncGate } from '../game-demo-record';
+import { shellAmpOf } from '../game-hit-trace';
+import { PLAYER } from '../game-player';
+import { headShape } from '../game-zombie-face';
+import { kitPoseSkippable, lodStepDts } from '../game-zone-cull';
+import { simTimeMs } from '../sim-clock';
 
 /** Separation radius for any body in the melee ring — attacking, closing,
  *  recovering or waiting.

@@ -1,15 +1,15 @@
-// src/lab/sdf-zombie/webgpu/game-actor-flesh.ts
+// src/lab/sdf-zombie/webgpu/actors/flesh.ts
 //
 // Manage flesh jiggle impulses, their effect on the skull and body, and the brain surface for electrical arcs.
 
-import type { BuildResult } from '../build-body';
-import type { BoundRig } from '../rig-bind';
-import { surfaceTable } from '../brain-arcs';
-import { sdBody } from '../validate';
-import { ageJiggle, boneEndPoints, jiggleBulk, jiggleFlesh, kickJiggle, type JiggleKick } from '../flesh-jiggle';
-import type { Primitive, Vec3 } from '../types';
-import { judderLevel, type MotionFrame, type MotionState, type MotionSignals } from '../motion';
-import type { ActorOptions, ZombieActor } from './game-actor-contract';
+import type { BuildResult } from '../../build-body';
+import type { BoundRig } from '../../rig-bind';
+import { surfaceTable } from '../../brain-arcs';
+import { sdBody } from '../../validate';
+import { ageJiggle, boneEndPoints, jiggleBulk, jiggleFlesh, kickJiggle, type JiggleKick } from '../../flesh-jiggle';
+import type { Primitive, Vec3 } from '../../types';
+import { judderLevel, type MotionFrame, type MotionState, type MotionSignals } from '../../motion';
+import type { ActorOptions, ZombieActor } from './contract';
 
 export function createActorFlesh(opts: ActorOptions) {
   /** THE FLESH JIGGLE (MotionProfile.fleshJiggle, flesh-jiggle.ts): the kicks still ringing, the skull bone's two rig

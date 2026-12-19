@@ -5,7 +5,7 @@
 import { expect, it, vi } from 'vitest';
 import { makeMotionState } from '../motion';
 import { makeZombieMind, type EnemyMind, type MindInput } from './enemy-mind';
-import { createActorDecision } from './game-actor-decision';
+import { createActorDecision } from './actors/decision';
 
 const player = { x: 2, z: 0, room: 1 };
 

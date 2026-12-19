@@ -1,18 +1,18 @@
-// src/lab/sdf-zombie/webgpu/game-actor-setup.ts
+// src/lab/sdf-zombie/webgpu/actors/setup.ts
 //
 // Prepare character textures, shared face data and wound settings before the first spawn.
 
 import * as THREE from 'three/webgpu';
-import { parseBlob } from '../blob-parse';
-import { characterEntry } from '../character-registry';
-import { compileFace, compilePalette } from '../blob-compile';
-import { FLESH_PRESETS } from '../material';
-import { fleshLookFromQuery } from './flesh-look';
-import zombieBlobSrc from '../characters/zombie.blob?raw';
-import { GUT_TUNING } from '../entrails';
-import { GUT_DROPLET_SIZE, SPILL_CHANCE } from '../entrails-spawn';
-import { defaultsFrom, WOUND_KEYS, type WoundTuningValues } from './wound-panel';
-import type { GameContext } from './game-context';
+import { parseBlob } from '../../blob-parse';
+import { characterEntry } from '../../character-registry';
+import { compileFace, compilePalette } from '../../blob-compile';
+import { FLESH_PRESETS } from '../../material';
+import { fleshLookFromQuery } from '../flesh-look';
+import zombieBlobSrc from '../../characters/zombie.blob?raw';
+import { GUT_TUNING } from '../../entrails';
+import { GUT_DROPLET_SIZE, SPILL_CHANCE } from '../../entrails-spawn';
+import { defaultsFrom, WOUND_KEYS, type WoundTuningValues } from '../wound-panel';
+import type { GameContext } from '../game-context';
 
 export function setupActorDefaults(ctx: GameContext, probeWeight: number): void {
   // Zombies. One compiled .blob, ten bodies; seeds/headings vary, the

@@ -1,12 +1,12 @@
-// src/lab/sdf-zombie/webgpu/game-actor-body.ts
+// src/lab/sdf-zombie/webgpu/actors/body.ts
 //
 // Keep the live rest body, posed geometry, rig and motion state aligned across actor subsystems.
 
-import { bindRig, applyRig } from '../rig-bind';
-import type { Vec3 } from '../types';
-import { makeMotionJoints, makeMotionState, type MotionFrame, type MotionJoints, type MotionState } from '../motion';
-import type { ActorOptions } from './game-actor-contract';
-import type { ActorMelt } from './game-actor-melt';
+import { bindRig, applyRig } from '../../rig-bind';
+import type { Vec3 } from '../../types';
+import { makeMotionJoints, makeMotionState, type MotionFrame, type MotionJoints, type MotionState } from '../../motion';
+import type { ActorOptions } from './contract';
+import type { ActorMelt } from './melt';
 
 /** Always read the latest body and rig after a cut or impulse.
  * Feature-specific histories and timers stay with their owners. */

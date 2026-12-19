@@ -1,18 +1,18 @@
-// src/lab/sdf-zombie/webgpu/game-actor-movement.ts
+// src/lab/sdf-zombie/webgpu/actors/movement.ts
 //
 // Steer walkers and floaters, then correct the motion frame against floors, navigation and furniture.
 
-import type { Vec3 } from '../types';
-import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from './sector-def';
-import { createFloater } from './floater-move';
-import type { MotionFrame, MotionState } from '../motion';
-import type { BrainPlayer } from '../brain';
-import { isSoldierFamily } from '../motion-profile';
-import type { ActorOptions } from './game-actor-contract';
+import type { Vec3 } from '../../types';
+import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from '../sector-def';
+import { createFloater } from '../floater-move';
+import type { MotionFrame, MotionState } from '../../motion';
+import type { BrainPlayer } from '../../brain';
+import { isSoldierFamily } from '../../motion-profile';
+import type { ActorOptions } from './contract';
 import {
   FURNITURE_MARGIN, clearCombatMove, segmentHitsBox, pushOutOfFurniture, firstBlockingBox, avoidPoint, pickAvoidSide,
-} from './game-actor-navigation';
-import type { MindOutput } from './enemy-mind';
+} from './navigation';
+import type { MindOutput } from '../enemy-mind';
 
 interface Steering {
   player: BrainPlayer | null;

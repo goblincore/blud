@@ -1,30 +1,30 @@
-// src/lab/sdf-zombie/webgpu/game-actor-contract.ts
+// src/lab/sdf-zombie/webgpu/actors/contract.ts
 //
 // Public actor interface, spawn options, detached pieces and explosion inputs.
 
-import type { EncounterNavigation } from './encounter-navigation';
-import type { EncounterOrder } from './encounter-director';
-import type { BuildResult } from '../build-body';
-import type { BoundRig } from '../rig-bind';
-import type { RuptureFrame, RupturePlan, TearTuning } from '../gib-tear';
-import type { ArcDrive } from '../brain-arcs';
-import type { Wound } from '../damage';
-import type { SplitWarp } from '../head-split';
-import type { LimbId, Primitive, Vec3 } from '../types';
-import type { FloaterSpace } from './floater-move';
-import type { WanderBounds } from '../wander';
-import type { BrainPlayer } from '../brain';
-import type { EnemyMind } from './enemy-mind';
-import type { GoreTuning } from '../gore-tuning';
-import type { MotionProfile } from '../motion-profile';
-import type { StatusLights } from '../status-lights';
-import type { MotionFrame } from '../motion';
-import type { SwingVariant } from '../attack';
-import type { BodyObstacle, ContactBox } from '../corpse-contact';
-import type { ZombieGpuView } from './zombie-gpu';
-import type { CharacterView } from './character-view';
-import type { Aabb } from './game-level';
-import type { LevelGround } from './level-ground';
+import type { EncounterNavigation } from '../encounter-navigation';
+import type { EncounterOrder } from '../encounter-director';
+import type { BuildResult } from '../../build-body';
+import type { BoundRig } from '../../rig-bind';
+import type { RuptureFrame, RupturePlan, TearTuning } from '../../gib-tear';
+import type { ArcDrive } from '../../brain-arcs';
+import type { Wound } from '../../damage';
+import type { SplitWarp } from '../../head-split';
+import type { LimbId, Primitive, Vec3 } from '../../types';
+import type { FloaterSpace } from '../floater-move';
+import type { WanderBounds } from '../../wander';
+import type { BrainPlayer } from '../../brain';
+import type { EnemyMind } from '../enemy-mind';
+import type { GoreTuning } from '../../gore-tuning';
+import type { MotionProfile } from '../../motion-profile';
+import type { StatusLights } from '../../status-lights';
+import type { MotionFrame } from '../../motion';
+import type { SwingVariant } from '../../attack';
+import type { BodyObstacle, ContactBox } from '../../corpse-contact';
+import type { ZombieGpuView } from '../zombie-gpu';
+import type { CharacterView } from '../character-view';
+import type { Aabb } from '../game-level';
+import type { LevelGround } from '../level-ground';
 
 /** A detached piece, placed in WORLD space where the rendered limb hung.
  *  game-main turns this into a ballistic chunk + SDF view. */
@@ -61,7 +61,7 @@ export interface ZombieActor {
   readonly view: ZombieGpuView;
   /** Crowd stage a (?crowd=1): the type this body is attached to and its slot
    *  in that type's shared atlas/record buffer. Undefined = the per-body path. */
-  crowd?: { type: import('./crowd-type').CrowdType; slot: number };
+  crowd?: { type: import('../crowd-type').CrowdType; slot: number };
   /** Latest POSED body (world space) — what projectiles will raycast. */
   readonly posed: () => BuildResult;
   /** Diagnostic: the rig's joints (world) by name, as the last step solved them. */
@@ -285,7 +285,7 @@ export interface ZombieActor {
    * severs reports its stump through onSever), so callers can hang per-hit
    * effects (bleed emitters) off the exact wound without ring-index sniffing.
    */
-  hit(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../damage').ShotProvenance): Wound | null;
+  hit(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../../damage').ShotProvenance): Wound | null;
   /** The brain's electricity this frame (brain-arcs.ts), for a profile with a fleshJiggle: how hard it seizes
    *  (motion.ts judderLevel), where its brain is and how big. Null for every other body. */
   arcDrive(): ArcDrive | null;
@@ -295,7 +295,7 @@ export interface ZombieActor {
    * nothing about the pellet path may drift while it is under diagnosis.
    * Returns the stamped wound — see hit().
    */
-  hitSlug(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../damage').ShotProvenance): Wound | null;
+  hitSlug(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../../damage').ShotProvenance): Wound | null;
   /**
    * HIT BATCHING (2026-09-05). Between beginHits() and endHits(), hit() /
    * hitSlug() stamp the wound and apply the shove but DEFER the expensive

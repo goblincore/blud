@@ -1,20 +1,20 @@
-// src/lab/sdf-zombie/webgpu/game-actor-reactions.ts
+// src/lab/sdf-zombie/webgpu/actors/reactions.ts
 //
 // Choose hit reactions, track successive trigger pulls and move the root for knockback.
 
-import type { BuildResult } from '../build-body';
-import type { Wound } from '../damage';
-import type { Vec3 } from '../types';
-import type { MotionSignals } from '../motion';
-import { isSoldierFamily } from '../motion-profile';
-import { soldierStaggerDuration } from '../soldier-stagger';
-import type { ActorBlastEffect, ActorOptions } from './game-actor-contract';
-import { BODY_KNOCK } from './game-actor-corpse';
-import type { createActorFlesh } from './game-actor-flesh';
-import type { EnemyMind } from './enemy-mind';
-import type { ActorBody } from './game-actor-body';
-import type { ActorWounds } from './game-actor-wounds';
-import type { ActorDeath } from './game-actor-death';
+import type { BuildResult } from '../../build-body';
+import type { Wound } from '../../damage';
+import type { Vec3 } from '../../types';
+import type { MotionSignals } from '../../motion';
+import { isSoldierFamily } from '../../motion-profile';
+import { soldierStaggerDuration } from '../../soldier-stagger';
+import type { ActorBlastEffect, ActorOptions } from './contract';
+import { BODY_KNOCK } from './corpse';
+import type { createActorFlesh } from './flesh';
+import type { EnemyMind } from '../enemy-mind';
+import type { ActorBody } from './body';
+import type { ActorWounds } from './wounds';
+import type { ActorDeath } from './death';
 
 /** Stagger amplitude multiplier sent with a SLUG's motion signal — the slug
  *  is a hand-cannon round and should lurch harder than the lab's tuned

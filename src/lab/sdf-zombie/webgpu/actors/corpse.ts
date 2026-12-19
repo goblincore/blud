@@ -1,17 +1,17 @@
-// src/lab/sdf-zombie/webgpu/game-actor-corpse.ts
+// src/lab/sdf-zombie/webgpu/actors/corpse.ts
 //
 // Track fixed corpse steps, interpolated poses, sleep, wall contacts and collisions with other bodies.
 
-import type { BoundRig } from '../rig-bind';
-import type { RigPoint } from '../rig';
-import { CORPSE_POINT_R } from '../collapse';
-import type { Vec3 } from '../types';
-import { planSubSteps, SUBSTEP_TUNING, type MotionJoints, type MotionState } from '../motion';
+import type { BoundRig } from '../../rig-bind';
+import type { RigPoint } from '../../rig';
+import { CORPSE_POINT_R } from '../../collapse';
+import type { Vec3 } from '../../types';
+import { planSubSteps, SUBSTEP_TUNING, type MotionJoints, type MotionState } from '../../motion';
 import {
   CORPSE_CONTACT, clearOfBoxes, clearOfSegs, pushOutOfBodies, pushOutOfBoxes, pushOutOfSegs, type BodyHit,
   type BodyObstacle, type ContactSeg,
-} from '../corpse-contact';
-import type { ActorOptions } from './game-actor-contract';
+} from '../../corpse-contact';
+import type { ActorOptions } from './contract';
 
 /**
  * A THROWN CORPSE KNOCKS THE BODY IT HITS (owner playtest 2026-11-12: "a thrown body cant like knock or displace

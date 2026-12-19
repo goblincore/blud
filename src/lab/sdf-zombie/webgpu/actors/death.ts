@@ -1,27 +1,27 @@
-// src/lab/sdf-zombie/webgpu/game-actor-death.ts
+// src/lab/sdf-zombie/webgpu/actors/death.ts
 //
 // Plan soft-target deaths, killing volleys, authored falls, ragdoll launches and delayed head bursts.
 
-import type { BuildResult } from '../build-body';
-import { addToVolley, BLOW_THROW, EMPTY_VOLLEY, planBlowAway, VOLLEY_SEC, type KillVolley } from '../blow-away';
-import { addSpin, deathThrowVelocities, launchPoints, planDeath, type DeathPlan } from '../soft-death';
-import { DEATH_FALL, pickBurnFall, pickDeathFall, type DeathFallChoice } from '../death-fall';
-import { applyDeathState, hasDeathState } from '../death-state';
-import { inflateHead, SWELL_SEC } from '../head-pop';
-import type { Wound } from '../damage';
-import type { LimbId, Vec3 } from '../types';
-import type { MotionFrame, MotionSignals } from '../motion';
-import { makeRng, headingDir, type Rng } from '../wander';
-import { rotateYaw } from '../gait';
-import { isSoldierFamily, ZOMBIE_PROFILE } from '../motion-profile';
-import { soldierStaggerDuration } from '../soldier-stagger';
-import { cross, normalize, sub } from '../vec';
-import { planSlump, slumpVelocities } from '../slump-death';
-import type { ActorOptions } from './game-actor-contract';
-import type { createActorBurn } from './game-actor-burn';
-import type { createActorDecision } from './game-actor-decision';
-import type { ActorBody } from './game-actor-body';
-import type { ActorWounds } from './game-actor-wounds';
+import type { BuildResult } from '../../build-body';
+import { addToVolley, BLOW_THROW, EMPTY_VOLLEY, planBlowAway, VOLLEY_SEC, type KillVolley } from '../../blow-away';
+import { addSpin, deathThrowVelocities, launchPoints, planDeath, type DeathPlan } from '../../soft-death';
+import { DEATH_FALL, pickBurnFall, pickDeathFall, type DeathFallChoice } from '../../death-fall';
+import { applyDeathState, hasDeathState } from '../../death-state';
+import { inflateHead, SWELL_SEC } from '../../head-pop';
+import type { Wound } from '../../damage';
+import type { LimbId, Vec3 } from '../../types';
+import type { MotionFrame, MotionSignals } from '../../motion';
+import { makeRng, headingDir, type Rng } from '../../wander';
+import { rotateYaw } from '../../gait';
+import { isSoldierFamily, ZOMBIE_PROFILE } from '../../motion-profile';
+import { soldierStaggerDuration } from '../../soldier-stagger';
+import { cross, normalize, sub } from '../../vec';
+import { planSlump, slumpVelocities } from '../../slump-death';
+import type { ActorOptions } from './contract';
+import type { createActorBurn } from './burn';
+import type { createActorDecision } from './decision';
+import type { ActorBody } from './body';
+import type { ActorWounds } from './wounds';
 
 /** SOFT TARGETS (MotionProfile.soft — the cultist; owner playtest 2026-09-24,
  *  second pass). Trigger pulls to kill; the range (m) inside which a slug

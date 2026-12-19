@@ -1,9 +1,9 @@
-// src/lab/sdf-zombie/webgpu/game-actor-navigation.ts
+// src/lab/sdf-zombie/webgpu/actors/navigation.ts
 //
 // Ground-plane chase routing, sight checks and collision against furniture.
 
-import type { Vec3 } from '../types';
-import type { Aabb } from './game-level';
+import type { Vec3 } from '../../types';
+import type { Aabb } from '../game-level';
 
 /** How far outside a furniture AABB a wanderer's centre must stay. */
 export const FURNITURE_MARGIN = 0.55;

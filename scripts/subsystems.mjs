@@ -5,7 +5,43 @@
 export const ROOT = 'src/lab/sdf-zombie';
 const test = name => `${ROOT}/${name}.test.ts`;
 
+const actorTests = (...names) => names.map(name => test('webgpu/game-actor-' + name));
+
 export const subsystems = [
+  {
+    path: 'webgpu/actors',
+    entry: 'webgpu/game-actor',
+    about: 'Actor setup, simulation, movement, damage and death.',
+    start: [
+      'Start with [createZombieActor](../game-actor.ts) for wiring and [contract.ts](contract.ts) for public methods.',
+      '[game-tick.ts](../game-tick.ts) calls [visibility.ts](visibility.ts) and [step.ts](step.ts) for the crowd.',
+      'Read [body.ts](body.ts) again after a cut. The live rig and rest body can change.',
+    ],
+    tests: { 'Actor integration': [test('webgpu/game-actor')] },
+    topics: {
+      'actor-damage': {
+        modules: ['hits', 'wounds', 'reactions', 'sever', 'death'],
+        note: 'Follow hit or hitSlug through endHits. A blast applies collapse credit once and refreshes the pose before sever checks.',
+        tests: actorTests('first-wound', 'bounded-wounds', 'bullet-time-hit', 'torso-slug', 'saw-through',
+          'soldier', 'juggernaut', 'bride', 'cultist', 'warbull', 'contact'),
+      },
+      'actor-movement': {
+        modules: ['decision', 'movement', 'navigation', 'rig', 'flesh'],
+        note: 'Steer before stepMotion and correct the pose against the world afterwards.',
+        tests: actorTests('decision', 'collision', 'floor', 'sector-sight', 'elbow', 'warbull', 'cerebrax', 'gibbet', 'tallow', 'soldier'),
+      },
+      'actor-death': {
+        modules: ['death', 'corpse', 'burn', 'melt'],
+        note: 'Corpse physics uses fixed substeps. Melting has an independent clock.',
+        tests: actorTests('corpse-steps', 'contact', 'melt', 'soldier', 'cultist', 'tallow'),
+      },
+      'actor-tick': {
+        modules: ['setup', 'visibility', 'step'],
+        note: 'Visibility runs even on frozen frames. Replay gates asynchronous corpse baking.',
+        tests: [test('webgpu/game-tick'), test('webgpu/demo-replay-determinism'), ...actorTests('decision', 'corpse-steps')],
+      },
+    },
+  },
   {
     path: 'motion',
     about: 'Character motion from hit reactions to the final rig targets.',
@@ -42,12 +78,21 @@ export const subsystems = [
   },
 ];
 
+// The entrypoint and shared files (e.g. actor body and contract) affect every topic.
+// New or removed modules default to broad coverage until explicitly assigned.
 export function subsystemTests(changed) {
   const tests = new Set();
-  for (const { path, tests: groups } of subsystems) {
-    const entry = `${ROOT}/${path}`;
-    if (changed.has(`${entry}.ts`) || [...changed].some(f => f.startsWith(`${entry}/`) && f.endsWith('.ts'))) {
+  for (const { path, entry = path, tests: groups, topics = {} } of subsystems) {
+    const prefix = `${ROOT}/${path}/`;
+    for (const file of changed) {
+      if (file !== `${ROOT}/${entry}.ts` && !(file.startsWith(prefix) && file.endsWith('.ts'))) continue;
       for (const suite of Object.values(groups).flat()) tests.add(suite);
+      const name = file.slice(prefix.length, -3);
+      const all = Object.values(topics);
+      const matched = all.filter(topic => topic.modules.includes(name));
+      for (const topic of matched.length ? matched : all) {
+        for (const suite of topic.tests) tests.add(suite);
+      }
     }
   }
   return tests;

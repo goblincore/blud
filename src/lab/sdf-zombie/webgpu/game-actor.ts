@@ -27,33 +27,33 @@ import { GUN_GRIP, gunPoint } from '../carry';
 import { add, qMul, qRotate, sub } from '../vec';
 import { skinDetailFor } from './march/body/blocks/light/skin-detail-proto';
 import { layerOn } from './light-layers';
-import type { ActorOptions, ZombieActor } from './game-actor-contract';
+import type { ActorOptions, ZombieActor } from './actors/contract';
 import {
   actorMeltFrame, createActorMelt, meltBodies, stepActorMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_SDF_BONES,
-} from './game-actor-melt';
-import { createCorpsePhysics } from './game-actor-corpse';
-import { createActorRig } from './game-actor-rig';
-import { createActorFlesh } from './game-actor-flesh';
-import { createActorBurn } from './game-actor-burn';
-import { createActorMovement } from './game-actor-movement';
-import { createActorDecision } from './game-actor-decision';
-import { createActorBody } from './game-actor-body';
-import { createActorWounds } from './game-actor-wounds';
-import { createActorDeath } from './game-actor-death';
-import { createActorReactions } from './game-actor-reactions';
-import { createActorSever } from './game-actor-sever';
-import { createActorHits } from './game-actor-hits';
+} from './actors/melt';
+import { createCorpsePhysics } from './actors/corpse';
+import { createActorRig } from './actors/rig';
+import { createActorFlesh } from './actors/flesh';
+import { createActorBurn } from './actors/burn';
+import { createActorMovement } from './actors/movement';
+import { createActorDecision } from './actors/decision';
+import { createActorBody } from './actors/body';
+import { createActorWounds } from './actors/wounds';
+import { createActorDeath } from './actors/death';
+import { createActorReactions } from './actors/reactions';
+import { createActorSever } from './actors/sever';
+import { createActorHits } from './actors/hits';
 
-export type { ActorBlastEffect, ActorOptions, DetachedPiece, ZombieActor } from './game-actor-contract';
+export type { ActorBlastEffect, ActorOptions, DetachedPiece, ZombieActor } from './actors/contract';
 export {
   segmentCrossesBox, clearCombatMove, segmentHitsBox, pushOutOfFurniture, firstBlockingBox, avoidPoint, pickAvoidSide,
-} from './game-actor-navigation';
+} from './actors/navigation';
 export {
   rollMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_DRIP, MELT_SDF_BONES, MELT_BARE_AT, MELT_GOB_AT,
-} from './game-actor-melt';
+} from './actors/melt';
 
-export { SOFT_TUNING } from './game-actor-death';
-export { BODY_KNOCK } from './game-actor-corpse';
+export { SOFT_TUNING } from './actors/death';
+export { BODY_KNOCK } from './actors/corpse';
 
 const NO_GROUPS: ReadonlySet<string> = new Set();
 /** Whether a melting body is let go to slump as a ragdoll at MELT_SLUMP_AT (setMeltSlump; __sdfGame.setMeltSlump).

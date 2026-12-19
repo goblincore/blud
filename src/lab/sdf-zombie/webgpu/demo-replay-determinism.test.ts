@@ -258,7 +258,7 @@ describe('cause 5: worker results are consumed on the frames the recording consu
     expect(read('soldier-corpse-bake.ts')).toContain("(gate?.may('corpse') ?? true) ? jobs.takeCompleted() : null");
     const tick = read('game-tick.ts');
     expect(tick).toContain('if (ctx.demo.replayFromBoot) beginReplayEvents(ctx.demo, inputFrame.events ?? []);');
-    for (const stage of ['game-actor-step.ts', 'game-pellet-hits.ts']) {
+    for (const stage of ['actors/step.ts', 'game-pellet-hits.ts']) {
       expect(read(stage).match(/soldierCorpses\?\.update\(ctx\.world\.actors,\w+,demoAsyncGate\(ctx\)\)/g)?.length).toBe(1);
     }
   });

@@ -78,18 +78,30 @@ describe('the module index', () => {
     }
   });
 
-  it('runs the same suites for a directory module and its public entrypoint', () => {
-    for (const { path, tests } of subsystems) {
-      const entry = `${path}.ts`;
+  it('routes internal edits to shared suites and entrypoint edits to every topic', () => {
+    for (const { path, entry: api = path, tests, topics = {} } of subsystems) {
+      const entry = `${api}.ts`;
       const modules = entries.filter(e => e.path.startsWith(`${path}/`));
       expect(modules.length).toBeGreaterThan(0);
       expect(entries.some(e => e.path === entry)).toBe(true);
-      const suites = new Set(Object.values(tests).flat());
+      const shared = Object.values(tests).flat();
+      const suites = new Set([...shared, ...Object.values(topics).flatMap(t => t.tests)]);
+      expect(subsystemTests(new Set([`${ROOT}/${entry}`]))).toEqual(suites);
       for (const file of [entry, ...modules.map(e => e.path)]) {
         expect(areaOf(file)).toBe(`${path}/`);
-        expect(subsystemTests(new Set([`${ROOT}/${file}`])), file).toEqual(suites);
+        const selected = subsystemTests(new Set([`${ROOT}/${file}`]));
+        for (const suite of shared) expect(selected.has(suite), file).toBe(true);
       }
     }
+  });
+
+  it('routes hits to combat tests and shared actor state to the whole actor suite', () => {
+    const select = (name: string) => subsystemTests(new Set([`${ROOT}/webgpu/actors/${name}.ts`]));
+    const hits = select('hits');
+    expect(hits.has(`${ROOT}/webgpu/game-actor-saw-through.test.ts`)).toBe(true);
+    expect(hits.has(`${ROOT}/webgpu/game-actor-floor.test.ts`)).toBe(false);
+    expect(select('step').has(`${ROOT}/webgpu/demo-replay-determinism.test.ts`)).toBe(true);
+    expect(select('body')).toEqual(subsystemTests(new Set([`${ROOT}/webgpu/game-actor.ts`])));
   });
 
   it('is up to date (run: npx tsx scripts/module-index.ts)', () => {

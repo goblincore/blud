@@ -1,21 +1,21 @@
-// src/lab/sdf-zombie/webgpu/game-actor-wounds.ts
+// src/lab/sdf-zombie/webgpu/actors/wounds.ts
 //
 // Manage wound stamps, persistent soldier injuries, armor, limb availability and motion signals.
 
-import type { BuildResult } from '../build-body';
-import { lipsAfterSever, woundWorldPos, type Wound } from '../damage';
-import { soldierInjury, soldierArmCutAllowed, injuryPoints, SOLDIER_INJURY_TUNING } from '../soldier-damage';
-import { blastPlates, freshPlates, hitPlate, isShed, restHitPoint, shedPlates, type PlateState } from '../plate-armor';
-import type { LimbId, Vec3 } from '../types';
-import type { MotionSignals } from '../motion';
-import { mergeMaxRadiusFor } from '../gore-tuning';
-import { isSoldierFamily } from '../motion-profile';
-import type { MissingLimbs } from '../collapse';
-import { createWoundRing, WOUND_RING_CAP, type WoundPointTransform } from './character-view';
-import { createTorsoWounds } from '../shared-wounds/torso';
-import { soldierVisualWounds } from '../soldier-wounds';
-import type { ActorOptions } from './game-actor-contract';
-import type { ActorBody } from './game-actor-body';
+import type { BuildResult } from '../../build-body';
+import { lipsAfterSever, woundWorldPos, type Wound } from '../../damage';
+import { soldierInjury, soldierArmCutAllowed, injuryPoints, SOLDIER_INJURY_TUNING } from '../../soldier-damage';
+import { blastPlates, freshPlates, hitPlate, isShed, restHitPoint, shedPlates, type PlateState } from '../../plate-armor';
+import type { LimbId, Vec3 } from '../../types';
+import type { MotionSignals } from '../../motion';
+import { mergeMaxRadiusFor } from '../../gore-tuning';
+import { isSoldierFamily } from '../../motion-profile';
+import type { MissingLimbs } from '../../collapse';
+import { createWoundRing, WOUND_RING_CAP, type WoundPointTransform } from '../character-view';
+import { createTorsoWounds } from '../../shared-wounds/torso';
+import { soldierVisualWounds } from '../../soldier-wounds';
+import type { ActorOptions } from './contract';
+import type { ActorBody } from './body';
 
 /** Signals for an undamaged wanderer — every frame, verbatim. */
 const CALM: Omit<MotionSignals, 'dt'> = {

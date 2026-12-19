@@ -1,27 +1,27 @@
-// src/lab/sdf-zombie/webgpu/game-actor-hits.ts
+// src/lab/sdf-zombie/webgpu/actors/hits.ts
 //
 // Resolve gunfire and explosions, including pellet batches, armor absorption, collapse credit and sever checks.
 
-import { toughnessFor } from '../collapse';
-import { splashCrowns } from './crown-rule';
-import { impulseAt } from '../rig-bind';
-import { CORPSE_SHOVE } from '../death-fall';
-import { unwarpHit, woundWorldPos, clothDecal, wetLipWound, type ShotProvenance, type Wound, type WoundType } from '../damage';
-import { burstTuning } from '../head-burst';
-import { GUN_WET_LIP, gunWetLipFor } from '../torn-lips';
-import type { Vec3 } from '../types';
+import { toughnessFor } from '../../collapse';
+import { splashCrowns } from '../crown-rule';
+import { impulseAt } from '../../rig-bind';
+import { CORPSE_SHOVE } from '../../death-fall';
+import { unwarpHit, woundWorldPos, clothDecal, wetLipWound, type ShotProvenance, type Wound, type WoundType } from '../../damage';
+import { burstTuning } from '../../head-burst';
+import { GUN_WET_LIP, gunWetLipFor } from '../../torn-lips';
+import type { Vec3 } from '../../types';
 import {
   woundFromPellet, woundFromSlug, woundFromSplash,
-} from './game-weapon';
-import { scaleGunCrater } from '../gore-tuning';
-import { pelletFalloffAt, pelletFalloffWound } from '../pellet-falloff';
-import { isGoreBody, isSoldierFamily } from '../motion-profile';
-import type { ActorBlastEffect, ActorOptions } from './game-actor-contract';
-import type { ActorBody } from './game-actor-body';
-import type { ActorWounds } from './game-actor-wounds';
-import type { ActorDeath } from './game-actor-death';
-import type { ActorReactions } from './game-actor-reactions';
-import type { ActorSever } from './game-actor-sever';
+} from '../game-weapon';
+import { scaleGunCrater } from '../../gore-tuning';
+import { pelletFalloffAt, pelletFalloffWound } from '../../pellet-falloff';
+import { isGoreBody, isSoldierFamily } from '../../motion-profile';
+import type { ActorBlastEffect, ActorOptions } from './contract';
+import type { ActorBody } from './body';
+import type { ActorWounds } from './wounds';
+import type { ActorDeath } from './death';
+import type { ActorReactions } from './reactions';
+import type { ActorSever } from './sever';
 
 /** Hit shove along the shot direction, PER WOUND PROFILE — the defect this
  *  file shipped with was one constant (0.05) for everything, so a slug
