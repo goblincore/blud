@@ -1,5 +1,8 @@
 # The chainsaw, milestone 1: the saw in hand
 
+> **Historical record of milestones 1–2c.** See the [merged chainsaw and cut balance](../2026-12-19-chainsaw/NOTES.md)
+> for the current weapon, bisection rules and playtest. The limitations below describe each early build.
+
 2026-12-06. Branch `claude/chainsaw-weapon-impl-d62596`. [Spec](../../superpowers/specs/2026-12-06-chainsaw-design.md) ·
 [plan](../../superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs`.
 

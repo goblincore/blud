@@ -1,6 +1,8 @@
 # The chainsaw: the saw in hand, the saw wound, cutting through — Design
 
-**Date:** 2026-12-06 · **Status:** approved by the owner; milestone 1 built (section 9)
+**Original design, 2026-12-06.** The weapon and balance changes merged on 2026-12-19.
+See the [implementation notes](../../dev-notes/2026-12-19-chainsaw/NOTES.md) for current controls, timing and limits.
+
 **Branch:** `claude/chainsaw-weapon-impl-d62596`
 **Follows:** [cut wounds](2026-10-03-cut-wounds-design.md) (which named the chainsaw as a later caller and left "severing
 through a limb with a cut" out of scope), [the axe](2026-10-04-axe-and-head-split-design.md),
