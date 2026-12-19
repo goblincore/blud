@@ -13,9 +13,18 @@ const body = buildBody(ZOMBIE, DEFAULT_BUILD_OPTS);
 const at: Vec3 = [0, 1.01, 0], bar: Vec3 = [0, 0, -1], up: Vec3 = [0, 1, 0];
 describe('live torso cut', () => {
   it('needs both sustained contact and a deep kerf', () => {
-    expect(torsoSliceProgress(0.15, 0.8)).toBeCloseTo(2 / 3);
-    expect(torsoSliceProgress(0.02, 3)).toBeCloseTo(1 / 7);
-    expect(torsoSliceProgress(0.15, 1.2)).toBe(1);
+    expect(torsoSliceProgress(0.15, 0.3, 1, 0)).toBeCloseTo(0.5);
+    expect(torsoSliceProgress(0.055, 3, 1, 0)).toBeCloseTo(0.5);
+    expect(torsoSliceProgress(0.11, 0.6, 1, 0)).toBe(1);
+    expect(torsoSliceProgress(0.15, 0.6, 0.7, 0)).toBeLessThan(1);
+    expect(torsoSliceProgress(0.15, 1.1, 0.7, 0)).toBe(1);
+  });
+  it('requires time, depth and actual travel for lengthwise cuts', () => {
+    expect(torsoSliceProgress(0.15, 5, 0, 0)).toBe(0);
+    expect(torsoSliceProgress(0.15, 5, 0, 0.07)).toBeCloseTo(0.5);
+    expect(torsoSliceProgress(0.15, 1.2, 0, 0.2)).toBeLessThan(1);
+    expect(torsoSliceProgress(0.13, 2, 0, 0.2)).toBeLessThan(1);
+    expect(torsoSliceProgress(0.15, 1.6, 0, 0.14)).toBe(1);
   });
   it('rejects a miss and a degenerate plane without retiring a body', () => {
     expect(planSlice(body.prims, [0, 0.48, 0], up, bar, [1, 0, 0])).toBeNull();

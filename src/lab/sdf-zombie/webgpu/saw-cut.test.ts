@@ -10,7 +10,7 @@ import { compileBlob, compileFace } from '../blob-compile';
 import zombieSource from '../characters/zombie.blob?raw';
 import {
   SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite, throughThickness,
-  aboveNeck, throughDue,
+  aboveNeck, throughDue, torsoDrag,
   type SawBite, type SawSample,
 } from './saw-cut';
 
@@ -348,5 +348,45 @@ describe('limbThickness on the zombie', () => {
     expect(across(i, 0.5)).toBeGreaterThan(0);
     expect(limbThickness(dead, i, [p.a[0], p.a[1], p.a[2] + p.radius], [0, 0, -1])).toBe(0);
     expect(limbThickness(body, 9999, [0, 1, 0], [0, 0, -1])).toBe(0);
+  });
+});
+
+describe('hand travel across a torso', () => {
+  const aim: Vec3 = [0, 0, -1], point: Vec3 = [0, 1.3, 0];
+  const start = { aim, point, range: 0.75, travel: 0 };
+  const sample = (x: number, y: number): SawSample => ({ bar: aim, point: [x, point[1] + y, 0] });
+
+  it('ignores recoil, approach pitch, small corrections, and opposed movement', () => {
+    const up = normalize([0, 0.3, -1]);
+    expect(torsoDrag(start, aim, sample(0, 0.18))).toEqual({ drag: [0, 0, 0], travel: 0 });
+    expect(torsoDrag(start, up, sample(0, 0)).travel).toBe(0);
+    expect(torsoDrag(start, up, sample(0, -0.18)).travel).toBe(0);
+    expect(torsoDrag(start, normalize([0, 0.04, -1]), sample(0, 0.2)).drag[1]).toBe(0);
+  });
+  it('keeps the largest coherent stroke and never adds up short reversals', () => {
+    const a = torsoDrag(start, normalize([0, 0.3, -1]), sample(0, 0.17));
+    expect(a.travel).toBeCloseTo(0.17);
+    const b = torsoDrag({ ...start, travel: a.travel }, normalize([0, -0.2, -1]), sample(0, -0.1));
+    expect(b.travel).toBeCloseTo(0.17);
+    expect(b.drag[1]).toBeLessThan(0);
+    expect(torsoDrag(start, normalize([0.3, 0.3, -1]), sample(0.2, 0.2)).travel).toBe(0);
+  });
+  it('keeps the cut level as a recoiling actor turns across a downward-pointing bar', () => {
+    const slant: Vec3 = [0, -0.6, -0.8];
+    const turned: Vec3 = [0.8, -0.6, 0];
+    const bite = openBite(1, { ...sample(0, 0), bar: slant });
+    const latch = growBite(bite, { ...sample(0.05, 0), bar: slant }, 0.1, 0.25, [0.05, 0, 0]);
+    const next = growBite(latch.bite, { ...sample(0, 0), bar: turned }, 0.1, 0.25, [0, 0, 0]);
+    const n = biteSeg(next.bite).normal;
+    expect(n[1]).toBeCloseTo(0.8);
+    expect(n[2]).toBeCloseTo(0);
+  });
+  it('carries torso depth into the next slot of the same sweep only', () => {
+    const bite = openBite(1, sample(0, 0));
+    const end = sample(0.23, 0);
+    const sweep = growBite(bite, end, 0.4, SAW_CUT.depthRate, torsoDrag(start, aim, end).drag);
+    expect(sweep.closed).toBe(true);
+    expect(sweep.bite.depth).toBeCloseTo(0.12);
+    expect(growBite(bite, end, 0.4).bite.depth).toBe(SAW_CUT.startDepth);
   });
 });
