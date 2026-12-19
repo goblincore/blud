@@ -6,6 +6,18 @@ All game paths below are relative to `src/lab/sdf-zombie/`. Search the
 [generated index](module-index.md) by behavior or filename before opening
 a large entrypoint. The first sentence of each module header supplies its entry.
 
+## Find the code for a task
+
+Run `npm run context -- --list` for supported topics. For example,
+`npm run context -- actor-damage` starts at hit handling and lists the
+modules involved, exported functions with line numbers, direct dependencies
+and related tests. A single source path works too, even outside a guided
+directory. Try `npm run context -- webgpu/sdf-layer/render.ts`.
+
+For machine-readable output, use `npm run --silent context -- actor-damage --json`.
+The command reads local source without starting the game. It uses the same
+test selection as `npm run test:changed`, which also runs project-wide guards.
+
 ## Follow a frame
 
 1. `index.html` sends the root URL to `sdf-game.html`, defaulting to Night Train.

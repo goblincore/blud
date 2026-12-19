@@ -1,6 +1,6 @@
 // scripts/subsystems.mjs
 //
-// Shared by module-index.ts and test-changed.mjs. The same test paths serve
+// Shared by module-index.ts, context.ts and test-changed.mjs. The same test paths serve
 // as links in each local guide and Vitest inputs for edits inside the folder.
 export const ROOT = 'src/lab/sdf-zombie';
 const test = name => `${ROOT}/${name}.test.ts`;
@@ -15,7 +15,7 @@ export const subsystems = [
     start: [
       'Start with [createZombieActor](../game-actor.ts) for wiring and [contract.ts](contract.ts) for public methods.',
       '[game-tick.ts](../game-tick.ts) calls [visibility.ts](visibility.ts) and [step.ts](step.ts) for the crowd.',
-      'Read [body.ts](body.ts) again after a cut. The live rig and rest body can change.',
+      'After a cut, read the current rig and rest body from the live state in [body.ts](body.ts).',
     ],
     tests: { 'Actor integration': [test('webgpu/game-actor')] },
     topics: {
@@ -100,11 +100,12 @@ export function subsystemTests(changed) {
   for (const { path, entry = path, tests: groups, topics = {} } of subsystems) {
     const prefix = `${ROOT}/${path}/`;
     for (const file of changed) {
-      if (file !== `${ROOT}/${entry}.ts` && !(file.startsWith(prefix) && file.endsWith('.ts'))) continue;
+      const isEntry = file === `${ROOT}/${entry}.ts`;
+      if (!isEntry && !(file.startsWith(prefix) && file.endsWith('.ts'))) continue;
       for (const suite of Object.values(groups).flat()) tests.add(suite);
       const name = file.slice(prefix.length, -3);
       const all = Object.values(topics);
-      const matched = all.filter(topic => topic.modules.includes(name));
+      const matched = isEntry ? [] : all.filter(topic => topic.modules.includes(name));
       for (const topic of matched.length ? matched : all) {
         for (const suite of topic.tests) tests.add(suite);
       }

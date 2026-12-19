@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "context": "tsx scripts/context.ts",
     "test:changed": "node scripts/test-changed.mjs",
     "test:all": "VITEST_ALL=1 vitest run",
     "test:slow": "node scripts/test-slow.mjs",

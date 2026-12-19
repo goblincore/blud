@@ -7,6 +7,8 @@ Start at [render.ts](render.ts) for pass order and [resources.ts](resources.ts) 
 [layer.ts](layer.ts) connects settings to live state. [contract.ts](contract.ts) defines the public API.
 March alpha carries clip depth. Keep the mesh and flesh field histories aligned when changing resolution or cadence.
 
+`npm run context -- sdf-layer` shows exported functions, direct dependencies and related tests.
+
 ## Ownership
 
 - [checker.wgsl.ts](checker.wgsl.ts) — Reconstruct checker samples and combine near and far depth ranges.

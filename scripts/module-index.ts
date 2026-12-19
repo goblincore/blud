@@ -214,9 +214,10 @@ export function localGuides(entries: ModuleEntry[]) {
       `Public imports go through [${entry}](../${entry}). Internal modules import each other directly.`,
       ...start,
       '',
-      ...Object.entries(topics).flatMap(([topic, { modules, note }]) => [
-        `- ${topic} — ${modules.map(name => link(join(dir, name + '.ts'))).join(', ')}. ${note}`,
-      ]),
+      '`npm run context -- ' + basename(path) + '` shows exported functions, direct dependencies and related tests.',
+      '',
+      ...Object.entries(topics).map(([topic, { modules, note }]) =>
+        '- `npm run context -- ' + topic + '` — ' + modules.map(name => link(join(dir, name + '.ts'))).join(', ') + '. ' + note),
       ...(Object.keys(topics).length ? [''] : []),
       '## Ownership',
       '',

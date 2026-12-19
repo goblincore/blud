@@ -5,12 +5,14 @@
 Public imports go through [game-actor.ts](../game-actor.ts). Internal modules import each other directly.
 Start with [createZombieActor](../game-actor.ts) for wiring and [contract.ts](contract.ts) for public methods.
 [game-tick.ts](../game-tick.ts) calls [visibility.ts](visibility.ts) and [step.ts](step.ts) for the crowd.
-Read [body.ts](body.ts) again after a cut. The live rig and rest body can change.
+After a cut, read the current rig and rest body from the live state in [body.ts](body.ts).
 
-- actor-damage — [hits.ts](hits.ts), [wounds.ts](wounds.ts), [reactions.ts](reactions.ts), [sever.ts](sever.ts), [death.ts](death.ts). Follow hit or hitSlug through endHits. A blast applies collapse credit once and refreshes the pose before sever checks.
-- actor-movement — [decision.ts](decision.ts), [movement.ts](movement.ts), [navigation.ts](navigation.ts), [rig.ts](rig.ts), [flesh.ts](flesh.ts). Steer before stepMotion and correct the pose against the world afterwards.
-- actor-death — [death.ts](death.ts), [corpse.ts](corpse.ts), [burn.ts](burn.ts), [melt.ts](melt.ts). Corpse physics uses fixed substeps. Melting has an independent clock.
-- actor-tick — [setup.ts](setup.ts), [visibility.ts](visibility.ts), [step.ts](step.ts). Visibility runs even on frozen frames. Replay gates asynchronous corpse baking.
+`npm run context -- actors` shows exported functions, direct dependencies and related tests.
+
+- `npm run context -- actor-damage` — [hits.ts](hits.ts), [wounds.ts](wounds.ts), [reactions.ts](reactions.ts), [sever.ts](sever.ts), [death.ts](death.ts). Follow hit or hitSlug through endHits. A blast applies collapse credit once and refreshes the pose before sever checks.
+- `npm run context -- actor-movement` — [decision.ts](decision.ts), [movement.ts](movement.ts), [navigation.ts](navigation.ts), [rig.ts](rig.ts), [flesh.ts](flesh.ts). Steer before stepMotion and correct the pose against the world afterwards.
+- `npm run context -- actor-death` — [death.ts](death.ts), [corpse.ts](corpse.ts), [burn.ts](burn.ts), [melt.ts](melt.ts). Corpse physics uses fixed substeps. Melting has an independent clock.
+- `npm run context -- actor-tick` — [setup.ts](setup.ts), [visibility.ts](visibility.ts), [step.ts](step.ts). Visibility runs even on frozen frames. Replay gates asynchronous corpse baking.
 
 ## Ownership
 
