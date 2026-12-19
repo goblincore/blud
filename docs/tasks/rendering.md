@@ -2,6 +2,10 @@
 
 The march, temporal work, the upscaler, post, perf sessions. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+**Renderer status** — Development targets the default WebGPU forward path
+(`legacy` in switches). Deferred rendering was an experiment. Its notes and
+open ideas below are historical, and the opt-in path remains available.
+
 ## POM spike: parallax for body detail, crater-wall relief, crown wounds — 2026-12-03 (merged 2026-12-06, flagged)
 
 Findings, scripts and stills: [`docs/dev-notes/2026-12-03-pom-spike/`](../dev-notes/2026-12-03-pom-spike/README.md).

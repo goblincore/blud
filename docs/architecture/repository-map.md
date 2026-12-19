@@ -20,8 +20,11 @@ a large entrypoint. The first sentence of each module header supplies its entry.
 4. `webgpu/game-render-frame.ts` syncs the camera and skeletons before the
    renderer choice. The default forward path (`legacy` in switches) prepares
    lights in `game-render-forward-lights.ts`, then `game-render-forward.ts`
-   submits the crowd and chunks to `sdf-layer.ts`. Deferred rendering is opt-in.
+   submits the crowd and chunks to `sdf-layer.ts`. This is the active renderer.
    `webgpu/zombie-gpu.ts` sets up body rendering and `webgpu/march/` holds WGSL.
+   The [deferred renderer](module-index.md#deferred-renderer-inactive-experiment)
+   is an inactive experiment available via `?renderer=deferred`. Both paths
+   still use `resolveGameBootMode` in `game-deferred-renderer.ts` at startup.
 5. `webgpu/game-seams-*.ts` exposes controls and diagnostics on `window.__sdfGame`
    for the scripts in [scripts/](../../scripts). Tests sit beside their modules.
 

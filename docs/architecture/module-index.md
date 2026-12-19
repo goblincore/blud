@@ -53,7 +53,8 @@ Each line is the first sentence of the module's header comment.
 | [Game: actors and damage](#game-actors-and-damage) | 33 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
-| [Game: rendering and lighting](#game-rendering-and-lighting) | 32 | Graphics settings, renderer wiring, lights, probes and culling. |
+| [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
+| [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
@@ -62,7 +63,6 @@ Each line is the first sentence of the module's header comment.
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
-| [Deferred renderer (paused)](#deferred-renderer-paused) | 6 | Opt-in deferred path; paused by the owner, not pursued. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 87 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
@@ -534,14 +534,10 @@ Level loading, sectors, props, scripted scenes and visibility.
 
 ## Game: rendering and lighting
 
-Graphics settings, renderer wiring, lights, probes and culling.
+Active forward renderer, graphics settings, lights, probes and culling.
 
 - `webgpu/game-ambient-rig.ts` — applyRig: applies an ambient rig (hemisphere, sun, ambient, fog, clear colour, flashlight visibility) to the scene.
 - `webgpu/game-bone-cull.ts` — Toggling bone culling, and re-stamping the level probes.
-- `webgpu/game-deferred-lights.ts` — THE SHARED GAME LIGHT LIST (hybrid deferred M2, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
-- `webgpu/game-deferred-renderer.ts` — THE GAME'S DEFERRED FRAME COORDINATOR (hybrid deferred M2 task 5, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
-- `webgpu/game-deferred-scene.ts` — THE GAME SCENE ROUTER (hybrid deferred M2 task 3, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
-- `webgpu/game-deferred-setup.ts` — Wire the deferred coordinator and its scene producers when deferred rendering is selected.
 - `webgpu/game-dynamic-light.ts` — DYNAMIC LIGHT in the game (docs/superpowers/specs/2026-09-26-night-train-dynamic-light-design.md): every level lamp follows its mood and scripted…
 - `webgpu/game-graphics.ts` — Defines live character sampling, flesh shading and camera reprojection settings.
 - `webgpu/game-light-list.ts` — THE SHARED LIGHT LIST, GAME SIDE (Shared Light List plan 1, Task 6).
@@ -568,6 +564,21 @@ Graphics settings, renderer wiring, lights, probes and culling.
 - `webgpu/game-reprojection.ts` — Alternates full scene renders with camera-only presents in the live FPS loop.
 - `webgpu/game-tile-playtest.ts` — The opt-in tile-culling playtest controller for the game: owns tile bindings, the enable and ray-cull toggles, and fallback counters.
 - `webgpu/game-tile-setup.ts` — Bind actor tile culling to the render camera, developer controls and diagnostics.
+
+## Deferred renderer (inactive experiment)
+
+Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts.
+
+- `webgpu/deferred-layer.ts` — The deferred layer: passes, resolve, and lifecycle for the hybrid deferred comparison scene (spec:…
+- `webgpu/deferred-lighting.ts` — Light packing for the shared deferred light pass.
+- `webgpu/deferred-mesh.ts` — Adapts a real MeshStandardMaterial (the fixture's mapped stone) into a surface producer for the deferred G-buffer.
+- `webgpu/deferred-sdf.ts` — The SDF surface producer for the hybrid deferred experiment (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m1-design.md).
+- `webgpu/deferred-shadows.ts` — M2 task 4: the explicit flashlight shadow maps for the hybrid deferred layer (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md,…
+- `webgpu/deferred-surface.ts` — Surface-buffer schema for the hybrid deferred experiment (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m1-design.md).
+- `webgpu/game-deferred-lights.ts` — THE SHARED GAME LIGHT LIST (hybrid deferred M2, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
+- `webgpu/game-deferred-renderer.ts` — THE GAME'S DEFERRED FRAME COORDINATOR (hybrid deferred M2 task 5, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
+- `webgpu/game-deferred-scene.ts` — THE GAME SCENE ROUTER (hybrid deferred M2 task 3, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
+- `webgpu/game-deferred-setup.ts` — Wire the deferred coordinator and its scene producers when deferred rendering is selected.
 
 ## Game: replay and measurement
 
@@ -786,17 +797,6 @@ Per-actor GPU records, crowd atlas, character views, wounds on screen.
 - `webgpu/wound-threat.ts` — CPU THREAT MASKS for the owner re-fold (2026-09-21, wound-cost investigation; docs/dev-notes/2026-09-21-multiscale-march/WOUND-COST.md).
 - `webgpu/wound-volume-store.ts` — THE BAKED WOUND VOLUME, host half (`?woundvol`, march/wound-volume-flag.ts): the one 3D texture every wounded primitive's box lives in, the boxes a…
 - `webgpu/zombie-gpu.ts` — The WebGPU view of the body: packs primitives into a float data texture and drives the WGSL march.
-
-## Deferred renderer (paused)
-
-Opt-in deferred path; paused by the owner, not pursued.
-
-- `webgpu/deferred-layer.ts` — The deferred layer: passes, resolve, and lifecycle for the hybrid deferred comparison scene (spec:…
-- `webgpu/deferred-lighting.ts` — Light packing for the shared deferred light pass.
-- `webgpu/deferred-mesh.ts` — Adapts a real MeshStandardMaterial (the fixture's mapped stone) into a surface producer for the deferred G-buffer.
-- `webgpu/deferred-sdf.ts` — The SDF surface producer for the hybrid deferred experiment (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m1-design.md).
-- `webgpu/deferred-shadows.ts` — M2 task 4: the explicit flashlight shadow maps for the hybrid deferred layer (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md,…
-- `webgpu/deferred-surface.ts` — Surface-buffer schema for the hybrid deferred experiment (spec: docs/superpowers/specs/2026-09-06-hybrid-deferred-m1-design.md).
 
 ## Post-processing
 
