@@ -1,13 +1,18 @@
 // src/lab/sdf-zombie/webgpu/game-actor-melt.ts
 //
-// Per-body melt state, seeded variations, hit-driven melt front and posed geometry.
+// Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
 
 import type { BuildResult } from '../build-body';
 import {
+  meltFrameOf, meltInitBody, stepMelt as advanceMelt, MELT_TUNING,
   applyMelt, applyMeltOrgans, progressAt, remeltClusters, MELT_TUNING_BODY, type MeltBodyTuning,
   type MeltFrame, type MeltState,
 } from '../melt';
-import { groupCentroid, meltGroupOf, type BoneGroup } from '../melt-bones';
+import type { ActorOptions } from './game-actor-contract';
+import {
+  groupCentroid, meltGroupOf, limbOfGroup, meltBoneSpawnVel, mulberry32, partitionBones, releaseOrder,
+  releaseThreshold, type BoneGroup,
+} from '../melt-bones';
 import type { Wound } from '../damage';
 import type { Primitive, Vec3 } from '../types';
 
@@ -76,6 +81,95 @@ export interface ActorMelt {
   /** The craters the body showed when it began to melt, drawn going down with it until each closes
    *  (melt-wounds.ts); `woundsUp` while any is uploaded. Render only: the ring itself is empty. */
   wounds: readonly Wound[]; woundsUp: boolean;
+}
+
+/** Counts melts on this page: with the actor's seed it seeds each melt's variation, so the same character melted
+ *  twice (a respawn keeps its seed) does not melt the same way twice. */
+let meltSerial = 0;
+
+export function actorMeltFrame(posed: BuildResult, floorY: number, floorAt?: (x: number, z: number) => number): MeltFrame {
+  const at = meltFrameOf(posed.prims, floorY);
+  return { ...at, floorY: floorAt ? floorAt(at.x, at.z) : floorY };
+}
+
+export function createActorMelt(
+  opts: ActorOptions, current: BuildResult, posed: BuildResult, frame: MeltFrame,
+  wounds: readonly Wound[], hitWorld?: Vec3 | null,
+): ActorMelt {
+  const roll = rollMelt(mulberry32(((opts.seed ^ 0x3e17ed) + ++meltSerial * 0x9e3779b1) >>> 0));
+  // The hit, carried to the rest body: the middle of the rest prim whose posed twin is nearest to it.
+  let hitRest: Vec3 | null = null;
+  if (hitWorld) {
+    let best = Infinity;
+    posed.prims.forEach((p, i) => {
+      const rp = current.prims[i];
+      if (p.dead || p.op === 'sub' || !rp) return;
+      const d = Math.hypot((p.a[0] + p.b[0]) / 2 - hitWorld[0], (p.a[1] + p.b[1]) / 2 - hitWorld[1], (p.a[2] + p.b[2]) / 2 - hitWorld[2]);
+      if (d < best) { best = d; hitRest = [(rp.a[0] + rp.b[0]) / 2, (rp.a[1] + rp.b[1]) / 2, (rp.a[2] + rp.b[2]) / 2]; }
+    });
+  }
+  const restFloor = opts.start[1] || 0;
+  const parts = partitionBones(current.bonePrims.filter(p => !p.dead));
+  const melt: ActorMelt = {
+    state: meltInitBody(current.prims, restFloor, { ...MELT_TUNING, rate: MELT_TUNING.rate * roll.rate }), frame,
+    restFrame: meltFrameOf(current.prims, restFloor),
+    parts, order: releaseOrder(parts), released: new Set(),
+    rng: mulberry32((opts.seed ^ 0x3e17ed) >>> 0), drawn: posed, set: false,
+    hitRest, slumped: false, after: 0, hitW: 0, hitMax: 1,
+    tuning: roll.tuning, slumpAt: roll.slumpAt, gobs: roll.gobs,
+    wounds, woundsUp: false,
+  };
+  // The front's heights, with the hit's spread folded in (hitHeight): flesh near the hit goes first.
+  if (hitRest) {
+    const hr: Vec3 = hitRest;
+    melt.hitW = Math.min(1, Math.max(0, (hr[1] - melt.state.floorY) / melt.state.span));
+    melt.hitMax = Math.max(1e-3, ...current.prims.flatMap(p => [p.a, p.b].map(e => Math.hypot(e[0] - hr[0], e[1] - hr[1], e[2] - hr[2]) / melt.state.span)));
+    melt.state = { ...melt.state, heights: current.prims.flatMap(p => [hitHeight(melt, p.a), hitHeight(melt, p.b)]) };
+  }
+  return melt;
+}
+
+/** Let go of every bone group the melt front has passed (melt-bones.ts): out of the body's rows, into opts.onMeltBone. */
+function releaseMeltBones(m: ActorMelt, posed: BuildResult, opts: ActorOptions) {
+  for (const g of m.order) {
+    if (m.released.has(g)) continue;
+    if (progressAt(m.state, hitHeight(m, groupCentroid(m.parts.get(g)!))) <= releaseThreshold(g)) continue;
+    // Shot high, the flesh goes from the top down: the skull, ribs and pelvis are bared first but still stand on
+    // the legs. They hold until the body slumps, so a head shot shows the skull and its eyes before it falls.
+    if (m.hitW > 0.5 && (g === 'skull' || g === 'cage' || g === 'pelvis') && m.state.t < m.slumpAt + 0.12) continue;
+    m.released.add(g);
+    const bones = posed.bonePrims.filter(p => p.op === 'bone' && !p.dead && meltGroupOf(p.bone) === g);
+    if (bones.length === 0) continue;
+    const origin = groupCentroid(bones);
+    opts.onMeltBone?.({ group: g, limb: limbOfGroup(g), origin, bones }, meltBoneSpawnVel(origin, m.rng, m.frame));
+  }
+}
+
+/** Advance the melt clock and emit each threshold event before the next pose upload. */
+export function stepActorMelt(
+  melt: ActorMelt, dt: number, posed: BuildResult, opts: ActorOptions, onBare: () => void,
+): void {
+  const before = melt.state.t;
+  // Set, and creeping: only the clock and the upload.
+  if (before >= 1) { melt.after = Math.min(MELT_AFTER.sec, melt.after + Math.max(0, dt)); return; }
+  melt.state = advanceMelt(melt.state, Math.max(0, dt));
+  // DRIPS: goo runs off the lowest flesh of the arms and the head while it melts.
+  if (melt.state.t > MELT_DRIP.from && melt.state.t < MELT_DRIP.to
+    && Math.floor(before / MELT_DRIP.every) !== Math.floor(melt.state.t / MELT_DRIP.every)) {
+    const hang = melt.drawn.prims.filter(p => !p.dead && p.op !== 'sub' && (p.limb === 'armL' || p.limb === 'armR' || p.limb === 'head'));
+    const p = hang[Math.floor(melt.rng() * hang.length)];
+    if (p) opts.onMeltDrip?.(p.a[1] < p.b[1] ? [...p.a] as Vec3 : [...p.b] as Vec3);
+  }
+  if (MELT_SDF_BONES && before < MELT_BARE_AT && melt.state.t >= MELT_BARE_AT) onBare();
+  // CHUNKS COME OFF FIRST (owner, 2026-11-14): a few gobs of flesh drop from the arms and trunk as it starts.
+  for (const at of melt.gobs) {
+    if (before < at && melt.state.t >= at) {
+      const flesh = posed.prims.filter(p => !p.dead && p.op !== 'sub' && (p.limb === 'armL' || p.limb === 'armR' || p.limb === 'torso'));
+      const p = flesh[Math.floor(melt.rng() * flesh.length)];
+      if (p) opts.onMeltGob?.([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2], Math.min(0.06, p.radius * 0.5));
+    }
+  }
+  releaseMeltBones(melt, posed, opts);
 }
 
 /** The melted posed body and the melted rest body (the noise anchor's), for this progress. Released

@@ -35,7 +35,7 @@ export const AREAS: ReadonlyArray<{ name: string; about: string; match: RegExp }
   // webgpu/ (the game and the WebGPU renderer)
   { name: 'Entrypoints and labs', about: 'One module per HTML page; see the entrypoint table above.', match: /(^|\/)[\w-]*main$|^webgpu\/(lab-renderer|normal-gradient-(probe|playtest))$|^webgl-bench$/ },
   { name: 'Dev panels', about: 'Tuning panels for the labs and the game.', match: /(^|\/)[\w-]*panel[\w-]*$/ },
-  { name: 'Game: context and state', about: 'The GameContext and its state slices (ECS resources to be). All game state lives here.', match: /^webgpu\/(game-context|game-state-|seam-merge|boot-params|sim-clock|rng$)/ },
+  { name: 'Game: context and state', about: 'The GameContext and its state slices (ECS resources to be). All game state lives here.', match: /^webgpu\/(game-boot-config|game-context|game-state-|seam-merge|boot-params|sim-clock|rng$)/ },
   { name: 'Game: debug seams', about: '`window.__sdfGame` members, read by the gate and capture scripts.', match: /^webgpu\/game-seams-/ },
   { name: 'Game: loop and player', about: 'Tick order, input, movement, bullet time, health and HUD.', match: /^webgpu\/game-(tick|loop|camera-step|player|bullet-time|hud|loader-status|menu)/ },
   { name: 'Game: weapons', about: 'Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.', match: /^webgpu\/game-(weapon|shotgun|pellet|projectile|arms|axe|chainsaw|dynamite|flail|flare|grenade|hit-trace|launcher|melter|muzzle|rod|saw-|viewmodel)/ },

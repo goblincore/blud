@@ -46,16 +46,15 @@ Each line is the first sentence of the module's header comment.
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
 | [Dev panels](#dev-panels) | 13 | Tuning panels for the labs and the game. |
-| [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
+| [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 33 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 21 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: actors and damage](#game-actors-and-damage) | 27 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 32 | Graphics settings, renderer wiring, lights, probes and culling. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 1 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 14 | Blood views, the goo layer, impact splashes. |
@@ -328,6 +327,7 @@ Tuning panels for the labs and the game.
 The GameContext and its state slices (ECS resources to be). All game state lives here.
 
 - `webgpu/boot-params.ts` — URL boot-parameter parsing, as a PURE function, because getting it wrong is not a crash — it is a silent wrong-frame.
+- `webgpu/game-boot-config.ts` — Initialize the loop controller, deterministic seed, tuning, loader and renderer choice.
 - `webgpu/game-context-bindings.ts` — Every slice's binding map in one place, for scripts/game-context-codemod.ts.
 - `webgpu/game-context.ts` — The state container for game-main.ts's main().
 - `webgpu/game-state-bake.ts` — BAKE slice of the GameContext decomposition — the settled-chunk bake layer: the `?chunkbake` / chunk-detail seams, the shared chunk material and its…
@@ -447,9 +447,15 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 
 Spawning, enemy updates, skeletons, head damage and burning.
 
+- `webgpu/game-actor-burn.ts` — Handle ignition, panic movement, blocked turns, recovery and fatal burn falls.
 - `webgpu/game-actor-contract.ts` — Public actor interface, spawn options, detached pieces and explosion inputs.
-- `webgpu/game-actor-melt.ts` — Per-body melt state, seeded variations, hit-driven melt front and posed geometry.
+- `webgpu/game-actor-corpse.ts` — Track fixed corpse steps, interpolated poses, sleep, wall contacts and collisions with other bodies.
+- `webgpu/game-actor-decision.ts` — Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
+- `webgpu/game-actor-flesh.ts` — Manage flesh jiggle impulses, their effect on the skull and body, and the brain surface for electrical arcs.
+- `webgpu/game-actor-melt.ts` — Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
+- `webgpu/game-actor-movement.ts` — Steer walkers and floaters, then correct the motion frame against floors, navigation and furniture.
 - `webgpu/game-actor-navigation.ts` — Ground-plane chase routing, sight checks and collision against furniture.
+- `webgpu/game-actor-rig.ts` — Solve joint constraints, floor and body contact, then seat held weapons on the solved hands.
 - `webgpu/game-actor-setup.ts` — Prepare character textures, shared face data and wound settings before the first spawn.
 - `webgpu/game-actor-step.ts` — Enemy decisions, crowd separation, body simulation and occluder updates.
 - `webgpu/game-actor-visibility.ts` — Select the bodies that need visual updates, including frozen frames.
@@ -573,12 +579,6 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 - `webgpu/game-telemetry-scene.ts` — Telemetry scene helpers: capturing a frozen actor and camera snapshot, and the bench scene census (bodies, wounds, chunks, droplets).
 - `webgpu/game-telemetry-setup.ts` — Connect frame timings, GPU counters and development telemetry controls.
 - `webgpu/game-telemetry.ts` — Opt-in, bounded live-play recorder (GameTelemetry): frame timings, phase spans, events and snapshots, with no GPU waits.
-
-## Game: feature modules
-
-Other gameplay features wired into the game loop.
-
-- `webgpu/game-boot-config.ts` — Initialize the loop controller, deterministic seed, tuning, loader and renderer choice.
 
 ## Weapons and viewmodel (render)
 

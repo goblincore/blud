@@ -10,8 +10,8 @@ a large entrypoint. The first sentence of each module header supplies its entry.
 
 1. `index.html` sends the root URL to `sdf-game.html`, defaulting to Night Train.
    Direct visits to `sdf-game.html` keep the ring testbed.
-2. `webgpu/game-main.ts` boots the game, assembles `GameContext`, wires input
-   and calls the feature setup modules. `webgpu/game-render-warmup.ts` runs
+2. `webgpu/game-main.ts` assembles `GameContext` and calls the feature
+   setup modules in [startup order](#trace-startup). `webgpu/game-render-warmup.ts` runs
    the loader gate and background compiles. `webgpu/lab-renderer.ts` owns the
    WebGPU renderer and frame scheduling for the game and labs.
 3. `webgpu/game-tick.ts` orders simulation work. Follow its calls into the
@@ -25,6 +25,22 @@ a large entrypoint. The first sentence of each module header supplies its entry.
 5. `webgpu/game-seams-*.ts` exposes controls and diagnostics on `window.__sdfGame`
    for the scripts in [scripts/](../../scripts). Tests sit beside their modules.
 
+## Trace startup
+
+Read [game-main.ts](../../src/lab/sdf-zombie/webgpu/game-main.ts) for call order.
+For a feature's initialization, look for its `game-*-setup.ts` in `webgpu/`.
+The marks on `window.__bootMarks` correspond to the stages in `main()`.
+
+- `game-boot-config.ts` sets the simulation seed, tuning and renderer choice.
+  Early depth detection must run before any crowd materials are built.
+- `game-level-setup.ts` builds the world and navigation. Blood, probe and
+  weapon setup use `lightingRoomIdAt` in `game-level-rooms.ts` for the nearest
+  room in a tunnel. Gameplay uses `roomIdAt`, which can return `-1` there.
+- `game-crowd-setup.ts` and `game-skeleton-setup.ts` prepare shared draw state.
+  `game-actor-setup.ts` prepares character defaults before enemies spawn.
+- `game-player-setup.ts` queues input. `game-weapon-setup.ts` loads the hands
+  and weapons before render warmup starts.
+
 ## Trace a tick
 
 The [schedule](../../src/lab/sdf-zombie/webgpu/game-tick.ts) and its
@@ -33,10 +49,8 @@ are the starting points for a change that spans systems. The following modules l
 
 - `game-player-movement.ts` moves the player before doors and enemies step.
   `game-actor-visibility.ts` selects bodies even on frozen frames.
-  `game-actor-step.ts` coordinates the crowd. For one enemy, start with
-  `game-actor-contract.ts` and follow the relevant method into `game-actor.ts`.
-  Furniture routing and melt geometry live in `game-actor-navigation.ts` and
-  `game-actor-melt.ts`.
+  `game-actor-step.ts` coordinates the crowd. Follow [one enemy](#trace-one-enemy)
+  for decisions, movement and damage.
 - `game-weapon-step.ts` handles aim and weapon clocks. `game-shotgun-pose.ts`
   animates the reload and recoil. Player rounds use `game-pellet-hits.ts`,
   enemy rounds use `game-projectile-step.ts`, and `game-projectile-views.ts`
@@ -44,6 +58,26 @@ are the starting points for a change that spans systems. The following modules l
 - `game-gib-step.ts` advances chunks before `game-blood-step.ts` reads their
   positions. `game-camera-step.ts` applies hit feedback and synchronizes goo
   and motion blur with the final camera.
+
+## Trace one enemy
+
+[game-actor-contract.ts](../../src/lab/sdf-zombie/webgpu/game-actor-contract.ts)
+defines the public methods. [game-actor.ts](../../src/lab/sdf-zombie/webgpu/game-actor.ts)
+owns the live body, hit processing, severing and view uploads. Its `step()`
+coordinates these modules in `webgpu/`.
+
+1. `game-actor-corpse.ts` selects substeps. Collapsed bodies use a fixed clock,
+   sleep checks and interpolation between simulated poses.
+2. `game-actor-decision.ts` runs the mind, consumes alerts and applies orders.
+   `game-actor-burn.ts` can override the resulting target and attack.
+3. `game-actor-movement.ts` steers before `stepMotion` and corrects the root
+   and pose after it. Furniture geometry lives in `game-actor-navigation.ts`.
+4. `game-actor-rig.ts` solves joints and contacts, applies impulses and seats
+   the weapon. `game-actor-flesh.ts` handles flesh motion and electrical arcs.
+
+Melting has its own clock. `beginMelt` and `stepMelt` call `game-actor-melt.ts`
+for the melt front, bone release and deformed body. `uploadMelt` in
+`game-actor.ts` updates the view and wound rows.
 
 ## Find a subsystem
 

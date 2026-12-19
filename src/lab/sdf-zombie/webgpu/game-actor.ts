@@ -3,25 +3,14 @@
 // Create one enemy and coordinate its decisions, motion, damage and view updates.
 
 import { splashCrowns } from './crown-rule';
-import type { EncounterOrder } from './encounter-director';
 import type { BuildResult } from '../build-body';
-import { bindRig, applyRig, headQuatOf, impulseAt, pinTips, type BoundRig } from '../rig-bind';
+import { bindRig, applyRig, headQuatOf, impulseAt } from '../rig-bind';
 import {
   TEAR_TUNING, ruptureGore, rupturePosed, ruptureProgress,
   type RuptureFrame, type RupturePlan, type TearState, type TearTuning,
 } from '../gib-tear';
-import { meltFrameOf, meltInitBody, progressAt, stepMelt as advanceMelt, MELT_TUNING, type MeltFrame } from '../melt';
-import {
-  groupCentroid, meltGroupOf, limbOfGroup, meltBoneSpawnVel, mulberry32, partitionBones, releaseOrder,
-  releaseThreshold,
-} from '../melt-bones';
-import { constrainRigBends, stepRig, type RigPoint } from '../rig';
-import { joystickSwell } from '../joystick';
-import { surfaceTable } from '../brain-arcs';
-import { sdBody } from '../validate';
-import { ageJiggle, boneEndPoints, jiggleBulk, jiggleFlesh, kickJiggle, type JiggleKick } from '../flesh-jiggle';
-import { ANKLE_LIMITS, BODY_COLLIDE, carryFeet, CORPSE_POINT_R, floorGrip, FOOT_CARRY, FOOT_PLANT, HIP_LIMITS, SPINE_CONES, plantFeet, relaxAnkles, relaxBodyCollisions, relaxBraces, relaxHipCones, relaxRopeConstraints, relaxSpineCones, releaseFeet, toughnessFor } from '../collapse';
-import { addToVolley, BLOW_AIR_DAMPING, BLOW_AIR_SEC, EMPTY_VOLLEY, planBlowAway, VOLLEY_SEC, type KillVolley } from '../blow-away';
+import { toughnessFor } from '../collapse';
+import { addToVolley, EMPTY_VOLLEY, planBlowAway, VOLLEY_SEC, type KillVolley } from '../blow-away';
 import { addSpin, deathThrowVelocities, launchPoints, planDeath, type DeathPlan } from '../soft-death';
 import { CORPSE_SHOVE, DEATH_FALL, pickBurnFall, pickDeathFall, type DeathFallChoice } from '../death-fall';
 import { BLOW_THROW } from '../blow-away';
@@ -38,34 +27,22 @@ import { soldierInjury, soldierArmCutAllowed, injuryPoints, SOLDIER_INJURY_TUNIN
 import { blastPlates, freshPlates, hitPlate, isShed, restHitPoint, shedPlates, type PlateState } from '../plate-armor';
 import { posedDetachedChunk } from '../detached-pose';
 import { cutLimbs, cutChains, chainOrder, jointPoint, midJointCut, JOINT_TOUGHNESS, SOLDIER_TOUGHNESS } from '../connectivity';
-import type { LimbId, Primitive, Vec3 } from '../types';
-import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from './sector-def';
-import { createFloater } from './floater-move';
+import type { LimbId, Vec3 } from '../types';
 import {
   woundFromPellet, woundFromSlug, woundFromSplash,
 } from './game-weapon';
-import {
-  makeMotionJoints, makeMotionState, stepMotion, planSubSteps, SUBSTEP_TUNING, applyFloorContact, corpseLift,
-  FALL_DROP_M, STANDING_RIG, releasedRestScale, type MotionJoints, type MotionState, type MotionSignals,
-} from '../motion';
+import { makeMotionJoints, makeMotionState, stepMotion, type MotionJoints, type MotionState, type MotionSignals } from '../motion';
 import { makeRng, headingDir, type Rng } from '../wander';
 import { rotateYaw } from '../gait';
-import { BRAIN_TUNING, type BrainPlayer } from '../brain';
-import { makeZombieMind, type EnemyMind } from './enemy-mind';
 import { mergeMaxRadiusFor, scaleGunCrater } from '../gore-tuning';
 import { pelletFalloffAt, pelletFalloffWound } from '../pellet-falloff';
-import { isGoreBody, isSoldierFamily, resolveBurnTier, wantsTorsoGuards, ZOMBIE_PROFILE } from '../motion-profile';
+import { isGoreBody, isSoldierFamily, ZOMBIE_PROFILE } from '../motion-profile';
 import { BARREL_REST, INDEX_REST, barrelsDriven, stepBarrelIndex, stepBarrelSpin, type BarrelIndex, type BarrelSpin } from '../barrel-spin';
 import { lightsModeFor, statusLights } from '../status-lights';
-import { judderLevel } from '../motion';
 import type { SwingVariant } from '../attack';
 import { SWORD_TUNING } from '../sword-swing';
 import { HOUND_TUNING } from '../hound-attack';
 import type { MissingLimbs } from '../collapse';
-import {
-  CORPSE_CONTACT, clearOfBoxes, clearOfSegs, pushOutOfBodies, pushOutOfBoxes, pushOutOfSegs, type BodyHit,
-  type BodyObstacle, type ContactSeg,
-} from '../corpse-contact';
 import { createWoundRing, WOUND_RING_CAP, type WoundPointTransform } from './character-view';
 import { createTorsoWounds } from '../shared-wounds/torso';
 import { soldierVisualWounds } from '../soldier-wounds';
@@ -76,15 +53,16 @@ import { add, cross, normalize, qMul, qRotate, sub } from '../vec';
 import { planSlump, slumpVelocities } from '../slump-death';
 import { skinDetailFor } from './march/body/blocks/light/skin-detail-proto';
 import { layerOn } from './light-layers';
-import { createBurnPanic, stepBurnPanic, type BurnPanicState } from '../burn-behaviour';
 import type { ActorBlastEffect, ActorOptions, DetachedPiece, ZombieActor } from './game-actor-contract';
 import {
-  FURNITURE_MARGIN, clearCombatMove, segmentHitsBox, pushOutOfFurniture, firstBlockingBox, avoidPoint, pickAvoidSide,
-} from './game-actor-navigation';
-import {
-  type ActorMelt, hitHeight, meltBodies,
-  rollMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_DRIP, MELT_SDF_BONES, MELT_BARE_AT,
+  type ActorMelt, actorMeltFrame, createActorMelt, meltBodies, stepActorMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_SDF_BONES,
 } from './game-actor-melt';
+import { BODY_KNOCK, createCorpsePhysics } from './game-actor-corpse';
+import { createActorRig } from './game-actor-rig';
+import { createActorFlesh } from './game-actor-flesh';
+import { createActorBurn } from './game-actor-burn';
+import { createActorMovement } from './game-actor-movement';
+import { createActorDecision } from './game-actor-decision';
 
 export type { ActorBlastEffect, ActorOptions, DetachedPiece, ZombieActor } from './game-actor-contract';
 export {
@@ -107,9 +85,6 @@ const CALM: Omit<MotionSignals, 'dt'> = {
 };
 
 /** Wound-type ids the shader expects — same mapping as lab-main's TYPE_ID. */
-/** A panicking burner moving slower than this (m/s) for this long (s) is blocked: it turns. */
-const BURN_STUCK_MPS = 0.25;
-const BURN_STUCK_SEC = 0.3;
 const TYPE_ID: Record<WoundType, number> = { pellet: 0, blast: 1, burn: 2 };
 
 /** Hit shove along the shot direction, PER WOUND PROFILE — the defect this
@@ -144,20 +119,7 @@ const BLAST_KNOCK_MPS = 1.2;
 const BLAST_KNOCK_DECAY = 7;
 /** A death this soon after the last volley (sim s) is that volley's kill: it may blow him away (blow-away.ts). */
 const KILL_VOLLEY_SEC = 0.5;
-/**
- * A THROWN CORPSE KNOCKS THE BODY IT HITS (owner playtest 2026-11-12: "a thrown body cant like knock or displace
- * another body"). A corpse joint that meets a standing body at `minSpeed` (m/s into it) or faster gives that body the
- * blast-class reaction (stagger.ts lurch; a soldier's medium stagger) and a root knock along the blow of `knockPerMps`
- * of the joint's speed, capped at `knockMax` (m/s; it decays at BLAST_KNOCK_DECAY, so 3 m/s is 43 cm of travel).
- * `gain` scales the stagger from `minSpeed` to `fullSpeed`. One knock a `cooldown` (sim s), and a corpse strikes a
- * body only in the step it arrives (`arrival`, s: noteBodyHit). No wound, no meter: it staggers, it does not hurt.
- * Probe (a zombie shot dead by double-barrel volleys 0.6-1.6 m in front of another, ragdoll and authored fall, 60 Hz
- * and bullet time): the first joints arrive at 3-7 m/s, one knock of 1-2.4 m/s a throw (15-35 cm of travel), the
- * same at both step sizes; a corpse settling against a body's shins is under 2 m/s.
- */
-export const BODY_KNOCK = {
-  minSpeed: 3, fullSpeed: 12, gain: [0.6, 1.2], knockPerMps: 0.35, knockMax: 3, cooldown: 0.6, arrival: 0.3,
-} as const;
+export { BODY_KNOCK } from './game-actor-corpse';
 
 /**
  * THE BLAST SIGNAL'S DIRECTION MUST BE A UNIT VECTOR, and handing it a VELOCITY
@@ -188,9 +150,6 @@ function unitOrZero(v: Vec3): Vec3 {
   return l > 1e-6 ? [v[0] / l, v[1] / l, v[2] / l] : [0, 0, 0];
 }
 const NO_GROUPS: ReadonlySet<string> = new Set();
-/** Counts melts on this page: with the actor's seed it seeds each melt's variation, so the same character melted
- *  twice (a respawn keeps its seed) does not melt the same way twice. */
-let meltSerial = 0;
 /** Whether a melting body is let go to slump as a ragdoll at MELT_SLUMP_AT (setMeltSlump; __sdfGame.setMeltSlump).
  *  Off, it holds its last pose while the bones drop out of it. A page-wide switch for A/B, not per body. */
 let meltSlump = true;
@@ -216,36 +175,13 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const mj = makeMotionJoints(body, startY === 0 ? bound.rig.restPose
     : bound.rig.restPose.map(v => [v[0], v[1] - startY, v[2]] as Vec3));
   if (!mj) throw new Error(`zombie ${opts.id}: no motion joints`);
-  // The motion step's floor (sector levels only; the key stays ABSENT otherwise, see motion.ts).
-  const ground = opts.ground;
-  // Sector levels: the floor a body stands on is the highest its disc touches (floorUnder, the rule
-  // sector navigation stands it on), so it falls only once clear of a ledge, and a rise over
-  // SECTOR_STEP_M (a wall) never lifts it. A ground without floorUnder reads the floor at the centre.
-  // Mid-fall, a lip the disc touches is no landing: fallFloorAt (the centre floor) is.
-  const floater = opts.floater && ground ? createFloater(opts.floater, opts.start, opts.seed) : null;
-  /** A floater stops floating once it is dead: from then on it falls to, and lies on, the real floor. */
-  let floaterDown = false;
-  const floating = (): boolean => floater !== null && !floaterDown;
-  const motionFloor = floater ? (x: number, z: number) => (floaterDown ? ground!.floorAt(x, z) : floater.altitude)
-    : ground ? (ground.floorUnder
-    ? (x: number, z: number) => ground.floorUnder!(x, z, SECTOR_BODY_RADIUS_M)
-    : (x: number, z: number) => ground.floorAt(x, z)) : undefined;
-  // A floater has no step rule (it floats to fit) and no lip to fall past: floorAt alone.
-  const floorAt = floater ? { floorAt: motionFloor! } : ground && motionFloor ? {
-    floorAt: motionFloor,
-    maxStepUp: SECTOR_STEP_M,
-    fallFloorAt: (x: number, z: number) => ground.floorAt(x, z),
-  } : {};
+  const movement = createActorMovement(opts);
+  const { motionFloor, floorAt, insideFurniture } = movement;
   const joints: MotionJoints = mj;
   let state: MotionState = makeMotionState(opts.seed, opts.start);
   // Starting-phase variety: seed the initial heading so spawns don't parade.
   state = { ...state, wander: { ...state.wander, heading: (opts.seed % 8) * (Math.PI / 4) } };
   const rng: Rng = makeRng(opts.seed);
-  /** A SECOND, independent RNG for swing-variant rolls. It must not share the
-   *  wander/motion generator: drawing an extra value per frame from that one
-   *  would shift every subsequent wander decision and change trajectories
-   *  that existing tests and captures pin. */
-  const swingRng: Rng = makeRng((opts.seed ^ 0x5eed5eed) >>> 0);
   // `current` is the LIVE body — severLimb/severDistal hand back a new
   // BuildResult with alive flags moved (prims are never removed/reordered).
   let current = body;
@@ -274,11 +210,10 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   /** The one re-pose: applyRig, then the head deform (if any), then the pop's swell (if one is running), then the
    *  head split (if open). Every pose site (the per-frame step, stampBlast, blast(), flushHitTail) calls it. */
   const repose = (): BuildResult => {
-    const p = applyRig(current, corpseDrawn(), bodyYaw);
+    const p = applyRig(current, corpse.drawn(bound), bodyYaw);
     const d0 = headDeform ? headDeform(p) : p;
     const d1 = pop ? inflateHead(d0, Math.min(1, pop.t / pop.dur), popClock) : d0;
-    const d = fleshSpec && fleshKicks.length
-      ? jiggleFlesh(d1, fleshKicks, fleshSpec, fleshOf, skullEnds ? bound.rig.points[skullEnds[1]]?.pos ?? null : null) : d1;
+    const d = flesh.deform(d1, bound);
     const s = headSplit?.(d) ?? null;
     return s ? { ...d, split: s } : d;
   };
@@ -321,56 +256,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
    *  resolved the kill), it just has not finished coming apart. It must not keep
    *  attacking or moving while it tears. */
   let doomed = false;
-  /**
-   * BURNING PANIC (Task 2, 2026-09-18). Non-null from the frame the body is
-   * set alight until it is put out. The per-substep step overrides the mind's
-   * target/fire verdict — the `doomed` pattern — so neither brain learns a
-   * "burning" state. `burnCruiseScale` is the speed multiplier handed to
-   * motion; `burnFlail` is this frame's arm/trunk flail overlay (motion.ts).
-   */
-  let burnPanic: BurnPanicState | null = null;
-  let burnCruiseScale = 1;
-  /** setBurning(true) has been called and not yet undone (the edge guard). */
-  let burningOn = false;
-  /** This frame's flail for stepMotion; null = none. */
-  let burnFlail: { t: number; seed: number; amp: number; fold: number } | null = null;
-  let burnPhaseNow: 'none' | 'panic' | 'falter' | 'resumed' | 'dead' = 'none';
-  /** The body burned to death: the collapse is forced and the fall is a burn fall. */
-  let burnDied = false;
-  /** Seconds the panicking body has been trying to run and getting nowhere (a wall, a corner). */
-  let burnStuckT = 0;
-  /** Can this body walk from where it stands to `p`? (The burn panic's blocked-turn probe.) */
-  const burnClear = (p: Vec3): boolean => {
-    // Inside the bounds by a margin, but never asked to be further from a wall than the body already
-    // is: a run ALONG the wall it is pressed against must count as clear.
-    const b = opts.bounds, m = 0.3, at = state.wander.pos;
-    const loX = Math.min(at[0], Math.min(b.minX, b.maxX) + m), hiX = Math.max(at[0], Math.max(b.minX, b.maxX) - m);
-    const loZ = Math.min(at[2], Math.min(b.minZ, b.maxZ) + m), hiZ = Math.max(at[2], Math.max(b.minZ, b.maxZ) - m);
-    // With slack: a body standing just outside its bounds (a corner spawn) may run along the edge.
-    const slack = 0.25;
-    if (p[0] < loX - slack || p[0] > hiX + slack || p[2] < loZ - slack || p[2] > hiZ + slack) return false;
-    // The END of the probe and its midpoint must be standable. Not the path from where the body is:
-    // it is pressed against something (that is why it is asking), and a segment that starts on a
-    // crate's padded face reads as blocked in every direction.
-    const mid: Vec3 = [(at[0] + p[0]) / 2, at[1], (at[2] + p[2]) / 2];
-    for (const q of [mid, p]) {
-      if (insideFurniture(q)) return false;
-      if (opts.navigation && !opts.navigation.canTravel(q, q)) return false;
-    }
-    return true;
-  };
-  const burnTier = resolveBurnTier(opts.profile);
-  /** It burned to death AND its tier dies on a burn fall (BurnTier.fall); otherwise a burn death is its ordinary death. */
-  const burnFell = (): boolean => burnDied && burnTier.fall;
-  const burnSeed = opts.id * 7919 + 1;
-  /**
-   * Last world position the actor saw the player at. game-main does not call
-   * setBrainInput (the encounter director feeds the mind instead), so the
-   * burn-panic flee target reads the director's player when visible and this
-   * cached point when the player is out of sight — a burning soldier must
-   * still run away from where the player was, not a fixed axis.
-   */
-  let lastPlayerPos: Vec3 | null = null;
   let bodyYaw = 0;
   // (`entry?.`: a test's stand-in for the CharacterView may carry no entry.)
   const characterName = opts.characterName ?? opts.character?.entry?.name ?? opts.profile?.name ?? 'zombie';
@@ -394,9 +279,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let volley: KillVolley = EMPTY_VOLLEY;
   let volleyAge = Infinity;
   let blowAwayRolled = false;
-  /** A slump's feet hold a straight leg (a forward pitch pulling them taut is the rump up in the air); they let go
-   *  only when the knee is folded out of range or would go under the floor (rig.ts). */
-  const SLUMP_PLANT = { ...FOOT_PLANT, stretch: 1.01 };
   /** This corpse slumps forward over planted feet (slump-death.ts): the feet plant only for it. */
   let slumping = false;
   /** The killing volley struck the head (picks the fall; death-fall.ts). */
@@ -406,7 +288,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const deathFall = (): DeathFallChoice => {
     // Burned to death: one of the three burn falls, seeded per body (death-fall.ts). It is the whole death: the
     // physics death's slump and blow-away are never rolled for it (they would launch the rig and cut the fall's pull).
-    if (burnFell()) { blowAwayRolled = true; return pickBurnFall(burnSeed + 2, burnForward()); }
+    if (burn.fell) { blowAwayRolled = true; return pickBurnFall(burn.seed + 2, headingDir(bodyYaw)); }
     blowAwayRolled = true;
     const t = volleyAge < KILL_VOLLEY_SEC ? planBlowAway(volley, blowRng) : null;
     const struck = !volley.upper && volleyAge < KILL_VOLLEY_SEC ? 'legs' : volleyHead ? 'head' : 'body';
@@ -462,7 +344,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   /** Distance to the player at the hit (the last seen position); Infinity when
    *  unknown, so an unknown shooter never counts as close. */
   function shooterDistance(): number {
-    const pl = encounterOrder?.player ?? brainPlayer;
+    const pl = decision.reactionPlayer;
     if (!pl) return Infinity;
     return Math.hypot(pl.x - state.wander.pos[0], pl.z - state.wander.pos[2]);
   }
@@ -472,6 +354,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
    *  target's death reel, a fatal soldier. Its burn panic ends and its burn clock can no longer kill it. */
   const downOtherwise = (): boolean =>
     softKilled || soldierFatal || dyingT > 0 || state.collapse.phase !== 'standing' || !!lastFrame?.collapsed;
+  const burn = createActorBurn(opts, insideFurniture, downOtherwise);
 
   // ---- damage state -------------------------------------------------------
   /** THE shared wound ring (character-view.ts). The character's own when the
@@ -515,29 +398,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const pendingWounds: Wound[] = [];
   const pendingSevered: LimbId[] = [];
   let pendingShot: MotionSignals['shot'] = null;
-  /** THE FLESH JIGGLE (MotionProfile.fleshJiggle, flesh-jiggle.ts): the kicks still ringing, the skull bone's two rig
-   *  points (the kit on the flesh rides them), and which prims quiver (the frame's own flesh). */
-  const fleshSpec = opts.profile?.fleshJiggle;
-  const fleshKicks: JiggleKick[] = [];
-  const skullEnds = fleshSpec ? boneEndPoints(opts.body.bones, 'skull') : null;
-  const fleshOf = (p: Primitive): boolean => p.limb === 'torso' && p.bone === 'pelvis' && !p.metal;
-  /** The brain the arcs crawl over: its core prim, and its semi-axes about that core at rest (the flesh's extent). */
-  const brainCore = fleshSpec ? opts.body.prims.findIndex(p => fleshOf(p) && p.core) : -1;
-  const brainRadii: Vec3 = (() => {
-    const c = brainCore >= 0 ? opts.body.prims[brainCore]!.a : [0, 0, 0];
-    const r = [0.3, 0.3, 0.3];
-    for (const p of opts.body.prims) {
-      if (!fleshOf(p)) continue;
-      for (let k = 0; k < 3; k++) for (const e of [p.a, p.b]) r[k] = Math.max(r[k]!, Math.abs(e[k]! - c[k]!) + p.radius * p.scale[k]! * 0.85);
-    }
-    return [r[0]!, r[1]!, r[2]!];
-  })();
-  /** The brain's measured surface (brain-arcs.ts surfaceTable), once, against the rest body (a ray that meets a
-   *  leg's root first seats its arc there: the current jumps to the frame). */
-  const brainSurface = brainCore >= 0 ? (() => {
-    const c = opts.body.prims[brainCore]!.a;
-    return surfaceTable(p => sdBody([c[0] + p[0], c[1] + p[1], c[2] + p[2]], opts.body), brainRadii);
-  })() : undefined;
+  const flesh = createActorFlesh(opts);
   let reactionTime = 0;
   let shotWindow: number[] = [];
   const seenReactionShots = new Map<string, number>();
@@ -548,16 +409,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let meleeContacts = 0;
 
   let lastDebug: ReturnType<ZombieActor['debug']> | null = null;
-  let encounterOrder: EncounterOrder | null = null;
-  let routeCache: { goal: Vec3; path: Vec3[]; age: number } | null = null;
-  const actorRoom = () => opts.navigation?.roomAt(state.wander.pos) || opts.room;
-  const routeGoal = (goal: Vec3, dt: number): Vec3 | null => {
-    const nav=opts.navigation;if(!nav)return goal;
-    if(nav.canTravel(state.wander.pos,goal))return goal;
-    if(!routeCache||routeCache.age>.6||Math.hypot(goal[0]-routeCache.goal[0],goal[2]-routeCache.goal[2])>.6)
-      routeCache={goal,path:nav.route(state.wander.pos,goal),age:0};
-    routeCache.age+=dt;return nav.follow(state.wander.pos,routeCache.path);
-  };
   let lastFrame: ReturnType<typeof stepMotion>['frame'] | null = null;
   // The chaingun's spin follows the mind's state (barrel-spin.ts header).
   const spins = opts.profile?.gunner?.weapon === 'chaingun';
@@ -568,19 +419,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let firedSinceIndex = false;
   /** Sim seconds, for the status lights' heartbeat (status-lights.ts). */
   let lightsClock = 0;
-  /** prop.fistOnGrip: the right hand tip, pinned along its motion target
-   *  each step (pinTips `only`); the one-element list, built once. */
-  const fistTips = ((): { tips: BoundRig['tips']; only: ReadonlySet<number> } | null => {
-    const i = joints.index.handTipR;
-    if (!opts.profile?.prop?.fistOnGrip || i === undefined) return null;
-    const tips = bound.tips.filter(t => t.point === i);
-    return tips.length ? { tips, only: new Set([i]) } : null;
-  })();
-  /** See debug().fistGrip / fistGripAuthored. */
-  let lastFistGrip: number | null = null;
   /** debug().attack: the attack the last step handed motion. */
   let lastAttack: string | null = null;
-  let lastFistGripAuthored: number | null = null;
 
   // Heavy-hit choreography state (blast-profile hits — the slug): the ROOT
   // knock. Knocked back along the shot's ground-plane direction from
@@ -593,48 +433,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let knockV = 0;
   let knockDir: Vec3 = [0, 0, 0];
 
-  // ---- mind state ---------------------------------------------------------
-  // The decision layer (the EnemyMind — brain.ts's machine or the soldier's,
-  // wrapped) runs INSIDE the sub-step loop so a chase target is refreshed at
-  // the same cadence the locomotion integrates at. Its target overrides
-  // wander.target; its halt IS the single cfg.wander gate (the blast hold is
-  // a brain state now); its swing phase becomes cfg.attack. The melee ring's
-  // verdict and the blast flag arrive as inputs. Absent opts.mind = the
-  // zombie's, which is what keeps every existing pin green by construction.
-  const armWeapon = opts.profile?.armWeapon;
-  const mind: EnemyMind = opts.mind ?? makeZombieMind(armWeapon ? { ...BRAIN_TUNING, swingSide: armWeapon.side } : undefined);
-  let brainPlayer: BrainPlayer | null = null;
-  /** A ranged mind's own sight to the player (no encounter order). Room levels: 1.4 m at both ends,
-   *  furniture only, exactly as before. Sector levels: 1.4 m over the body's floor to 1.4 m over the
-   *  player's feet (BrainPlayer.y, else the floor under the player), furniture and sector geometry. */
-  const sightA: [number, number, number] = [0, 0, 0], sightB: [number, number, number] = [0, 0, 0];   // scratch: nothing keeps them
-  const rangedSight = (pl: BrainPlayer): boolean => {
-    const sx = state.wander.pos[0], sz = state.wander.pos[2];
-    if (!opts.ground || !opts.sectorSight) {
-      sightA[0] = sx; sightA[1] = 1.4; sightA[2] = sz;
-      sightB[0] = pl.x; sightB[1] = 1.4; sightB[2] = pl.z;
-      return !opts.furniture.some(box => segmentHitsBox(sightA, sightB, box));
-    }
-    // The player's real feet when the caller gave them (BrainPlayer.y), else the floor under them.
-    const feet = pl.y ?? opts.ground.floorAt(pl.x, pl.z);
-    if (!Number.isFinite(feet)) return false;
-    sightA[0] = sx; sightA[1] = state.wander.pos[1] + 1.4; sightA[2] = sz;
-    sightB[0] = pl.x; sightB[1] = feet + 1.4; sightB[2] = pl.z;
-    return !opts.furniture.some(box => segmentHitsBox(sightA, sightB, box)) && !opts.sectorSight(sightA, sightB);
-  };
-  let brainAlerted = false;
-  let ringToken = false;
-  let ringDrift: -1 | 0 | 1 = 0;
+  const decision = createActorDecision(opts, movement.rangedSight, disarmedNow, missingLimbs);
+  const { mind } = decision;
   // One-step opt-in for the upright wound benchmark only. Keep the posed
   // wound ring, but don't feed its synthetic stamps into the collapse meter.
   let stationaryCapture = false;
   let forcedSwing: { phase: number; side: 'L' | 'R'; variant: SwingVariant } | null = null;
   let lastEngaged = false;
   let lastCommitted = false;
-  // Committed avoid side while the direct chase line is blocked (0 = direct,
-  // walking at the goal). Chosen once per blocked episode; see the routing
-  // block inside step().
-  let detourSide: -1 | 0 | 1 = 0;
 
   /** Every hole in the body: the ring's wounds and the ones baked into the wound volume (WoundRing.baked). The sever
    *  rules and the wounded limbs read this; a baked wound has left the ring, not the body. */
@@ -859,30 +665,13 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     }
   }
 
-  /** Let go of every bone group the melt front has passed (melt-bones.ts): out of the body's rows, into opts.onMeltBone. */
-  function releaseMeltBones(m: NonNullable<typeof melt>) {
-    for (const g of m.order) {
-      if (m.released.has(g)) continue;
-      if (progressAt(m.state, hitHeight(m, groupCentroid(m.parts.get(g)!))) <= releaseThreshold(g)) continue;
-      // Shot high, the flesh goes from the top down: the skull, ribs and pelvis are bared first but still stand on
-      // the legs. They hold until the body slumps, so a head shot shows the skull and its eyes before it falls.
-      if (m.hitW > 0.5 && (g === 'skull' || g === 'cage' || g === 'pelvis') && m.state.t < m.slumpAt + 0.12) continue;
-      m.released.add(g);
-      const bones = posed.bonePrims.filter(p => p.op === 'bone' && !p.dead && meltGroupOf(p.bone) === g);
-      if (bones.length === 0) continue;
-      const origin = groupCentroid(bones);
-      opts.onMeltBone?.({ group: g, limb: limbOfGroup(g), origin, bones }, meltBoneSpawnVel(origin, m.rng, m.frame));
-    }
-  }
-
   /** The melt's view upload: the melted body, the wet-red ramp. Settles viewStale like uploadPose. */
   function uploadMelt() {
     if (!melt) return;
     viewStale = false;
     // While it still moves, it melts about where it NOW stands.
     if (melt.state.t < MELT_MOTION_UNTIL) {
-      const at = meltFrameOf(posed.prims, state.floorY);
-      melt.frame = { ...at, floorY: motionFloor ? motionFloor(at.x, at.z) : state.floorY };
+      melt.frame = actorMeltFrame(posed, state.floorY, motionFloor);
     }
     const b = meltBodies(melt, posed, current);
     melt.drawn = b.drawn;
@@ -1003,146 +792,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     }
   }
 
-  function insideFurniture(p: Vec3): boolean {
-    for (const f of opts.furniture) {
-      if (p[0] > f.min[0] - FURNITURE_MARGIN && p[0] < f.max[0] + FURNITURE_MARGIN
-        && p[2] > f.min[2] - FURNITURE_MARGIN && p[2] < f.max[2] + FURNITURE_MARGIN) return true;
-    }
-    return false;
-  }
-
-  // FIXED CORPSE STEPS (owner playtest 2026-11-03, "breakdancing": a corpse
-  // kicking itself upright, worst in bullet time). The ragdoll's limits (bone
-  // lengths, the knee and hip stops, the floor) are position shoves of a fixed
-  // size per STEP, and the floor turns a shove into the floor into a bounce. A
-  // short step makes the same shove a faster speed: at quarter speed the probe
-  // corpses hit 145-465 m/s and threw their legs 4-16 m up (at full speed under
-  // 0.4 m/s, 1.3 m); half speed, which a 120 Hz screen gives every frame, was
-  // already 72-133 m/s. The hit-stop is worse again: stepRig carries a step's
-  // displacement scaled by dt / stepDt (up to 20x), so the first step after a
-  // near-zero one multiplied the shoves into a kick. So once the body is down
-  // it always steps 1/60 s (the rate it was tuned at), banking the frame time
-  // for the next step, and repose() draws it between its last two steps.
-  const CORPSE_STEP = 1 / 60;
-  /** Most one knee or elbow stop pass moves a corpse's foot or hand per step (rig.ts THE CAPPED STOP). Five passes a
-   *  step (stepRig's four, the last word below): at most 5 cm, 3 m/s. 24 probe deaths dying mid-stride: 372 joint
-   *  jumps over 15 cm a step without it, 56 with it (with the hip and ankle caps, collapse.ts, 19), and 42 of 48
-   *  legs left bent instead of 9. */
-  const CORPSE_BEND_STEP_M = 0.01;
-  /** CORPSE_STEP_CAPS: the same for the hip cones and the ankle springs (collapse.ts). Uncapped, a hip cone threw a knee
-   *  25-34 cm in a step (and in a slump fought the planted knee every step), and an ankle pulled a toe 13 cm and the
-   *  bones dragged the foot after it: the still corpse that kicked a leg up to vertical. */
-  const CORPSE_HIP_STEP_M = 0.005, CORPSE_ANKLE_STEP_M = 0.02;
-  /** Most one self-collision pass moves a corpse point (m; collapse.ts THE CORPSE IS SOLID). */
-  const CORPSE_BODY = { ...BODY_COLLIDE, maxStep: 0.015 };
-  /** The pelvis and neck cones (collapse.ts relaxSpineCones), capped like the hip cones so a folded pelvis or neck
-   *  swings back over a few steps instead of snapping. */
-  const CORPSE_CONES = { ...SPINE_CONES, maxStep: 0.02 };
-  /** This frame's bodies round this one (setBodyObstacles). */
-  let nearBodies: readonly BodyObstacle[] = [];
-  /** Where each of the corpse's rig points last was clear of the level's boxes (corpse-contact.ts pushOutOfBoxes):
-   *  the side of a wall a point inside it goes back out on. Empty while the body stands. */
-  let corpseSafe: (Vec3 | undefined)[] = [];
-  // CORPSE SLEEP (owner playtest 2026-11-03: corpses that never stop crawling). A corpse's constraints never quite
-  // agree: the bones, the stops, the hip cones, the ankles and the floor each nudge it a little every step, and a
-  // body lying still drifted 2-7 cm a second at 7 s (the hip cones and the solver's own loop carried it sideways). So
-  // a corpse whose every joint has moved under `speed` for `time` falls asleep: its rig keeps its pose, with no
-  // speed, until something stirs it (a shot, a blast, a sever: the damage revision; or any impulse: a point whose
-  // pos and prev part). 24 probe deaths each way: 21-24 asleep a median 2.7-3.1 s after the blow, at 60 Hz and in full
-  // bullet time; at 0.2 m/s the feet still buzzing kept 2-5 of them awake.
-  //
-  // GOING NOWHERE (owner 2026-11-14: "the ragdoll corpses that never fall asleep"). The speed test alone left 45 of
-  // 180 shotgun deaths awake at 10 s (a quarter, the same on main), all but six of them going nowhere: a toe, a head
-  // or the pelvis lifted a centimetre a step by one pass and dropped again by gravity (0.4-1 m/s, 3 cm of travel), a
-  // leg swung 10 cm to and fro by the ankle springs and the braces against the rig step's bones. So a corpse also
-  // sleeps when every joint has stayed within `stray` (m) of where it was for `time`. The speed test already lets a
-  // joint travel 26 cm in that time; a body that is falling or thrown leaves 12 cm in a sixth of a second. Awake at
-  // 10 s of 180 (90 on open floor, 90 beside a wall), by `stray`: none 45, 4 cm 7, 8 cm 3, 12 cm 2, 16 cm 2; the
-  // last two went round on the floor (collapse.ts THE FLOOR STOPS A CONE: with that, 1). Median asleep 2.6-2.8 s
-  // after the death throughout.
-  const CORPSE_SLEEP = { speed: 0.35, time: 0.75, stray: 0.12 };
-  let corpseAnchor: Vec3[] | null = null, corpseNearT = 0;
-  // THE FALL GOES LIMP (found 2026-11-14 probing sector walls). An authored fall (death-fall.ts) carries its pose
-  // 1.6-2.4 m along the shot whatever is in the way, and holds every joint to it. A wall in the way stops the joints
-  // and the pose goes on: every joint ends flat against the wall's face, the corpse re-anchors to that crushed shape,
-  // and its bones fight the hold for good (shoulders at 12-15 m/s nine seconds after the death, never asleep). So
-  // once a step's contacts (walls, bodies) move one joint more than `joint` or all of them more than `body` (m)
-  // against the pose, the fall lets go (MotionConfig.releaseFall) and the body drops from there as a ragdoll.
-  // A corpse lying with a hand against a wall is moved under a millimetre a step.
-  const FALL_WALLED = { joint: 0.03, body: 0.1 };
-  let fallWalled = false;
-  /** A corpse's wall lines are asked once per this much height (m): corpseContacts SECTOR WALLS. */
-  const CORPSE_WALL_BUCKET_M = 0.1;
-  const NO_CONTACT_SEGS: readonly ContactSeg[] = [];
-  let corpseStillT = 0, corpseSleeping = false, corpseSleepRevision = -1;
-  function corpseContacts(points: RigPoint[], pointR: readonly number[] | undefined): RigPoint[] {
-    const rad = (i: number) => pointR?.[i] ?? CORPSE_POINT_R;
-    const arrived = points;
-    corpseStepN++;
-    const boxes = opts.colliders?.() ?? [];
-    if (boxes.length || ground) {
-      // Only the boxes and wall lines near the body (a level has hundreds).
-      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-      for (const p of points) for (const q of [p.pos, p.prev]) {
-        x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); z0 = Math.min(z0, q[2]);
-        x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); z1 = Math.max(z1, q[2]);
-      }
-      const m = 0.3;
-      const near = boxes.filter(b => b.max[0] > x0 - m && b.min[0] < x1 + m && b.max[1] > y0 - m && b.min[1] < y1 + m
-        && b.max[2] > z0 - m && b.min[2] < z1 + m);
-      // SECTOR WALLS: the lines that block at each point's own height (a line is a wall to a point below the floor
-      // behind it and open to one above it: an arm over a ledge hangs down its face, a body thrown onto a ledge
-      // lands on it), asked once per CORPSE_WALL_BUCKET_M of height for the whole body.
-      const segsAt = new Map<number, readonly ContactSeg[]>();
-      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, reach = Math.hypot(x1 - x0, z1 - z0) / 2 + m;
-      const segsFor = (i: number): readonly ContactSeg[] => {
-        if (!ground) return NO_CONTACT_SEGS;
-        const k = Math.floor((points[i]!.pos[1] - rad(i)) / CORPSE_WALL_BUCKET_M);
-        let segs = segsAt.get(k);
-        if (!segs) segsAt.set(k, segs = ground.blockingNear(cx, cz, reach, k * CORPSE_WALL_BUCKET_M));
-        return segs;
-      };
-      const clear = (q: Vec3, i: number) => clearOfBoxes(q, rad(i), near) && clearOfSegs(q, rad(i), segsFor(i));
-      if (near.length || ground) {
-        // The corpse's first step: each point's clear place is where it was. One with none (the body died with it
-        // in a wall) takes the root, at the point's height: the root only ever stands where a body can.
-        points.forEach((p, i) => { if (!corpseSafe[i] && clear(p.prev, i)) corpseSafe[i] = p.prev; });
-        const root = state.wander.pos;
-        const safe = (i: number): Vec3 => corpseSafe[i] ?? [root[0], points[i]!.pos[1], root[2]];
-        if (near.length) points = pushOutOfBoxes(points, near, rad, undefined, safe);
-        if (ground) points = pushOutOfSegs(points, segsFor, rad, undefined, safe);
-        points.forEach((p, i) => { if (clear(p.pos, i)) corpseSafe[i] = p.pos; });
-      } else points.forEach((p, i) => { corpseSafe[i] = p.pos; });
-    }
-    if (nearBodies.length) points = pushOutOfBodies(points, nearBodies, opts.id, rad, undefined, undefined, undefined, noteBodyHit);
-    if (points !== arrived && !fallWalled && state.fallKind) {
-      let most = 0, sum = 0;
-      for (let i = 0; i < points.length; i++) {
-        const a = arrived[i]!.pos, b = points[i]!.pos, d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-        most = Math.max(most, d); sum += d;
-      }
-      if (most > FALL_WALLED.joint || sum > FALL_WALLED.body) fallWalled = true;
-    }
-    return points;
-  }
-  /** The standing bodies this corpse struck (BODY_KNOCK), by actor id: the fastest blow each. A blow counts only on
-   *  ARRIVAL: an authored fall's pose pulls its joints at a body in the way 17 cm a step for as long as it stands
-   *  there (10 m/s "into" it, every step, with the corpse not moving at all), so a body this corpse was already
-   *  pressing within `BODY_KNOCK.arrival` is not struck again. */
-  const bodyHits = new Map<number, { dir: Vec3; speed: number }>();
-  const bodyPressT = new Map<number, number>(), bodyArrivedN = new Map<number, number>();
-  let corpseStepN = 0;
-  const noteBodyHit: BodyHit = (o, n, into) => {
-    if (o.kind !== 'upright') return;
-    const speed = into / CORPSE_STEP;
-    if (speed < BODY_KNOCK.minSpeed) return;
-    const last = bodyPressT.get(o.id);
-    bodyPressT.set(o.id, corpseStepN);
-    if (last === undefined || (corpseStepN - last) * CORPSE_STEP >= BODY_KNOCK.arrival) bodyArrivedN.set(o.id, corpseStepN);
-    // Only the step it arrived in strikes (the fastest joint of that step).
-    if (bodyArrivedN.get(o.id) !== corpseStepN) return;
-    if (speed > (bodyHits.get(o.id)?.speed ?? 0)) bodyHits.set(o.id, { dir: [-n[0], 0, -n[2]], speed });
-  };
+  const corpse = createCorpsePhysics(opts, joints);
+  const rig = createActorRig(opts, joints, bound, corpse, flesh);
   let bodyKnockCool = 0;
   function bodyKnock(dir: Vec3, speed: number): boolean {
     const l = Math.hypot(dir[0], dir[2]);
@@ -1162,48 +813,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     knockDir = dirWorld;
     return true;
   }
-  function corpseAsleep(): boolean {
-    if (!corpseSleeping) return false;
-    const stirred = damageRevision !== corpseSleepRevision || bound.rig.points.some(p =>
-      p.pos[0] !== p.prev[0] || p.pos[1] !== p.prev[1] || p.pos[2] !== p.prev[2]);
-    if (stirred) { corpseSleeping = false; corpseStillT = 0; corpseAnchor = null; corpseNearT = 0; }
-    return corpseSleeping;
-  }
-  /** After a corpse step: counts the time every joint has stayed slow, and puts the body to sleep once it is enough. */
-  function noteCorpseMotion(before: readonly RigPoint[], dt: number): void {
-    const now = bound.rig.points;
-    let most = 0;
-    for (let i = 0; i < now.length; i++) {
-      const a = now[i]!.pos, b = before[i]?.pos ?? a;
-      most = Math.max(most, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
-    }
-    corpseStillT = most <= CORPSE_SLEEP.speed * dt ? corpseStillT + dt : 0;
-    // GOING NOWHERE: every joint within `stray` of where it was when the clock started.
-    let strayed = !corpseAnchor || corpseAnchor.length !== now.length;
-    for (let i = 0; !strayed && i < now.length; i++) {
-      const a = now[i]!.pos, b = corpseAnchor![i]!;
-      strayed = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > CORPSE_SLEEP.stray;
-    }
-    if (strayed) { corpseAnchor = now.map(p => p.pos); corpseNearT = 0; } else corpseNearT += dt;
-    if (corpseStillT < CORPSE_SLEEP.time && corpseNearT < CORPSE_SLEEP.time) return;
-    corpseSleeping = true;
-    corpseSleepRevision = damageRevision;
-    bound = { ...bound, rig: { ...bound.rig, points: now.map(p => ({ ...p, prev: p.pos })) } };
-  }
-  let corpseBank = 0;
-  /** The corpse's points one fixed step back, and how far on toward the latest the drawn pose sits. */
-  let corpseBefore: readonly RigPoint[] | null = null;
-  let corpseBlend = 1;
-  function corpseDrawn(): BoundRig {
-    const before = corpseBefore, now = bound.rig.points;
-    if (!before || corpseBlend >= 1 || before.length !== now.length) return bound;
-    const t = corpseBlend;
-    const points = now.map((p, i) => {
-      const b = before[i]!.pos;
-      return { ...p, pos: [b[0] + (p.pos[0] - b[0]) * t, b[1] + (p.pos[1] - b[1]) * t, b[2] + (p.pos[2] - b[2]) * t] as Vec3 };
-    });
-    return { ...bound, rig: { ...bound.rig, points } };
-  }
   /** The body's forward, level: the way the left knee bends (the knee hinge's pole reversed, rig.ts livePole), so
    *  it follows the body as it stands now. Null on a body without a hinged knee. */
   function kneeForward(): Vec3 | null {
@@ -1215,20 +824,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     const s = -(bend.axisSign ?? 1);
     const l = Math.hypot(back[0], back[2]);
     return l < 1e-6 ? null : [back[0] * s / l, 0, back[2] * s / l];
-  }
-  function subSteps(dt: number): number[] {
-    if (!(lastFrame?.collapsed ?? false)) {
-      corpseBank = 0;
-      corpseBefore = null;
-      corpseBlend = 1;
-      if (corpseSafe.length) corpseSafe = [];
-      fallWalled = false;
-      return planSubSteps(dt);
-    }
-    corpseBank = Math.min(corpseBank + Math.max(0, dt), SUBSTEP_TUNING.maxCatchup);
-    const n = Math.floor(corpseBank / CORPSE_STEP + 1e-9);
-    corpseBank = Math.max(0, corpseBank - n * CORPSE_STEP);
-    return Array.from({ length: n }, () => CORPSE_STEP);
   }
 
   let bakePaused = false;
@@ -1266,11 +861,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     const pinRoot = stationaryCapture;
     stationaryCapture = false;
     if (pinRoot) pendingWounds.length = 0;
-    const steps = subSteps(dt);
-    // The drawn corpse sits the banked share of a step past the one before the latest (corpseDrawn).
-    if (lastFrame?.collapsed) corpseBlend = corpseBank / CORPSE_STEP;
+    const steps = corpse.subSteps(dt, !!lastFrame?.collapsed);
     for (const sdt of steps) {
-      if (lastFrame?.collapsed) corpseBefore = bound.rig.points;
+      if (lastFrame?.collapsed) corpse.rememberPose(bound);
       // Heavy-hit choreography (see the state block): knock the ROOT before
       // the motion step so this sub-step's targets ride the moved root.
       // Bounds-clamped like stepWander's own integration, so a knock cannot
@@ -1314,129 +907,23 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         // profiles keep CALM exactly (the zombie no-op contract).
         : opts.profile?.melee ? { ...CALM, dt: sdt, missing: missingLimbs() } : { ...CALM, dt: sdt };
       firstSub = false;
-      // Decide before locomotion integrates, so the target this sub-step walks
-      // toward is this sub-step's target.
-      let think = mind.step({
-        dt: sdt,
-        self: {
-          x: state.wander.pos[0], z: state.wander.pos[2],
-          yaw: bodyYaw, room: actorRoom(),
-        },
-        player: encounterOrder ? encounterOrder.player : brainPlayer,
-        alerted: encounterOrder ? encounterOrder.visible : brainAlerted,
-        ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
-        hasToken: ringToken,
-        drift: ringDrift,
-        ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
-        roll: swingRng(),
-        rollDrift: swingRng(),
-        missing: missingLimbs(),
-        ...(!mind.meleeCapable && !encounterOrder ? {
-          bounds: opts.bounds,
-          lineOfSight: brainPlayer !== null && rangedSight(brainPlayer),
-          canMoveTo: (target: Vec3) => clearCombatMove(state.wander.pos, target, opts.furniture),
-        } : {}),
-      });
-      // A DOOMED BODY KEEPS NO AGENDA. It is already dead for gameplay — the
-      // blast resolved that on impact — it just has not finished coming apart,
-      // so it must not keep chasing, swinging or shooting during the window.
-      // The mind still ran (its own debug/timing stays coherent); its verdict is
-      // overridden here, which keeps this to ONE place rather than teaching the
-      // brain a new "rupturing" state.
-      if (doomed && !melt) {
-        think = {
-          ...think, target: null, halt: true,
-          attack: null, fire: false, weaponUp: false, contact: false, advance: null,
-        };
-      } else if (melt) {
-        // A MELTING BODY WALKS INTO ITS MELT (owner, 2026-11-14: halted, it read as paused for a second before
-        // anything happened). It keeps going where it was going, slower and slower (the cruise scale below), and
-        // only loses its verbs: no swing, no shot, no contact.
-        think = { ...think, attack: null, fire: false, weaponUp: false, contact: false };
-        if (melt.state.t >= MELT_MOTION_UNTIL) think = { ...think, target: null, halt: true, advance: null };
-      }
-      if (encounterOrder) {
-        if (encounterOrder.moveTarget) think={...think,target:encounterOrder.moveTarget,halt:think.committed && think.halt,
-          faceHeading:encounterOrder.visible?think.faceHeading:null,fire:false,weaponUp:false};
-        if (encounterOrder.halt || mind.debug().holdSecs > 0) think={...think,target:null,halt:true,fire:false};
-        if (!encounterOrder.visible) think={...think,attack:null,fire:false,weaponUp:false};
-        // Firing LANES are the soldiers' (encounter-director grants them only to kind 'soldier'); a zombie-kind mind
-        // that fires (the gibbet's squirt, enemy-mind.ts makeGibbetMind) is gated by sight above, not by a lane.
-        if (!encounterOrder.fireAllowed && mind.kind === 'soldier') think={...think,fire:false};
-        if (think.target) {
-          const routed=routeGoal(think.target,sdt);
-          think={...think,target:routed,halt:think.halt || routed===null};
+      let think = decision.decide(state, bodyYaw, sdt, doomed, melt);
+      // Fire overrides both the mind and the encounter order. A soldier's fatal
+      // signal routes the resulting collapse through its authored death fall.
+      if (burn.active || burn.died) {
+        const result = burn.step(state, think, sdt, decision.reactionPlayer, bodyYaw, doomed);
+        state = result.state;
+        think = result.think;
+        if (burn.died) {
+          if (soldierDamage && result.justDied) soldierFatal = true;
+          signals.forcedCollapse = true;
         }
       }
-      // A BURNING BODY PANICS. This is an OVERRIDE of the mind's (and the
-      // encounter director's) verdict, the same pattern as `doomed`, so
-      // neither brain grows a burn state. It runs AFTER the encounter block on
-      // purpose: the director emits `halt: true` for an idle actor and a
-      // moveTarget in combat, either of which would erase the flee / chase
-      // target on nearly every frame if the override ran first.
-      burnFlail = null;
-      // Shot dead (or downed) mid-panic: the panic ends there and the clock never gives the corpse a second death.
-      if (burnPanic && !burnDied && downOtherwise()) {
-        burnPanic = null;
-        burnStuckT = 0;
-        burnPhaseNow = 'none';
-      }
-      if (burnPanic && !doomed && !burnDied) {
-        // The encounter director (not setBrainInput) feeds the game's minds,
-        // so read the player from the order when present and remember the
-        // last seen point for when sight is lost.
-        const playerNow = encounterOrder?.player ?? brainPlayer;
-        // BrainPlayer has no height: the flee point is ground-plane, on this body's floor.
-        if (playerNow) lastPlayerPos = [playerNow.x, state.floorY, playerNow.z];
-        const blocked = burnStuckT > BURN_STUCK_SEC;
-        if (blocked) burnStuckT = 0;
-        const bp = stepBurnPanic(burnPanic, {
-          self: state.wander.pos, player: lastPlayerPos, forward: burnForward(),
-          // Blocked: the turn probes for a direction this body can walk (inside its bounds, clear of
-          // furniture, and a step the level's navigation allows).
-          ...(blocked ? { blocked, clear: burnClear } : {}),
-        }, sdt);
-        if (bp.phase === 'done') {
-          burnPanic = null;
-          burnCruiseScale = 1;
-          if (bp.die) {
-            burnDied = true;
-            burnPhaseNow = 'dead';
-            // A soldier reaches the authored fall through his own path: cfg.deathFall()
-            // is asked when the collapse is fatal (motion.ts excludes him from authoredDeath).
-            if (soldierDamage) soldierFatal = true;
-          } else {
-            burnPhaseNow = 'resumed';
-          }
-        } else {
-          burnPhaseNow = bp.phase;
-          // Blocked and turned: a panicking body WHIPS round to the new heading. At its ordinary turn
-          // rate a shambler spends a second and a half walking into the wall while it comes about.
-          if (blocked && bp.target) {
-            const hx = bp.target[0] - state.wander.pos[0], hz = bp.target[2] - state.wander.pos[2];
-            if (Math.hypot(hx, hz) > 1e-6) state = { ...state, wander: { ...state.wander, heading: Math.atan2(hx, hz) } };
-          }
-          think = { ...think, target: bp.target, halt: false, fire: false, weaponUp: false, attack: null, faceHeading: null };
-          burnCruiseScale = bp.cruiseScale;
-          const amp = bp.flail * burnTier.flail;
-          if (amp > 0) burnFlail = { t: burnPanic.t, seed: burnSeed, amp, fold: bp.fold };
-        }
-      } else {
-        burnCruiseScale = 1;
-      }
-      // Burned to death: no agenda, and the collapse is forced every frame until it is down.
-      if (burnDied) {
-        think = { ...think, target: null, halt: true, attack: null, fire: false, contact: false };
-        signals.forcedCollapse = true;
-      }
-      // The burn override's speed multiplier rides the same signals object
-      // stepMotion consumes; 1 (absent-equivalent) when not burning.
-      signals.cruiseScale = burnCruiseScale
+      signals.cruiseScale = burn.cruiseScale
         // Melting: from full speed down to a quarter by the time its legs go.
         * (melt ? 1 - 0.75 * Math.min(1, melt.state.t / MELT_MOTION_UNTIL) : 1)
         // The warbull's charge runs at its own speed (MindOutput.runSpeed).
         * (think.runSpeed !== undefined && opts.profile ? think.runSpeed / opts.profile.cruise : 1);
-      brainAlerted = false;   // one-shot: the first sub-step consumes it
       lastEngaged = think.engaged;
       lastCommitted = think.committed;
       // Facing and travel are independent for a ranged actor. The motion
@@ -1466,7 +953,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       }
       // A burning soldier must never fire, whatever the mind or the injury
       // path computed above (the panic override is the last word).
-      if ((burnPanic && !doomed) || burnDied) signals.fire = false;
+      if ((burn.active && !doomed) || burn.died) signals.fire = false;
       if (softKilled) {
         // A STAGGER stays up for dyingT, reeling, and may clench the trigger:
         // one round every 70 ms, sprayed high (see the onFire site).
@@ -1486,74 +973,10 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       if (forceCollapseNext) { signals.forcedCollapse = true; forceCollapseFed = true; }
       // A dying soft target keeps no agenda (the same override as `doomed`).
       if (softKilled) think = { ...think, target: null, halt: true, attack: null, fire: false, contact: false };
-      // FLOATERS (floater-move.ts): the float altitude follows the state (cruise idle, down to the player
-      // chasing); idle, the body wanders Doom's chase-dir legs instead of holding still.
-      if (floater) {
-        floaterDown ||= doomed || softKilled || burnDied || (lastFrame?.collapsed ?? false);
-        if (!floaterDown) {
-          const pl = encounterOrder ? encounterOrder.player : brainPlayer;
-          const seen = pl !== null && (encounterOrder ? encounterOrder.visible : rangedSight(pl));
-          const feetY = pl ? pl.y ?? ground!.floorAt(pl.x, pl.z) : NaN;
-          floater.step(sdt, { pos: state.wander.pos, seen, player: pl ? { x: pl.x, z: pl.z, feetY } : null });
-          if (floater.mode === 'idle' && !burnPanic) {
-            const leg = floater.legTarget(state.wander.pos, sdt);
-            think = { ...think, target: leg, halt: leg === null };
-            if (leg) state = { ...state, wander: { ...state.wander, target: leg, idle: 0 } };
-          }
-        }
-      }
-      if (think.halt && (soldierDamage || !mind.meleeCapable)) {
-        state = { ...state, wander: { ...state.wander, target: null, speed: 0, idle: 0 } };
-      }
-      if (think.target) {
-        // CHASE ROUTING. The furniture rejection's escape hatch (drop the
-        // target, stepWander picks another) cannot work for a chaser: the
-        // brain re-aims every sub-step, so a body whose straight line to him
-        // crossed a crate was rejected, restored and re-aimed into the crate
-        // forever. Wired here because this is where the furniture AABBs
-        // live; brain.ts stays pure geometry: when the straight line to the
-        // goal is blocked, aim at the goal pushed to one COMMITTED side
-        // (pickAvoidSide) so the body arcs around the blocker; the furniture
-        // rejection's min-axis push-out lets it SLIDE along the face instead
-        // of pressing it. The side is re-picked only per blocked episode —
-        // re-picking every sub-step would jitter in place.
-        // The brain now emits the point it actually wants walked to — the
-        // player for pursue/engage, a ring point for encircle — so the
-        // router must NOT substitute the player, or an encircling body would
-        // be routed straight into the melee it is waiting outside of.
-        const goal: Vec3 = think.target;
-        if (!opts.navigation && mind.meleeCapable && firstBlockingBox(state.wander.pos, goal, opts.furniture)) {
-          if (detourSide === 0) {
-            detourSide = pickAvoidSide(state.wander.pos, goal, opts.furniture);
-          }
-        } else {
-          detourSide = 0;
-        }
-        // idle 0 as well: a chaser must never take a wander pause mid-pursuit.
-        const target = detourSide === 0
-          ? goal
-          : avoidPoint(state.wander.pos, goal, detourSide);
-        state = {
-          ...state,
-          wander: { ...state.wander, target, idle: 0 },
-        };
-      } else {
-        detourSide = 0;
-      }
-      // The sword LUNGE (enemy-mind.ts makeSwordMind): the brain halts
-      // locomotion during a swing, so the surge is applied to the root here,
-      // and only where the level allows it (the same combat-move check fed
-      // into MindInput.canMoveTo above).
-      if (think.advance) {
-        const p = state.wander.pos;
-        const next: Vec3 = [p[0] + think.advance[0], p[1], p[2] + think.advance[2]];
-        // Sector levels: the surge must also be a walk the sector ground allows, so a lunge never
-        // carries the body up a ledge or through a wall line.
-        if (clearCombatMove(p, next, opts.furniture)
-          && (!opts.ground || !opts.navigation || opts.navigation.canTravel(p, next))) {
-          state = { ...state, wander: { ...state.wander, pos: next } };
-        }
-      }
+      ({ state, think } = movement.steer(state, think, sdt, {
+        player: decision.player, visible: decision.visible, meleeCapable: mind.meleeCapable,
+        down: doomed || softKilled || burn.died || !!lastFrame?.collapsed, panicking: burn.active,
+      }));
       const beforeMove = state.wander.pos;
       lastAttack = think.attack?.variant ?? null;
       const stepR = stepMotion(
@@ -1562,11 +985,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
           enabled: true,
           wander: !think.halt,
           ...(think.faceHeading !== null ? { faceHeading: think.faceHeading } : {}),
-          ...(DEATH_FALL.on && !softTarget && (!physicsDeath || burnFell()) ? { deathFall } : {}),
+          ...(DEATH_FALL.on && !softTarget && (!physicsDeath || burn.fell) ? { deathFall } : {}),
           // A physics-death body (the zombie) burned to death plays its burn fall, not the ragdoll.
-          ...(burnFell() && !softTarget ? { authoredDeath: true } : {}),
-          ...(burnFlail ? { burnFlail } : {}),
-          ...(fallWalled ? { releaseFall: true } : {}),
+          ...(burn.fell && !softTarget ? { authoredDeath: true } : {}),
+          ...(burn.flail ? { burnFlail: burn.flail } : {}),
+          ...(corpse.releaseFall ? { releaseFall: true } : {}),
           // Profile, spread rather than `profile: opts.profile`: the same
           // bit-identity contract as the attack line below — motion.ts's
           // zombie path is pinned on the key being ABSENT, not undefined.
@@ -1598,7 +1021,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
               : {}),
         },
         signals,
-        bound.rig.points, encounterOrder && encounterOrder.mode !== 'idle' && opts.navigation ? opts.navigation.bounds : opts.bounds, rng,
+        bound.rig.points, decision.bounds, rng,
       );
       state = stepR.state;
       lastFrame = stepR.frame;
@@ -1607,70 +1030,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         meleeContacts++;
         opts.onMeleeContact?.({ actorId: opts.id, variant: think.attack.variant });
       }
-      // Collision resolves after motion authored world-space targets. Keep
-      // this frame's rig, held prop and future fall anchor with the root.
-      // Footwork rebases its world contacts from wander on the next step.
-      // Undoing a move onto a step also undoes its rise (dy): the feet go back to the floor they
-      // came from. dy is 0 on room levels (y is 0 throughout), and branched so -0 stays -0.
-      // A FALLING body (sector levels: falling, or this step dropped its feet) reverts x/z only: it
-      // keeps its new height, clamped up to the floor under the reverted spot when it can step onto
-      // it (a body that never left the ledge goes back onto it, and stops falling). Otherwise a body pushing toward a lip
-      // navigation refuses would hover, its drop undone every frame.
-      const correctFrame = (to: Vec3) => {
-        let pos = to;
-        if (motionFloor && !floating() && ((state.floorVel ?? 0) < 0 || state.wander.pos[1] < to[1])) {
-          const feet = state.wander.pos[1];
-          // The floor there as motion's fall reads it: the disc floor, unless that is a lip it
-          // cannot step onto, then the floor under the centre.
-          let floor = motionFloor(to[0], to[2]);
-          if (!(floor <= feet + SECTOR_STEP_M)) floor = ground!.floorAt(to[0], to[2]);
-          const y = Number.isFinite(floor) && floor > feet && floor <= feet + SECTOR_STEP_M ? floor : feet;
-          pos = [to[0], y, to[2]];
-          if (y !== state.wander.pos[1]) state = { ...state, floorVel: 0 };
-        }
-        const dx = pos[0] - state.wander.pos[0], dz = pos[2] - state.wander.pos[2];
-        const dy = pos[1] - state.wander.pos[1];
-        const translate = (p: Vec3): Vec3 => [p[0] + dx, dy === 0 ? p[1] : p[1] + dy, p[2] + dz];
-        f.rootShift = translate(f.rootShift);
-        f.restPose = f.restPose.map(translate);
-        if (f.gun) f.gun = { ...f.gun, root: translate(f.gun.root) };
-        if (dy !== 0) f.floorY += dy;
-        state = { ...state, lastShift: translate(state.lastShift),
-          wander: { ...state.wander, pos }, ...(dy !== 0 ? { floorY: state.floorY + dy } : {}) };
-      };
-      if (floating()) {
-        // Doom's P_TryMove for MF_FLOAT: refused where the body does not fit; it floats toward the fit
-        // (floater.tryMove sets that target) and goes on, so the chase keeps its target.
-        if (!floater!.tryMove(beforeMove, state.wander.pos)) correctFrame([beforeMove[0], state.wander.pos[1], beforeMove[2]]);
-      } else if (opts.navigation && !opts.navigation.canTravel(beforeMove,state.wander.pos)) {
-        correctFrame(beforeMove);
-        state={...state,wander:{...state.wander,speed:0,target:null}};
-      }
-      // Furniture rejection. A step that lands inside a fattened box is
-      // pushed back out along its shallowest axis (pushOutOfFurniture), so
-      // the tangential component of the step survives and a body pressing a
-      // face SLIDES along it — the chase router's committed-side arc needs
-      // that slide to get round a corner; a full restore would cancel it and
-      // the body would press the same spot forever. A plain wanderer (no
-      // brain target) additionally drops its target and pauses: the next leg
-      // starts somewhere else, the designed unstick.
-      if (!pinRoot && insideFurniture(state.wander.pos)) {
-        correctFrame(pushOutOfFurniture(state.wander.pos, opts.furniture));
-        let w = state.wander;
-        if (!think.target) {
-          w = { ...w, target: null, idle: 0.2 };
-        }
-        state = { ...state, wander: w };
-      }
-      // A panicking burner that is not getting anywhere (it fled into a wall; measured AFTER the
-      // furniture and navigation corrections) is told so, and turns (burn-behaviour.ts `blocked`).
-      // The first 0.3 s is its turn-and-accelerate, not a wall.
-      if (burnPanic && burnPanic.t > 0.3) {
-        const moved = Math.hypot(state.wander.pos[0] - beforeMove[0], state.wander.pos[2] - beforeMove[2]);
-        burnStuckT = moved < BURN_STUCK_MPS * sdt ? burnStuckT + sdt : 0;
-      } else {
-        burnStuckT = 0;
-      }
+      state = movement.correct(state, f, beforeMove, pinRoot, think);
+      burn.noteMovement(beforeMove, state, sdt);
       bodyYaw = f.bodyYaw;
       view.setRootShift(f.rootShift[0], f.rootShift[2], f.bodyYaw, sdt);
       // LIFE-STATE PRIMS: the first collapsed sub-step swaps the body to its
@@ -1694,7 +1055,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       if (blownAway) blownT += sdt;
       // A hard target's death off a heavy volley: thrown along it, over onto his back (blow-away.ts).
       // A burn death is an authored fall, never this (deathFall above marks it rolled; the guard holds whatever order).
-      if (f.collapsed && !blowAwayRolled && !burnFell()) {
+      if (f.collapsed && !blowAwayRolled && !burn.fell) {
         blowAwayRolled = true;
         // The free-ragdoll throw, for a body on the physics death (death-fall.ts plays 'blown' for the rest).
         const t = (!DEATH_FALL.on || physicsDeath) && !deathPlan && !soldierDamage && volleyAge < KILL_VOLLEY_SEC ? planBlowAway(volley, blowRng) : null;
@@ -1718,177 +1079,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
           }
         }
       }
-      // A sleeping corpse (CORPSE SLEEP) steps as usual below and keeps the pose it had.
-      if (!f.collapsed) { corpseSleeping = false; corpseStillT = 0; corpseAnchor = null; corpseNearT = 0; }
-      const rigBefore = bound.rig, restingRig = f.collapsed && corpseAsleep() ? rigBefore : null;
-      let points = stepRig(
-        { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, posePins: f.posePins,
-          bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed,
-          ...(f.restRelease ? { restScale: releasedRestScale(bound.rig, f.restRelease) } : {}),
-          // The arm guards sit where an UPRIGHT torso would be: a corpse with self-collision drops them (collapse.ts THE CORPSE IS SOLID).
-          torsoGuards: wantsTorsoGuards(opts.profile) && !(f.collapsed && f.corpseBody) ? bound.rig.torsoGuards : undefined }, sdt,
-        {
-          gravity: f.gravity,
-          damping: blownAway && blownT < BLOW_AIR_SEC ? BLOW_AIR_DAMPING : 0.06,
-          iterations: 4,
-          // A soft kill goes limp AT ONCE: the collapse's 0.35 s rest-pull
-          // ramp dragged the thrown body back upright and ate the throw.
-          restStiffness: STANDING_RIG.restStiffness * ((softKilled || blownAway || slumping) && f.collapsed ? 0 : f.restPull),
-        },
-      ).points;
-      if (f.ropes.length) points = relaxRopeConstraints(points, f.ropes);
-      // SECTOR LEVELS (plan 3b): a corpse meets the floor under each point (an arm over a ledge hangs
-      // down it). The rise is judged PER POINT, against where that point was: a floor more than
-      // FALL_DROP_M above it is a wall, not a floor, and the point keeps the floor it had (the one
-      // under its previous position, else the body's plane, else its own height). Independent of the
-      // root, so points lying on a ledge stay on it when the root goes over the lip. The contact
-      // plane sits the body's pad (f.floorY - state.floorY) above each floor. Room levels (no
-      // ground): undefined, the one-plane calls.
-      const pad = f.floorY - state.floorY;
-      const pointFloor = ground && f.collapsed ? (x: number, z: number, from: Vec3): number => {
-        const reach = from[1] + FALL_DROP_M;
-        const here = ground.floorAt(x, z) + pad;
-        if (Number.isFinite(here) && here <= reach) return here;
-        const was = ground.floorAt(from[0], from[2]) + pad;
-        if (Number.isFinite(was) && was <= reach) return was;
-        return f.floorY <= reach ? f.floorY : from[1];
-      } : undefined;
-
-      // The foot turns with the shin (collapse.ts THE FOOT TURNS WITH THE SHIN): straight after the rig step.
-      if (f.collapsed && f.hipCones.length) {
-        const lift = corpseLift(f);
-        points = carryFeet(rigBefore.points, points, f.hipCones,
-          (i, p) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : f.floorY) + (lift?.[i] ?? 0),
-          FOOT_CARRY);
-      }
-      // Corpse integrity (collapse.ts braces): the trunk and head keep their shape.
-      if (f.braces.length) points = [...relaxBraces(points, f.braces, f.integrity)];
-      // The corpse is solid: limbs out of the trunk and out of each other (collapse.ts relaxBodyCollisions). Before the
-      // hip cones, so a joint limit has the last word over a contact.
-      // The pelvis and neck keep a human range (collapse.ts relaxSpineCones), before the contacts that lean on them.
-      // The floor a point rests at: a spine cone stops there (collapse.ts THE FLOOR STOPS A CONE).
-      const restLift = f.collapsed ? corpseLift(f) : undefined;
-      const restFloor = (i: number, p: RigPoint) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : f.floorY) + (restLift?.[i] ?? 0);
-      if (f.collapsed) points = relaxBodyCollisions(relaxSpineCones(points, f.corpseBody, CORPSE_CONES, restFloor), f.corpseBody, CORPSE_BODY);
-      if (f.hipCones.length) points = [...relaxHipCones(points, f.hipCones, undefined, { ...HIP_LIMITS, maxStep: CORPSE_HIP_STEP_M })];
-      // THE FIST CLOSES ON THE GRIP (profile.prop.fistOnGrip, the bride). The
-      // game rig never pins tips (only the lab's stepActorMotion does), so the
-      // hand tip reached its grip-line target only through the soft rest pull:
-      // measured 3.1 cm fist-to-grip at the guard and up to 4.8 cm mid-swing.
-      // Point JUST that tip along its motion target, as actor.ts does. Every
-      // other tip (and every other character) keeps the unpinned verlet.
-      if (fistTips && f.gun && !f.collapsed && !propReleaseRequested) {
-        points = pinTips(points, fistTips.tips, f.bodyYaw, f.restPose, fistTips.only);
-      }
-
-      if (f.collapsed) {
-        const lift = corpseLift(f), floorY = f.floorY;
-        // The ankle springs just before the floor, which has the last word (collapse.ts relaxAnkles), capped per step (CORPSE_STEP_CAPS).
-        points = relaxAnkles(points, f.hipCones, (i, p) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : floorY) + (lift?.[i] ?? 0),
-          { ...ANKLE_LIMITS, maxStep: CORPSE_ANKLE_STEP_M });
-        points = applyFloorContact(points, f.floorY, undefined, undefined, pointFloor, lift);
-        // One more brace pass after the floor moved points, then the floor again
-        // so the last word keeps the corpse out of the ground.
-        if (f.braces.length) points = applyFloorContact(relaxHipCones(relaxBodyCollisions(relaxSpineCones(relaxBraces(points, f.braces, f.integrity, 1), f.corpseBody, CORPSE_CONES, restFloor), f.corpseBody, { ...CORPSE_BODY, iterations: 1 }), f.hipCones, 1, { ...HIP_LIMITS, maxStep: CORPSE_HIP_STEP_M }), f.floorY, undefined, undefined, pointFloor, lift);
-        // A CORPSE MEETS THE WORLD (corpse-contact.ts): the walls and the bodies round it, last, so a thrown body
-        // stops at a wall even where its bones would pull it on through.
-        points = corpseContacts(points, f.corpseBody?.pointR);
-      }
-      // A BREATHING body (MotionProfile.joystick.swell, the cerebrax): the `swell` morph weight from the gait clock.
-      // actor.ts does the same for the lab; the game had none, so its brain never pulsed. Stops on the corpse.
-      const joy = opts.profile?.joystick;
-      const swellMorphs = joy?.swell && !f.collapsed ? {
-        swell: joystickSwell(state.gait.time, null, joy),
-      } : undefined;
-      bound = {
-        ...bound,
-        // stepDt: the step just taken (rig.ts TIME-CORRECTED VERLET) — the next step and impulseAt read it.
-        rig: constrainRigBends({ ...bound.rig, points, stepDt: sdt, bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed, headFollowsRig: soldierDamage && f.collapsed, headFollow: f.headFollow, restPose: f.restPose, bodyYaw: f.bodyYaw, jawGape: f.jawGape,
-          ...(swellMorphs ? { morphs: { ...bound.rig.morphs, ...swellMorphs } } : {}) },
-          f.collapsed ? f.floorY : undefined, pointFloor),
-      };
-      // THE FLESH JIGGLE's clock, and its whole-mass shove laid on the skull bone's points (pinned to the rigid frame,
-      // MotionProfile.rigidFrame), so the kit on the flesh (eyes, teeth, tendrils) moves with the brain it sits on.
-      // The prims themselves quiver in repose(). A corpse lets go of it.
-      if (fleshSpec && fleshKicks.length) {
-        if (f.collapsed) fleshKicks.length = 0;
-        else {
-          ageJiggle(fleshKicks, sdt, fleshSpec);
-          if (skullEnds && fleshKicks.length) {
-            const b = jiggleBulk(fleshKicks, fleshSpec);
-            const pts = bound.rig.points.slice();
-            for (const i of skullEnds) {
-              const q = pts[i];
-              if (q) pts[i] = { ...q, pos: [q.pos[0] + b[0], q.pos[1] + b[1], q.pos[2] + b[2]], prev: [q.prev[0] + b[0], q.prev[1] + b[1], q.prev[2] + b[2]] };
-            }
-            bound = { ...bound, rig: { ...bound.rig, points: pts } };
-          }
-        }
-      }
-      // A slumping corpse's feet plant for the next step (collapse.ts plantFeet); all let go when the body is up.
-      {
-        const lift = corpseLift(f), floorY = f.floorY;
-        const feet = slumping && f.footPlants.length
-          ? plantFeet(bound.rig.points, f.footPlants, (i, p) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : floorY) + (lift?.[i] ?? 0), sdt, SLUMP_PLANT, true)
-          : releaseFeet(bound.rig.points, joints.footPlants);
-        if (feet !== bound.rig.points) bound = { ...bound, rig: { ...bound.rig, points: feet } };
-        // The floor grips what rests on it (collapse.ts THE FLOOR GRIPS): last, over the whole step's move.
-        if (f.collapsed && !restingRig) {
-          const gripped = floorGrip(rigBefore.points, bound.rig.points,
-            (i, p) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : floorY) + (lift?.[i] ?? 0));
-          if (gripped !== bound.rig.points) bound = { ...bound, rig: { ...bound.rig, points: gripped } };
-        }
-      }
-      if (restingRig) bound = { ...bound, rig: restingRig };
-      else if (f.collapsed) noteCorpseMotion(rigBefore.points, sdt);
-      for (const kick of f.kicks) {
-        const i = joints.index[kick.joint];
-        if (i !== undefined) bound = impulseAt(bound, bound.rig.points[i]!.pos, kick.delta);
-      }
-      // Seat the held prop on the solved hand: the soldier, every gunner, and
-      // every MELEE prop (the bride's sword; Task 11). The ogre carries a prop
-      // but has no `melee`, so his chainsaw keeps riding the motion target as
-      // it always has.
-      // prop.fistOnGrip (the bride): the fist is the middle of the solved
-      // hand bone (wrist to the pinned tip), where the fist prim sits.
-      const fistTipI = joints.index.handTipR;
-      const fistPt: Vec3 | null = opts.profile?.prop?.fistOnGrip && f.gun && fistTipI !== undefined && !propReleaseRequested
-        ? (() => {
-          const w = bound.rig.points[joints.index.handR]!.pos, t = bound.rig.points[fistTipI]!.pos;
-          return [(w[0] + t[0]) / 2, (w[1] + t[1]) / 2, (w[2] + t[2]) / 2] as Vec3;
-        })()
-        : null;
-      const gapTo = (g: Vec3 | null) => (fistPt && g
-        ? Math.hypot(fistPt[0] - g[0], fistPt[1] - g[1], fistPt[2] - g[2]) : null);
-      lastFistGripAuthored = gapTo(f.gun ? gunPoint(f.gun, GUN_GRIP.gripHand) : null);
-      if ((soldierDamage || opts.profile?.gunner || (opts.profile?.prop && opts.profile.melee)) && f.gun && !f.collapsed) {
-        // Motion authors the grip target before Verlet and bend constraints.
-        // Seat the prop on the solved hand without changing its authored
-        // wrist rotation (the elbow pole adjustment must not repitch it).
-        // Every GUNNER, not only the soldier (the cultist's tommy gun floated
-        // off his hand otherwise). The grip seats `gripReach` past the wrist
-        // along the forearm, as motion.ts placed it (motion-profile.ts).
-        const wrist = bound.rig.points[joints.index.handR]!.pos;
-        const elbow = bound.rig.points[joints.index.elbowR]!.pos;
-        const reach = opts.profile?.prop?.gripReach ?? 0;
-        const fdx = wrist[0] - elbow[0], fdy = wrist[1] - elbow[1], fdz = wrist[2] - elbow[2];
-        const fl = Math.hypot(fdx, fdy, fdz) || 1;
-        // A fistOnGrip prop seats on the FIST, not on the forearm line: after
-        // motion.ts seats the grip it swivels the elbow out (alignElbow), so
-        // the solved forearm is no longer the line the grip and the hand bone
-        // were laid on. Seating the sword on that line left it 3.1 cm off the
-        // fist at the guard and 4.8 cm mid-swing (measured, Task 11).
-        const hand: Vec3 = fistPt ?? (reach > 0
-          ? [wrist[0] + fdx / fl * reach, wrist[1] + fdy / fl * reach, wrist[2] + fdz / fl * reach]
-          : wrist);
-        const grip = gunPoint(f.gun, GUN_GRIP.gripHand);
-        f.gun = { ...f.gun, root: [
-          f.gun.root[0] + hand[0] - grip[0],
-          f.gun.root[1] + hand[1] - grip[1],
-          f.gun.root[2] + hand[2] - grip[2],
-        ] };
-      }
-      lastFistGrip = gapTo(f.gun ? gunPoint(f.gun, GUN_GRIP.gripHand) : null);
+      bound = rig.solve(bound, f, sdt, {
+        state, damageRevision, propReleaseRequested, softKilled, slumping, blownAway, blownT,
+      });
       // A two-gun body (the tallow) tags each round with its muzzle; the left one is profile.spitL.
       const spit = think.fireSide === 'L' && opts.profile?.spitL ? opts.profile.spitL : opts.profile?.spit;
       const spitFrom = spit ? joints.index[spit.from] : undefined;
@@ -1955,7 +1148,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         speed: d.speed,
         staggerKind: d.staggerKind,
         fallKind: state.fallKind?.kind ?? null,
-        burnFlail: burnFlail?.amp ?? null,
+        burnFlail: burn.flail?.amp ?? null,
         attack: lastAttack,
         target: state.wander.target ? [...state.wander.target] as Vec3 : null,
         idle: state.wander.idle,
@@ -1966,25 +1159,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         aimT: md.aimT,
         meleeContacts,
         carry: d.carry ?? null,
-        fistGrip: lastFistGrip, fistGripAuthored: lastFistGripAuthored,
+        fistGrip: rig.fistGrip, fistGripAuthored: rig.fistGripAuthored,
       };
     }
-  }
-
-  /** Ground-plane displacement from crowd separation, clamped exactly like a
-   *  wander step: room bounds, then the furniture rejection. Separation must
-   *  never be able to push a body into a crate or through a wall. */
-  function nudge(dx: number, dz: number) {
-    if (stationaryCapture || (dx === 0 && dz === 0) || state.collapse.phase !== 'standing') return;
-    const w = state.wander;
-    const next: Vec3 = [
-      Math.min(Math.max(w.pos[0] + dx, opts.navigation?.bounds.minX ?? opts.bounds.minX), opts.navigation?.bounds.maxX ?? opts.bounds.maxX),
-      w.pos[1],
-      Math.min(Math.max(w.pos[2] + dz, opts.navigation?.bounds.minZ ?? opts.bounds.minZ), opts.navigation?.bounds.maxZ ?? opts.bounds.maxZ),
-    ];
-    if (opts.navigation && !opts.navigation.canTravel(w.pos,next)) return;
-    if (insideFurniture(next)) return;
-    state = { ...state, wander: { ...w, pos: next } };
   }
 
   function hit(hitWorld: Vec3, dirWorld: Vec3, shot?: import('../damage').ShotProvenance): Wound | null {
@@ -2240,10 +1417,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     return [x / n, y / n, z / n];
   }
 
-  // ---- burning panic ------------------------------------------------------
-  /** The burning body's forward (unit), world space. */
-  const burnForward = (): Vec3 => headingDir(bodyYaw);
-
   /** Shared post-impact choreography: stamp wound, flinch signal, recoil
    *  shove, sever checks, pose + upload refresh. `field`/"posed" snapshot is
    *  the actor's CURRENT posed body at call time. Returns the stamped wound. */
@@ -2275,8 +1448,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   }
   /** Preserve the strongest pending Soldier impact and its source. */
   function selectPendingShot(shot: NonNullable<MotionSignals['shot']>): void {
-    // Every landed shot kicks the flesh (a volley's pellets fold into one kick, flesh-jiggle.ts kickJiggle).
-    if (fleshSpec) kickJiggle(fleshKicks, shot.woundWorld, shot.dirWorld, shot.type === 'pellet' ? 0.35 : (shot.gain ?? 1));
+    flesh.kick(shot);
     const rank = (s: NonNullable<MotionSignals['shot']>) =>
       s.fullStagger ? 3 : s.soldierLevel === 'heavy' ? 2 : s.soldierLevel === 'medium' ? 1 : 0;
     // Keep strength and impact source together until motion consumes them.
@@ -2322,7 +1494,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     hitBatching = false;
     if (hitPending) { hitPending = false; flushHitTail(); }
   }
-
 
   function applyProjectileHit(wound: Wound, hitWorld: Vec3, dirWorld: Vec3): Wound | null {
     // An intact plate stops the round before anything is stamped.
@@ -2448,7 +1619,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     advanceHeadPop,
     reposeHead: showPose,
     id: opts.id,
-    get room() { return actorRoom(); },
+    get room() { return decision.actorRoom(state); },
     get body() { return current; },
     character: opts.character ?? null,
     view,
@@ -2459,43 +1630,12 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     drawnBody: () => melt?.drawn ?? drawnPose(),
     beginMelt: (hitWorld?: Vec3 | null) => {
       if (melt || tear || bakePaused) return false;
-      const roll = rollMelt(mulberry32(((opts.seed ^ 0x3e17ed) + ++meltSerial * 0x9e3779b1) >>> 0));
-      // The hit, carried to the rest body: the middle of the rest prim whose posed twin is nearest to it.
-      let hitRest: Vec3 | null = null;
-      if (hitWorld) {
-        let best = Infinity;
-        posed.prims.forEach((p, i) => {
-          const rp = current.prims[i];
-          if (p.dead || p.op === 'sub' || !rp) return;
-          const d = Math.hypot((p.a[0] + p.b[0]) / 2 - hitWorld[0], (p.a[1] + p.b[1]) / 2 - hitWorld[1], (p.a[2] + p.b[2]) / 2 - hitWorld[2]);
-          if (d < best) { best = d; hitRest = [(rp.a[0] + rp.b[0]) / 2, (rp.a[1] + rp.b[1]) / 2, (rp.a[2] + rp.b[2]) / 2]; }
-        });
-      }
       damageRevision++;
-      // Where it melts: about the flesh's own axis (a corpse lies away from its root), onto the floor under it.
-      const at = meltFrameOf(posed.prims, state.floorY);
-      const frame: MeltFrame = { ...at, floorY: motionFloor ? motionFloor(at.x, at.z) : state.floorY };
-      const restFloor = opts.start[1] || 0;
-      const parts = partitionBones(current.bonePrims.filter(p => !p.dead));
-      melt = {
-        state: meltInitBody(current.prims, restFloor, { ...MELT_TUNING, rate: MELT_TUNING.rate * roll.rate }), frame,
-        restFrame: meltFrameOf(current.prims, restFloor),
-        parts, order: releaseOrder(parts), released: new Set(),
-        rng: mulberry32((opts.seed ^ 0x3e17ed) >>> 0), drawn: posed, set: false,
-        hitRest, slumped: false, after: 0, hitW: 0, hitMax: 1,
-        tuning: roll.tuning, slumpAt: roll.slumpAt, gobs: roll.gobs,
-        // What refreshWounds drew, kept before the ring is emptied below.
-        wounds: torsoWounds?.visual(posed) ?? (soldierDamage ? soldierVisualWounds(woundRing.all(), WOUND_RING_CAP) : [...woundRing.all()]),
-        woundsUp: false,
-      };
-      // The front's heights, with the hit's spread folded in (hitHeight): flesh near the hit goes first.
-      if (hitRest) {
-        const m = melt;
-        const hr: Vec3 = hitRest;
-        m.hitW = Math.min(1, Math.max(0, (hr[1] - m.state.floorY) / m.state.span));
-        m.hitMax = Math.max(1e-3, ...current.prims.flatMap(p => [p.a, p.b].map(e => Math.hypot(e[0] - hr[0], e[1] - hr[1], e[2] - hr[2]) / m.state.span)));
-        melt.state = { ...melt.state, heights: current.prims.flatMap(p => [hitHeight(m, p.a), hitHeight(m, p.b)]) };
-      }
+      // The pool follows the flesh's own axis, even for a corpse lying away from its root.
+      const frame = actorMeltFrame(posed, state.floorY, motionFloor);
+      const wounds = torsoWounds?.visual(posed)
+        ?? (soldierDamage ? soldierVisualWounds(woundRing.all(), WOUND_RING_CAP) : [...woundRing.all()]);
+      melt = createActorMelt(opts, current, posed, frame, wounds, hitWorld);
       doomed = true;
       // The ring empties (goo has no wounds for what reads them), but the craters it drew are not dropped: they
       // go down with the flesh and close as it melts (uploadMelt, melt-wounds.ts), so none bites the pool.
@@ -2513,27 +1653,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     },
     stepMelt: (dt: number) => {
       if (!melt || melt.set) return;
-      const before = melt.state.t;
-      // Set, and creeping: only the clock and the upload.
-      if (before >= 1) { melt.after = Math.min(MELT_AFTER.sec, melt.after + Math.max(0, dt)); uploadMelt(); return; }
-      melt.state = advanceMelt(melt.state, Math.max(0, dt));
-      // DRIPS: goo runs off the lowest flesh of the arms and the head while it melts.
-      if (melt.state.t > MELT_DRIP.from && melt.state.t < MELT_DRIP.to
-        && Math.floor(before / MELT_DRIP.every) !== Math.floor(melt.state.t / MELT_DRIP.every)) {
-        const hang = melt.drawn.prims.filter(p => !p.dead && p.op !== 'sub' && (p.limb === 'armL' || p.limb === 'armR' || p.limb === 'head'));
-        const p = hang[Math.floor(melt.rng() * hang.length)];
-        if (p) opts.onMeltDrip?.(p.a[1] < p.b[1] ? [...p.a] as Vec3 : [...p.b] as Vec3);
-      }
-      if (MELT_SDF_BONES && before < MELT_BARE_AT && melt.state.t >= MELT_BARE_AT) view.setBonesBare(true);
-      // CHUNKS COME OFF FIRST (owner, 2026-11-14): a few gobs of flesh drop from the arms and trunk as it starts.
-      for (const at of melt.gobs) {
-        if (before < at && melt.state.t >= at) {
-          const flesh = posed.prims.filter(p => !p.dead && p.op !== 'sub' && (p.limb === 'armL' || p.limb === 'armR' || p.limb === 'torso'));
-          const p = flesh[Math.floor(melt.rng() * flesh.length)];
-          if (p) opts.onMeltGob?.([(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2], Math.min(0.06, p.radius * 0.5));
-        }
-      }
-      releaseMeltBones(melt);
+      stepActorMelt(melt, dt, posed, opts, () => view.setBonesBare(true));
       uploadMelt();
     },
     melting: () => melt !== null,
@@ -2585,7 +1705,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     tearFrame: ruptureFrameNow,
     endTear: () => {
       tear = null; tearPlan = null; tearPrimRegion = null; doomed = false;
-      burnDied = false; burnPanic = null; burningOn = false; burnPhaseNow = 'none'; burnFlail = null; burnCruiseScale = 1;
+      burn.reset();
       // Restore the ordinary packed-bone layout for a body returned to play
       // (a reset mid-window). A retired body keeps its view hidden either way.
       view.setBonesBare(false);
@@ -2621,67 +1741,21 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     boundRig: () => bound,
     rigImpulse: (at: Vec3, delta: Vec3) => { bound = impulseAt(bound, at, delta); },
     pose: () => ({ pos: [...state.wander.pos] as Vec3, yaw: bodyYaw }),
-    arcDrive: () => {
-      if (!fleshSpec || brainCore < 0) return null;
-      const level = judderLevel(state);
-      return level > 0 ? { level, centre: [...posed.prims[brainCore]!.a] as Vec3, radii: brainRadii, yaw: bodyYaw, surface: brainSurface } : null;
-    },
-    nudge,
-    setEncounterOrder: (order: EncounterOrder) => { encounterOrder = order; },
-    setBrainInput: (p: BrainPlayer | null, alerted: boolean) => {
-      brainPlayer = p;
-      // Sticky until a step consumes it: the shot may land between frames.
-      if (alerted) brainAlerted = true;
-    },
-    setBurning: (on: boolean) => {
-      // Edge-triggered: a repeated call must not restart the clock, and a body that has already
-      // burned to death or resumed stays that way until it is put out.
-      if (on === burningOn) return;
-      burningOn = on;
-      if (on) {
-        // A body that already burned to death, or is down by another cause, is not lit into a panic.
-        if (burnDied || downOtherwise()) return;
-        // The id seed keeps two bodies lit on the same frame out of phase.
-        burnPanic = createBurnPanic(burnSeed, burnTier);
-        burnPhaseNow = 'panic';
-      } else {
-        burnPanic = null;
-        burnCruiseScale = 1;
-        burnFlail = null;
-        if (!burnDied) burnPhaseNow = 'none';
-      }
-    },
-    burnPhase: () => burnPhaseNow,
+    arcDrive: () => flesh.arcDrive(state, posed, bodyYaw),
+    nudge(dx, dz) { state = movement.nudge(state, stationaryCapture, dx, dz); },
+    setEncounterOrder: decision.setEncounterOrder,
+    setBrainInput: decision.setBrainInput,
+    setBurning: burn.setBurning,
+    burnPhase: burn.burnPhase,
     mind: () => mind,
     kind: mind.kind,
     gore: opts.profile?.gore ?? null,
     meleeCapable: () => !doomed && (soldierDamage ? missingLimbs().armR : mind.meleeCapable),
-    setBodyObstacles: (obstacles: readonly BodyObstacle[]) => { nearBodies = obstacles; },
-    bodyObstacles: (): BodyObstacle[] => {
-      if (melt) return [];   // a thrown corpse passes over a puddle
-      const pts = bound.rig.points, ix = joints.index;
-      if (!lastFrame?.collapsed) {
-        let lo = Infinity, hi = -Infinity;
-        for (const p of pts) { lo = Math.min(lo, p.pos[1]); hi = Math.max(hi, p.pos[1]); }
-        const at = state.wander.pos;
-        return [{ id: opts.id, kind: 'upright', x: at[0], z: at[2], r: CORPSE_CONTACT.uprightR, y0: lo + CORPSE_CONTACT.kneeY, y1: hi }];
-      }
-      return (['pelvis', 'chest', 'head'] as const).flatMap(n => {
-        const k = ix[n];
-        return k === undefined || !pts[k] ? [] : [{ id: opts.id, kind: 'sphere' as const, c: pts[k]!.pos, r: CORPSE_CONTACT.trunkR }];
-      });
-    },
-    takeBodyHits: () => {
-      if (!bodyHits.size) return [];
-      const hits = [...bodyHits].map(([id, h]) => ({ id, ...h }));
-      bodyHits.clear();
-      return hits;
-    },
+    setBodyObstacles: corpse.setBodyObstacles,
+    bodyObstacles: () => melt ? [] : corpse.obstacles(bound, state, !!lastFrame?.collapsed),
+    takeBodyHits: corpse.takeBodyHits,
     bodyKnock,
-    setRingInput: (hasToken: boolean, drift: -1 | 0 | 1) => {
-      ringToken = hasToken;
-      ringDrift = drift;
-    },
+    setRingInput: decision.setRingInput,
     forceSwing: (phase: number, side: 'L' | 'R', variant: SwingVariant, stationary = false) => {
       stationaryCapture = import.meta.env.DEV && stationary;
       forcedSwing = { phase, side, variant };
@@ -2691,7 +1765,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     step,
     settled: () => !bakePaused && damageRevision === lodRevision && sinceDamage > 2
       && pendingShot === null && pendingWounds.length === 0 && pendingSevered.length === 0 && pendingPelletHits === 0
-      && knockV <= 1e-4 && !doomed && !softKilled && dyingT <= 0 && burnPanic === null && !headPop && pop === null
+      && knockV <= 1e-4 && !doomed && !softKilled && dyingT <= 0 && !burn.active && !headPop && pop === null
       && tear === null && melt === null && !forceCollapseNext && forcedSwing === null && !(lastFrame?.collapsed ?? false),
     setViewSync(on: boolean, catchUp = true) {
       viewSync = on;
@@ -2714,11 +1788,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     visualWounds: () => melt ? [] : torsoWounds?.visual(posed) ?? (soldierDamage ? soldierVisualWounds(woundRing.all(), WOUND_RING_CAP) : woundRing.all()),
     advanceWoundPreview,
     stampWorldOf: (w: Wound) => woundRing.stampWorldOf(w),
-    floatState: () => floater ? { altitude: floater.altitude, mode: floater.mode, dir: floater.dir, down: floaterDown } : null,
+    floatState: movement.floatState,
     debug: () => lastDebug ?? {
       holdSecs: mind.debug().holdSecs, knockV, phase: 'standing', meter: 0,
       blend: 0, speed: 0,
-      staggerKind: null, fallKind: state.fallKind?.kind ?? null, burnFlail: burnFlail?.amp ?? null, attack: lastAttack, target: null, idle: 0,
+      staggerKind: null, fallKind: state.fallKind?.kind ?? null, burnFlail: burn.flail?.amp ?? null, attack: lastAttack, target: null, idle: 0,
       state: mind.debug().state, alert: mind.debug().alert,
       swingT: mind.debug().swingT,
       side: mind.debug().side, variant: mind.debug().variant,
