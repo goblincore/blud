@@ -336,6 +336,16 @@ describe('pushWound', () => {
     expect(out[out.length - 1]!.radius).toBe(0.99);
     expect(out[0]!.radius).toBe(1 / 1000); // index 0 evicted
   });
+
+  it('never evicts a live wound: the next oldest goes instead', () => {
+    const live = { ...w(0.5), shape: 'cut' as const, live: true };
+    // Spread far apart on purpose (local x = 10 i) so nothing is in merge reach and the overflow must evict.
+    const rest = Array.from({ length: MAX_WOUNDS - 1 }, (_, i) => ({ ...w(0.01), local: [10 * (i + 1), 0, 0] as [number, number, number] }));
+    const out = pushWound([live, ...rest], { ...w(0.01), local: [-50, 0, 0] }, MAX_WOUNDS);
+    expect(out).toHaveLength(MAX_WOUNDS);
+    expect(out).toContain(live);
+    expect(out).not.toContain(rest[0]);
+  });
 });
 
 it('never binds a wound to a carve', () => {

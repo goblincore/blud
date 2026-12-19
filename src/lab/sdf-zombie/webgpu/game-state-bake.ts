@@ -65,6 +65,10 @@ interface LiveChunk {
   /** A flesh bit's age (s) and the floor height its closing shrink sinks from. */
   age?: number;
   shrinkY0?: number;
+  /** The piece's torn ends as spawned, from its origin (chunk-local: a chunk spawns unturned unless it was handed
+   *  a spin). A capture seam reads them (game-seams-debris.ts `torn`): where a severed limb's cut end starts. */
+  tornLocal?: Vec3[];
+  attachment?: import('./game-saw-slice').SliceAttachment;
 }
 
 /** `game-main.ts`'s local `LiveBundle`: a dynamite stick in flight. */

@@ -14,6 +14,7 @@ import { APPLY_WOUNDS, WOUND_MASK, MARCH_BODY, MARCH_TRACE_POST } from './webgpu
 import { MARCH_SURFACE } from './webgpu/deferred-sdf';
 import { NG_WOUNDS } from './webgpu/normal-gradient.wgsl';
 import viewSrc from './webgpu/character-view.ts?raw';
+import { sawWetCalm } from './webgpu/march/saw-walls';
 
 const wound = (extra: Partial<Wound> = {}): Wound => ({ primIdx: 0, local: [0, 0, 0], radius: 0.055, type: 'pellet', ageSec: 0, ...extra });
 
@@ -100,7 +101,8 @@ describe('gun wet lip: shading on tear|wetLip, shape on tear only', () => {
     expect(WOUND_MASK).toContain('return vec3<f32>(m, m, cav);');   // still one mask edge
   });
   it('the crater calm (wetOnly) lives in the shared post block, identity off wet-lip-only pixels', () => {
-    expect(MARCH_TRACE_POST).toContain('let wetOnly = clamp(gWoundWetOnly / max(gWoundTear, 1e-4), 0.0, 1.0);');
+    // A sawn cut's walls take the calm back off (saw-walls sawWetCalm): its factor follows the clamp, and is '' under ?saw=plain.
+    expect(MARCH_TRACE_POST).toContain(`let wetOnly = clamp(gWoundWetOnly / max(gWoundTear, 1e-4), 0.0, 1.0)${sawWetCalm()};`);
     for (const src of [MARCH_BODY, MARCH_SURFACE]) {
       expect(src).toContain(`woundGlint = mix(woundGlint, 1.0, wetOnly * ${WET_LIP_LOOK.GLINT_CALM});`);
       expect(src).toContain(`let tornWallRed = mix(gooRed, gooRedSmooth, wetOnly * ${WET_LIP_LOOK.WALL_SMOOTH});`);

@@ -150,3 +150,40 @@ describe('compileCharacterSheet', () => {
     expect(r.face.mean).toBe(0.406);
   });
 });
+
+describe('WoundRing.update', () => {
+  const wound = (radius: number): Wound => ({ primIdx: 0, local: [0, 0, 0], radius, type: 'pellet', ageSec: 0 });
+
+  it('rewrites the wound with that event id in its slot and keeps the id', () => {
+    const ring = createWoundRing();
+    const a = wound(0.01), b = wound(0.02), c = wound(0.03);
+    ring.stampBundle([a, b, c]);
+    const next = wound(0.09);
+    expect(ring.update(b.eventId!, next)).toBe(true);
+    expect(ring.all()).toHaveLength(3);
+    expect(ring.all()[1]).toBe(next);
+    expect(next.eventId).toBe(b.eventId);
+    // The ids it hands out afterwards do not collide.
+    const d = wound(0.04);
+    ring.stampBundle([d]);
+    expect(new Set(ring.all().map(x => x.eventId)).size).toBe(4);
+  });
+
+  it('the rewritten wound keeps the old wound\'s age (a live cut does not sit at age 0, nor restart when it settles)', () => {
+    const ring = createWoundRing();
+    const a = wound(0.01);
+    ring.stampBundle([a]);
+    a.ageSec = 1.25;
+    const next = wound(0.09);
+    expect(next.ageSec).not.toBe(1.25);
+    expect(ring.update(a.eventId!, next)).toBe(true);
+    expect(ring.all()[0]!.ageSec).toBe(1.25);
+  });
+
+  it('refuses an id that is no longer on the ring', () => {
+    const ring = createWoundRing();
+    ring.stampBundle([wound(0.01)]);
+    expect(ring.update(999, wound(0.05))).toBe(false);
+    expect(ring.all()).toHaveLength(1);
+  });
+});

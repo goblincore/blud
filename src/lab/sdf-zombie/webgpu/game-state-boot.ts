@@ -71,7 +71,7 @@ interface BootMark {
  *  spawner exists. */
 type SeverDispatch = (
   actor: ZombieActor,
-  piece: { limb: string; origin: Vec3; prims: Primitive[]; tornAt: Vec3[]; bones: Primitive[] },
+  piece: { limb: string; origin: Vec3; prims: Primitive[]; tornAt: Vec3[]; bones: Primitive[]; /** DetachedPiece.vel. */ vel?: Vec3 },
   stumpWound: Wound | null,
 ) => void;
 

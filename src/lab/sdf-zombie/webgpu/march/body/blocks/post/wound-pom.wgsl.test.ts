@@ -53,9 +53,53 @@ describe('wound pom', () => {
     expect(woundReliefName('')).toBe('layered');
     expect(woundReliefName('?pom=wound&wpom=shred')).toBe('shred');
     expect(woundReliefName('?wpom=nonsense')).toBe('layered');
-    expect(woundPomBlock('wound', 'shred')).toContain(`* ${WOUND_RELIEF.shred.across}.0`);
+    // Without the saw's walls the number is a literal in the height; with them it is the page's side of a per-pixel pick.
+    expect(woundPomBlock('wound', 'shred', true, false)).toContain(`* ${WOUND_RELIEF.shred.across}.0`);
+    expect(woundPomBlock('wound', 'shred', true, true)).toContain(`let wpomAc = select(${WOUND_RELIEF.shred.across}.0, `);
     expect(woundPomBlock('wound', 'layered')).toContain('wpomHM');
     expect(woundPomBlock('wound', 'fibre')).not.toContain('wpomHM');
     expect(woundPomBlock('wound', 'fibre')).toContain('let wpomFat = 0.0;');
+  });
+});
+
+describe('the mulch on a sawn cut', () => {
+  const on = woundPomBlock('wound', 'layered', true, true);
+  const off = woundPomBlock('wound', 'layered', true, false);
+  it('without the saw walls the block is the text it was', () => {
+    for (const s of ['wpomSw', 'gSawCut', 'gSawAlong', 'wpomAc']) expect(off).not.toContain(s);
+    expect(off).toContain('* 100.0');   // the page preset's across frequency, a literal
+  });
+  it('picks each relief term per pixel: the page preset, or the mulch on a sawn cut', () => {
+    expect(on).toContain('let wpomSw = gSawCut > 0.5;');
+    // The numbers are the table's (wound-relief.ts): the page preset first, the mulch second.
+    const p = WOUND_RELIEF.layered, m = WOUND_RELIEF.mulch;
+    const lit = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+    const pick = (name: string, a: number, b: number) => expect(on).toContain(`let ${name} = select(${lit(a)}, ${lit(b)}, wpomSw);`);
+    pick('wpomAc', p.across, m.across);
+    pick('wpomAl', p.along, m.along);
+    pick('wpomCh', p.chunk, m.chunk);
+    pick('wpomFm', p.fibreMix, m.fibreMix);
+    pick('wpomS0', p.sharp[0], m.sharp[0]);
+    pick('wpomS1', p.sharp[1], m.sharp[1]);
+    pick('wpomDp', p.depth, m.depth);
+    pick('wpomDk', p.dark, m.dark);
+  });
+  it('runs the fibres along the cut and drops the fat layer there', () => {
+    expect(on).toContain('if (wpomSw) { wpomA = normalize(qRot(wpomQ, gSawAlong)); }');
+    expect(on).toMatch(/let wpomFat = select\(.+, 0\.0, wpomSw\);/);
+  });
+  it('declares every new local once', () => {
+    for (const n of ['wpomSw', 'wpomAc', 'wpomAl', 'wpomCh', 'wpomFm', 'wpomS0', 'wpomS1', 'wpomDp', 'wpomDk']) {
+      expect(on.split(`let ${n} =`)).toHaveLength(2);
+    }
+  });
+  it('reads the picked terms everywhere the relief is read, with or without a crown', () => {
+    for (const crown of [true, false]) {
+      const b = woundPomBlock('wound', 'layered', crown, true);
+      expect(b).not.toContain('* 100.0');
+      expect(b).toContain('let wpomK = wpomIn * wpomDp');
+      expect(b.split('dot(wpomX0, wpomA) * wpomAl').length).toBe(2);
+      expect(b).toContain('wpomShade = mix(1.0, (1.0 - wpomDk) + wpomDk * wpomH0, wpomIn);');
+    }
   });
 });

@@ -8,6 +8,7 @@
 import type { GameContext } from './game-context';
 import type { BakeState } from './game-state-bake';
 import { chunkSettled, chunkSupportOffset } from '../gib-chunks';
+import { qRotate } from '../vec';
 import { spritePieceStates } from './gib-sprite-pieces';
 import { burst } from '../blood-sim';
 import { makeFlight } from '../dynamite-flight';
@@ -17,6 +18,16 @@ import { seatBurstSpawn } from './game-hit-trace';
 
 type LiveBundle = BakeState['liveBundles'][number];
 
+/** One torn meat chunk as the meatChunks seam reports it. */
+function meatChunkRow(g: GameContext['gibs']['meshGibs'][number]) {
+  const u = g.object.userData as { meatSize?: number; meatVariant?: number; thrownFrom?: number[]; thrownFrame?: number };
+  return {
+    id: g.id ?? -1, size: u.meatSize ?? -1, variant: u.meatVariant ?? -1, pos: [...g.state.pos],
+    from: u.thrownFrom ?? null, frame: u.thrownFrame ?? -1, settled: chunkSettled(g.state),
+    inScene: g.object.parent !== null, visible: g.object.visible, mask: g.object.layers.mask,
+  };
+}
+
 export function createDebrisSeams(ctx: GameContext) {
   return {
     /** Every loose piece and where it rests (plan 3b gate): compare each y with __sdfGame.ground(x, z).floor. */
@@ -24,6 +35,8 @@ export function createDebrisSeams(ctx: GameContext) {
       chunks: ctx.bake.liveChunks.map(c => ({
         id: c.id, tag: c.tag ?? null, pos: [...c.state.pos], settled: chunkSettled(c.state),
         support: chunkSupportOffset(c.state), floorY: c.state.floorY ?? 0,
+        // Where its torn ends are now (world), and its velocity: the chainsaw gate's piece checks.
+        vel: [...c.state.vel], torn: (c.tornLocal ?? []).map(l => { const r = qRotate(c.state.quat, l); return [c.state.pos[0] + r[0], c.state.pos[1] + r[1], c.state.pos[2] + r[2]]; }),
       })),
       meshGibs: ctx.gibs.meshGibs.map(g => ({
         id: g.id ?? -1, tag: g.tag, pos: [...g.state.pos], settled: chunkSettled(g.state),
@@ -55,14 +68,12 @@ export function createDebrisSeams(ctx: GameContext) {
     meatChunks: () => ({
       simFrame: ctx.demo.simFrame,
       pool: ctx.boot.meatGib?.poolStats() ?? null,
-      chunks: ctx.gibs.meshGibs.filter(g => g.tag === 'meat').map(g => {
-        const u = g.object.userData as { meatSize?: number; meatVariant?: number; thrownFrom?: number[]; thrownFrame?: number };
-        return {
-          id: g.id ?? -1, size: u.meatSize ?? -1, variant: u.meatVariant ?? -1, pos: [...g.state.pos],
-          from: u.thrownFrom ?? null, frame: u.thrownFrame ?? -1, settled: chunkSettled(g.state),
-          inScene: g.object.parent !== null, visible: g.object.visible, mask: g.object.layers.mask,
-        };
-      }),
+      /** meat-chunks.glb is in: a throw draws a mesh (until then the saw throws nothing). */
+      ready: ctx.boot.meatGib?.ready() ?? false,
+      chunks: ctx.gibs.meshGibs.filter(g => g.tag === 'meat').map(meatChunkRow),
+      /** The chainsaw's chunks (the 'saw-meat' pool, game-bleed throwSawFlesh), the same rows. `chunks` stays the
+       *  crater pool alone: the meat gates count it. */
+      saw: ctx.gibs.meshGibs.filter(g => g.tag === 'saw-meat').map(meatChunkRow),
     }),
     /** Collapse an actor where it stands (a corpse: its gun drops, its kit falls with it). `reaction: 'none'`: no
      *  blast shot signal, so a living soldier drops without a stagger first. False, touching nothing, for an actor

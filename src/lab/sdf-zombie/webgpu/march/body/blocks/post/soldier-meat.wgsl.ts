@@ -5,6 +5,7 @@
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 
 import { TORN, WET_LIP_LOOK } from '../../../../../torn-lips';
+import { sawWetCalm } from '../../../saw-walls';
 
 const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
@@ -43,7 +44,7 @@ export const SOLDIER_MEAT_BLOCK = /* wgsl */ `  // Soldier-only wet blood stain.
   // WET LIP (gun craters, flags bit 4 without bit 3; plan Task 35): the share of this pixel's
   // torn-family shading owed to a wet-lip-only crater. 0 wherever no such crater reaches (every
   // torn and stock pixel), so the mixes below are exact identities there.
-  let wetOnly = clamp(gWoundWetOnly / max(gWoundTear, 1e-4), 0.0, 1.0);
+  let wetOnly = clamp(gWoundWetOnly / max(gWoundTear, 1e-4), 0.0, 1.0)${sawWetCalm()};
   if (max(soldierWound, tornWound) > 0.0 && meatAmp > 0.0) {
     let muscle = smoothstep(surfCfg3.y, surfCfg3.z * 2.2, tissueDepth);
     let crevice = smoothstep(surfCfg3.z, surfCfg3.z * 3.0, tissueDepth);

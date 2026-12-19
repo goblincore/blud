@@ -41,11 +41,11 @@ UPPER_R0, UPPER_R1, SHOULDER_R = 0.042, 0.052, 0.060
 BRACER_Z0, BRACER_Z1 = 0.075, 0.180
 STRAP_Z = (0.100, 0.155)
 TILE_M   = 0.042          # one tile of the generated skin maps per 42 mm of arm (finer grain, owner)
-TRI_CAP  = 16500          # 14000 until the shell-hold hand (a second left hand, ~2.4k tris) joined the asset
+TRI_CAP  = 20000          # Includes two alternate left-hand poses; only one is drawn at a time.
 
 REQUIRED_NODES = ["Arm_L", "Arm_R", "Hand_L", "Hand_R", "Grip_L", "Grip_R", "Wrist_L", "Wrist_R",
                   "Elbow_L", "Elbow_R", "Upper_L", "Upper_R", "Shoulder_L", "Shoulder_R",
-                  "Watch_Screen"]
+                  "Watch_Screen", "handgrip_L", "GripBar_L"]
 
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
@@ -331,6 +331,10 @@ def build_arm(sx, tag, watch):
     locator(f'Grip_{tag}', root, grip)
     if watch:   # the fore (left) arm carries the shells in the reload
         build_hand(sx, tag, root, FINGERS_HOLD, THUMB_HOLD, name=f'handhold_{tag}')
+        # A separate closed grip for narrow transverse handles such as the chainsaw.
+        # The shotgun fore-end pose is deliberately open and cannot wrap a bar.
+        build_hand(sx, tag, root, FINGERS_FIST, THUMB, name='handgrip_L')
+        locator('GripBar_L', root, grip_centre(FINGERS_FIST))
     put(sphere(WRIST_R, 16, 12), f'wrist_{tag}', 'Skin', root, loc=(0, 0, WRIST_Z), uv=True)
     put(frustum(FORE_R0, FORE_R1, ELBOW_Z - WRIST_Z, 24), f'forearm_{tag}', 'Skin', root,
         loc=(0, 0, (WRIST_Z + ELBOW_Z) / 2), uv=True)
@@ -497,6 +501,11 @@ if info['hand_dim'] is None or not (1.2 * HAND_R <= info['hand_dim'] <= 4.2 * HA
 if not info['screen_under_arm_l']:
     print("[goblin-arm] FAIL: Watch_Screen is not under Arm_L", file=sys.stderr); ok = False
 
+if os.environ.get('GOBLIN_ARM_NO_RENDER') == '1':
+    if not ok: sys.exit(1)
+    print('[goblin-arm] OK')
+    sys.exit(0)
+
 # ---- render: a four-angle turntable of the LEFT arm --------------------------
 # The imported copy is deleted first so the render shows the authored scene.
 for o in list(bpy.data.objects):
@@ -519,6 +528,7 @@ sc.eevee.taa_render_samples = 64
 sc.render.resolution_x = 860; sc.render.resolution_y = 640
 HOLD_L = next(o for o in col.objects if o.name == 'handhold_L')
 HOLD_L.hide_render = True   # the turntable shows the grip hand; the hold renders below swap them
+next(o for o in col.objects if o.name == 'handgrip_L').hide_render = True
 ctr = Vector((0, 0, 0.12)); R = 0.55
 for n, (az, el) in enumerate(((-90, 10), (-30, 20), (40, 15), (150, 25))):
     a = math.radians(az); e = math.radians(el)

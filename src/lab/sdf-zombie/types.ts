@@ -463,6 +463,9 @@ export interface Primitive {
   core?: boolean;
   /** See PrimDef.rigid. */
   rigid?: boolean;
+  /** A limb prim the saw cut short (plane-sever.ts): one end no longer sits on a joint, so both ends ride the prim's
+   *  own bone (rig-bind bindPrim), as a `rigid` prim's do. Nothing else reads it. */
+  stub?: true;
   /** See PrimDef.when. */
   when?: 'alive' | 'dead';
   /** See PrimDef.morphs. Carried through mirror and resolve; applyRig reads it, packBody never does. */

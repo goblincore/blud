@@ -13,6 +13,9 @@ export interface ChunkGroup {
   prims: Primitive[];
   /** Source slots before severing; copied distal prims cannot use identity. */
   sourceIndices?: number[];
+  /** For each chunk prim, the part [t0, t1] of its source prim's a-to-b it covers; absent or null means all of it
+   *  (plane-sever.ts: the far half of the prim the saw crossed). */
+  sourceSpans?: ([number, number] | null)[];
   sourceBoneIndices?: number[];
   /** The severed limb's BONE prims (gore r3 refinement 6). Chunks shipped
    *  bone-free — the separate-array design's safe default — so a torn-off
@@ -96,7 +99,7 @@ export function severLimb(body: BuildResult, limb: LimbId): SeverResult {
 }
 
 /** Local-frame offset from a primitive's head, matching damage.ts's convention. */
-function toLocalApprox(prim: Primitive, world: Vec3): Vec3 {
+export function toLocalApprox(prim: Primitive, world: Vec3): Vec3 {
   // Same basis as damage.ts's frame(): w along the capsule axis, u/v perpendicular.
   // There is no import cycle — sever.ts → vec.ts is one-way.
   const axis = sub(prim.b, prim.a);
@@ -203,6 +206,38 @@ export function gibAllPieces(
   };
 }
 
+/** Split one cluster's bones against the plane through `at` with normal `n` (unit, toward the side that leaves).
+ *  Wholly near bones stay; wholly far ones go dead on the body and live to the chunk; a spanning bone is cut at the
+ *  plane (the body keeps the near piece, the chunk the far one), radius interpolated at the cut, bend dropped (a half
+ *  bone is straight enough). The body's bone count is unchanged. Shared by severDistal (the plane through a joint)
+ *  and plane-sever.ts (the plane the saw cut on). */
+export function splitBonesAtPlane(body: BuildResult, clusterIdx: number, at: Vec3, n: Vec3):
+  { body: Primitive[]; chunk: Primitive[]; sourceBoneIndices: number[] } {
+  const bodyBones: Primitive[] = [];
+  const chunkBones: Primitive[] = [];
+  const sourceBoneIndices: number[] = [];
+  for (const [boneIndex, b] of (body.bonePrims ?? []).entries()) {
+    if (b.cluster !== clusterIdx || b.dead) { bodyBones.push(b); continue; }
+    const da = dot(sub(b.a, at), n), db = dot(sub(b.b, at), n);
+    if (da <= 0 && db <= 0) { bodyBones.push(b); continue; }
+    if (da > 0 && db > 0) { bodyBones.push({ ...b, dead: true }); chunkBones.push({ ...b, dead: false }); sourceBoneIndices.push(boneIndex); continue; }
+    const t = da / (da - db);
+    const cutP = lerp(b.a, b.b, t);
+    const r1 = b.radius, r2 = b.radiusB ?? b.radius;
+    const rCut = r1 + (r2 - r1) * t;
+    const proxHalf: Primitive = da <= 0
+      ? { ...b, b: cutP, radiusB: rCut, bend: undefined }
+      : { ...b, a: cutP, radius: rCut, bend: undefined };
+    const distHalf: Primitive = da <= 0
+      ? { ...b, a: cutP, radius: rCut, bend: undefined, dead: false }
+      : { ...b, b: cutP, radiusB: rCut, bend: undefined, dead: false };
+    bodyBones.push(proxHalf);
+    chunkBones.push(distHalf);
+    sourceBoneIndices.push(boneIndex);
+  }
+  return { body: bodyBones, chunk: chunkBones, sourceBoneIndices };
+}
+
 /**
  * Severs a limb FROM a mid-chain prim outward: distal prims go dead (never
  * removed — fold order is sacred), the cluster stays alive with its proximal
@@ -241,38 +276,14 @@ export function severDistal(body: BuildResult, cut: ChainCut): SeverResult {
   // exactly what the tube renderer showed on a mid-arm slug (the field had
   // hidden it inside the stump's wound zone). Split every bone of this cluster
   // against the cut plane through `joint` (normal = toward the distal side):
-  // wholly proximal stays, wholly distal moves to the chunk, a spanning bone is
-  // cut at the plane — the body keeps the proximal piece, the chunk the distal
-  // one — with the radius interpolated at the cut and the bend dropped (a half
-  // bone is straight enough). Body bone count is conserved with the chunk.
+  // splitBonesAtPlane above.
   const distalFirst = body.prims[distalIdxs[0]!]!;
   const dc: Vec3 = [(distalFirst.a[0] + distalFirst.b[0]) / 2, (distalFirst.a[1] + distalFirst.b[1]) / 2, (distalFirst.a[2] + distalFirst.b[2]) / 2];
   const nRaw = sub(dc, joint);
   const nLen = len(nRaw) || 1;
   const nrm: Vec3 = [nRaw[0] / nLen, nRaw[1] / nLen, nRaw[2] / nLen];
-  const clusterIdx = body.clusters.indexOf(cluster);
-  const bodyBones: Primitive[] = [];
-  const chunkBones: Primitive[] = [];
-  const sourceBoneIndices: number[] = [];
-  for (const [boneIndex, b] of (body.bonePrims ?? []).entries()) {
-    if (b.cluster !== clusterIdx || b.dead) { bodyBones.push(b); continue; }
-    const da = dot(sub(b.a, joint), nrm), db = dot(sub(b.b, joint), nrm);
-    if (da <= 0 && db <= 0) { bodyBones.push(b); continue; }
-    if (da > 0 && db > 0) { bodyBones.push({ ...b, dead: true }); chunkBones.push({ ...b, dead: false }); sourceBoneIndices.push(boneIndex); continue; }
-    const t = da / (da - db);
-    const cutP = lerp(b.a, b.b, t);
-    const r1 = b.radius, r2 = b.radiusB ?? b.radius;
-    const rCut = r1 + (r2 - r1) * t;
-    const proxHalf: Primitive = da <= 0
-      ? { ...b, b: cutP, radiusB: rCut, bend: undefined }
-      : { ...b, a: cutP, radius: rCut, bend: undefined };
-    const distHalf: Primitive = da <= 0
-      ? { ...b, a: cutP, radius: rCut, bend: undefined, dead: false }
-      : { ...b, b: cutP, radiusB: rCut, bend: undefined, dead: false };
-    bodyBones.push(proxHalf);
-    chunkBones.push(distHalf);
-    sourceBoneIndices.push(boneIndex);
-  }
+  const { body: bodyBones, chunk: chunkBones, sourceBoneIndices } =
+    splitBonesAtPlane(body, body.clusters.indexOf(cluster), joint, nrm);
 
   // Live copies for the chunk: on the body they are dead, but the chunk is
   // its own standalone piece and must still render (packBody writes w=2 for

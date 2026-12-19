@@ -476,7 +476,10 @@ export function bindRig(body: BuildResult): BoundRig {
     // its head joint, turned by its segment rotation (the same frame an arm
     // endpoint uses). A zero-length bone has no rotation to give, so it falls
     // through to the per-endpoint bind.
-    const own = p.rigid && p.bone ? body.bones.get(p.bone) : undefined;
+    // `stub`: a limb prim the saw cut short (plane-sever.ts) binds the same way. Its cut end sits mid-bone, nearest
+    // no joint it belongs to, and outside the arms an endpoint's offset turns with the body yaw alone: a shin cut at
+    // its middle left its cut end hanging under the knee while the bone swung (8.8 cm off a 0.2 m swing).
+    const own = (p.rigid || p.stub) && p.bone ? body.bones.get(p.bone) : undefined;
     if (own) {
       const h = indexOf(own.head), t = indexOf(own.tail);
       if (h !== t) {

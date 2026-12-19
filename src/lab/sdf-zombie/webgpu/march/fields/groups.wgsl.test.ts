@@ -55,7 +55,7 @@ describe('crowd instance state', () => {
     expect([REC_SPLIT_N, REC_SPLIT_H, REC_SPLIT_A, REC_SPLIT_R]).toEqual([17, 18, 19, 20]);
     const iN = INSTANCE_STATE.indexOf('gInstSplitN = (*inst)[base + 17];');
     // A zero record is a closed head; an open one carries a unit normal (crowd-records.ts write()). The test is made
-    // ONCE, here, into gInstSplitOpen: mapBody and the post-hit read the flag, never the normal.
+    // ONCE, here, into gInstSplitOpen. Both a head and a detached torso use the normal after that test.
     expect(globals).toContain('var<private> gInstSplitOpen: bool = false;');
     const iFlag = INSTANCE_STATE.indexOf('gInstSplitOpen = dot(gInstSplitN.xyz, gInstSplitN.xyz) > 0.5;');
     const iOpen = INSTANCE_STATE.indexOf('if (gInstSplitOpen) {');
@@ -63,7 +63,13 @@ describe('crowd instance state', () => {
     expect(iFlag).toBeGreaterThan(iN);
     expect(iOpen).toBeGreaterThan(iFlag);
     expect(MAP_BODY).toContain('let splitOpen = gInstSplitOpen;');
-    expect(MAP_BODY).not.toContain('dot(gInstSplitN');
+    // Only the loader tests the length of the normal. Projecting cutOffset
+    // onto it inside the open branch computes a cap distance, not an open test.
+    const branch = MAP_BODY.indexOf('if (splitOpen) {');
+    expect(branch).toBeGreaterThan(MAP_BODY.indexOf('let splitOpen = gInstSplitOpen;'));
+    expect(MAP_BODY.slice(0, branch)).not.toContain('gInstSplitN');
+    expect(MAP_BODY).not.toMatch(/dot\(\s*gInstSplitN(?:\.xyz)?,\s*gInstSplitN\b/);
+    expect(MAP_BODY.slice(branch)).toContain('pcA.x = dot(gInstSplitN.xyz, cutOffset);');
     const open = INSTANCE_STATE.slice(iOpen, INSTANCE_STATE.indexOf('}', iOpen));
     expect(open).toContain('gInstSplitH = (*inst)[base + 18];');
     expect(open).toContain('gInstSplitA = (*inst)[base + 19];');

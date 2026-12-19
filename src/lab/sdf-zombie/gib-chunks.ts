@@ -97,6 +97,8 @@ export interface Chunk {
    *  Defaults to one origin sphere of `radius`, which reproduces the old
    *  single-radius floor behaviour for every caller that does not supply one. */
   support: readonly SupportSphere[];
+  /** Outward cut plane in the piece's rest frame. The bake has no half-space operation. */
+  slice?: import('./saw-slice').SlicePlane;
   /** Floor bounce override (absent: the kind's — RESTITUTION, or boneRestitution for a bone). A soft
    *  MESH gib (the head damage's brain) sets a low one: it slaps down and stays, it does not bounce. */
   restitution?: number;

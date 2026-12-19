@@ -7,6 +7,7 @@ import { SHADE_BOUND as SHADE } from './shade-bound-flag';
 import { LIMB_ACCUMULATORS as LIMBS } from './limbs-flag';
 import { LEAN_WALK as LEAN } from './lean-walk-flag';
 import { TILE_REF as TR } from './tile-ref-flag';
+import { SAW_WALLS } from './saw-walls';
 import { WOUND_FOLD } from './wound-fold-flag';
 import { WOUND_VOL } from './wound-volume-flag';
 import { MAP_LEAN, meshSurfaceField } from './lean-walk.wgsl';
@@ -104,7 +105,20 @@ ${TR ? `    var rFirst = 0;
     var pcA = vec3<f32>(-1e9, 0.0, 0.0);
     var pcB = vec3<f32>(1e9, 0.0, 1.0);
     var pcC = vec3<f32>(1e9, 0.0, 2.0);
-    if (splitOpen) {
+    if (splitOpen) {${SAW_WALLS ? `
+      // A detached torso piece is already posed. One cap in world space, no warp or region shell.
+      if (gInstSplitR.z > 0.5) {
+        let cutOffset = pIn - gInstSplitH.xyz;
+        pcA.x = dot(gInstSplitN.xyz, cutOffset);
+        if (gInstSplitR.w > 0.5) {
+          // Recess the split between bundles by up to 5 mm. The shallow slopes
+          // keep the plane conservative after rescaling. No extra field reads.
+          let h = dot(cutOffset, gInstSplitA.xyz);
+          let w = dot(cutOffset, cross(gInstSplitN.xyz, gInstSplitA.xyz));
+          let fold = sin(89.0 * w + 1.7 * sin(31.0 * h)) + 0.6 * sin(131.0 * h - 42.0 * w);
+          pcA.x = (pcA.x + 0.0024 + 0.0016 * fold) * 0.94;
+        }
+      } else {` : ''}
       let spN = gInstSplitN.xyz;
       let spH = gInstSplitH.xyz;
       let spA = gInstSplitA.xyz;
@@ -130,7 +144,8 @@ ${TR ? `    var rFirst = 0;
       if (pcB.x < pcA.x) { let sw = pcA; pcA = pcB; pcB = sw; }
       if (pcC.x < pcB.x) { let sw = pcB; pcB = pcC; pcC = sw; }
       if (pcB.x < pcA.x) { let sw = pcA; pcA = pcB; pcB = sw; }
-    }
+    }${SAW_WALLS ? `
+    }` : ''}
     // THE PIECE LOOP wraps the whole slot body, and each piece is unioned like a slot. EARLY SKIP: a piece's value
     // is max(f, cap) >= cap, so a cap at or over the best so far (the union's running min, or the shell) cannot win,
     // and neither can the larger caps after it: exact. A missing piece has cap 1e9, so a closed slot, or a point

@@ -45,6 +45,7 @@ import { damagePlayer } from './game-loop';
 import {
   GAME_AA, GAME_AA_FADE_M, GAME_AA_NEAR, GAME_LAST_STEP_DEFAULT, GAME_RELAX, GAME_HULL_EXIT_BOUND, GAME_WOUND_EARLY_OUT, GAME_OMEGA, GAME_WOUND_STEP,
 } from './game-march-accept';
+import { clearSawSlices } from './game-chunk-pieces';
 import { clearMeshGibs } from './game-mesh-gibs';
 import { applyMoonKey } from './game-outdoor';
 import { bindSkeletonVolume, buildSkeletonSources, releaseSkeletonActor } from './game-skeleton-actors';
@@ -676,6 +677,7 @@ export function rebuildCast(ctx: GameContext): void {
   ctx.weapon.headSplit?.reset();
   ctx.weapon.headShot?.reset();
   clearMeshGibs(ctx);
+  clearSawSlices(ctx);
   ctx.gibs.kitRemains.clear();
   ctx.boot.kitEye?.clear();
   ctx.boot.kitPrewarm?.clear();

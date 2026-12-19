@@ -45,6 +45,7 @@ import type { WeaponSlotState } from './game-weapon-slots';
 import type { RodHarness } from './game-rod';
 import type { MelterHarness } from './game-melter';
 import type { AxeHarness } from './game-axe';
+import type { ChainsawHarness } from './game-chainsaw';
 
 /** `game-main.ts`'s local `TracerView`: a tracer's two billboard quads. */
 interface TracerView {
@@ -107,6 +108,8 @@ export interface WeaponState {
   melter: MelterHarness | null;
   /** Slot 7 (the axe, game-axe.ts); null until the aim rig exists. */
   axe: AxeHarness | null;
+  /** Slot 9 (the chainsaw, game-chainsaw.ts); null until the aim rig exists. */
+  chainsaw: ChainsawHarness | null;
   /** Slot 1 (the spike flail, game-flail.ts); null until the aim rig exists. */
   flail: FlailWeapon | null;
   /** The light list of everything else held under the view-model anchor (the shotgun, the arms, the shells, the
@@ -262,6 +265,7 @@ export function makeWeaponState(): WeaponState {
     rod: null,
     melter: null,
     axe: null,
+    chainsaw: null,
     flail: null,
     heldLights: null,
     headDamage: null,

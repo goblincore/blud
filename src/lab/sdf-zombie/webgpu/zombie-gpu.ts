@@ -34,6 +34,7 @@ import { WOUND_VOL, WV_MAX_ENTRIES, WV_TABLE_COL } from './march/wound-volume-fl
 import { WOUND_GRID, WOUND_GRID_SLACK } from './march/wound-grid-flag';
 import { woundGridFresh, woundGridKey, writeWoundGrid, type WoundGridKey, type WoundGridStats } from '../wound-grid';
 import { woundVolumeAtlas } from './wound-volume-store';
+import { worldSlice, type SlicePlane } from '../saw-slice';
 import { chunkPoint, squashFactors, type Chunk } from '../gib-chunks';
 import type { FleshMaterial, LightPreset } from '../material';
 import type { Primitive, Vec3 } from '../types';
@@ -147,7 +148,7 @@ export interface ZombieGpuView {
     /** Per-wound WET-LIP flags (damage.ts Wound.wetLip, the gun): bit 4, shading only. Omitted = none. */
     wetLips?: readonly boolean[],
     /** Per-wound cut data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf), flags bit 5. Omitted = craters. */
-    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+    cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
     /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6. Omitted = none. */
     crowns?: readonly boolean[]): void;
   /** Wound union-reach cull gate (close-up wound-cull task, 2026-09-05).
@@ -1919,7 +1920,7 @@ export function recordWoundCount(u: { woundCfg: { value: { x: number } }; woundV
 
 export function writeViewRecord(
   records: CrowdRecords, slot: number, u: MarchUniforms, centre: THREE.Vector3, band?: number,
-  split?: SplitWarp | null,
+  split?: SplitWarp | SlicePlane | null,
 ): void {
   records.write(slot, {
     counts: u.counts.value.toArray(), counts2: u.counts2.value.toArray(),
@@ -2365,15 +2366,17 @@ export interface WriteWoundsLayout {
 }
 
 /** ROW_WOUND_FLAGS.x integer-part bits (the WGSL readers test `i32(flags.x) & bit`). */
-export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64 } as const;
+export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256 } as const;
 
 /** The integer part of ROW_WOUND_FLAGS.x for one wound. The threat mask rides the
- *  fraction (see writeWounds), so this stays an integer <= 127. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
- *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. */
-export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean }): number {
+ *  fraction (see writeWounds), so this stays an integer <= 511. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
+ *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. Bits 7 and 8 (sawn, live) are the
+ *  chainsaw cut's (march/saw-walls.ts). */
+export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean; sawn?: boolean; live?: boolean }): number {
   return (f.cavity ? WOUND_FLAG.cavity : 0) + (f.hole ? WOUND_FLAG.hole : 0)
     + (f.decal ? WOUND_FLAG.decal : 0) + (f.tear ? WOUND_FLAG.tear : 0)
-    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0);
+    + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0)
+    + (f.sawn ? WOUND_FLAG.sawn : 0) + (f.live ? WOUND_FLAG.live : 0);
 }
 
 export function writeWounds(
@@ -2417,7 +2420,7 @@ export function writeWounds(
   /** Per-wound CUT data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf) and flags bit 5 (value 32).
    *  Omitted or null per wound = a crater. Rows for non-cut slots are left at whatever they held,
    *  so readers MUST gate on flags bit 32 before reading ROW_WOUND_CUT or META.w as a sag. */
-  cuts?: readonly ({ dir: Vec3; kerf: number } | null)[],
+  cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
   /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6 (value 64). Omitted = none. */
   crowns?: readonly boolean[],
 ): number {
@@ -2463,10 +2466,11 @@ export function writeWounds(
       texels[cutBase + i * 4 + 3] = cut.kerf;
     }
     // Integer part is a BITFIELD (woundFlagBits): bit 0 cavity, bit 1 cloth
-    // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut;
+    // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut,
+    // bit 6 crown, bits 7 and 8 the cut record's sawn and live;
     // the fraction is the threat mask / 1024 (< 0.5).
     texels[flagBase + i * 4] = woundFlagBits({
-      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i],
+      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i], sawn: !!cut?.sawn, live: !!cut?.live,
     }) + ((threats?.[i] ?? 0) & 511) / 1024;
     const owner = owners?.[i];
     texels[flagBase + i * 4 + 1] = owner ? owner.cluster + 1 : 0;
@@ -2815,7 +2819,7 @@ export function createZombieGpuView(
     owners?: readonly ({ cluster: number; start: number; count: number } | null)[];
     /** For a cut row (cuts[i] non-null: flag 32) offsetScales[i] is its sag; cuts[i] = (world along unit, kerf). */
     offsetScales?: number[];
-    cuts?: readonly ({ dir: Vec3; kerf: number } | null)[];
+    cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[];
   } | null = null;
   let lastThreatMasks: number[] = [];
   let lastThreatMargin = 0;
@@ -3686,7 +3690,7 @@ export function createChunkGpuView(
    *  per draw). Called once per frame from apply(), and at the end of reset()
    *  after bodyHalf is written. */
   function syncChunkRecord(): void {
-    writeViewRecord(records, slot, u, mesh.position, 0);
+    writeViewRecord(records, slot, u, mesh.position, 0, current.slice && worldSlice(current, current.slice));
     records.flush();
   }
 
@@ -3818,8 +3822,10 @@ export function createChunkGpuView(
       // never shows.
       packed.primScale.set([p.scale[0] * sx, p.scale[1] * sy, p.scale[2] * sz,
         p.op === 'sub' ? 1 : 0], o);
+      if (c.slice) packed.primQuat.set(p.orient ? qMul(c.quat, p.orient) : c.quat, o);
       writeBend(p, o, sx, sy, sz);
     });
+    if (c.slice) writeRow(ROW_PRIM_QUAT, packed.primQuat, stride);
     // Bones ride the same squash and transform, written at the rows packBody
     // put them on — AFTER the flesh. Missing this would leave them in local
     // space while the meat moved, so a thrown forearm would trail its own
@@ -3924,6 +3930,12 @@ export function createChunkGpuView(
       bones: new Map(), bonePrims: localBones,
     }, undefined, { singleGroup: true, packBones });
 
+    // A sliced torso can start upright and turn onto its side. Keep the oriented fold even at identity
+    // so the face and chest ellipsoids rotate with the bones. Preserve the group's fractional owner.
+    if (c.slice) {
+      packed.clusterRange[3] = packed.clusterRange[3]! | 1;
+      if (!(packed.groupRange[3]! & 1)) packed.groupRange[3] = packed.groupRange[3]! + 1;
+    }
     // Full-width copies intentionally zero any rows left by the previous
     // occupant of this slot.
     writeRow(ROW_PRIM_A, packed.primA, stride);
@@ -3950,11 +3962,12 @@ export function createChunkGpuView(
     // w is the per-ray wound list gate (march.wgsl.ts counts2.w), preserved
     // across uploads like z above.
     u.counts2.value.set(packed.boneCount, nextPrims.length === 0 ? 1 : 0, u.counts2.value.z, u.counts2.value.w);
-    u.marchCfg.value.x = 48; // chunks are small; fewer steps
+    if (!c.slice) u.marchCfg.value.x = 48; // ordinary chunks are small
+    else u.marchCfg.value.x = Math.max(96, u.marchCfg.value.x);
     // Torn-meat gore mask — for FLESH chunks. A bone-only chunk (the melt's
     // released skeleton groups) is not torn meat; the mask would paint bare
     // bone red and the puddle's pale bits would read as more goo.
-    u.lodCfg.value.w = nextPrims.length > 0 ? 1 : 0;
+    u.lodCfg.value.w = !c.slice && nextPrims.length > 0 ? 1 : 0;
     // Preserve the source projection/mode; a spherical extent is not the
     // skull's authored projection frame. The frame tumbles with its piece.
     u.faceCfg.value.x = c.limb === 'head' && nextPrims.length > 0 ? template.faceCfg.value.x : 0;
@@ -4008,6 +4021,7 @@ export function createChunkGpuView(
       const xf = (p: Primitive): Primitive => ({
         ...p,
         cluster: 0,
+        ...(c.slice ? { orient: p.orient ? qMul(c.quat, p.orient) : c.quat } : {}),
         a: chunkPoint(c, p.a, sx, sy, sz),
         b: chunkPoint(c, p.b, sx, sy, sz),
         bend: p.bend === undefined ? undefined : xfVec(p.bend),

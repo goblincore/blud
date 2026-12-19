@@ -3,10 +3,10 @@ import { buildBody } from './build-body';
 import { compileBlob } from './blob-compile';
 import { parseBlob } from './blob-parse';
 import src from './characters/soldier.blob?raw';
-import { severDistal, severLimb } from './sever';
+import { severDistal, severLimb, type ChunkGroup } from './sever';
 import { posedDetachedChunk } from './detached-pose';
 import { rotateYaw } from './gait';
-import { add } from './vec';
+import { add, len, lerp, normalize, qFromAxisAngle, qRotate, sub } from './vec';
 import { applyRigidYaw, fitRestToPose } from './webgpu/game-weapon';
 import type { Vec3 } from './types';
 
@@ -43,4 +43,25 @@ it('retains the old whole-limb yaw fit exactly for zombie callers', () => {
   const result = posedDetachedChunk(b, posed, chunk, 0.8, true);
   expect(result.origin).toEqual(applyRigidYaw(transform, chunk.origin));
   expect(result.prims).toEqual(chunk.prims.map(p => ({ ...p, a: applyRigidYaw(transform, p.a), b: applyRigidYaw(transform, p.b) })));
+});
+
+it('a piece prim that is the far half of its source is placed on the far half of the posed prim', () => {
+  const i = b.prims.findIndex(p => p.bone === 'forearm.r' && len(sub(p.b, p.a)) > 0.1);
+  const src = b.prims[i]!;
+  // The far half as plane-sever.ts hands it over: its own radius at the cut, no bend, live.
+  const half = { ...src, a: lerp(src.a, src.b, 0.5), radius: 0.07, bend: undefined, dead: false };
+  const chunk: ChunkGroup = { limb: 'armR', prims: [half], sourceIndices: [i], sourceSpans: [[0.5, 1]], bones: [],
+    origin: lerp(half.a, half.b, 0.5), tornAt: [half.a] };
+  // The whole body placed rigidly, and the same with the forearm swung on top (no yaw fit can follow that).
+  const turn = qFromAxisAngle(normalize([1, 0.3, -0.5]), 0.7);
+  const swung = { ...posed, prims: posed.prims.map((p, k) => k === i ? { ...p, b: add(p.a, qRotate(turn, sub(p.b, p.a))) } : p) };
+  for (const [pose, legacy] of [[posed, true], [posed, false], [swung, false]] as const) {
+    const out = posedDetachedChunk(b, pose, chunk, 0.8, legacy);
+    const want = lerp(pose.prims[i]!.a, pose.prims[i]!.b, 0.5);
+    expect(len(sub(out.prims[0]!.a, want))).toBeLessThan(0.005);
+    expect(len(sub(out.prims[0]!.b, pose.prims[i]!.b))).toBeLessThan(0.005);
+    expect(len(sub(out.tornAt[0]!, want))).toBeLessThan(0.005);
+    expect(out.prims[0]!.radius).toBe(0.07);
+    expect(out.prims[0]!.dead).toBe(false);
+  }
 });
