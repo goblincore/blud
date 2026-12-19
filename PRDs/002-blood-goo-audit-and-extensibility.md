@@ -8,7 +8,7 @@ Purpose: A self-contained engineering task for testing an agent without Dispatch
 
 Audit the active SDF game's blood and goo pipeline, fix demonstrated bugs and inefficiencies, then assess and implement a small, justified refactor that enables behavior customization by character and by situation. Prioritize correctness and measured improvements over architectural novelty. This task tests investigation, engineering judgment, performance analysis, and maintainable implementation; visual checks still matter because this is a rendering system.
 
-Work through normal repository tools, without Dispatcher UI or delegated tasks. Read `AGENTS.md`, inspect the current checkout and relevant project memory, and preserve unrelated edits. The active project is `src/lab/sdf-zombie/`; its name does not mean retired code. Shared modules under `src/game/` may still supply active tuning. Trace consumers before changing them.
+Work through normal repository tools, without Dispatcher UI or delegated tasks. Read `AGENTS.md`, inspect the current checkout and relevant project memory, and preserve unrelated edits. The active project is `src/lab/sdf-zombie/`; its name does not mean retired code. Blood simulation tuning lives in `src/lab/sdf-zombie/blood-tuning.ts`. Trace consumers before changing them.
 
 ## Desired outcome
 
@@ -43,7 +43,7 @@ Paths are repository-relative. Confirm the connections and follow their callers;
 
 | Area | Starting files |
 | --- | --- |
-| Pure simulation, emissions, profiles and limits | `src/lab/sdf-zombie/blood-sim.ts`, `blood-sim.test.ts`, `src/game/gibs/tuning.ts` |
+| Pure simulation, emissions, profiles and limits | `src/lab/sdf-zombie/blood-sim.ts`, `blood-sim.test.ts`, `src/lab/sdf-zombie/blood-tuning.ts` |
 | Game event wiring, emitters and frame composition | `src/lab/sdf-zombie/webgpu/game-main.ts`, `game-actor.ts` |
 | Goo targets, density, reconstruction and surface composition | `src/lab/sdf-zombie/webgpu/goo-layer.ts`, `goo-layer.test.ts` |
 | Billboard blood and derived stream geometry | `src/lab/sdf-zombie/webgpu/blood-view-gpu.ts`, `blood-connections.ts` and its tests |

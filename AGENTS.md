@@ -1,42 +1,23 @@
 # Blud — agent context
 
-This file is the cross-harness entry point for coding agents (Claude Code,
-Codex, DSH, etc.). It is intentionally concise. **The status board is
-[TASKS.md](TASKS.md); the current vs. proposed source layout is
-[docs/architecture/repository-map.md](docs/architecture/repository-map.md); which
-module owns what is in the generated
-[docs/architecture/module-index.md](docs/architecture/module-index.md).**
+Blud is the SDF FPS. Start with the [task board](TASKS.md), the
+[repository map](docs/architecture/repository-map.md) and the generated
+[module index](docs/architecture/module-index.md).
 
-## Active vs. retired — read this first
+## Where to start
 
-- **Active project:** the SDF-rendered FPS under
-  [`src/lab/sdf-zombie/`](src/lab/sdf-zombie). The `lab` path is a historical
-  name, **not** obsolete code. This is the game plus its character-authoring
-  tools, WebGPU lab, benchmarks and modules. It keeps its existing default
-  renderer; the retired game and the active game's legacy rendering mode are
-  different concepts. Deferred rendering stays opt-in.
-- **Retired project:** the sprite/bestiary/arena procedural-generation game and
-  the old NotBlood simulation. It is reference-only for behavior comparison
-  (dynamite, gibbing) **unless explicitly requested.** Do not treat historical
-  roadmap entries as current work.
-
-**Do not conflate two different concepts:**
-
-| Concept | What it is |
-| --- | --- |
-| Retired game | A separate, older gameplay implementation (`src/main.ts`) |
-| Active game's legacy rendering mode | The *renderer* for the current game, not the old game |
-
-## Paths
-
-- Active entrypoint: `/sdf-game.html` → `src/lab/sdf-zombie/webgpu/game-main.ts`
-- Character/tooling labs: `/sdf-lab.html`, `/sdf-lab-webgpu.html`
-- Retired entrypoint: `/index.html` → `src/main.ts`
-
-**Stage 1 keeps every existing HTML URL path and runtime code path unchanged.**
-`npm run dev` / `dev:fps` now open `/sdf-game.html`; `dev:legacy` opens
-`/index.html`; plain `npx vite` stays non-opening for browser-free automation.
-The old `/index.html` still serves legacy until Stage 2.
+- Game and tools live under [`src/lab/sdf-zombie/`](src/lab/sdf-zombie).
+  The historical `lab` directory includes the production game.
+- `npm run dev` and `/` open Night Train. The game entrypoint is
+  `/sdf-game.html` → `webgpu/game-main.ts`. Plain `npx vite` opens no browser.
+- For a gameplay change, start in the relevant **Game** section of the index.
+  `webgpu/game-tick.ts` orders the simulation and `game-state-*.ts` owns its state.
+  `level-materials/` holds procedural surfaces, including the panel worker.
+- Character labs use `/sdf-lab.html` (WebGL) and `/sdf-lab-webgpu.html` (WebGPU).
+  The FPS uses WebGPU. Its `legacy` renderer setting means forward rendering.
+  Deferred rendering stays opt-in.
+- The sprite game and NotBlood simulation were removed. Look up old behavior
+  with `git show d6d76867b:src/main.ts` or the [reference guide](docs/reference/legacy-dynamite-gibbing.md).
 
 ## Making a character
 
@@ -102,9 +83,6 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   carry its **Rules for every task** block into the plan. The key rule: game
   logic in pure, renderer-free, tested modules; load-bearing rendering in
   hand-written WGSL — the release is a Rust + wgpu port (production scope §4.6).
-- **Shared modules:** some `src/game/*` modules are shared by both projects
-  (e.g. `game/gibs/tuning.ts`, `game/weapons/muzzle-pos.ts`). Pay attention to
-  provenance — do not move the old tree blindly. See the repository map.
 
 ## Verdicts & constraints
 

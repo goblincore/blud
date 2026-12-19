@@ -7,7 +7,7 @@ import type { Vec3 } from './types';
 import type { Droplet } from './blood-sim';
 import type { CurlFlow } from './curl-sample';
 import type { DebrisGround } from './debris-ground';
-import { BLOOD_TRAIL, GIB_BURST } from '../../game/gibs/tuning';
+import { BLOOD_TRAIL, GIB_BURST } from './blood-tuning';
 
 function seeded(seed = 1): () => number {
   let s = seed;

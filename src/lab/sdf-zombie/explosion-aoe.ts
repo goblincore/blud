@@ -1,24 +1,10 @@
 // src/lab/sdf-zombie/explosion-aoe.ts
 //
-// PURE explosion AOE resolver (spec §4, task X1.23-3): turns a detonation
-// point into the complete effect bundle the lab's gore stack already
-// understands — blast wounds, rig/chunk launch impulses, damage-meter
-// credit, sever/chain-cut checks, the gib decision, the air-vs-ground burst
-// visual, the FPV camera kick, and the hand-splash flourish (spec §2).
-// No mutation, no rendering, no Date.now/Math.random: identical inputs
-// produce bit-identical bundles; the wiring task applies the effects.
+// Resolves blast wounds, launch impulses, damage credit, severing, gibs, burst visuals and camera kick.
 //
-// The game's AOE model is mirrored THROUGH CONSTANTS, not imported:
-// EXPLOSION_STANDARD / EXPLOSION_LAUNCH / GIB_THRESHOLD /
-// GROUND_BURST_THRESHOLD_M / EXPLOSION_VFX_HEIGHT_SCALE / BU_PER_METER come
-// from src/game/gibs/tuning.ts (pure data — imported). The behavioural
-// formulas live in src/game/gibs/index.ts (GibSystem), which owns Rapier,
-// THREE and the dude registry — a SIM module the lab never imports. The
-// sim-local calibration literals that have no exported home are mirrored
-// below as documented constants (RADIUS_SCALE_FACTOR, DAMAGE_TICK_STACK,
-// QUAKE_MAG_SCALE); if index.ts retunes them, retune the mirrors.
+// The game and FPV lab apply these results independently. explosion-tuning.ts
+// supplies the blast profile. The formulas below use metres and seconds.
 //
-// THE MODEL (mirroring GibSystem.spawnExplosion):
 //   radiusM     = (info.radius / BU_PER_METER) × RADIUS_SCALE_FACTOR
 //   linearFall  = 1 − dist/radiusM            (full at the epicentre, 0 at edge)
 //   damage      = (info.damage + info.damageRange) × DAMAGE_TICK_STACK × fall
@@ -28,9 +14,7 @@
 //                 floors at EXPLOSION_LAUNCH.falloffFloor (edge survivors still
 //                 fly — the slapstick window), y floored at minUpKickMps.
 //
-// WHERE THE GAME MEASURES A DUDE, THE LAB MEASURES SURFACES. Blood sprites
-// are flat: `dist` is sprite-centre distance. The lab body is volumetric
-// flesh, so every effect is measured to SURFACE points — found by
+// Measure blast distance to the surface of each volumetric body by
 // sphere-tracing from the blast toward each live prim's midpoint, the exact
 // sampler the click-shoot path uses (raycastBody in lab-main: sdBody field,
 // 0.002 hit epsilon, d-step march). Spec §4's "every body point within
@@ -55,23 +39,15 @@ import {
   EXPLOSION_VFX_HEIGHT_SCALE,
   GIB_THRESHOLD,
   GROUND_BURST_THRESHOLD_M,
-} from '../../game/gibs/tuning';
+} from './explosion-tuning';
 
-// ——— Mirrored sim-local calibrations (src/game/gibs/index.ts) ———————————
-// NOT in tuning.ts — empirical constants the sim module owns privately.
-
-/** Spatial radius scale — index.ts RADIUS_SCALE_FACTOR: "bumps spatial
- *  radius to ~4.7m without disturbing velocity" (150 BU / 256 ≈ 0.59 m is
- *  far too small to cover a body). */
+/** A 150 BU blast reaches about 4.7 m without increasing its impulse. */
 const RADIUS_SCALE_FACTOR = 8;
 
-/** Damage multiplier — index.ts DAMAGE_TICK_STACK: Blood applies 20 damage
- *  over 60 tics (=1200 raw); Blud collapses multi-tick into one hit at 12×
- *  ⇒ point-blank ≈ 360, past the 160 gib threshold. */
+/** Fold the damage over time into a single hit of up to 360 damage. */
 const DAMAGE_TICK_STACK = 12;
 
-/** quake → screenshake magnitude — index.ts spawnExplosion:
- *  `screenshake.shake(info.quake / 40, 0.3)`. */
+/** Divide the quake value by this to get screen shake magnitude. */
 const QUAKE_MAG_SCALE = 40;
 
 // ——— Lab-owned knobs ————————————————————————————————————————————————

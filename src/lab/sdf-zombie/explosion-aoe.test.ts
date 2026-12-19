@@ -23,7 +23,7 @@ import { woundWorldPos, worldHitToWound } from './damage';
 import {
   EXPLOSION_STANDARD, EXPLOSION_LAUNCH, EXPLOSION_VFX_HEIGHT_SCALE,
   GROUND_BURST_THRESHOLD_M, GIB_THRESHOLD,
-} from '../../game/gibs/tuning';
+} from './explosion-tuning';
 
 // ——— Fixtures —————————————————————————————————————————————————————————
 

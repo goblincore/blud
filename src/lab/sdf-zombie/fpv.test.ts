@@ -19,7 +19,7 @@ import {
   type FpvInput,
   type FpvState,
 } from './fpv';
-import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from './dynamite-tuning';
 
 const BOUNDS: FpvBounds = BALLISTIC_BOUNDS;
 

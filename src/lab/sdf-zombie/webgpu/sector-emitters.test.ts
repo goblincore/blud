@@ -3,7 +3,7 @@
 // Emitter surfaces and their baked bounce (hand-off item 2g, part B1).
 
 import { describe, expect, it } from 'vitest';
-import { screenCellMean, SIGN_RGB } from '../../../game/level/emitter-layout';
+import { screenCellMean, SIGN_RGB } from '../level-materials/emitter-layout';
 import type { SectorDef, SectorMap } from './sector-def';
 import { createEmitterBounce, EMIT_CLASS_BAKE, EMIT_CUTOFF_M, EMIT_PATCH_M, emitFade, emitterSurfaces, type EmitBake } from './sector-emitters';
 

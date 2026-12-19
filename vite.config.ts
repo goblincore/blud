@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import { resolve } from 'path';
 import { saveFace, savePalette } from './src/lab/dev-save';
 import { saveGameplayCapture } from './scripts/lib/game-telemetry-save';
+import { copyGameAssets } from './scripts/lib/game-public-assets';
 import { saveDemo } from './scripts/lib/game-demo-save';
 import { listModels, modelStoreRoot, readModelText } from './scripts/lib/upscale-model-store';
 import { execFileSync } from 'node:child_process';
@@ -197,7 +198,16 @@ export default defineConfig({
   // profile write (2026-09-25 playtest).
   server: { watch: { ignored: ['**/.lab-tmp/**'] } },
   define: { 'import.meta.env.VITE_TELEMETRY_BUILD': JSON.stringify(telemetryBuild) },
-  plugins: [labDevSave()],
+  plugins: [
+    labDevSave(),
+    {
+      name: 'blud-game-assets',
+      apply: 'build',
+      writeBundle({ dir }) {
+        if (dir) copyGameAssets(resolve(__dirname, 'public'), dir);
+      },
+    },
+  ],
   test: {
     // Plain Node by default: booting a DOM per file was the largest single cost of a run, and only 19
     // of 599 files touched one (2026-10-07). A test that needs `document`, `window`, `location` or
@@ -236,10 +246,10 @@ export default defineConfig({
     ],
   },
   build: {
+    copyPublicDir: false, // blud-game-assets copies just the game content.
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        themePreview: resolve(__dirname, 'theme-preview.html'),
         sdfLab: resolve(__dirname, 'sdf-lab.html'),
         sdfLabWebgpu: resolve(__dirname, 'sdf-lab-webgpu.html'),
         sdfLabWebglBench: resolve(__dirname, 'sdf-lab-webgl-bench.html'),

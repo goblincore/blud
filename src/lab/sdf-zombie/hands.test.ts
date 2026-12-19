@@ -35,7 +35,7 @@ import {
   type HandRole,
 } from './hands';
 import { makeFpv, stepCook, FPV_TUNING } from './fpv';
-import { DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { DYNAMITE_COOK } from './dynamite-tuning';
 // @ts-expect-error — node:fs is available in vitest
 import { readFileSync } from 'node:fs';
 import { MEASURED_HANDS } from './hand-measured';

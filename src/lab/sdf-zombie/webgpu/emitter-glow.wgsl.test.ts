@@ -4,7 +4,7 @@ import {
   FLUORO_FLICKER, FLUORO_RGB, FLUORO_WARM, LED_AMBER, LED_BLINK_CUT, LED_GREEN, LED_RED, SB_CELL_TYPES, SB_TEXT_MEAN, SCREEN_AMBER,
   SCREEN_AMBER_RATE, SCREEN_GREEN, SCREEN_RATES, SIGN_BUZZ, SIGN_RGB, VS_BASE, VS_BASE_UP, VS_PLANET_CHANCE, VS_PLANET_COOL,
   VS_PLANET_WARM, VS_RIM, VS_STAR,
-} from '../../../game/level/emitter-layout';
+} from '../level-materials/emitter-layout';
 import { EM_FLUORO_FLICKER, EM_HASH, EM_RAND, EM_SCREEN_STATE, EMITTER_FN, EMITTER_KINDS, v3 } from './emitter-glow.wgsl';
 
 const all = [EM_HASH, EM_RAND, ...EMITTER_KINDS.flatMap(k => [EMITTER_FN[k].src, ...EMITTER_FN[k].deps])];

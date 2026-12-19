@@ -11,7 +11,7 @@ from matplotlib.collections import PatchCollection
 sys.path.insert(0, str(Path(__file__).parent))
 from map_parser import parse_map
 
-# Using a subset of the classification from analyze_maps.py
+# Using a subset of the classification from the original map analysis
 def classify_sprite(lotag: int) -> str:
     if 200 <= lotag <= 255:
         return "dude"
@@ -53,7 +53,7 @@ def render_map(map_path: Path, out_dir: Path):
             area -= wj["x"] * wi["y"]
         areas.append(abs(area) / 2.0)
 
-    # Bins from analyze_maps.py
+    # Bins from the original map analysis
     bins = [0, 1e5, 5e5, 2e6, 1e7, 5e7, float("inf")]
     colors = ['#2a2a2a', '#4a4a4a', '#6a6a6a', '#8a8a8a', '#aaaaaa', '#cccccc']
     

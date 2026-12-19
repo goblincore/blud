@@ -25,8 +25,8 @@
 
 import {
   emitterFactor, fluoroCellMean, FLUORO_RGB, screenCellMean, SIGN_RGB, signMean, viewscreenMean,
-} from '../../../game/level/emitter-layout';
-import type { PanelKind } from '../../../game/level/panel-textures';
+} from '../level-materials/emitter-layout';
+import type { PanelKind } from '../level-materials/panel-textures';
 import { occludersNear, rayClear, type Reach } from './sector-bounce';
 import type { SectorMap, XZ } from './sector-def';
 import { sectorPolygons, wallQuads } from './sector-geometry';

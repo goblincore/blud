@@ -11,7 +11,7 @@ import {
   type FlightWorld,
 } from './dynamite-flight';
 import { FPV_TUNING, throwDirection, throwSpeedMps } from './fpv';
-import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from './dynamite-tuning';
 import type { Vec3 } from './types';
 import type { DebrisGround } from './debris-ground';
 

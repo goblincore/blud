@@ -34,8 +34,7 @@
 //      anchors hands.ts derives, plus their emissive tips (fuse spark, lit
 //      ember) as point-sprite spheres — no particle system exists in the lab;
 //      this is the spec's sanctioned fallback.
-//   3. createBurstLayer — explosion billboards. Prefers the game's
-//      already-extracted SEQ atlases at the exact paths src/main.ts loads
+//   3. createBurstLayer — explosion billboards. Prefers local SEQ atlases
 //      (/assets/vfx/explosion-{air,ground}-placeholder/manifest.json);
 //      those atlases are DEV PLACEHOLDERS that exist only on machines with
 //      the local extraction (gitignored), so when either manifest is
@@ -838,8 +837,7 @@ export function createBurstLayer(scene: THREE.Scene): BurstLayer {
    *  dev-notes record which source the bench/verification saw. */
   let atlasLoaded = false;
 
-  /** The game's atlas loader path (src/engine/asset-loader.ts), lab-local so
-   *  the lab never imports the game's THREE-core modules. */
+  /** Return null when local reference assets are missing. */
   async function tryLoadAtlas(url: string): Promise<BurstFrameSource | null> {
     try {
       const res = await fetch(url);

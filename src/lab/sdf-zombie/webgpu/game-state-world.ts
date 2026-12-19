@@ -41,7 +41,7 @@ import type { Aabb } from './game-level';
 import type { SightOccluder } from './actor-sight';
 import type { RoomProbes } from './room-probes';
 import type { OuterHull } from './shell-hull-outer';
-import type { ThemeMaterialSet } from '../../../game/level/theme-material-set';
+import type { ThemeMaterialSet } from '../level-materials/theme-material-set';
 
 /** Type of `createEncounterDirector()` (no exported name in its module). */
 type EncounterDirector = ReturnType<typeof import('./encounter-director').createEncounterDirector>;

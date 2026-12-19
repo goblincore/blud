@@ -14,7 +14,7 @@
 //
 // Pure: no three.js, no DOM.
 
-import type { PanelKind } from '../../../game/level/panel-textures';
+import type { PanelKind } from '../level-materials/panel-textures';
 import type { XZ } from './sector-def';
 
 export type SurfaceRole = 'floor' | 'ceil' | 'wall';

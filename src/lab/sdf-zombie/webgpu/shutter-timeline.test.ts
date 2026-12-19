@@ -183,7 +183,7 @@ describe('shutter timeline — production emitters and determinism', () => {
 
   it('records the production burst with real births and contacts', () => {
     const tl = run();
-    // GIB_BURST.count is 10 (src/game/gibs/tuning.ts) — pin the production count.
+    // GIB_BURST.count is 10 (blood-tuning.ts) — pin the production count.
     expect(tl.particleCount).toBe(10);
     expect(tl.frames.length).toBe(601);
     expect(tl.events.filter(e => e.kind === 'birth').length).toBe(10);

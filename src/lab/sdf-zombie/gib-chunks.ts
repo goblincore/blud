@@ -1,10 +1,6 @@
 // src/lab/sdf-zombie/gib-chunks.ts
 //
-// Hand-rolled deterministic chunk physics. Deliberately NOT Rapier: the game's
-// cosmetic ChunkSystem uses Rapier, but the lab wants a stepper whose every
-// constant is a knob and whose output is pure state-in/state-out. The game's
-// playtested Rapier values are the tuning TARGETS here (restitution 0.55),
-// not a dependency.
+// Steps deterministic chunk physics, including gravity, ground contact, restitution and angular drag.
 //
 // Motion-polish pass (severed-limb helicopter fix): limbs and gobs tumble
 // differently. A severed arm launched with the game's ±9 rad/s angvel reads

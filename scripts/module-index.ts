@@ -22,6 +22,8 @@ const SUMMARY_MAX = 150;
 /** First match wins. Patterns test the path relative to ROOT, without `.ts`. */
 export const AREAS: ReadonlyArray<{ name: string; about: string; match: RegExp }> = [
   // Subdirectories are already areas.
+  { name: 'level-materials/', about: 'Procedural level textures, worker generation and emitter layouts.', match: /^level-materials\// },
+  { name: 'webgl/', about: 'WebGL character lab and benchmark renderer, including lab post-processing.', match: /^webgl\// },
   { name: 'webgpu/march/', about: 'The SDF march shader, split by stage (WGSL).', match: /^webgpu\/march\// },
   { name: 'webgpu/earlyz/', about: 'Early-Z depth prepass for the march.', match: /^webgpu\/earlyz\// },
   { name: 'webgpu/skeleton-spike/', about: 'Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name).', match: /^webgpu\/skeleton-spike\// },
@@ -35,7 +37,14 @@ export const AREAS: ReadonlyArray<{ name: string; about: string; match: RegExp }
   { name: 'Dev panels', about: 'Tuning panels for the labs and the game.', match: /(^|\/)[\w-]*panel[\w-]*$/ },
   { name: 'Game: context and state', about: 'The GameContext and its state slices (ECS resources to be). All game state lives here.', match: /^webgpu\/(game-context|game-state-|seam-merge|boot-params|sim-clock|rng$)/ },
   { name: 'Game: debug seams', about: '`window.__sdfGame` members, read by the gate and capture scripts.', match: /^webgpu\/game-seams-/ },
-  { name: 'Game: feature modules', about: 'Gameplay features wired into the game loop.', match: /^webgpu\/game-/ },
+  { name: 'Game: loop and player', about: 'Tick order, input, movement, bullet time, health and HUD.', match: /^webgpu\/game-(tick|loop|player|bullet-time|hud|loader-status|menu)/ },
+  { name: 'Game: weapons', about: 'Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.', match: /^webgpu\/game-(weapon|arms|axe|chainsaw|dynamite|flail|flare|grenade|hit-trace|launcher|melter|muzzle|rod|saw-|viewmodel)/ },
+  { name: 'Game: actors and damage', about: 'Spawning, enemy updates, skeletons, head damage and burning.', match: /^webgpu\/game-(actor|burning|crowd|head-|kit-|skeleton|skull|spawn|zombie)/ },
+  { name: 'Game: blood and gibs', about: 'Wound effects, bleeding, chunks and debris in play.', match: /^webgpu\/game-(bleed|blood|brain-gib|chunk|gib|gore|meat|mesh-gibs|wound)/ },
+  { name: 'Game: levels', about: 'Level loading, sectors, props, scripted scenes and visibility.', match: /^webgpu\/game-(arena|barrel|disco|doors|egg|emergence|level|sector|sequence|train|void|zone)/ },
+  { name: 'Game: rendering and lighting', about: 'Graphics settings, renderer wiring, lights, probes and culling.', match: /^webgpu\/game-(ambient|bone-cull|deferred|dynamic-light|graphics|light|march|outdoor|probe|render|reprojection|tile)/ },
+  { name: 'Game: replay and measurement', about: 'Demo recording, replay, state snapshots, benchmarks and telemetry.', match: /^webgpu\/game-(bench|demo|sim-state|telemetry)/ },
+  { name: 'Game: feature modules', about: 'Other gameplay features wired into the game loop.', match: /^webgpu\/game-/ },
   { name: 'Weapons and viewmodel (render)', about: 'Weapon strikes, muzzle flash, held props, first-person view.', match: /^webgpu\/(axe-|flail-|muzzle-flash|flash-sprite|recoil-carry|free-aim|fpv-view|held-prop|viewmodel-|shotgun-casings|tracer-sprite|dynamite-|hand-volume|hands-sheet|pickups)/ },
   { name: 'Gibs and chunks (render)', about: 'Gib assets, baked chunks, gib sprites.', match: /^webgpu\/(gib-|chunk-|baked-chunks|gore-part-geom|soldier-corpse-bake)/ },
   { name: 'Blood, goo and splashes (render)', about: 'Blood views, the goo layer, impact splashes.', match: /^webgpu\/(blood-|goo-|impact-splash)/ },
@@ -49,12 +58,12 @@ export const AREAS: ReadonlyArray<{ name: string; about: string; match: RegExp }
   { name: 'SDF march renderer', about: 'The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation.', match: /^webgpu\// },
 
   // The tree root (renderer-free logic, mostly)
-  { name: 'Character authoring', about: 'The `.blob` language, body building, validation, silhouette fitting.', match: /^(blob-|build-body|body|face$|validate|connectivity|simplify|mirror|silhouette|ref-|ring-fit|mesh-beam-fit|extent|character-registry|pack|resolve|translate|clusters|lod|material|plate-armor|png-decode|bone-derive|types|vec$)/ },
+  { name: 'Character authoring', about: 'The `.blob` language, body building, validation, silhouette fitting.', match: /^(blob-|build-body|body|face$|face-textures|validate|connectivity|simplify|mirror|silhouette|ref-|ring-fit|mesh-beam-fit|extent|character-registry|pack|resolve|translate|clusters|lod|material|plate-armor|png-decode|bone-derive|types|vec$)/ },
   { name: 'Rig, pose and motion', about: 'Rigs, poses, IK, gait, motion profiles, hands.', match: /^(rig|pose|ik$|gait|motion|humanoid-pose|glb-clip|hand|wander|stagger|attack|charge|carry|collapse|sword-swing|hound-attack|barrel-spin|jaw)/ },
   { name: 'Damage, wounds and heads', about: 'Wound fields, severing, head damage and the head split, death states, melting, burning.', match: /^(damage|cut-wound|sever|humanoid-|head-|torn-lips|death-state|soft-death|melt|burn-|bleed-registry|player-hit-feedback)/ },
   { name: 'Gibs and gore (logic)', about: 'Gib parts, launch, tearing, entrails, strands.', match: /^(gib-|gore-parts|gobs|flesh-bits|entrails|strand|chunk-bake-field|detached-pose)/ },
   { name: 'AI and actors (logic)', about: 'Brains, the soldier, crowd logic.', match: /^(brain|soldier-|actor|crowd|zombie|status-lights)/ },
-  { name: 'Weapons and FPV (logic)', about: 'First-person mode, dynamite flight, explosions, rockets, bile, tracers.', match: /^(fpv|dynamite-flight|explosion-aoe|rockets|bile|melee-ring|tracer-lights|prop-drop|blast-refraction|blast-player)/ },
+  { name: 'Weapons and FPV (logic)', about: 'First-person mode, dynamite flight, explosions, rockets, bile, tracers.', match: /^(fpv|muzzle-pos|dynamite-|explosion-aoe|explosion-tuning|rockets|bile|melee-ring|tracer-lights|prop-drop|blast-refraction|blast-player)/ },
   { name: 'Blood and lighting probes (logic)', about: 'Blood simulation, probe grids, ambient.', match: /^(blood-|probe-|ambient|flashlight-bounce)/ },
   { name: 'Shared helpers and the WebGL lab', about: 'What fits no area above: the original WebGL lab shader, resolution scaling, samplers.', match: /^/ },
 ];

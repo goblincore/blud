@@ -59,7 +59,7 @@ import { createFlashlight, DUNGEON_RIG } from './dungeon-lighting';
 import { createOccluderHull, buildHullInstances, SHADOW_HULL_INFLATE, type OccluderHull } from './occluder-hull';
 import { OCCLUDER_LAYER, SHADOW_HULL_LAYER } from './sdf-layer';
 import type { SurfaceAttachmentName } from './deferred-surface';
-import { stoneTextures } from '../../../game/level/stone-textures';
+import { stoneTextures } from '../level-materials/stone-textures';
 import { buildBody, DEFAULT_BUILD_OPTS, type BuildResult } from '../build-body';
 import { parseBlob } from '../blob-parse';
 import { compileBlob, compileFace } from '../blob-compile';

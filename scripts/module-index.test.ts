@@ -45,6 +45,11 @@ describe('areas', () => {
   it('first match wins, and the last rule catches everything', () => {
     expect(areaOf('webgpu/game-state-world.ts')).toBe('Game: context and state');
     expect(areaOf('webgpu/game-seams-fx.ts')).toBe('Game: debug seams');
+    expect(areaOf('webgpu/game-main.ts')).toBe('Entrypoints and labs');
+    expect(areaOf('webgpu/game-tick.ts')).toBe('Game: loop and player');
+    expect(areaOf('webgpu/game-weapon-rig.ts')).toBe('Game: weapons');
+    expect(areaOf('level-materials/panel-textures.worker.ts')).toBe('level-materials/');
+    expect(areaOf('webgl/renderer.ts')).toBe('webgl/');
     expect(areaOf('webgpu/march/index.ts')).toBe('webgpu/march/');
     expect(areaOf('nothing-like-this.ts')).toBe(AREAS[AREAS.length - 1].name);
   });

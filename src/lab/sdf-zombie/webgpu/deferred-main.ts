@@ -47,7 +47,7 @@ import { parseBlob } from '../blob-parse';
 import { compileBlob, compileFace } from '../blob-compile';
 import { translateBody } from '../translate';
 import { FLESH_PRESETS, LIGHT_PRESETS } from '../material';
-import { stoneTextures } from '../../../game/level/stone-textures';
+import { stoneTextures } from '../level-materials/stone-textures';
 import type { Vec3 } from '../types';
 import zombieBlobSrc from '../characters/zombie.blob?raw';
 

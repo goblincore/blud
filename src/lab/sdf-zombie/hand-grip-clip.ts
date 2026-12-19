@@ -6,7 +6,7 @@
 // feeds frame dt and reads back one GripMotionFrame per step.
 //
 // TIMING PROVENANCE (viewed only, nothing extracted): Blood's QAV
-// public/assets/animations/weapons/dynamite-throw.json holds 17 frames at
+// dynamite throw has 17 frames at
 // 42 ms with the open-hand tile 3225 first appearing at frame index 4
 // (168 ms) — an EARLY release, late open. GRIP_MOTION mirrors that
 // silhouette: the release marker (150 ms) and swing (240 ms) land just under

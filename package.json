@@ -9,7 +9,6 @@
     "dev:arena": "vite --open /sdf-game.html?level=arena&spawn=zombie",
     "dev:blood": "vite --open '/sdf-game.html?level=arena&spawn=zombie'",
     "dev:doom": "vite --open /sdf-game.html?level=doom-e1m1",
-    "dev:legacy": "vite --open /index.html",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -44,7 +43,6 @@
     "gib:assets:check": "tsx scripts/build-gib-assets.ts --check"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.14.0",
     "postprocessing": "^6.39.1",
     "three": "^0.187.0"
   },

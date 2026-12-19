@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/webgpu/barrel-look.ts
 //
 // THE BARREL'S LOOK (spec 2026-10-24 §8, plan 2026-10-25-sector-levels-3b Task 12): our own toxic drum, no WAD
-// data. An old, abused drum in the walls' own grime level (src/game/level/panel-textures.ts): aged, faded toxic
+// data. An old, abused drum in the walls' own grime level (level-materials/panel-textures.ts): aged, faded toxic
 // paint, rust blooming round the hoops, rims, weld seam and foot, chips and scratches down to bare steel, drips and
 // grime, and a few seeded dents in the shell. The lid is grimy with a raised rim and two bungs, one a small vent
 // that glows. The blown stub is open: a jagged torn rim with petals bent outward, charred, dark inside. The floor

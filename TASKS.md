@@ -235,7 +235,7 @@
 | [Rendering and performance](docs/tasks/rendering.md) | The march, temporal work, the upscaler, post, perf sessions. | 11 open, 1 in progress |
 | [Gather dispatch R1 (history)](docs/tasks/rendering-gather-r1.md) | The probe-gather dispatch work of 2026-09-10 and its measurements. | 3 open, 0 in progress |
 | [Engineering and process](docs/tasks/engineering.md) | Tests, harnesses, the game-main decomposition, tooling, process notes. | 7 open, 0 in progress |
-| [Backlog and roadmap](docs/tasks/backlog.md) | Milestones, side quests, asset pipeline, research, feel tuning. | ID tables (M, A, R, F, P) |
+| [Backlog and roadmap](docs/tasks/backlog.md) | SDF experiments and follow-ups. | X-series |
 
 Area pages keep their sections verbatim from the old single-file board (split 2026-09-26), dated,
 newest near the top. When an area page grows past ~1,000 lines, move its finished sections to a
@@ -243,24 +243,12 @@ dated history page beside it (as [Gather dispatch R1](docs/tasks/rendering-gathe
 
 ---
 
-## Orientation — active vs. historical
+## Source navigation
 
-> **The active project is the SDF-rendered FPS.** It lives in
-> `src/lab/sdf-zombie/` (the "lab" name is historical, not obsolete). The
-> **retired project** is the sprite/bestiary/arena procedural-generation game
-> and the old NotBlood simulation — kept runnable only as a **behavior
-> reference** for dynamite and gibbing.
->
-> Entries below that describe the retired sprite game or the old NotBlood sim
-> (the pre-SDF M-series and the old-game backlog) are **historical / reference
-> only** — preserved for provenance, not current work. Do not treat historical
-> roadmap entries as in-flight.
->
-> Which module owns what: [docs/architecture/module-index.md](docs/architecture/module-index.md) (generated).
-> Current vs. proposed source layout: [docs/architecture/repository-map.md](docs/architecture/repository-map.md).
-> Legacy dynamite/gibbing reference: [docs/reference/legacy-dynamite-gibbing.md](docs/reference/legacy-dynamite-gibbing.md).
-
----
+The [repository map](docs/architecture/repository-map.md) traces a frame through
+the FPS. The [module index](docs/architecture/module-index.md) lists each owner.
+The original port was removed. See the [dynamite and gibbing reference](docs/reference/legacy-dynamite-gibbing.md)
+for historical comparisons.
 
 ## Legend
 

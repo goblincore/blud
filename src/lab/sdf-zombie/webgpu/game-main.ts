@@ -68,7 +68,7 @@ import {
   reloadPhaseAt, reloadPose, stagedShellCenter, supportHandPose, topLeverAngle,
   type HandDelta, type HandHold,
 } from './game-viewmodel';
-import { dungeonMaterialSet } from '../../../game/level/theme-material-set';
+import { dungeonMaterialSet } from '../level-materials/theme-material-set';
 import { createOuterHull } from './shell-hull-outer';
 import { makeGameContext, type GameContext } from './game-context';
 import { createBoneInstancer } from './bone-instancer';
@@ -189,7 +189,7 @@ import {
   concussionVelocity, explosionRadiusM, resolveExplosion, EXPLOSION_PROFILE,
   type BurstVisual, type ExplosionBody,
 } from '../explosion-aoe';
-import { EXPLOSION_LAUNCH, EXPLOSION_STANDARD, EXPLOSION_VFX_HEIGHT_SCALE } from '../../../game/gibs/tuning';
+import { EXPLOSION_LAUNCH, EXPLOSION_STANDARD, EXPLOSION_VFX_HEIGHT_SCALE } from '../explosion-tuning';
 import { chargeFraction, stepCook, throwDirection, throwSpeedMps, type CookState, type CookSignal } from '../fpv';
 import {
   detonated as flightDetonated, makeFlight, stepFlight,
@@ -301,7 +301,7 @@ import type { DeferredDebugView } from './deferred-layer';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Primitive } from '../types';
-import { muzzleWorldPosition } from '../../../game/weapons/muzzle-pos';
+import { muzzleWorldPosition } from '../muzzle-pos';
 import { CHUNK_DETAIL_GAIN, MAX_CHUNK_BUDGET, applyBlastFx, applyDynamiteTuning, dynamiteTuningValues } from './game-dynamite-tuning';
 import { createDebugProbeSeams } from './game-seams-debug-probe';
 import { createBenchSeams } from './game-seams-bench';

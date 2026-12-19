@@ -1,188 +1,54 @@
-# Blud — repository map
+# Blud source map
 
-This is the source map for the repository's top-level layout (active vs.
-legacy vs. shared). For the modules inside the active tree, read the generated
-[module index](module-index.md). This page distinguishes **current state** (facts,
-verified at base `c120a3e7`, Stage 1) from **proposed target state** (a plan, not
-executed). See the [design spec](../superpowers/specs/2026-09-07-fps-legacy-repo-structure-design.md)
-and the [Stage 2 plan](../superpowers/plans/2026-09-07-fps-legacy-repo-structure.md).
+[Game and lab source](../../src/lab/sdf-zombie) · [Module index](module-index.md) · [Task board](../../TASKS.md)
 
----
+All game paths below are relative to `src/lab/sdf-zombie/`. Search the
+[generated index](module-index.md) by behavior or filename before opening
+a large entrypoint. The first sentence of each module header supplies its entry.
 
-## Active skeleton runtime (2026-09-08)
+## Follow a frame
 
-Forward FPS actors now use mesh skeletons by default in development and production.
-The implementation remains under `src/lab/sdf-zombie/webgpu/skeleton-spike/`.
-`?skeleton=procedural` selects the SDF reference; volume remains dev-only and
-both deferred rendering and detached chunks retain procedural bones.
-See [accepted state and limitations](../dev-notes/2026-09-07-skeleton-comparison/wrap-up.md).
+1. `index.html` sends the root URL to `sdf-game.html`, defaulting to Night Train.
+   Direct visits to `sdf-game.html` keep the ring testbed.
+2. `webgpu/game-main.ts` boots the game, assembles `GameContext`, wires input
+   and installs the draw callback. `webgpu/lab-renderer.ts` owns the WebGPU
+   renderer and frame scheduling for the game and labs.
+3. `webgpu/game-tick.ts` orders simulation work. Follow its calls into the
+   feature modules, then look in the matching `webgpu/game-state-*.ts` slice.
+   `webgpu/game-loop.ts` handles game rules such as death, pickups and restart.
+4. `webgpu/sdf-layer.ts` orchestrates rendering. `webgpu/zombie-gpu.ts` sets up
+   body rendering and `webgpu/march/` holds WGSL by stage. The default forward
+   path is called `legacy` in renderer switches. Deferred rendering is opt-in.
+5. `webgpu/game-seams-*.ts` exposes controls and diagnostics on `window.__sdfGame`
+   for the scripts in [scripts/](../../scripts). Tests sit beside their modules.
 
-Organs (2026-10-06): on the mesh skeleton the zombie's organs are segment meshes too (`contract.ts` kind `'organ'`,
-`mesh-organ.ts`, `organ-reach.ts`) and the body packs no inside-flesh row. `?organs=sdf` keeps the SDF organs for A/B;
-procedural, deferred and detached chunks keep them always.
-See [the design](../superpowers/specs/2026-10-06-organs-mesh-design.md).
+## Find a subsystem
 
-## 1. Current-state tree (facts)
+| Change | Start here | Follow through |
+| --- | --- | --- |
+| [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
+| [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| Dynamite and blast | `dynamite-tuning.ts`, `explosion-tuning.ts` | `dynamite-flight.ts`, `explosion-aoe.ts`, `webgpu/game-dynamite-step.ts` |
+| [Actors and damage](module-index.md#game-actors-and-damage) | `webgpu/game-spawn.ts`, `webgpu/game-actor.ts` | `damage.ts`, `webgpu/skeleton-spike/` for mesh bones and organs |
+| [Blood and gibs](module-index.md#game-blood-and-gibs) | `blood-tuning.ts`, `blood-sim.ts` | `webgpu/game-bleed.ts`, `webgpu/game-gib-spawn.ts` |
+| [Levels](module-index.md#game-levels) | `webgpu/level-json.ts`, `webgpu/game-level.ts` | `level-materials/` for textures, panel worker and emitter layouts |
+| [Lighting and rendering](module-index.md#game-rendering-and-lighting) | `webgpu/game-graphics.ts`, `webgpu/game-level-lights.ts` | `webgpu/game-dynamic-light.ts`, `webgpu/game-render-controls.ts` |
+| [Replay and measurement](module-index.md#game-replay-and-measurement) | `webgpu/game-demo-replay.ts` | `webgpu/game-sim-state.ts`, `webgpu/game-telemetry.ts` |
 
-Source lives under `src/`. The active game and tooling sits under
-`src/lab/sdf-zombie/`; the retired game and the older sim interleave the rest of
-`src/`. This is the layout as of Stage 1 — physical separation is deliberately
-not done yet.
+## Authoring and assets
 
-```
-src/
-  main.ts                      # RETIRED game entrypoint (index.html)
-  engine/
-    renderer.ts                # shared: old game (main.ts) + active lab (lab-main.ts, webgl-bench.ts)
-    loop.ts, input.ts, asset-loader.ts ...
-  game/
-    gibs/
-      tuning.ts                # SHARED dual-consumer (active + old); imports notblood tables
-      index.ts, chunks.ts, particles.ts, decals.ts, ground-flame.ts (old gib stack)
-    notblood/
-      death-outcome.ts, outcome-adapter.ts, notblood-tables.gen.ts   # RETIRED table pipeline
-    level/
-      theme-material-set.ts    # SHARED: active webgpu/game-main.ts + bake-cosmetic.ts
-      stone-textures.ts        # imported by theme-material-set.ts
-    weapons/
-      muzzle-pos.ts            # SHARED: active webgpu/game-main.ts + old main.ts
-      dynamite.ts, flare.ts, stuck-flare.ts, index.ts ...   # RETIRED weapon presentation
-    enemy/ ...                 # RETIRED (axe-zombie, shotgun-cultist, cultist-ai, ...)
-    encounter/ ...             # RETIRED (wave-runner, encounters, ...)
-    arena.ts, rng.ts ...
-  sim/
-    projectile.ts, thing.ts, step.ts, explosion.ts, runner.ts ...   # RETIRED authoritative sim
-  lab/
-    sdf-zombie/                # ACTIVE game + tooling (see next block)
-    dev-save.ts                # dev-only save handlers (used by vite.config.ts)
-  vfx/
-    post-fx/composer.ts, config.ts, post-fx-bus.ts, dev-panel.ts, barrel-pass.ts
-                               # SHARED: old main.ts + active lab-main.ts
-    explosion.ts, smoke-particles.ts, screenshake.ts ...
-  engine/, physics/, ui/, audio/, animation/, dev/ ...
-```
+- `/sdf-lab-webgpu.html` uses `webgpu/lab-main.ts`. The separate WebGL lab
+  (`/sdf-lab.html`) uses `lab-main.ts` and the `webgl/` renderer and effects.
+- Character definitions live in `characters/`. Start with [character authoring](../../AGENTS.md#making-a-character).
+  [Asset generators](../../assets-source) and [level tools](../../scripts/levels)
+  produce runtime files under [public/assets](../../public/assets).
+- [vite.config.ts](../../vite.config.ts) registers development endpoints,
+  including the authoring saves in [src/lab/dev-save.ts](../../src/lab/dev-save.ts).
+  [Setup](../../README.md#setup) covers optional local assets.
 
-### 1.1 The active tree (`src/lab/sdf-zombie/`)
+## Historical code
 
-Includes the character authoring tools, WebGPU lab, benchmarks and their
-modules. Character assets are `.blob` files (and, for the older cast, `.wam`
-kits) under `characters/`, with GLB clips and GLSL/WGSL sources alongside their
-TS modules. Newer characters add:
-
-- a generated `<name>.detail`, baked to `public/assets/lab/<name>-body-n.png`;
-- a Blender kit generated by `assets-source/<name>-kit/make_*.py` on
-  `assets-source/twinhead-kit/kit_sculpt.py`, converted to
-  `public/assets/lab/<name>-kit.gltf`.
-
-The pipeline is described in the `authoring-sdf-characters` skill.
-
-**Which file owns what:** the generated [module index](module-index.md) lists
-every module of this tree with a one-line summary, grouped by area, and the
-HTML page each entrypoint serves. It is rebuilt by
-`npx tsx scripts/module-index.ts` and a test fails when it is stale, so trust
-it over the prose here.
-
-The tree is two flat directories (`src/lab/sdf-zombie/` and its `webgpu/`)
-plus a few subfolders (`webgpu/march/`, `webgpu/earlyz/`,
-`webgpu/skeleton-spike/`, `webgpu/upscale/`, `characters/`). The index's areas
-are name-prefix groups, not folders yet.
-
-### 1.2 Direct external imports from the active tree
-
-The active game does **not** self-contain all of its dependencies. Verified
-external (outside `src/lab/sdf-zombie/`) imports:
-
-- `game/level/theme-material-set.ts` → `stone-textures.ts` — used by
-  `webgpu/game-main.ts`.
-- `game/weapons/muzzle-pos.ts` — used by `webgpu/game-main.ts`; its `Vec3` type
-  currently comes from `game/gibs/particles.ts`.
-- `game/gibs/tuning.ts` — used (as pure data) by `blood-sim.ts`,
-  `dynamite-flight.ts`, `hands.ts`, `fpv.ts`, `explosion-aoe.ts` and their
-  tests. `tuning.ts` **itself imports** `game/notblood/notblood-tables.gen.ts`
-  for the raw NotBlood tables, so it carries both general tuning and old enemy
-  tables.
-- `engine/renderer.ts` — used by `lab-main.ts` and `webgl-bench.ts`.
-- `vfx/post-fx/{composer,config,post-fx-bus}.ts` — used by `lab-main.ts`.
-- `lab/dev-save.ts` — used by `vite.config.ts`; writes
-  `src/lab/sdf-zombie/characters/<name>.blob` and
-  `public/assets/lab/faces/<file>.png`. Path-sensitive tooling.
-
-The **retired** `src/main.ts` reaches much of the same shared surface:
-`engine/renderer.ts`, `vfx/post-fx/*`, `game/weapons/muzzle-pos.ts`,
-`game/gibs/tuning.ts`, plus the old `sim/*`, `game/gibs/*`, `game/notblood/*`
-and `game/weapons/*` trees.
-
-> Consequence: a whole-tree move of any shared module breaks the other side.
-> `tuning.ts` is the clearest case — splitting it (or making a narrow
-> shared-data module) is required before the old tree is moved.
-
-### 1.3 Assets & tooling
-
-- `assets-source/blood-extracted/` — cached extracted Blood asset dump
-  (**gitignored, dev only, never ship**).
-- `public/assets/` — tracked dirs (`animations/`, `blood-tiles/`, `lab/`) clone
-  with the repo; the rest are gitignored placeholders linked per worktree.
-- `scripts/link-dev-assets.sh` — links the gitignored placeholders from the
-  **primary checkout** into the current worktree. Only fills holes; does not
-  extract for a fresh clone.
-- `scripts/gen_notblood_tables.py` — generates
-  `src/game/notblood/notblood-tables.gen.ts`.
-
----
-
-## 2. Dependency edges (active ↔ legacy ↔ shared)
-
-```
-ACTIVE (src/lab/sdf-zombie)  ──imports──►  SHARED  ──imports──►  LEGACY (src/game, src/sim)
-  game-main.ts  ──► game/level/theme-material-set ──► stone-textures
-  game-main.ts  ──► game/weapons/muzzle-pos ──► game/gibs/particles (Vec3 type)
-  blood-sim / dynamite-flight / hands / fpv / explosion-aoe  ──► game/gibs/tuning ──► game/notblood/notblood-tables.gen
-  lab-main.ts / webgl-bench.ts  ──► engine/renderer
-  lab-main.ts  ──► vfx/post-fx/{composer,config,post-fx-bus}
-```
-
-Shared consumers (only these keep their currently duplicated roles):
-
-- `game/gibs/tuning.ts` — **the general-constant subset only** is dual-consumer
-  (active imports `BU_PER_METER`, `EXPLOSION_*`, `GIB_THRESHOLD`,
-  `GROUND_BURST_THRESHOLD_M`, `EXPLOSION_VFX_HEIGHT_SCALE`, `BLOOD_TRAIL`,
-  `BLOOD_SPLAT`, `GIB_BURST`, `DYNAMITE_COOK`, `BALLISTIC_BOUNDS`). The
-  old-enemy tables/profiles (`AXE_ZOMBIE` … `WAVE_PRESETS`, `GibProfile`,
-  `pickChunkPicnum`, `rollChunkCount`, `HUMANOID_FLESH_PICNUMS`, `BONE_PICNUMS`)
-  stay **retired** — the active side does not import them. `tuning.ts` (shared)
-  imports `notblood-tables.gen.ts` (generated; writer `scripts/gen_notblood_tables.py`).
-- `game/weapons/muzzle-pos.ts` — dual consumer (game + active). Its `Vec3` type
-  currently comes from `game/gibs/particles.ts` (retired); Stage 2 replaces it with
-  a standalone object-shaped interface in `shared/vec.ts`. See the plan §3.2.
-- `game/level/theme-material-set.ts` + `stone-textures.ts` — active-consumed.
-- `engine/renderer.ts` — dual consumer (`main.ts`, `lab-main.ts`, `webgl-bench.ts`).
-- `vfx/post-fx/*` — dual consumer.
-- `lab/dev-save.ts` — build tooling (moves with the active tree in Stage 2).
-
----
-
-## 3. Target-state tree (PROPOSED — Stage 2, not executed)
-
-The approved future layout separates active, legacy, and a small shared boundary.
-It is a **plan**; nothing below has been moved yet.
-
-```
-src/
-  fps/            # ACTIVE game + tooling + benchmarks + modules
-  legacy/         # RETIRED runtime (old game + old sim + old gib stack)
-  shared/         # ONLY real dual consumers (tuning data, muzzle-pos, renderer, post-fx, theme-material)
-```
-
-Notes:
-
-- `src/lab/sdf-zombie` → `src/fps` (path rename; the character/tooling lives inside).
-- Old `src/game`, `src/sim`, old entry `src/main.ts` → `src/legacy`.
-- Shared utilities/data hoisted to `src/shared` only where both sides actually
-  import them (e.g. `tuning.ts` split into a narrow data module + active-side
-  values, `muzzle-pos.ts`, `renderer.ts`, `post-fx/*`, `theme-material-set.ts`).
-- Root `/` becomes the active game; retired `/index` callers need an explicit
-  legacy entry strategy.
-- Assets/scripts whose consumers cross both projects stay put or move once.
-
-See the [Stage 2 plan](../superpowers/plans/2026-09-07-fps-legacy-repo-structure.md)
-for the exact ordered moves and dependency-extraction steps.
+The sprite game and NotBlood simulation were removed in December 2026.
+Older plans that proposed keeping a second executable are superseded.
+For comparisons, use the [reference guide](../reference/legacy-dynamite-gibbing.md)
+or `git show d6d76867b:src/main.ts`. The active FPS has no dependency on that tree.

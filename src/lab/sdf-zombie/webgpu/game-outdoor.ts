@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { cameraPosition, float, normalize, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4, wgslFn } from 'three/tsl';
-import { edgeTexture, groundTexture, skylineTexture } from '../../../game/level/outdoor-textures';
+import { edgeTexture, groundTexture, skylineTexture } from '../level-materials/outdoor-textures';
 import { DUNGEON_RIG, GALLERY_RIG } from './dungeon-lighting';
 import { fogRange } from './fog-range';
 import type { GameContext } from './game-context';
