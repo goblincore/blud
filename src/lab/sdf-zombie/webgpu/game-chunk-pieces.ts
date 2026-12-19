@@ -73,6 +73,7 @@ export function spawnChunkPiece(ctx: GameContext,
     bones: Primitive[]; kind?: 'limb' | 'gob' | 'bone';
     /** Pre-release orientation + angular velocity (body-to-gib task 4). */
     spinQuat?: Quat; spinAngVel?: Vec3;
+    slice?: Chunk['slice']; support?: Chunk['support'];
     /** Bounce overrides (Chunk.restitution / wallRestitution) and the snapped eye's tag (GorePiece). */
     restitution?: number; wallRestitution?: number; tag?: 'eye' | 'flesh';
   },
@@ -103,7 +104,7 @@ export function spawnChunkPiece(ctx: GameContext,
   // ends, so a flat shin rests on its thickness instead of hovering at its
   // half-length `chunkExtent`. Falls back to the old single radius when the
   // prims carry no usable geometry.
-  const support = chunkSupportSpheres(extentSource, piece.origin);
+  const support = piece.support ?? chunkSupportSpheres(extentSource, piece.origin);
   const state = makeChunk(
     piece.limb as never, piece.origin, initialVelocity ?? vel,
     boneOnly ? boneChunkRadius(piece.bones) : chunkExtent(piece.prims, piece.origin),
@@ -116,6 +117,7 @@ export function spawnChunkPiece(ctx: GameContext,
   );
   if (piece.restitution !== undefined) state.restitution = piece.restitution;
   if (piece.wallRestitution !== undefined) state.wallRestitution = piece.wallRestitution;
+  if (piece.slice) state.slice = piece.slice;
   const tag = piece.tag;
   const torn = piece.tornAt.length
     ? { tornLocal: piece.tornAt.map((p): Vec3 => [p[0] - piece.origin[0], p[1] - piece.origin[1], p[2] - piece.origin[2]]) } : {};
@@ -154,10 +156,11 @@ export function spawnChunkPiece(ctx: GameContext,
   // SECTOR LEVELS: seat the piece inside the level AFTER the view recentred its prims on the spawn origin (a new
   // state object, so a later re-pack from the view's stored reset args keeps that origin). Room levels: the same
   // object, untouched.
+  const live = ctx.bake.liveChunks[ctx.bake.liveChunks.length - 1]!;
   if (ctx.world?.level?.def?.sectors) {
-    const live = ctx.bake.liveChunks[ctx.bake.liveChunks.length - 1]!;
     live.state = seatChunkSpawn(ctx, live.state, from);
   }
+  return live;
 }
 
 /** Take live piece `index` out of the physics (cancelling its bake): its view, for the caller to reuse. */
@@ -165,7 +168,18 @@ export function releaseLive(ctx: GameContext, index: number): ChunkGpuView | und
   const c = ctx.bake.liveChunks.splice(index, 1)[0];
   if (!c) return undefined;
   if (ctx.bake.jobs.pendingId === c.id) cancelChunkBake(ctx);
+  c.attachment?.dispose();
   return c.view;
+}
+
+/** The arena rebuilds its cast in place. Release both the mesh attachment and its SDF proxy. */
+export function clearSawSlices(ctx: GameContext): void {
+  for (let i = ctx.bake.liveChunks.length - 1; i >= 0; i--) {
+    if (!ctx.bake.liveChunks[i]!.state.slice) continue;
+    const view = releaseLive(ctx, i)!;
+    view.object.visible = false;
+    ctx.bake.spareViews.push(view);
+  }
 }
 
 /** The per-spawn look of a piece view, fresh or recycled. */

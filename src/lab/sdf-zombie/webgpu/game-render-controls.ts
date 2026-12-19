@@ -108,7 +108,9 @@ export function gibBlurSubjects(ctx: GameContext): GibBlurSubject[] {
     // FLESH BITS (flesh-bits.ts) render sharp: in the layer pass a 3-5 cm bit at 2-5 m/s smears into a faint
     // grey ghost (it shades grey there; cause not traced), and up to 24 of them would crowd the layer's
     // piece budget (look loop, docs/dev-notes/2026-09-28-head-damage/flesh/, 2026-09-29).
-    if (c.tag === 'flesh') continue;
+    // A sawn body's mesh anatomy writes depth in the main pass. Blurring only the skin
+    // on the separate shutter layer would expose the entire skeleton through it.
+    if (c.tag === 'flesh' || c.state.slice) continue;
     const key = `chunk:${c.id}`;
     nextKeys.add(key);
     out.push({

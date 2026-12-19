@@ -140,4 +140,3 @@ describe('createTorsoWounds.replace', () => {
     expect(radii).toContain(0.01);
   });
 });
-

@@ -54,14 +54,18 @@ export function fleshDue(since: number, dt: number): { n: number; since: number 
 }
 
 /** One tick's contact, in the body's frame: where the bar meets the flesh and the way the bar points (unit). */
-export interface SawSample { point: Vec3; bar: Vec3 }
+export interface SawSample { point: Vec3; bar: Vec3; normal?: Vec3; steer?: Vec3 }
 
 export interface SawBite {
   actorId: number;
   /** The open cut's first and latest contact points (body frame). */
   first: Vec3; last: Vec3;
+  /** Intended aim at contact depth, before the motor tugs on the shot. */
+  steer?: Vec3;
   /** The bar's direction at the latest sample (body frame, unit). */
   bar: Vec3;
+  /** Starting blade plane, held until a real drag establishes the cut's own direction. */
+  initialNormal?: Vec3;
   /** The open cut's depth (m). */
   depth: number;
   /** Cuts this bite has closed. */
@@ -108,7 +112,7 @@ function planeNormal(along: Vec3, bar: Vec3): Vec3 {
 }
 
 export function openBite(actorId: number, s: SawSample): SawBite {
-  return { actorId, first: s.point, last: s.point, bar: s.bar, depth: SAW_CUT.startDepth, closed: 0, along: null, lo: 0, hi: 0 };
+  return { actorId, first: s.point, last: s.point, steer: s.steer, bar: s.bar, initialNormal: s.normal, depth: SAW_CUT.startDepth, closed: 0, along: null, lo: 0, hi: 0 };
 }
 
 /** One tick in contact.
@@ -118,12 +122,15 @@ export function openBite(actorId: number, s: SawSample): SawBite {
  *  `strayed`: the bar has left the open cut: off its line by more than a start length (across both the drag and the
  *  bar), or, on the last cut, more than a start length past either end. The bite is returned unchanged (a strayed
  *  tick does not deepen); the caller ends it, and the next contact opens a new bite where the bar is. */
-export function growBite(b: SawBite, s: SawSample, dt: number): { bite: SawBite; closed: boolean; strayed: boolean } {
-  const depth = Math.min(CUT.maxDepth, b.depth + SAW_CUT.depthRate * Math.max(0, dt));
+export function growBite(b: SawBite, s: SawSample, dt: number, rate: number = SAW_CUT.depthRate): { bite: SawBite; closed: boolean; strayed: boolean } {
+  const depth = Math.min(CUT.maxDepth, b.depth + rate * Math.max(0, dt));
   const rel = sub(s.point, b.first);
   let along = b.along;
   if (!along) {
-    const d = acrossBar(rel, s.bar), l = norm(d);
+    // Grip load moves the contact point, but only the player's travel can latch
+    // a new blade angle. Keep the actual teeth and wound length on the pulled ray.
+    const intended = b.steer && s.steer ? sub(s.steer, b.steer) : rel;
+    const d = acrossBar(intended, s.bar), l = norm(d);
     if (l < SAW_CUT.minDrag) return { bite: { ...b, last: s.point, bar: s.bar, depth }, closed: false, strayed: false };
     along = NO_ZERO_SIGN(mul(d, 1 / l));
   }
@@ -145,7 +152,8 @@ export function growBite(b: SawBite, s: SawSample, dt: number): { bite: SawBite;
 export function biteSeg(b: SawBite): SawSeg {
   if (!b.along) {
     // Held still: the level plane through the bar; the slot runs across the bar in it, centred on the latest contact.
-    const normal = levelNormal(b.bar);
+    const candidate = b.initialNormal && acrossBar(b.initialNormal, b.bar);
+    const normal = candidate && norm(candidate) > 1e-9 ? mul(candidate, 1 / norm(candidate)) : levelNormal(b.bar);
     const c = cross(normal, b.bar), cl = norm(c);
     const along: Vec3 = cl > 1e-9 ? mul(c, 1 / cl) : [1, 0, 0];
     const h = mul(along, SAW_CUT.startLen / 2);
@@ -159,16 +167,9 @@ export function biteSeg(b: SawBite): SawSeg {
   };
 }
 
-/** Going through (spec section 5; milestone 3). `frac`: the share of the flesh the cut's depth must pass. `minSec`:
- *  the least time a bite grinds before it can go through (a forearm is thinner than a quarter second of depth).
- *  `skin`: how far short of the flesh the contact may sit and still be measured (fleshThickness).
- *  `lastFrac`: the last stretch of the way to the through (nearThrough's progress), over which the judder and the
- *  spray build (`judderGain`, `sprayGain` at through). It was 0.15 of the depth alone: under 0.1 s of depth growth,
- *  and on a thin limb over long before `minSec`, so the build was a step. 0.4 of the progress is 0.18 s on a limb
- *  whose depth is not the limit. `step`/`maxThick`: the thickness march; a reading of `maxThick` means "not a limb" (a torso,
- *  milestone 4). `push`: the piece's launch along the chain, m/s, and `lift`, its upward part. */
+/** A limb needs three beats of purchase. Keep the spray build visible for the last ~160 ms. */
 export const SAW_THROUGH = {
-  frac: 0.85, minSec: 0.45, lastFrac: 0.4, step: 0.004, skin: 0.02, shell: 0.012, lead: 0.1, maxThick: 0.3,
+  frac: 0.85, minSec: 0.28, depthRate: 0.41, lastFrac: 0.55, step: 0.004, skin: 0.02, shell: 0.012, lead: 0.1, maxThick: 0.3,
   push: 2.2, lift: 1.4, sprayGain: 2, judderGain: 1.8,
 } as const;
 
@@ -215,22 +216,29 @@ export function throughDue(depth: number, thick: number, biteSec: number): boole
  *  waits on: the cut's depth against the flesh, and the bite's age against `minSec`. */
 export function nearThrough(depth: number, thick: number, biteSec: number): number {
   if (!(thick > 0) || thick >= SAW_THROUGH.maxThick) return 0;
-  const progress = Math.min(depth / throughDepth(thick), biteSec / SAW_THROUGH.minSec);
-  return Math.min(1, Math.max(0, (progress - (1 - SAW_THROUGH.lastFrac)) / SAW_THROUGH.lastFrac));
+  return throughBuild(Math.min(depth / throughDepth(thick), biteSec / SAW_THROUGH.minSec), SAW_THROUGH.lastFrac);
 }
 
-/** The flesh a through on prim `primIdx` has to pass: limbThickness, with the blade plane (through `skin`, unit
- *  normal `n`) asked one more thing on the head. A head comes off at the neck and nowhere else, and the neck is
- *  rarely the prim the cut is on (the zombie's jaw hangs in front of it): the flesh counts when the plane crosses the
- *  neck's bar, and reads `maxThick` (not a through) when it passes over it, across the face or the crown. A head with
- *  no neck bar is measured like a limb. */
-export function throughThickness(body: { prims: Primitive[]; clusters: ClusterInfo[] }, primIdx: number, skin: Vec3, dir: Vec3, n: Vec3): number {
+/** Scale the final portion of a limb or torso bite into the full range of spray and judder. */
+export function throughBuild(progress: number, lastFrac = 0.4): number {
+  return Math.min(1, Math.max(0, (progress - (1 - lastFrac)) / lastFrac));
+}
+
+/** Reserve the maximum reading for an uncuttable target. A bar pointing along a
+ * thigh can run the entire length of the thickness probe without leaving flesh. */
+export function throughThickness(body: { prims: Primitive[]; clusters: ClusterInfo[] }, primIdx: number, skin: Vec3, dir: Vec3): number {
   const thick = limbThickness(body, primIdx, skin, dir);
-  if (!(thick > 0) || body.prims[primIdx]?.limb !== 'head') return thick;
-  const neck = body.prims.find(p => p.limb === 'head' && p.bone === 'neck' && !p.dead && norm(sub(p.b, p.a)) > 1e-4);
-  if (!neck) return thick;
-  const t = alongRaw(neck.a, neck.b, skin, n);
-  return t >= 0 && t <= 1 ? thick : SAW_THROUGH.maxThick;
+  if (!thick) return 0;
+  const prim = body.prims[primIdx];
+  if (!prim || prim.dead || prim.limb === 'torso') return SAW_THROUGH.maxThick;
+  return Math.min(thick, SAW_THROUGH.maxThick - SAW_THROUGH.step);
+}
+
+/** The jaw often hides the neck. Cut the neck if the plane intersects its shaft,
+ * split the skull for a higher bite. A steep cut uses the contact height. */
+export function aboveNeck(prims: readonly Primitive[], skin: Vec3, n: Vec3): boolean {
+  const neck = prims.find(p => p.limb === 'head' && p.bone === 'neck' && !p.dead && norm(sub(p.b, p.a)) > 1e-4);
+  return !!neck && alongRaw(neck.a, neck.b, skin, n) > 1;
 }
 
 /** cutAlong before its clamp. */

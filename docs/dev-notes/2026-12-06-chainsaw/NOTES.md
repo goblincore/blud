@@ -261,4 +261,3 @@ change (`gate-pre-merge/`, and the 2b tables above) may be of either path.
   the Rust port.
 - Everything listed open after 2b still is: the dragged cut's bare upper third, the sliding fingers, the pull's
   `pullStop`.
-

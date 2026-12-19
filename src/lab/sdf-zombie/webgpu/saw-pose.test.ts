@@ -105,6 +105,15 @@ describe('saw pose', () => {
     expect(bite).toBeGreaterThan(rev * 1.5);
   });
 
+  it('backs the complete saw out and slows the chain before driving it back into the cut', () => {
+    const s = run(makeSaw(), { held: true, biting: true }, 0.4);
+    const stop = { brake: 1, run: 0 }, runOut = { brake: 0, run: 1 };
+    expect(chainSpeed(s, stop)).toBeLessThan(0.3 * chainSpeed(s));
+    expect(chainSpeed(s, runOut)).toBeGreaterThan(chainSpeed(s));
+    expect(sawPose(s, stop).grip[2]).toBeGreaterThan(sawPose(s).grip[2] + 0.025);
+    expect(sawPose(s, runOut).grip[2]).toBeLessThan(sawPose(s).grip[2]);
+  });
+
   it('the kickback pulls the saw back toward the eye', () => {
     const biting = run(makeSaw(), { held: true, biting: true }, 0.4);
     const kicked = stepSaw(stepSaw(biting, { held: true, biting: true, through: true }, DT), { held: true, biting: true }, SAW_POSE.throughSec * 0.2);

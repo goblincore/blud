@@ -13,6 +13,7 @@ import { type GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { rngStreams, seedFromUnit } from './rng';
 import { type TracerBasis, TRACER, faceEyeBasis, tracerBasis, tracerHeadOn, tracerLength, tracerNearFade, tracerNearScale } from './tracer-sprite';
+import { pulledAim } from './saw-drift';
 import { type Frustum, shotAim } from './free-aim';
 import { muzzleWorldPosition } from '../../../game/weapons/muzzle-pos';
 import { type Vec3 } from '../types';
@@ -273,14 +274,21 @@ export function stepWeaponSlots(ctx: GameContext, dt: number): void {
   ctx.weapon.launcher?.updateRig();
 }
 
-export function aimDir(ctx: GameContext): Vec3 {
+export function weaponAimPoint(ctx: GameContext) {
+  const point = shotAim(ctx.weapon.aim, ctx.player.strafeAmount);
+  const drift = ctx.weapon.chainsaw?.drift;
+  return drift && (drift.x || drift.y) && ctx.weapon.slotState.live === 'chainsaw' ? pulledAim(point, drift) : point;
+}
+
+export function aimDir(ctx: GameContext, ignoreSawPull = false): Vec3 {
   const cp = Math.cos(ctx.player.player.pitch);
   const fwd: Vec3 = [
     Math.sin(ctx.player.player.yaw) * cp, Math.sin(ctx.player.player.pitch), -Math.cos(ctx.player.player.yaw) * cp,
   ];
   // Mouselook (the shotgun's style, aim-style.ts) shoots down the view axis; the reticle offset only counts while
   // it is still easing home after a switch out of free aim (game-tick.ts easeAimToCentre).
-  if (!ctx.player.freeAimOn && ctx.weapon.aim.x === 0 && ctx.weapon.aim.y === 0) return fwd;
+  const shot = ignoreSawPull ? shotAim(ctx.weapon.aim, ctx.player.strafeAmount) : weaponAimPoint(ctx);
+  if (!ctx.player.freeAimOn && shot.x === 0 && shot.y === 0) return fwd;
   // FIRE THROUGH THE RETICLE. With free aim the reticle is the aim point, so
   // a shot down the camera's forward axis would land wherever the player
   // happens to be FACING rather than where they are AIMING -- the one thing
@@ -296,7 +304,6 @@ export function aimDir(ctx: GameContext): Vec3 {
   ];
   // Through the SHOT aim: the reticle itself standing still, pulled to the
   // centre while strafing (the reticle is then only steering the camera).
-  const shot = shotAim(ctx.weapon.aim, ctx.player.strafeAmount);
   const cx = shot.x * tanH, cy = shot.y * tanV;
   const d: Vec3 = [
     fwd[0] + right[0] * cx + up[0] * cy,

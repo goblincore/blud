@@ -34,6 +34,7 @@ import { WOUND_VOL, WV_MAX_ENTRIES, WV_TABLE_COL } from './march/wound-volume-fl
 import { WOUND_GRID, WOUND_GRID_SLACK } from './march/wound-grid-flag';
 import { woundGridFresh, woundGridKey, writeWoundGrid, type WoundGridKey, type WoundGridStats } from '../wound-grid';
 import { woundVolumeAtlas } from './wound-volume-store';
+import { worldSlice, type SlicePlane } from '../saw-slice';
 import { chunkPoint, squashFactors, type Chunk } from '../gib-chunks';
 import type { FleshMaterial, LightPreset } from '../material';
 import type { Primitive, Vec3 } from '../types';
@@ -1919,7 +1920,7 @@ export function recordWoundCount(u: { woundCfg: { value: { x: number } }; woundV
 
 export function writeViewRecord(
   records: CrowdRecords, slot: number, u: MarchUniforms, centre: THREE.Vector3, band?: number,
-  split?: SplitWarp | null,
+  split?: SplitWarp | SlicePlane | null,
 ): void {
   records.write(slot, {
     counts: u.counts.value.toArray(), counts2: u.counts2.value.toArray(),
@@ -3689,7 +3690,7 @@ export function createChunkGpuView(
    *  per draw). Called once per frame from apply(), and at the end of reset()
    *  after bodyHalf is written. */
   function syncChunkRecord(): void {
-    writeViewRecord(records, slot, u, mesh.position, 0);
+    writeViewRecord(records, slot, u, mesh.position, 0, current.slice && worldSlice(current, current.slice));
     records.flush();
   }
 
@@ -3821,8 +3822,10 @@ export function createChunkGpuView(
       // never shows.
       packed.primScale.set([p.scale[0] * sx, p.scale[1] * sy, p.scale[2] * sz,
         p.op === 'sub' ? 1 : 0], o);
+      if (c.slice) packed.primQuat.set(p.orient ? qMul(c.quat, p.orient) : c.quat, o);
       writeBend(p, o, sx, sy, sz);
     });
+    if (c.slice) writeRow(ROW_PRIM_QUAT, packed.primQuat, stride);
     // Bones ride the same squash and transform, written at the rows packBody
     // put them on — AFTER the flesh. Missing this would leave them in local
     // space while the meat moved, so a thrown forearm would trail its own
@@ -3927,6 +3930,12 @@ export function createChunkGpuView(
       bones: new Map(), bonePrims: localBones,
     }, undefined, { singleGroup: true, packBones });
 
+    // A sliced torso can start upright and turn onto its side. Keep the oriented fold even at identity
+    // so the face and chest ellipsoids rotate with the bones. Preserve the group's fractional owner.
+    if (c.slice) {
+      packed.clusterRange[3] = packed.clusterRange[3]! | 1;
+      if (!(packed.groupRange[3]! & 1)) packed.groupRange[3] = packed.groupRange[3]! + 1;
+    }
     // Full-width copies intentionally zero any rows left by the previous
     // occupant of this slot.
     writeRow(ROW_PRIM_A, packed.primA, stride);
@@ -3953,11 +3962,12 @@ export function createChunkGpuView(
     // w is the per-ray wound list gate (march.wgsl.ts counts2.w), preserved
     // across uploads like z above.
     u.counts2.value.set(packed.boneCount, nextPrims.length === 0 ? 1 : 0, u.counts2.value.z, u.counts2.value.w);
-    u.marchCfg.value.x = 48; // chunks are small; fewer steps
+    if (!c.slice) u.marchCfg.value.x = 48; // ordinary chunks are small
+    else u.marchCfg.value.x = Math.max(96, u.marchCfg.value.x);
     // Torn-meat gore mask — for FLESH chunks. A bone-only chunk (the melt's
     // released skeleton groups) is not torn meat; the mask would paint bare
     // bone red and the puddle's pale bits would read as more goo.
-    u.lodCfg.value.w = nextPrims.length > 0 ? 1 : 0;
+    u.lodCfg.value.w = !c.slice && nextPrims.length > 0 ? 1 : 0;
     // Preserve the source projection/mode; a spherical extent is not the
     // skull's authored projection frame. The frame tumbles with its piece.
     u.faceCfg.value.x = c.limb === 'head' && nextPrims.length > 0 ? template.faceCfg.value.x : 0;
@@ -4011,6 +4021,7 @@ export function createChunkGpuView(
       const xf = (p: Primitive): Primitive => ({
         ...p,
         cluster: 0,
+        ...(c.slice ? { orient: p.orient ? qMul(c.quat, p.orient) : c.quat } : {}),
         a: chunkPoint(c, p.a, sx, sy, sz),
         b: chunkPoint(c, p.b, sx, sy, sz),
         bend: p.bend === undefined ? undefined : xfVec(p.bend),

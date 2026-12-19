@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameContext } from './game-context';
-import { aimDir, convergedDir, fire, launchSlug, muzzleWorld } from './game-weapon-rig';
+import { aimDir, weaponAimPoint, convergedDir, fire, launchSlug, muzzleWorld } from './game-weapon-rig';
 import { eyeOf } from './game-player';
 import { SLUG, type Projectile } from './game-weapon';
 import type { Vec3 } from '../types';
@@ -34,6 +34,22 @@ function page(o: { pos?: Vec3; yaw?: number; pitch?: number; freeAim?: boolean; 
   return { ctx, pellets, eye, events };
 }
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+
+it('only the loaded chainsaw moves the shot and crosshair away from the steering input', () => {
+  for (const freeAim of [true, false]) {
+    const { ctx } = page({ freeAim });
+    const original = aimDir(ctx);
+    Object.assign(ctx.weapon, { chainsaw: { drift: { x: 0.04, y: 0.01 } } });
+    expect(aimDir(ctx)).toEqual(original);
+    ctx.weapon.slotState.live = 'chainsaw';
+    expect(aimDir(ctx)).not.toEqual(original);
+    expect(aimDir(ctx, true)).toEqual(original);
+    expect(weaponAimPoint(ctx)).toEqual({ x: 0.04, y: 0.01 });
+    ctx.weapon.aim = { x: -0.04, y: -0.01 };
+    expect(aimDir(ctx)).toEqual(original);
+    expect(ctx.weapon.aim.x).toBe(-0.04);
+  }
+});
 
 describe('a fired slug carries the aim it was fired with', () => {
   it('fire() in slug mode puts one slug in flight whose provenance holds the eye and the crosshair\'s ray as the gun fired', () => {

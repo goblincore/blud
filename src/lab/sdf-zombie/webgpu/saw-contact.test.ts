@@ -28,6 +28,18 @@ describe('sawContact', () => {
     expect(sawContact(EYE, [0, 0, -1], 1, wallAt(SAW.reach - 0.05))).not.toBeNull();
   });
 
+  it('accounts for the low grip at the waist and caps steep downward reach', () => {
+    const down: Vec3 = [0, -0.4, -Math.sqrt(0.84)];
+    const distance = (aim: Vec3, d: number) => sawContact(EYE, aim, 1, wallAt(-aim[2] * d));
+    expect(distance(down, 1.01)?.dist).toBeCloseTo(1.01);
+    expect(distance(down, 1.03)).toBeNull();
+    const shin: Vec3 = [0, -0.89, -Math.sqrt(1 - 0.89 ** 2)];
+    expect(distance(shin, 1.47)?.dist).toBeCloseTo(1.47);
+    expect(distance(shin, 1.54)).toBeNull();
+    expect(distance([0, -0.8, -0.6], 1.49)).toBeNull();
+    expect(distance([0, 0.4, down[2]], 0.91)).toBeNull();
+  });
+
   it('does not bite until the saw is pushed out past SAW.biteRev', () => {
     expect(sawContact(EYE, [0, 0, -1], SAW.biteRev - 0.01, wallAt(0.5))).toBeNull();
     expect(sawContact(EYE, [0, 0, -1], SAW.biteRev, wallAt(0.5))).not.toBeNull();

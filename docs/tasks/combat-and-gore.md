@@ -422,10 +422,10 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
 
 ## The chainsaw — designed 2026-12-06
 
-- [~] **The chainsaw (slot 9).** Hold to grind, the drag steers the cut plane, and the saw cuts through limbs, the neck
-  and the torso where the bar is. Four milestones. **M1, the saw in hand, built 2026-12-06:** the low-poly model on both
-  goblin hands, rev, push-out, bite shake, the bar's contact reported; it wounds nothing yet. Not yet seen by the owner.
-  M2a, M2b and M2c below. Open: M3 limb and neck cut-through, M4 the torso.
+- [~] **The chainsaw (slot 9).** Hold fire to grind. Drag the aim to roll the motor, blade and hands together.
+  The chain walks along the cut. Steer against it to stay on target. The first contact with a posed bone
+  slows penetration and the links, then pulls the saw forward and along the cut. Use `?sawpull=0` for comparison.
+  The original M1 build established two grips, rev, push-out, bite shake and contact reporting.
   [Spec](../../docs/superpowers/specs/2026-12-06-chainsaw-design.md) ·
   [plan M1](../../docs/superpowers/plans/2026-12-06-chainsaw-m1-saw-in-hand.md) · gate `scripts/chainsaw-gate.mjs` (24
   checks) · [notes](../../docs/dev-notes/2026-12-06-chainsaw/NOTES.md).
@@ -447,7 +447,7 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
     saw's first equip). Costs are in the noise (mulch: 14.1 against 14.0 ms in a bite; flesh: about 0.2 ms). Built
     and gated, the look only partly there: the walls are brown-orange, not wet red; the blood was judged on the dim
     ring page only and shows no glint; the chunks are near-black in the air and hidden by the gouts with the bleed
-    on. Not watched in motion. Not yet seen by the owner.
+    on. These observations apply to the original M2c build.
     [Plan](../../docs/superpowers/plans/2026-12-07-chainsaw-m2c-mulch-blood-bits.md) · gate 78 checks, with the walls
     and under `SAW_PLAIN=1` · spec section 12.
   - [ ] **The sawn walls' two faults (from M2b; a design change, their own plan).** A dragged cut's upper third is
@@ -459,9 +459,15 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
     until the meat is ready.
   - [ ] **Still open from 2a to 2c:** the bar is not seen entering a still bite; the blood pools over the cut and
     hides the walls and the chunks in wet shots; the pull's 0.13 m of travel (`pullStop` 0.75) wants the owner's
-    call; arm cuts, soldiers and cultists are ungated; the chunks want a near fill light; the pool helpers in
+    call; soldiers and cultists are ungated; the chunks want a near fill light; the pool helpers in
     `game-meat-gib.ts` and `game-mesh-gibs.ts` should move to a renderer-free module before the Rust port.
-  - [ ] **M3** limbs and the neck (plane sever); **M4** the torso.
+  - [x] **M3** cuts through limbs and the neck. A saw above the neck opens a zombie skull in place.
+  - [x] **M4** splits a zombie torso along the cut in the forward mesh skeleton path. Both halves carry
+    clipped bones, organs and torn tissue. Use `?sawslice=0` to examine a sustained cut without separating it.
+    Run `scripts/chainsaw-gate.mjs` with `ONLY=SLICE` for three angles, `ONLY=WALK` for moving targets
+    or `ONLY=SKULL,PULL,ANGLE` for skull, countersteering and grip checks.
+  - [ ] **Balance** across the chest versus down the length of the body. Both currently require 1.2 seconds
+    of contact and 14 cm of penetration. Horizontal cuts should be easier to finish in normal movement.
 
 ## Cut wounds and the head split — designed 2026-10-03
 

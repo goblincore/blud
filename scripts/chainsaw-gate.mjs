@@ -59,12 +59,18 @@
 //      that number: the same bite stopped a beat short of the through and timed there; T's checks are then skipped.
 //   N. THE NECK: the bar on a spare zombie's neck until it is through: the head off whole, one more live chunk, the
 //      body down inside 2 s.
-//   U. A SHIN, ON A BODY THAT WALKS, after H (it lets the zombies walk): the left shin cut at its middle by the body's
-//      own seam (zombie(id).sawThrough: a standing player's saw does not reach a standing body's shin, the eye at
-//      1.62 m and SAW.reach 0.9 m), then the body walks 1 s: the stub's cut end stays on the line from its knee to
-//      its ankle (the rig points its binding names).
+//   U. A SHIN, ON A BODY THAT WALKS, after H: standing at eye height, aim down at the middle of the left shin
+//      and hold the trigger until the shin comes off. The body then walks 1 s with the end of its stub on the
+//      line from knee to ankle (the rig points its binding names).
 //   Each is bled dry for its photos, as F is. C also checks that a chest is not a limb (no through, thick = maxThick).
 // ONLY=R,B (env) runs just those scenarios.
+// ONLY=SLICE runs a separate boot with torso slicing enabled. Cut three fresh zombies at the waist, holding still,
+// rolling diagonally during rev-up and dragging vertically. Capture each bite, the separation, and both moving cut faces at one instant.
+// ONLY=ANGLE checks the visible guide against opposite diagonal wound planes.
+// ONLY=PULL counters the loaded saw with player input and checks the actual trace and release.
+// ONLY=SKULL holds a single bite across the face and checks the split opens on a still-attached head.
+// ONLY=WALK tests three torso heights on moving zombies in the arena, with blood enabled and a respawn per cut.
+// The older scenarios keep ?sawslice=0 so their long chest bites can still measure an open wound.
 // MID=1 (env) adds two photos inside D's dry drag (D-dragged-bite-dry-mid5, -mid6).
 // Usage (bash, not zsh):
 //   export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247; . scripts/lab-servers.sh; trap lab_servers_down EXIT; lab_servers_up
@@ -85,7 +91,10 @@ const SAW_AGE = Number(process.env.SAW_AGE ?? 0.6);
  *  saw walls' (a frozen actor does not age its wounds: without it a stump's collar is at height 0 in every photo of
  *  T). 1.5 s is the wall at rest (CROWN_MOTION has rung down). Both ways: the collar is not a saw-wall feature. */
 const CROWN_AGE = Number(process.env.CROWN_AGE ?? 1.5);
-const QUERY = `seed=1&frozen=1&vhs=off&loader=0&crownage=${CROWN_AGE}&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
+const SLICE = process.env.ONLY === "SLICE";
+const WALK = process.env.ONLY === "WALK";
+const SCENE = WALK ? "level=arena&spawn=zombie" : "frozen=1";
+const QUERY = `seed=1&${SCENE}&vhs=off&loader=0&crownage=${CROWN_AGE}&${SAW_PLAIN ? "saw=plain" : `sawage=${SAW_AGE}`}${SLICE || WALK ? "" : "&sawslice=0"}${process.env.GATE_QUERY ? "&" + process.env.GATE_QUERY : ""}`;
 const SUFFIX = SAW_PLAIN ? "-plain" : "";
 const EYE_H = 1.62;
 /** A clipped pixel: any channel at or over this. */
@@ -103,8 +112,9 @@ const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => se
 const f2 = (v) => v.map((c) => c.toFixed(3)).join(", ");
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 mkdirSync(OUT, { recursive: true });
-/** ONLY=K,T runs just those scenarios (iteration aid); unset runs them all, which is the gate. */
+/** ONLY=K,T runs just those scenarios. Unset runs the standard suite. */
 const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(",")) : null;
+if ((ONLY?.has("SLICE") || ONLY?.has("WALK")) && !SLICE && !WALK) die("Run ONLY=SLICE or ONLY=WALK separately.");
 const run = (k) => !ONLY || ONLY.has(k);
 
 // ---- A CDP session (a tab), one at a time ---------------------------------------------
@@ -461,25 +471,27 @@ async function interiorShot(name, z) {
   await stepN(2);
 }
 
-/** A capture-camera photo from `dist` m off `pos` along unit `off` (interiorShot's camera, aimed by the caller). */
-async function closeShot(name, pos, off, dist = INTERIOR_D) {
+/** A capture-camera photo from `dist` m off `pos` along unit `off`. For a moving subject, settle the view at dt=0. */
+async function closeShot(name, pos, off, dist = INTERIOR_D, { paused = false } = {}) {
   const e = add(pos, mul(off, dist)), d = mul(off, -1);
-  await stepOne();
+  const advance = (n) => paused ? evaluate(`__sdfGame.step(${n}, 0)`) : stepN(n);
+  await advance(1);
   const pp = await evaluate("__sdfGame.pose()"), pe = await eye();
   const rel = sub(e, pe), c = Math.cos(pp.yaw), sn = Math.sin(pp.yaw);
   let dyaw = yawOf(d[0], d[2]) - pp.yaw;
   dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
   const view = { yaw: dyaw, pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) - pp.pitch, shift: [rel[0] * c + rel[2] * sn, rel[1], -rel[0] * sn + rel[2] * c] };
   const got = await evaluate(`__sdfGame.setCaptureView(${J(view)})`);
-  await stepN(INTERIOR_SETTLE);
+  await advance(INTERIOR_SETTLE);
   note(`${name}: the capture camera ${dist} m from ${f2(pos)} at ${f2(e)}; view asked ${J(view)}, set ${J(got)}`);
-  await capture(name, { lock: false });
+  const img = await capture(name, { lock: false });
   await evaluate("__sdfGame.setCaptureView(null)");
-  await stepN(2);
+  await advance(2);
+  return img;
 }
 /** GOING THROUGH (saw-cut.ts SAW_THROUGH, plane-sever.ts PLANE_SEVER, saw-pose.ts SAW_POSE: the numbers the checks
  *  below are written against; no seam gives them). */
-const THROUGH = { minSec: 0.45, maxThick: 0.3, minT: 0.15, throughSec: 0.35 };
+const THROUGH = { minSec: 0.28, maxThick: 0.3, minT: 0.15, throughSec: 0.35 };
 /** T's stance: the eye this far from the forearm's middle (inside SAW.reach, 0.9 m). */
 const T_D = 0.85;
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -501,7 +513,7 @@ const sawTick = (id, i, track = false) => evaluate(`(() => { const z = __sdfGame
   if (${track}) { const q = z.posed().prims[${i}], pp = __sdfGame.pose(); const d = [(q.a[0] + q.b[0]) / 2 - pp.pos[0], (q.a[1] + q.b[1]) / 2 - pp.pos[1] - ${EYE_H}, (q.a[2] + q.b[2]) / 2 - pp.pos[2]];
     __sdfGame.setPose(pp.pos[0], pp.pos[2], Math.atan2(d[0], -d[2]), Math.atan2(d[1], Math.hypot(d[0], d[2])), pp.pos[1]); }
   __sdfGame.step(1, 1 / 60); const s = __sdfGame.saw(); const p = z.posed().prims[${i}];
-  return { phase: s.phase, throughs: s.throughs, lastThrough: s.lastThrough, thick: s.thick, near: s.near, biteSec: s.biteSec, cut: s.cut, contact: s.contact, cutsTotal: s.cutsTotal, bites: s.bites,
+  return { bone: s.bone, drift: s.drift, phase: s.phase, throughs: s.throughs, lastThrough: s.lastThrough, thick: s.thick, near: s.near, biteSec: s.biteSec, cut: s.cut, contact: s.contact, cutsTotal: s.cutsTotal, bites: s.bites,
     bar: { a: [...p.a], b: [...p.b] }, live: __sdfGame.chunkCounts().live }; })()`);
 /** Where the blade plane through `point` with normal `n` crosses the bar a-b (saw-cut.ts cutAlong, then planeSever's clamp). */
 const crossing = (a, b, point, n) => {
@@ -521,12 +533,12 @@ async function standAt(target, from, dist = BITE_D) {
 }
 /** Hold the saw on bar `i` of zombie `z` until a cut goes through (or `maxSteps`, or, with `stopSec`, the bite is that
  *  old). Returns every step's read, the step the cut opened and the step it went through (-1: it did not). */
-async function sawUntilThrough(z, i, { maxSteps = 180, stopSec = Infinity } = {}) {
+async function sawUntilThrough(z, i, { maxSteps = 180, stopSec = Infinity, track = true } = {}) {
   const t0 = (await evaluate("__sdfGame.saw()")).throughs;
   await evaluate("__sdfGame.sawPress()");
   const rows = []; let open = -1, through = -1, cutOn = [];
   for (let k = 0; k < maxSteps; k++) {
-    const r = await sawTick(z.id, i, true); rows.push(r);
+    const r = await sawTick(z.id, i, track); rows.push(r);
     if (open < 0 && r.cut && r.cut.eventId >= 0) { open = k; cutOn = (await woundsFull(z.id)).filter((w) => w.shape === "cut" && w.live).map((w) => ({ prim: w.prim, limb: w.limb })); }
     if (r.throughs > t0) { through = k; break; }
     if (r.biteSec >= stopSec) break;
@@ -571,6 +583,116 @@ async function letGo() {
   await evaluate("__sdfGame.setAimPoint(0, 0)");
   await evaluate("__sdfGame.setFreeAim(false)");
 }
+
+/** Measure radians per pixel on the pointer-lock input path. Let the walk and the saw's pull move the feet. */
+async function measureMouse() {
+  const p0 = await evaluate("__sdfGame.pose()");
+  await evaluate("__sdfGame.mouseDelta(40, 40)");
+  await stepOne();
+  const p1 = await evaluate("__sdfGame.pose()");
+  await stepOne();
+  const p2 = await evaluate("__sdfGame.pose()");
+  const x = (p1.yaw - p0.yaw) / 40, y = (p1.pitch - p0.pitch) / 40;
+  const drift = Math.abs(p2.yaw - p1.yaw) + Math.abs(p2.pitch - p1.pitch);
+  check(Math.abs(x) > 1e-5 && Math.abs(y) > 1e-5 && drift < 1e-6,
+    `mouse turns the view without smoothing (${x.toExponential(2)}, ${y.toExponential(2)} rad / px, drift ${drift.toExponential(1)})`);
+  return { x, y };
+}
+async function turnTo(target, mouseK) {
+  const p = await evaluate("__sdfGame.pose()");
+  const d = sub(target, add(p.pos, [0, EYE_H, 0]));
+  const yaw = yawOf(d[0], d[2]) - p.yaw;
+  const pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])) - p.pitch;
+  await evaluate(`__sdfGame.mouseDelta(${Math.atan2(Math.sin(yaw), Math.cos(yaw)) / mouseK.x}, ${pitch / mouseK.y})`);
+}
+
+/** A live waist cut. The gut coils sit just above the pelvis. Look down through them with the bar, then keep
+ *  the reticle still until the saw goes through on its own. Also test rolling the bar into contact and a vertical drag through flesh. */
+async function sliceTorso(direction) {
+  const name = "SLICE-" + direction;
+  const countLayers = async () => {
+    const layers = await evaluate('__sdfGame.findObjects("^sawn-(tissue|gut)$", 64)');
+    const count = name => layers.filter(o => o.name === name && o.size?.every(Number.isFinite) && Math.max(...o.size) > 0.04).length;
+    return [count("sawn-tissue"), count("sawn-gut")];
+  };
+  const diagonal = direction === "diagonal", vertical = direction === "vertical";
+  const z = fresh(), front = await frontOf(z.id);
+  const target = add(add(z.pos, [0, 1.0, 0]), mul(front, 0.03));
+  const dist = await standAt(target, front, Math.hypot(EYE_H - target[1], 0.58));
+  note(`${name}: zombie ${z.id}, target ${f2(target)}, eye distance ${dist} m`);
+  if (diagonal || vertical) {
+    await evaluate(vertical ? "__sdfGame.setAimPoint(0, -0.20)" : "__sdfGame.setAimPoint(-0.08, -0.15)");
+    await stepN(3);
+  }
+  const before = await evaluate("__sdfGame.saw().throughs");
+  check(await evaluate("__sdfGame.sawPress()"), `${name}: the trigger takes`);
+  const [tissues, guts] = await countLayers();
+  let s, bite;
+  for (let k = 1; k <= 150; k++) {
+    if (vertical && k > 14 && k <= 32) {
+      await evaluate(`__sdfGame.setAimPoint(0, ${-0.20 + 0.24 * (k - 14) / 18})`);
+    }
+    if (diagonal && k <= 6) {
+      const t = 1 - k / 6;
+      await evaluate(`__sdfGame.setAimPoint(${-0.08 * t}, ${-0.15 * t})`);
+    }
+    await stepOne();
+    s = await evaluate("__sdfGame.saw()");
+    if (s.throughs > before) break;
+    if (s.cut) bite = s;
+    if (k === 45) await capture(`${name}-bite`, { lock: false });
+  }
+  await evaluate("__sdfGame.sawRelease()");
+  check(bite?.cut.actorId === z.id && bite.biteSec >= 1.2 - 1 / 60 - 1e-5,
+    `${name}: the bite stays on zombie ${z.id} until the torso threshold (last bite ${bite?.biteSec?.toFixed(3)} s, ${J(bite?.cut)})`);
+  check(s.throughs === before + 1 && s.lastThrough === "torso" && s.phase === "through" && !s.cut,
+    `${name}: one torso through, open bite closed, saw kicked back (${before} -> ${s.throughs}, ${s.lastThrough}, ${s.phase})`);
+  const validPieces = (slice) => slice?.actorId === z.id && slice.pieces?.length === 2 && slice.pieces.every(
+    p => p?.center?.length === 3 && p.center.every(Number.isFinite) && p.normal?.length === 3 && Math.abs(len(p.normal) - 1) < 0.001);
+  const born = s.slice;
+  check(validPieces(born), `${name}: two cut faces on the target, each with a world center and unit normal (${J(born)})`);
+  if (!validPieces(born) || !bite) return;
+  check(born.boneCaps > 0 && born.organCaps > 0, `${name}: bisected bones and organs (${born.boneCaps} bone caps, ${born.organCaps} organ caps)`);
+  if (vertical) check(born.loose?.length === 0, `${name}: each arm stays with its own shoulder`);
+  else check(born.loose?.length === 2, `${name}: both severed forearms are independent pieces`);
+  const [a, b] = born.pieces;
+  const alignment = Math.abs(dot3(a.normal, bite.cut.normal));
+  check(dot3(a.normal, b.normal) < -0.98 && alignment > 0.98,
+    `${name}: opposite cut faces follow the last blade plane (alignment ${alignment.toFixed(3)})`);
+  // Measure the tilt in the player's frame. These zombies can face different world directions.
+  const tilt = Math.abs(dot3(a.normal, yawed(front, 90)));
+  check(vertical ? tilt > 0.95 : diagonal ? tilt > 0.18 && tilt < 0.95 : tilt < 0.08, `${name}: lateral component of the cut normal ${tilt.toFixed(3)}`);
+  await stepN(6);
+  await capture(`${name}-through`, { lock: false });
+  const [afterTissues, afterGuts] = await countLayers();
+  check(afterTissues === tissues + 2 && afterGuts === guts + 1,
+    `${name}: both halves carry torn tissue and one spills gut (${tissues} -> ${afterTissues} tissue meshes, ${guts} -> ${afterGuts} gut meshes)`);
+  await stepN(12);
+  const spread = await evaluate("__sdfGame.saw().slice");
+  check(!(await evaluate("__sdfGame.actorList()")).some(q => q.id === z.id), `${name}: the intact actor is retired`);
+  check(validPieces(spread), `${name}: both halves persist after release`);
+  if (!validPieces(spread)) return;
+  if (!vertical) check(spread.loose?.length === 2 && spread.loose.every((arm, i) =>
+    Math.abs(dot3(arm.normal, spread.pieces[1].normal)) < 0.99 && len(sub(arm.center, born.loose[i].center)) > 0.05),
+    `${name}: severed limbs rotate and fall independently of the hips`);
+  const [p, q] = spread.pieces, gap = len(sub(p.center, q.center));
+  check(gap > len(sub(a.center, b.center)) + 0.05, `${name}: the halves separate (${gap.toFixed(3)} m between cut centers after 0.30 s)`);
+  await evaluate("__sdfGame.setReticleVisible(false)");
+  await closeShot(`${name}-spread`, lerp3(p.center, q.center, 0.5), unit(add(yawed(front, 25), [0, 0.18, 0])), 1.45, { paused: true });
+  // Approach each exposed face from the player's side, keeping the lens in the gap between the halves.
+  const luma = [];
+  for (const [i, face] of spread.pieces.entries()) {
+    const n = face.normal, toward = unit(sub(await eye(), face.center));
+    const tangent = unit(sub(toward, mul(n, dot3(toward, n))));
+    const off = unit(add(mul(n, Math.min(1.5, gap * 2)), tangent));
+    const img = await closeShot(`${name}-face-${i + 1}`, face.center, off, 0.40, { paused: true });
+    luma.push(+discLuma(img, [W / 2, H / 2], H / 10).toFixed(1));
+  }
+  await evaluate("__sdfGame.setReticleVisible(true)");
+  note(`${name}: mean brightness at cut centers ${luma.join(", ")} / 255`);
+  return { name, target, dist, tilt, born, spread, gap, luma };
+}
+
 /** THE DRY PHOTO: a scenario's own bite (`hold`: holdOn's options; `drive`: its ticks) again on a zombie nobody has
  *  touched, with the bleed switched off BEFORE the bite starts (setBleed(false) also drops the droplets and splats in
  *  the air), so no blood is ever spawned over the slot; shot while the saw is still in it, then let go, and the bleed
@@ -683,6 +805,66 @@ try {
   check(await sawLoaded(), "the saw's GLB and both hands load");
   { const b = (await evaluate("__sdfGame.saw()")).blood; check(b === 0, `the saw boots clean (blood ${b})`); }
 
+  if (SLICE) {
+    out.slice = [];
+    for (const direction of ["still", "diagonal", "vertical"]) {
+      out.slice.push(await sliceTorso(direction));
+      await letGo();
+    }
+  }
+
+  // -------- WALK. Meet a moving enemy at the waist, lower chest and upper chest, using the game's walk and mouse.
+  if (WALK) {
+    const mouseK = await measureMouse();
+    let [z] = await evaluate("__sdfGame.actorList()");
+    for (const height of [1.08, 1.21, 1.30]) {
+      const label = "WALK-" + height;
+      const focus = add(z.pos, [0, height, 0]);
+      await standAt(focus, await frontOf(z.id), Math.hypot(EYE_H - height, 1.2));
+      await evaluate("__sdfGame.setFreeAim(false)");
+      await evaluate("__sdfGame.setBleed(true)");
+      await evaluate("__sdfGame.freeze(false)");
+      await stepN(5);
+      const before = await evaluate("__sdfGame.saw().throughs");
+      check(await evaluate("__sdfGame.sawPress()"), `${label}: the trigger takes`);
+      let s, first, longest = 0, moved = 0;
+      for (let i = 0; i < 180; i++) {
+        const [target] = await evaluate("__sdfGame.actorList()");
+        if (!target) break;
+        moved = Math.max(moved, len(sub(z.pos, target.pos)));
+        // Track the same height over its feet. Don't warp the player once the approach has begun.
+        await turnTo(add(target.pos, [0, height, 0]), mouseK);
+        if (!s || s.biteSec < H_BITE_SEC) await evaluate(`__sdfGame.walkTo(${target.pos[0]}, ${target.pos[2]})`);
+        else await evaluate("__sdfGame.walkCancel()");
+        await stepOne();
+        s = await evaluate("__sdfGame.saw()");
+        first ??= s.contact;
+        longest = Math.max(longest, s.biteSec);
+        if (s.throughs > before && s.lastThrough === "torso") break;
+        if (i === 30) await capture(label + "-bite", { lock: false });
+      }
+      await evaluate("__sdfGame.sawRelease()");
+      await evaluate("__sdfGame.walkCancel()");
+      check(moved > 0.05 && first?.actorId === z.id,
+        `${label}: moving zombie met the bar (moved ${moved.toFixed(3)} m, first hit ${first?.dist.toFixed(3)} m)`);
+      const slice = s?.slice;
+      check(s?.throughs > before && s.lastThrough === "torso" && slice?.actorId === z.id && slice.pieces.length === 2,
+        `${label}: torso separated (longest bite ${longest.toFixed(2)} s, last through ${s?.lastThrough})`);
+      await stepN(10);
+      await capture(label + "-through", { lock: false });
+      await stepN(65);
+      await capture(label + "-floor", { lock: false });
+      await evaluate("__sdfGame.freeze(true)");
+      await evaluate("__sdfGame.arena()");
+      await stepN(18);
+      const roster = await evaluate("__sdfGame.actorList()");
+      const remain = await evaluate("__sdfGame.saw().slice");
+      check(roster.length === 1 && roster[0].id !== z.id && !remain?.pieces.length && !remain?.loose.length,
+        `${label}: arena respawn cleared the previous pieces`);
+      z = roster[0];
+    }
+  }
+
   // -------- R. at rest.
   if (run("R")) {
     const z = bystander(); const t = await torsoOf(z.id), f = await frontOf(z.id);
@@ -731,7 +913,9 @@ try {
     await evaluate("__sdfGame.setAimPoint(0.5, 0.3)");
     await stepN(3);
     await evaluate("__sdfGame.sawPress()");
-    await stepN(40);
+    // Sample the live bite before M3 can sever an off-centre limb and enter kickback.
+    // Limb-through has its own checks below; this scenario tests free-aim contact.
+    await stepN(20);
     const d = await evaluate("__sdfGame.saw()");
     check(d.phase === "bite" && d.contact?.actorId === z.id, `B: the saw bites the zombie in front (${d.phase}, contact ${d.contact?.actorId} vs ${z.id})`);
     if (d.contact) {
@@ -1199,17 +1383,8 @@ try {
     const row = async (id) => (await evaluate("__sdfGame.actorList()")).find((q) => q.id === id);
     const brain = async (id) => { const b = (await evaluate("__sdfGame.brains()")).find((q) => q.id === id); return b ? { state: b.state, dist: +b.dist.toFixed(3), hits: b.meleeContacts } : null; };
     const hd = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
-    // The player keeps the bar on the chest, as a player would: by the MOUSE (mouseDelta, the pointer-locked path), so
-    // the feet and their velocity are the walk's and the pull's own. Radians a pixel, measured here on the still room.
-    const mouseK = await (async () => {
-      const p0 = await evaluate("__sdfGame.pose()"); await evaluate("__sdfGame.mouseDelta(40, 40)"); await stepOne();
-      const p1 = await evaluate("__sdfGame.pose()"); await stepOne(); const p2 = await evaluate("__sdfGame.pose()");
-      return { x: (p1.yaw - p0.yaw) / 40, y: (p1.pitch - p0.pitch) / 40, drift: Math.abs(p2.yaw - p1.yaw) + Math.abs(p2.pitch - p1.pitch) };
-    })();
-    check(Math.abs(mouseK.x) > 1e-5 && Math.abs(mouseK.y) > 1e-5 && mouseK.drift < 1e-6, `H: the mouse turns the view, with no smoothing (${mouseK.x.toExponential(2)}, ${mouseK.y.toExponential(2)} rad / px; drift ${mouseK.drift.toExponential(1)})`);
-    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-    const aimChest = async (id) => { const pp = await evaluate("__sdfGame.pose()"); const tt = await torsoOf(id); const e = [pp.pos[0], pp.pos[1] + EYE_H, pp.pos[2]], d = sub(add(tt, [0, CHEST_RISE, 0]), e);
-      await evaluate(`__sdfGame.mouseDelta(${wrap(yawOf(d[0], d[2]) - pp.yaw) / mouseK.x}, ${(Math.atan2(d[1], Math.hypot(d[0], d[2])) - pp.pitch) / mouseK.y})`); };
+    const mouseK = await measureMouse();
+    const aimChest = async (id) => turnTo(add(await torsoOf(id), [0, CHEST_RISE, 0]), mouseK);
     /** Stand the player on the line from the body to where the player is now, the eye `dist` m from its chest, with
      *  no tick spent (look() steps the sim to centre the view; the zombies are walking here). */
     const standOnItsPath = async (id, dist) => {
@@ -1297,34 +1472,54 @@ try {
     const was = (await evaluate("__sdfGame.bleed")).enabled;
     await evaluate("__sdfGame.setBleed(false)");
     await evaluate("__sdfGame.sawRelease()"); await stepN(30);
-    let z = null, sh = null;
-    for (;;) { z = freshSpare(); if (!z) break; sh = await limbBar(z.id, "shin.l"); if (sh && (await evaluate(`__sdfGame.zombie(${z.id}).posed().prims.length`)) === 29) break; }
-    if (!z) fail("U: no spare zombie is left: nothing is measured");
+    let z = null, sh = null, f = null, mid = null;
+    // A front stance clears the thigh and the hanging arm. As for T, skip blocked stances before pressing.
+    for (;;) {
+      z = freshSpare(); if (!z) break;
+      sh = await limbBar(z.id, "shin.l");
+      if (!sh || (await evaluate(`__sdfGame.zombie(${z.id}).posed().prims.length`)) !== 29) continue;
+      f = await frontOf(z.id);
+      mid = lerp3(sh.a, sh.b, 0.5);
+      const dist = await standAt(mid, f, 1.43);
+      if (Math.abs(dist - 1.43) <= 0.06) break;
+    }
+    if (!z) fail("U: no spare zombie gives the stance on its shin");
     else {
-      const f = await frontOf(z.id);
-      const mid = lerp3(sh.a, sh.b, 0.5);
-      // Stand back, in front of it, looking at the shin.
-      await look(mid, 2.4, f); await stepN(2);
       const e = await eye();
-      note(`U: zombie ${z.id} (room ${z.room}); the left shin is prim ${sh.i}, ${f2(sh.a)} -> ${f2(sh.b)}; a player standing against it has the eye ${Math.abs(EYE_H - mid[1]).toFixed(2)} m above its middle, and the saw reaches 0.9 m: the cut is the body's own seam`);
+      note(`U: zombie ${z.id} (room ${z.room}); left shin prim ${sh.i}, ${f2(sh.a)} -> ${f2(sh.b)}; eye ${len(sub(e, mid)).toFixed(2)} m from the shin centre`);
       const live0 = (await evaluate("__sdfGame.chunkCounts()")).live;
       // The rig points the stub will bind to (rig-bind.ts bindPrim: its own bone's head and tail), and the shin against that line whole.
       const rigLine = () => evaluate(`(() => { const z = __sdfGame.zombie(${z.id}); const r = z.boundRig(), b = r.binding[${sh.i}], fr = b.armFrame ?? b.lieFrame ?? null; const p = z.posed().prims[${sh.i}];
         const P = r.rig.points; return { frame: fr ? { head: fr.head, tail: fr.tail } : null, knee: fr ? [...P[fr.head].pos] : null, ankle: fr ? [...P[fr.tail].pos] : null, a: [...p.a], b: [...p.b] }; })()`);
       const offLine = (p, a, b) => { const d = unit(sub(b, a)), r = sub(p, a); return len(sub(r, mul(d, dot3(r, d)))); };
-      const r = await evaluate(`__sdfGame.zombie(${z.id}).sawThrough(${sh.i}, ${J(mid)}, [0, 1, 0], [${f[0] * 1.5}, 1.4, ${f[2] * 1.5}])`);
+      await capture("U-shin-before");
+      const run1 = await sawUntilThrough(z, sh.i, { maxSteps: 60 });
+      const hit = run1.rows[run1.open]?.contact;
+      const last = run1.rows.at(-1);
+      const r = run1.through >= 0 ? last.lastThrough : null;
+      check(hit?.actorId === z.id && hit.dist > 1.04 && run1.cutOn[0]?.prim === sh.i,
+        `U: the standing player opens a cut on the shin beyond the old reach (hit ${hit?.dist?.toFixed(3)} m, cut ${J(run1.cutOn)})`);
+      check(run1.through >= 0 && (run1.through - run1.open + 1) / 60 >= THROUGH.minSec && last.phase === "through",
+        `U: sustained bite and kickback within a second of pressing (open ${run1.open}, through ${run1.through}, phase ${last.phase})`);
+      await evaluate("__sdfGame.sawRelease()");
       await stepN(2);
       const stub0 = await primAt(z.id, sh.i), line0 = await rigLine();
       const live1 = (await evaluate("__sdfGame.chunkCounts()")).live;
-      check(r === "limb" && stub0.stub && !stub0.dead && live1 === live0 + 1, `U: the shin is cut through at its middle (${r}; stub ${stub0.stub}, dead ${stub0.dead}; ${live0} -> ${live1} live chunks; ${len(sub(stub0.b, stub0.a)).toFixed(3)} m left of ${len(sub(sh.b, sh.a)).toFixed(3)} m)`);
+      check(r === "limb" && stub0.stub && !stub0.dead && live1 === live0 + 1, `U: the saw cuts through the shin (${r}; stub ${stub0.stub}, dead ${stub0.dead}; ${live0} -> ${live1} live chunks; ${len(sub(stub0.b, stub0.a)).toFixed(3)} m left of ${len(sub(sh.b, sh.a)).toFixed(3)} m)`);
       check(len(sub(stub0.a, sh.a)) < 0.01, `U: the knee end stays where it was at the cut (moved ${(len(sub(stub0.a, sh.a)) * 1000).toFixed(1)} mm with the binding's switch to the bone)`);
       if (!line0.frame) fail(`U: the stub is not bound to its own bone (no frame on its binding): ${J(line0)}`);
       else {
         const rest = offLine(stub0.b, line0.knee, line0.ankle);
         await capture("U-shin-stump-standing");
+        await letGo();
         // Let it walk at the player for a second, the cut end read against the knee-to-ankle line as it goes.
         // From H's distance: at 2.4 m the body is in its ring already and stands there.
-        await look(mid, H_STAND_D, f); await stepN(2);
+        // H unfreezes the whole cast and the spare may finish facing a wall. Give the
+        // injured zombie an open lane to pursue into the room, regardless of its yaw.
+        const room = (await evaluate("__sdfGame.rooms")).find(r => r.id === z.room);
+        const lane = [(room.bounds.minX + room.bounds.maxX) / 2 - mid[0], 0,
+          (room.bounds.minZ + room.bounds.maxZ) / 2 - mid[2]];
+        await look(mid, H_STAND_D, len(lane) > 0.5 ? lane : f); await stepN(2);
         await evaluate("__sdfGame.freeze(false)");
         // A body that stood frozen takes a while to notice the player and set off: wait for its stride (as H does).
         const rowOf = async () => (await evaluate("__sdfGame.actorList()")).find((q) => q.id === z.id);
@@ -1437,6 +1632,149 @@ try {
     }
     await evaluate(`__sdfGame.setBleed(${was})`);
     await stepN(2);
+  }
+
+  // -------- SKULL. A stationary aim at the upper face must open the skull and leave it on the neck.
+  if (ONLY?.has("SKULL")) {
+    let z = null, neck = null, target = null;
+    for (;;) {
+      z = freshSpare(); if (!z) break;
+      neck = await limbBar(z.id, "neck");
+      if (!neck || (await evaluate(`__sdfGame.zombie(${z.id}).posed().prims.length`)) !== 29) continue;
+      const frame = await evaluate(`__sdfGame.head.frame(${z.id})`);
+      target = add(frame.centre, [0, 0.025, 0]);
+      if (Math.abs(await standAt(target, await frontOf(z.id)) - BITE_D) <= 0.06) break;
+    }
+    if (!z) fail("SKULL: no spare zombie gives the stance on its face");
+    else {
+      const f = await frontOf(z.id);
+      const headCount = () => evaluate(`__sdfGame.flail.limbAlive(${z.id}, "head")`);
+      const count = await headCount();
+      check(!(await evaluate(`__sdfGame.headSplit(${z.id})`)) && count > 0, "SKULL: start on an intact head");
+      await capture("SKULL-before");
+      // Sample the neck, but do not track it. Leave the aim where the standing player set it.
+      const run1 = await sawUntilThrough(z, neck.i, { maxSteps: 60, track: false });
+      const hit = run1.rows[run1.open]?.contact, last = run1.rows.at(-1);
+      check(hit?.actorId === z.id && run1.cutOn[0]?.limb === "head" && hit.point[1] > Math.max(neck.a[1], neck.b[1]),
+        `SKULL: hit the face above the neck (${J(run1.cutOn)}, hit y ${hit?.point[1]?.toFixed(3)}, neck y ${neck.b[1].toFixed(3)})`);
+      check(run1.through >= 0 && last.lastThrough === "split" && last.phase === "through",
+        `SKULL: the bite splits the skull within one second (open ${run1.open}, through ${run1.through}, result ${last.lastThrough}, phase ${last.phase})`);
+      const catchStep = run1.rows.findIndex(r => r.bone.brake > 0.9);
+      const freeStep = run1.rows.findIndex(r => r.bone.run > 0.9 && Math.hypot(r.drift.x, r.drift.y) > 0.03);
+      check(catchStep >= run1.open && catchStep >= 0 && freeStep > catchStep && freeStep < run1.through,
+        `SKULL: teeth bind on bone and run away before the split (catch ${catchStep}, surge ${freeStep})`);
+      await capture("SKULL-through");
+      await letGo();
+      const split = await evaluate(`__sdfGame.headSplit(${z.id})`);
+      const faces = (await woundsOf(z.id)).filter(w => w.shape === "cut" && (w.headRegion === "split+" || w.headRegion === "split-"));
+      check(!!split?.preset && split.angle > 0 && (await headCount()) === count, `SKULL: split open and still attached after release (${J(split)})`);
+      check(faces.length === (split?.sides === 0 ? 2 : 1) && new Set(faces.map(w => w.headRegion)).size === faces.length
+        && faces.every(w => w.headSlot === "keep"), `SKULL: one persistent cut face per opened side (${faces.length})`);
+      out.skull = { zombie: z.id, throughStep: run1.through, result: last.lastThrough, split, faces: faces.length };
+      await closeShot("SKULL-open", target, yawed(f, 28), 0.48);
+    }
+  }
+
+  // Contact load shifts the actual trace. Steering against it cancels the offset without camera drift.
+  if (ONLY?.has("PULL")) {
+    const z = fresh();
+    await holdOn(z, { rise: CHEST_RISE });
+    await stepN(9);
+    const begin = await evaluate("__sdfGame.saw()");
+    await stepN(26);
+    const loaded = await evaluate("__sdfGame.saw()");
+    const amount = Math.hypot(loaded.drift.x, loaded.drift.y);
+    const delta = (s) => len(sub(s.contact.bar, begin.contact.bar));
+    check(loaded.cut?.actorId === z.id && amount > 0.01 && delta(loaded) > 0.012,
+      `PULL: motor draws the trace along the slot (${J(loaded.drift)})`);
+    await evaluate(`__sdfGame.setAimPoint(${-loaded.drift.x}, ${-loaded.drift.y})`);
+    await stepOne();
+    const steered = await evaluate("__sdfGame.saw()");
+    check(steered.cut?.eventId === begin.cut?.eventId && delta(steered) < delta(loaded) * 0.35,
+      `PULL: opposing input restores the same cut (${delta(loaded).toFixed(4)} -> ${delta(steered).toFixed(4)})`);
+    await letGo();
+    const relaxed = await evaluate("__sdfGame.saw()");
+    check(!relaxed.contact && relaxed.drift.x === 0 && relaxed.drift.y === 0, "PULL: the saw releases cleanly");
+  }
+
+  // Releasing after circling the aim used to flip the top fist more than 150 degrees in a tick.
+  // Measure the actual hands relative to the camera, before the view-model projection.
+  if (ONLY?.has("ANGLE")) {
+    const z = bystander();
+    await look(await torsoOf(z.id), 3, await frontOf(z.id));
+    await evaluate("__sdfGame.setFreeAim(true)");
+    const handRotations = `(() => {
+      const view = __sdfGame.viewModelAnchor;
+      view.updateWorldMatrix(true, true);
+      const inverse = view.matrixWorld.clone().invert();
+      const motor = view.getObjectByName("chainsaw-saw").getObjectByName("Saw");
+      const guide = view.getObjectByName("chainsaw-saw").getObjectByName("Guide");
+      if (!guide || !motor || guide.matrixWorld.elements.some((a, i) => Math.abs(a - motor.matrixWorld.elements[i]) > 1e-5)) {
+        throw new Error("The guide moved relative to its motor");
+      }
+      return ["saw-hand-top", "saw-hand-rear"].map(name => {
+        const arm = view.getObjectByName(name), m = inverse.clone().multiply(arm.matrixWorld);
+        return arm.quaternion.clone().setFromRotationMatrix(m.clone().extractRotation(m)).normalize().toArray();
+      });
+    })()`;
+    for (const sign of [1, -1]) {
+      await evaluate("__sdfGame.setAimPoint(0, -0.68)");
+      await stepN(5);
+      let last = await evaluate(handRotations), maxTurn = 0;
+      check(await evaluate("__sdfGame.sawPress()"), "ANGLE: can rev in air");
+      for (let i = -17; i <= 144; i++) {
+        if (i === 121) await evaluate("__sdfGame.sawRelease()");
+        if (i > 0 && i <= 120) {
+          const a = i * Math.PI / 60;
+          await evaluate(`__sdfGame.setAimPoint(${sign * 0.68 * Math.sin(a)}, ${-0.68 * Math.cos(a)})`);
+        }
+        await stepOne();
+        const hands = await evaluate(handRotations);
+        hands.forEach((q, j) => {
+          const dot = q.reduce((v, x, k) => v + x * last[j][k], 0);
+          maxTurn = Math.max(maxTurn, 360 / Math.PI * Math.acos(Math.min(1, Math.abs(dot))));
+        });
+        last = hands;
+      }
+      check(maxTurn < 20, `ANGLE: continuous grips through circle ${sign} and release (peak ${maxTurn.toFixed(1)} degrees/tick)`);
+    }
+
+    // Use the guide itself as the reference for diagonal drag and model-plane alignment.
+    const samples = [];
+    for (const [name, sign] of [["right", 1], ["left", -1]]) {
+      const z = fresh();
+      await evaluate("__sdfGame.setBleed(false)");
+      await holdOn(z, { aim: [-0.16 * sign, -0.25] });
+      await stepN(21);
+      for (let i = 1; i <= 8; i++) {
+        await evaluate(`__sdfGame.setAimPoint(${(-0.16 * sign + 0.32 * sign * i / 8).toFixed(4)}, ${(-0.25 + 0.33 * i / 8).toFixed(4)})`);
+        await stepN(3);
+      }
+      await stepN(2);
+      const data = await evaluate(`(() => {
+        const s = __sdfGame.saw(), model = __sdfGame.viewModelAnchor.getObjectByName('chainsaw-saw')?.getObjectByName('Guide');
+        if (!s.cut || !model) return { cut: s.cut, model: !!model, contact: s.contact };
+        model.updateWorldMatrix(true, false);
+        const m = model.matrixWorld.elements;
+        const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x/l); };
+        const dot = (a,b) => a.reduce((v,x,i) => v+x*b[i],0);
+        // A non-uniform FOV scale makes transformed local X a tangent, not the blade's geometric normal.
+        const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+        const face = unit(cross([m[4],m[5],m[6]], [m[8],m[9],m[10]])), axis = unit([-m[8], -m[9], -m[10]]), normal = s.cut.normal;
+        const k = dot(normal, axis), projected = unit(normal.map((n, i) => n - k*axis[i]));
+        const yaw = __sdfGame.pose().yaw, right = [Math.cos(yaw), 0, Math.sin(yaw)];
+        return {normal, face, axis, alignment: Math.abs(dot(face, projected)), slope: dot(normal,right)*normal[1], phase:s.phase, contact:s.contact?.actorId};
+      })()`);
+      note(`ANGLE ${name}: ${J(data)}`);
+      check(!!data.normal && data.contact === z.id, `ANGLE ${name}: the saw is cutting the intended body`);
+      check(data.alignment > 0.98, `ANGLE ${name}: visible blade matches cut plane (projected normal dot ${data.alignment?.toFixed(3)}, > 0.98)`);
+      await capture(`ANGLE-${name}`);
+      samples.push(data);
+      await letGo();
+    }
+    check(samples.every(s => Math.abs(s.slope) > 0.05) && samples[0].slope * samples[1].slope < 0,
+      `ANGLE: opposite drags produce opposite diagonal planes (slopes ${samples.map(s => s.slope?.toFixed(3)).join(', ')})`);
+    out.angle = samples;
   }
 
   // -------- X. release and switch.

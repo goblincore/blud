@@ -8,16 +8,16 @@
 // is a vertical plate at rest; a saw held still cuts level, so pushed out the plate lies near level). In flesh `bite`
 // eases to 1 and the shake grows. A cut going through (milestone 3 raises it) kicks the saw back for throughSec.
 import type { Vec3 } from '../types';
+import { FREE_CHAIN, biteDrive, type BoneResponse } from './saw-drift';
 
 export type SawPhase = 'idle' | 'rev' | 'bite' | 'through';
 
 export const SAW_POSE = {
   /** View-space carry at rest and pushed out: the rear grip's position (m; -z is forward) and XYZ Euler (rad). */
   // The saw is carried low on the right and its bar CONVERGES on the aim: seen from the eye along the bar it is a
-  // stub (the first gate photos), so pushed out it is yawed left and pitched up until the nose sits just under the
-  // reticle about 0.9 m out, and the flat plate is seen from above along its length.
-  rest: { grip: [0.19, -0.26, -0.28] as Vec3, rot: [0.15, 0.20, 0.10] as Vec3 },
-  out: { grip: [0.22, -0.30, -0.40] as Vec3, rot: [0.44, 0.35, 1.40] as Vec3 },
+  // stub. Moving the grip inward also needs less yaw so the running tip still sits below the reticle.
+  rest: { grip: [0.205, -0.26, -0.29] as Vec3, rot: [0.36, 0.52, 0.16] as Vec3 },
+  out: { grip: [0.16, -0.30, -0.40] as Vec3, rot: [0.44, 0.255, 1.40] as Vec3 },
   /** Seconds from rest to out while held, and back once released. */
   revUpSec: 0.18,
   revDownSec: 0.30,
@@ -30,7 +30,9 @@ export const SAW_POSE = {
   /** A cut going through: seconds of kickback, how far back (m) and how far the nose drops (rad). */
   throughSec: 0.35, kick: 0.07, lurch: 0.10,
   /** Chain speed (m/s) at idle and at full rev, and the share lost in flesh. */
-  chainIdle: 1.5, chainFull: 14, chainBog: 0.25,
+  // At 14 m/s the larger links advance almost exactly five pitches per 60 Hz frame,
+  // freezing the pattern at 30 Hz. Keep the ground edges visibly travelling at both rates.
+  chainIdle: 1.5, chainFull: 12.5, chainBog: 0.25,
 } as const;
 
 export interface SawState {
@@ -72,7 +74,7 @@ export function sawPhase(s: SawState): SawPhase {
 
 
 /** The rear grip's view-space position and XYZ Euler. */
-export function sawPose(s: SawState): { grip: Vec3; rot: Vec3 } {
+export function sawPose(s: SawState, bone: BoneResponse = FREE_CHAIN): { grip: Vec3; rot: Vec3 } {
   const k = smooth(s.rev);
   const lerp3 = (a: Vec3, b: Vec3): [number, number, number] => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
   const grip = lerp3(SAW_POSE.rest.grip, SAW_POSE.out.grip);
@@ -84,6 +86,11 @@ export function sawPose(s: SawState): { grip: Vec3; rot: Vec3 } {
   grip[1] += amp * Math.sin(w);
   grip[2] += amp * 0.4 * Math.sin(w * 0.77 + 0.4);
   rot[2] += SAW_POSE.biteRot * s.bite * Math.sin(w * 1.13 + 2.1);
+  // The catch drives the whole motor back into the hands. When it frees,
+  // the nose dips into the cut again, independently of the final kickback.
+  const bind = bone.brake - 0.65 * bone.run;
+  grip[2] += 0.032 * bind;
+  rot[0] += 0.045 * bind;
   // The kickback: sharp at the start, eased out.
   if (s.through > 0) {
     const u = s.through / SAW_POSE.throughSec;
@@ -95,6 +102,7 @@ export function sawPose(s: SawState): { grip: Vec3; rot: Vec3 } {
 }
 
 /** The chain's speed along the bar (m/s). */
-export function chainSpeed(s: SawState): number {
-  return mix(SAW_POSE.chainIdle, SAW_POSE.chainFull, s.rev) * (1 - SAW_POSE.chainBog * s.bite);
+export function chainSpeed(s: SawState, bone: BoneResponse = FREE_CHAIN): number {
+  return mix(SAW_POSE.chainIdle, SAW_POSE.chainFull, s.rev) * (1 - SAW_POSE.chainBog * s.bite)
+    * (biteDrive(bone) + 0.25 * bone.run);
 }

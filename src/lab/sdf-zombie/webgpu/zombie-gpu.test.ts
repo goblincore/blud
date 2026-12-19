@@ -16,7 +16,7 @@ import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import { ZOMBIE } from '../body';
 import { makeChunk } from '../gib-chunks';
 import { ROW_CLUSTER_BOUNDS, ROW_GROUP_BOUNDS, ROW_PRIM_A, ROW_PRIM_BEND } from './march.wgsl';
-import { REC_ANCHOR_BAND, REC_COUNTS, REC_GORE, REC_HALF_REV, REC_HEAD_AXES, REC_LIGHTS, REC_SPLIT_N, REC_SPLIT_R, REC_VEC4S, createCrowdRecords } from './crowd-records';
+import { REC_ANCHOR_BAND, REC_COUNTS, REC_GORE, REC_HALF_REV, REC_HEAD_AXES, REC_LIGHTS, REC_SPLIT_A, REC_SPLIT_N, REC_SPLIT_R, REC_VEC4S, createCrowdRecords } from './crowd-records';
 import { createCrowdPrimAtlas } from './crowd-atlas';
 import {
   SPLIT_REOPEN_FRAC, forcedSplit, headFrameOf, splitBound, splitDrawDistance, splitFrame, splitHoldBall, splitWarpOf,
@@ -1045,6 +1045,33 @@ describe('M2 task 2 — surface output options on the chunk factories', () => {
 
     viewA.dispose();
     viewB.dispose();
+    shared.dispose();
+    template.dispose();
+  });
+
+  it('uploads a moving slice plane on the chunk and clears it completely on view reuse', () => {
+    const shared = createSharedChunkGpuMaterial(undefined, { maxChunks: 1 });
+    const template = createZombieGpuView(body, {});
+    const prims = body.prims.filter(p => p.limb === 'torso');
+    const chunk = makeChunk('torso', [0, 1, 0], [0, 0, 0], 0.5, [0, 1, 0]);
+    const view = createChunkGpuView({ ...chunk, slice: { center: [0, 0.2, 0], normal: [0, 1, 0] } },
+      prims, template.uniforms, undefined, undefined, shared);
+    const f = shared.records.floats;
+    expect(f[4 * REC_SPLIT_R + 2]).toBe(1);
+    expect(f[4 * REC_SPLIT_N + 1]).toBe(1);
+    expect(f[4 * REC_SPLIT_N + 5]).toBeCloseTo(1.2);
+    expect(view.uniforms.lodCfg.value.w).toBe(0);
+    view.update({ ...chunk, quat: [1, 0, 0, 0], slice: { center: [0, 0.2, 0], normal: [0, 1, 0] } });
+    expect(f[4 * REC_SPLIT_N + 1]).toBe(-1);
+    expect(f[4 * REC_SPLIT_N + 5]).toBeCloseTo(0.8);
+    expect(f[4 * REC_SPLIT_R + 3]).toBe(0);
+    view.update({ ...chunk, quat: [1, 0, 0, 0], slice: { center: [0, 0, 0], normal: [1, 0, 0], up: [0, 1, 0] } });
+    expect(f[4 * REC_SPLIT_A + 1]).toBeCloseTo(-1);
+    expect(f[4 * REC_SPLIT_R + 3]).toBe(1);
+    view.reset(chunk, prims);
+    expect(Array.from(f.subarray(4 * REC_SPLIT_N, 4 * (REC_SPLIT_R + 1)))).toEqual(new Array(16).fill(0));
+    expect(view.uniforms.lodCfg.value.w).toBe(1);
+    view.dispose();
     shared.dispose();
     template.dispose();
   });

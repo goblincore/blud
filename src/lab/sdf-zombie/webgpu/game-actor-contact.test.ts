@@ -255,4 +255,3 @@ describe('regrowWound', () => {
     expect(a.regrowWound!(9999, first)).toBe(false);
   });
 });
-

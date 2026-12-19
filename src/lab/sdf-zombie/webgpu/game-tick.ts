@@ -16,6 +16,7 @@ import { separate, type CrowdAgent } from '../crowd';
 import { woundWorldPos } from '../damage';
 import { fleshShrink } from '../flesh-bits';
 import { rotateYaw } from '../gait';
+import { signedSide, worldSlice } from '../saw-slice';
 import { chunkSettled, stepChunk } from '../gib-chunks';
 import { arbitrate, type RingClaimant } from '../melee-ring';
 import { stepHitFeedback } from '../player-hit-feedback';
@@ -37,8 +38,8 @@ import { segmentHitsBox, type ZombieActor } from './game-actor';
 import { stepGutRopes } from './game-bleed';
 import { stepBloodMixMarks } from './game-blood-mix';
 import { drainGunGore, gunGore } from './game-gore-spread';
-import { cancelChunkBake, finishChunkBake } from './game-chunk-bake';
-import { gibBakedPiece, gibChunkMeat } from './game-chunk-pieces';
+import { finishChunkBake } from './game-chunk-bake';
+import { gibBakedPiece, gibChunkMeat, releaseLive } from './game-chunk-pieces';
 import { demoAsyncGate, describeRecordedWound, neutralInput, readInputFrame, updateDemoHud } from './game-demo-record';
 import { beginReplayEvents } from './demo-async-gate';
 import { stepDisco } from './game-disco';
@@ -76,7 +77,7 @@ import { airScaleAt, scalesAt, stepBulletTime } from '../bullet-time';
 import { ADRENALINE, adrenalineDrive, adrenalineScalesAt, combineScales, stepAdrenaline } from '../adrenaline';
 import { carryFreshShots, expired, GRAPESHOT, segmentBoxHit, segmentPointDistance, stepProjectiles, traceProjectile } from './game-weapon';
 import { shotFixEnabled, traceField } from '../body-field';
-import { aimArms, aimFrustum, boreFrameInRig, breechInRig, hideTracer, newTracerView, placeTracer, prewarmTracer, spawnBurstStandIn, stepWeaponSlots } from './game-weapon-rig';
+import { aimArms, aimFrustum, weaponAimPoint, boreFrameInRig, breechInRig, hideTracer, newTracerView, placeTracer, prewarmTracer, spawnBurstStandIn, stepWeaponSlots } from './game-weapon-rig';
 import { woundStreamId } from './game-wound-streams';
 import { trailStreamId } from './game-wound-vfx';
 import { headShape } from './game-zombie-face';
@@ -665,10 +666,10 @@ export function tick(ctx: GameContext, dt: number) {
     // standing still, pulled to the centre while strafing. Through the view
     // model's own FOV scale, or the barrel points short of the reticle by
     // exactly that scale (free-aim.ts viewmodelFrustum).
-    const shot = shotAim(ctx.weapon.aim, ctx.player.strafeAmount);
+    const shot = weaponAimPoint(ctx);
     const vf = viewmodelFrustum(aimFrustum(ctx), ctx.weapon.fovRig?.scale.x ?? 1);
     // Off-centre in mouselook only while easing home (above), so the lean eases out with it.
-    const aimed = ctx.player.freeAimOn || ctx.weapon.aim.x !== 0 || ctx.weapon.aim.y !== 0;
+    const aimed = ctx.player.freeAimOn || shot.x !== 0 || shot.y !== 0;
     const w = aimed ? weaponAngles(shot, vf) : { yawDeg: 0, pitchDeg: 0 };
     ctx.weapon.yawDeg = approachAngle(ctx.weapon.yawDeg, w.yawDeg, aimDt);
     ctx.weapon.pitchDeg = approachAngle(ctx.weapon.pitchDeg, w.pitchDeg, aimDt);
@@ -745,7 +746,7 @@ export function tick(ctx: GameContext, dt: number) {
       // The crosshair marks the SHOT aim; while strafing that is pulled to the
       // centre, and the faint steering cursor marks where the reticle that
       // turns the camera actually is.
-      const shot = shotAim(ctx.weapon.aim, ctx.player.strafeAmount);
+      const shot = weaponAimPoint(ctx);
       const p = reticleNdc(shot, ctx.render.postAa.lens);
       ctx.player.reticleEl.style.left = `${r.left + r.width * (0.5 + p.x * 0.5)}px`;
       ctx.player.reticleEl.style.top = `${r.top + r.height * (0.5 - p.y * 0.5)}px`;
@@ -754,7 +755,9 @@ export function tick(ctx: GameContext, dt: number) {
       } else if (ctx.player.steerEl) {
         // Shown only once it has come apart from the crosshair, fading in
         // with the separation so it never pops.
-        const apart = Math.hypot(ctx.weapon.aim.x - shot.x, ctx.weapon.aim.y - shot.y);
+        // The steering dot marks strafe separation only. Don't draw a second cursor during a saw bite.
+        const raw = shotAim(ctx.weapon.aim, ctx.player.strafeAmount);
+        const apart = Math.hypot(ctx.weapon.aim.x - raw.x, ctx.weapon.aim.y - raw.y);
         const alpha = Math.min(1, apart / 0.08) * 0.6;
         const q = reticleNdc(ctx.weapon.aim, ctx.render.postAa.lens);
         ctx.player.steerEl.style.display = alpha > 0.01 && !ctx.player.reticleHidden && !ctx.world.sequence?.started ? 'block' : 'none';
@@ -1077,10 +1080,10 @@ export function tick(ctx: GameContext, dt: number) {
           const data = c.view.bakeData();
           if (data.flesh.length === 0) continue;
           const field = chunkBakeField(data).field;
-          const hp = traceProjectile(from, p.pos, q => field(q) - p.radius);
+          const plane = c.state.slice && worldSlice(c.state, c.state.slice);
+          const hp = traceProjectile(from, p.pos, q => (plane ? Math.max(field(q), signedSide(q, plane)) : field(q)) - p.radius);
           if (!hp) continue;
-          if (ctx.bake.jobs.pendingId === c.id) cancelChunkBake(ctx);
-          ctx.bake.liveChunks.splice(ci, 1);
+          releaseLive(ctx, ci);
           c.view.object.visible = false;
           ctx.bake.spareViews.push(c.view);
           gibChunkMeat(ctx, c.template, hp);
@@ -1452,6 +1455,9 @@ export function tick(ctx: GameContext, dt: number) {
       }
       c.state = stepChunk(c.state, cdt, chunkCollidersAt(ctx, c.state.pos));
       c.view.update(c.state);
+      c.attachment?.update(c.state, c.view.object.visible, cdt);
+      // The bake can't represent a half-space. Keep these two views live in the same bounded pool.
+      if (c.state.slice) continue;
       // A snapped eye and a flesh bit stay live pieces (never baked): tiny, and the eye keeps the eviction-last
       // guarantee.
       if (!c.tag && ctx.bake.enabled && ctx.bake.jobs.pendingId === null && !ctx.bake.jobs.error && chunkSettled(c.state)) {

@@ -1,5 +1,6 @@
 // src/lab/sdf-zombie/webgpu/saw-cut.test.ts
 import { describe, expect, it } from 'vitest';
+import { normalize, sub } from '../vec';
 import { sdBody } from '../validate';
 import { CUT } from '../cut-wound';
 import type { Vec3 } from '../types';
@@ -9,7 +10,7 @@ import { compileBlob, compileFace } from '../blob-compile';
 import zombieSource from '../characters/zombie.blob?raw';
 import {
   SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite, throughThickness,
-  throughDue,
+  aboveNeck, throughDue,
   type SawBite, type SawSample,
 } from './saw-cut';
 
@@ -303,7 +304,14 @@ describe('limbThickness on the zombie', () => {
     expect(thick).toBeGreaterThan(0);
     expect(thick).toBeLessThan(p.radius * 2.6);
   });
-  it('a head only comes off at the neck: the flesh counts when the blade plane crosses the neck, whatever prim the cut is on', () => {
+  it('can finish a long oblique cut down a shin even when the thickness march saturates', () => {
+    const i = bar('shin.l'), p = body.prims[i]!;
+    const axis = normalize(sub(p.b, p.a));
+    expect(limbThickness(body, i, p.a, axis)).toBe(SAW_THROUGH.maxThick);
+    expect(throughDue(CUT.maxDepth, throughThickness(body, i, p.a, axis), 0.4)).toBe(true);
+  });
+
+  it('uses the neck shaft to distinguish a decapitation from a direct skull split', () => {
     const neck = bar('neck'), n = body.prims[neck]!;
     const jaw = body.prims.findIndex((p, k) => p.limb === 'head' && k !== neck && p.a[1] < n.b[1] + 0.02);
     expect(jaw).toBeGreaterThanOrEqual(0);
@@ -314,7 +322,8 @@ describe('limbThickness on the zombie', () => {
     const head = { prims: body.prims, clusters: body.clusters.filter(c => c.limb === 'head') };
     while (z > j.a[2] - 0.2 && sdBody([j.a[0], y, z], head) > 0) z -= 0.002;
     const skin: Vec3 = [j.a[0], y, z];
-    const level = throughThickness(body, jaw, skin, [0, 0, -1], [0, 1, 0]);
+    expect(aboveNeck(body.prims, skin, [0, 1, 0])).toBe(false);
+    const level = throughThickness(body, jaw, skin, [0, 0, -1]);
     expect(level).toBe(limbThickness(body, jaw, skin, [0, 0, -1]));
     expect(level).toBeGreaterThan(0.05);
     expect(level).toBeLessThan(SAW_THROUGH.maxThick);
@@ -323,10 +332,13 @@ describe('limbThickness on the zombie', () => {
     let zb = j.a[2] + 0.3;
     while (zb > j.a[2] - 0.3 && sdBody([j.a[0], top, zb], head) > 0) zb -= 0.002;
     expect(limbThickness(body, jaw, [j.a[0], top, zb], [0, 0, -1])).toBeGreaterThan(0.05);
-    expect(throughThickness(body, jaw, [j.a[0], top, zb], [0, 0, -1], [0, 1, 0])).toBe(SAW_THROUGH.maxThick);
+    expect(aboveNeck(body.prims, [j.a[0], top, zb], [0, 1, 0])).toBe(true);
+    expect(aboveNeck(body.prims, [j.a[0], top, zb], [1, 0, 0])).toBe(true);
+    const skull = throughThickness(body, jaw, [j.a[0], top, zb], [0, 0, -1]);
+    expect(throughDue(CUT.maxDepth, skull, 0.4)).toBe(true);
     // A limb is measured as before.
     const i = bar('foreArm.l');
-    expect(throughThickness(body, i, [body.prims[i]!.a[0], body.prims[i]!.a[1] - 0.1, body.prims[i]!.a[2] + 0.05], [0, 0, -1], [0, 1, 0]))
+    expect(throughThickness(body, i, [body.prims[i]!.a[0], body.prims[i]!.a[1] - 0.1, body.prims[i]!.a[2] + 0.05], [0, 0, -1]))
       .toBe(limbThickness(body, i, [body.prims[i]!.a[0], body.prims[i]!.a[1] - 0.1, body.prims[i]!.a[2] + 0.05], [0, 0, -1]));
   });
   it('a point off the limb, a dead limb and a prim of no cluster read 0', () => {

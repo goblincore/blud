@@ -22,7 +22,7 @@ import { PRIM_MATERIAL_BLOCK } from './blocks/post/prim-material.wgsl';
 import { SHADING_NORMAL_BLOCK } from './blocks/post/shading-normal.wgsl';
 import { WOUND_MASKS_BLOCK } from './blocks/post/wound-masks.wgsl';
 import { TISSUE_BLOCK } from './blocks/post/tissue.wgsl';
-import { CUT_FACE_BLOCK } from './blocks/post/cut-face.wgsl';
+import { CUT_FACE_BLOCK, SAW_SECTION } from './blocks/post/cut-face.wgsl';
 import { woundPomBlock } from './blocks/post/wound-pom.wgsl';
 import { POM_MODE } from '../pom-flag';
 import { crownColour } from '../crown-flag';
@@ -444,7 +444,7 @@ ${PRIM_MATERIAL_BLOCK}
 ${SHADING_NORMAL_BLOCK}${afterHitStop(31, 'n')}
 ${WOUND_MASKS_BLOCK}${afterHitStop(32, 'n + vec3<f32>(wm, wmRim + wmCav, cm)')}
 ${TISSUE_BLOCK}
-${CUT_FACE_BLOCK}${woundPomBlock(POM_MODE)}
+${CUT_FACE_BLOCK}${SAW_SECTION}${woundPomBlock(POM_MODE)}
 
 ${ORGAN_BLOCK}${afterHitStop(33, 'albedo + n * (wmRim + cm + hitMat)')}
 

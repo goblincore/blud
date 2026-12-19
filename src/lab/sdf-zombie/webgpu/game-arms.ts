@@ -316,6 +316,10 @@ export async function loadGoblinArms(
   // Detach from the loader's scene so the caller parents them where it likes.
   left.removeFromParent(); right.removeFromParent();
   left.position.set(0, 0, 0); right.position.set(0, 0, 0);
+  // The narrow-bar fist is an optional alternate for weapons that request it.
+  // All other users continue to draw the shotgun fore-end cradle.
+  const barHand = left.getObjectByName('handgrip_L');
+  if (barHand) barHand.visible = false;
   // Read off the detached left arm (both poses are its children; ARM_NODES already proved they exist).
   const foreFist = left.getObjectByName('hand_L')!, foreHold = left.getObjectByName('handhold_L')!;
   const arms: GoblinArms = { left, right, skin, screen, foreFist, foreHold };

@@ -2,12 +2,12 @@
 //
 // WHAT THE CHAINSAW'S BAR TOUCHES (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3). Pure. The bar
 // bites along the aim ray from the eye (free aim: the caller passes game-weapon-rig aimDir, never the camera forward),
-// within SAW.reach, once the saw is pushed out past SAW.biteRev (saw-pose.ts rev). The trace is injected: the game
+// within the bar's reach, once the saw is pushed out past SAW.biteRev (saw-pose.ts rev). The trace is injected: the game
 // passes game-hit-trace.ts traceMeleeHitFrom, which ignores level geometry, as the rod's does.
 import type { Vec3 } from '../types';
 
 export const SAW = {
-  /** The bar bites within this of the eye (m). */
+  /** Level reach from the eye (m). */
   reach: 0.9,
   /** The saw must be pushed out this far (saw-pose.ts rev, 0..1) before it can bite. */
   biteRev: 0.6,
@@ -15,6 +15,16 @@ export const SAW = {
    *  one bite, not thirty a second. */
   biteGrace: 0.15,
 } as const;
+
+/** The revved grip sits 30 cm below the eye. Project that drop onto a downward aim ray:
+ * otherwise an approaching enemy can backpedal at its melee spacing just beyond a waist cut.
+ * On a deeper downward swing the player leans into it. A standing shin is ~1.27 m below
+ * the eye before allowing for spacing. Keep the level reach, aim ray and first surface hit. */
+function gripAllowance(aim: Vec3): number {
+  const down = Math.max(0, -aim[1]);
+  const lean = Math.max(0, Math.min(1, (down - 0.45) / 0.44));
+  return Math.min(0.14, 0.30 * down) + 0.49 * lean * lean * (3 - 2 * lean);
+}
 
 export type SawTrace = (origin: Vec3, dir: Vec3, reach: number) => { actorId: number; hit: Vec3 | null };
 
@@ -47,10 +57,13 @@ export function levelNormal(bar: Vec3): Vec3 {
   return perp([0, 1, 0], bar) ?? perp([1, 0, 0], bar) ?? [0, 0, 1];
 }
 
+/** Chain direction for the neutral level plane, used for the first body flinch before a drag establishes its path. */
+export function levelChain(bar: Vec3): Vec3 { return unit(cross(bar, levelNormal(bar))); }
+
 /** The bar's contact with a body this tick, or null. `aim` must be unit length. `planeNormal` (milestone 2: the fitted cut plane) defaults to the level cut. */
 export function sawContact(eye: Vec3, aim: Vec3, rev: number, trace: SawTrace, planeNormal?: Vec3): SawContact | null {
   if (rev < SAW.biteRev) return null;
-  const h = trace(eye, aim, SAW.reach);
+  const h = trace(eye, aim, SAW.reach + gripAllowance(aim));
   if (h.actorId < 0 || !h.hit) return null;
   const normal = (planeNormal && perp(planeNormal, aim)) ?? levelNormal(aim);
   const chain = unit(cross(aim, normal));

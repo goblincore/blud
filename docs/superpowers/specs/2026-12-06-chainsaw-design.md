@@ -447,4 +447,3 @@ faults are listed under it. Nobody has watched any of it move.
 - The upper third of a dragged cut is bare: the walls' frame is the chord plane, not the skin.
 - The fingers slide along a growing cut.
 - `pullStop` 0.75 wants the owner's call (section 10).
-

@@ -8,13 +8,16 @@ import * as THREE from 'three/webgpu';
 import { createChainsawHarness, type ChainsawDeps } from './game-chainsaw';
 import { makeWeaponSlotState, requestSlot, type WeaponSlotState } from './game-weapon-slots';
 import { SAW_POSE } from './saw-pose';
-import { SAW } from './saw-contact';
+import { sliceZombie } from './game-saw-slice';
+import { SAW, levelChain } from './saw-contact';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
 import { CUT, type CutCalibre, type CutSeg } from '../cut-wound';
 import { SAW_CALIBRE, SAW_CUT, SAW_THROUGH } from './saw-cut';
 import type { Wound } from '../damage';
 import type { ActorBlastEffect } from './game-actor';
+
+vi.mock('./game-saw-slice', () => ({ sliceZombie: vi.fn(() => () => null) }));
 
 // stampCut and unwarpCutSeg need a real body's field: stubbed, so the wound records what the harness asked for.
 vi.mock('../cut-wound', async (importOriginal) => ({
@@ -58,7 +61,7 @@ function fixture(live: 'chainsaw' | 'shotgun' = 'chainsaw', flesh?: ChainsawDeps
     weapon: { aimRig: new THREE.Group(), viewModelAnchor: new THREE.Group(), slotState: makeWeaponSlotState(live) as WeaponSlotState },
     player: { player: { yaw: 0, pitch: 0 } },
     world: { actors: [actor, other.actor], loop: null as unknown, sequence: null as { started: boolean; active: boolean } | null },
-    boot: { canvas: {}, deferredApi: null },
+    boot: { canvas: {}, handle: { camera: { fov: 70, aspect: 4/3 } }, deferredApi: null },
     telemetry: { telemetry: { event: vi.fn() } },
   };
   /** A body 0.5 m down the aim; `body.on = false` removes it. */
@@ -129,6 +132,32 @@ describe('chainsaw harness: input', () => {
 });
 
 describe('chainsaw harness: rev and bite', () => {
+  it('binds just once on a bone, slows the cut, runs free and resets on a new bite', () => {
+    const f = fixture('chainsaw', undefined, () => 0);
+    const center = [0, 1.6, -0.58];
+    const bone = { a: center, b: center, radius: 0.08, scale: [1, 1, 1], cluster: 0, op: 'bone' };
+    Object.assign(f.actor, { posed: () => ({
+      prims: [{ cluster: 0 }], clusters: [{ id: 0, alive: true }], bonePrims: [bone],
+    }) });
+    for (let pass = 0; pass < 2; pass++) {
+      f.saw.press();
+      for (let i = 0; i < 20 && !f.saw.debug().cut; i++) f.ticks(1);
+      f.ticks(2);
+      const caught = f.saw.debug();
+      expect(caught.bone.brake).toBe(1);
+      f.ticks(1);
+      expect(f.saw.debug().cut!.depth - caught.cut!.depth).toBeLessThan(SAW_CUT.depthRate / 120);
+      f.ticks(6);
+      expect(f.saw.debug().bone.run).toBe(1);
+      f.ticks(36);
+      expect(f.saw.debug().bone).toEqual({ brake: 0, run: 0 });
+      expect(f.saw.debug().cut!.eventId).toBe(caught.cut!.eventId);
+      f.saw.release();
+      f.ticks(30);
+      expect(f.saw.debug().drift).toEqual({ x: 0, y: 0 });
+    }
+  });
+
   it('idles without tracing', () => {
     const f = fixture();
     f.ticks(30);
@@ -456,6 +485,27 @@ describe('chainsaw harness: the order of the cut\'s ends', () => {
 describe('chainsaw harness: the body on the bar', () => {
   const beats = (f: ReturnType<typeof fixture>) => f.actor.blast.mock.calls.map(c => c[0]).filter(e => e.wounds.length === 0);
 
+  it('keeps the first flinch stable for an angled bite while blood and judder follow the chain', () => {
+    const f = fixture();
+    f.body.on = false;
+    f.saw.press();
+    for (let i = 0; i < 35; i++) {
+      const y = i * 0.01, l = Math.hypot(y, 1);
+      f.view.aim = [0, y / l, -1 / l];
+      f.ticks(1);
+    }
+    f.body.on = true;
+    f.ticks(9);
+    const c = f.saw.debug().contact!;
+    const b = beats(f)[0]!;
+    expect(Math.abs(c.chain[1])).toBeGreaterThan(0.7);
+    const neutral = levelChain(c.bar);
+    for (let i = 0; i < 3; i++) expect(b.impulse!.vel[i]).toBeCloseTo(neutral[i]!, 6);
+    const kick = f.actor.rigImpulse.mock.calls[0]![1] as Vec3;
+    expect(kick.reduce((sum, v, i) => sum + v * c.chain[i]!, 0)).toBeCloseTo(SAW_CUT.judderM, 6);
+    expect(f.bleed.mock.calls[0]![3]).toEqual(c.chain);
+  });
+
   it('beats at beatSec: a flinch with meter credit, a rig shake that alternates, and the hold renewed', () => {
     const f = fixture();
     f.saw.press();
@@ -534,6 +584,19 @@ describe('chainsaw harness: the body on the bar', () => {
     const n = f.actor.blast.mock.calls.length;
     f.ticks(60);
     expect(f.actor.blast.mock.calls.length).toBe(n);
+  });
+
+  it('stops pulling at the same horizontal distance on a downward bite', () => {
+    const f = fixture();
+    f.view.aim = [0, -0.6, -0.8];
+    f.body.d = 1.01;
+    f.saw.press();
+    f.ticks(REV + 20);
+    expect(f.saw.pull()).toBeCloseTo(SAW_CUT.pull, 2);
+    f.body.d = 0.83;
+    f.ticks(2);
+    expect(f.saw.debug().contact?.actorId).toBe(7);
+    expect(f.saw.pull()).toBe(0);
   });
 
   it('pulls the player in while biting from further than pullStop, and not otherwise', () => {
@@ -703,11 +766,11 @@ describe('chainsaw harness: going through', () => {
 
   it('no bite opens while the saw is kicked back; the next contact after that is a new bite, with its own age', () => {
     const h = harnessBitingAFakeLimb({ thickness: 0.08 });
-    h.runFor(0.6);
+    h.runFor(0.4);
     expect(h.saw.debug().throughs).toBe(1);
     const bites = h.saw.debug().bites, cuts = h.saw.debug().cutsTotal;
     h.body.on = true;                                            // the stub is still under the bar
-    // Through at the 0.5 s beat: the kick has about a quarter second left.
+    // Through at the 0.3 s beat: the kick has about a quarter second left.
     h.runFor(0.15);
     expect(h.saw.debug().phase).toBe('through');
     expect(h.saw.debug().bites).toBe(bites);
@@ -735,7 +798,36 @@ describe('chainsaw harness: going through', () => {
     expect(bar).toEqual(h.saw.debug().contact!.bar);
   });
 
-  it('does not go through a torso', () => {
+  it('builds toward a torso split on the dragged wound when the moving actor recoils across it', () => {
+    const f = fixture('chainsaw', undefined, () => 0.09);
+    const sawThrough = vi.fn(() => 'head');
+    Object.assign(f.ctx, { render: { segMeshCache: {} }, vfx: { bleedEnabled: false } });
+    const segment = { limb: 'torso' };
+    Object.assign(f.actor, { posed: () => ({ prims: [segment] }), characterName: () => 'zombie', sawThrough });
+    f.saw.press();
+    f.ticks(REV + 4);
+    f.view.eye = [0.06, 1.6, 0]; // horizontal drag latches
+    f.ticks(4);
+    segment.limb = 'armL'; // next short segment of the same drag lands on a swinging elbow
+    f.view.eye = [0.25, 1.6, 0];
+    f.ticks(2);
+    expect(f.saw.debug().cut?.cuts).toBe(2);
+    f.actor.at.pos = [0, -0.08, -0.5]; // the kerf moves down while the aim stays at y=1.6
+    segment.limb = 'head'; // nearest skin during the flinch
+    f.ticks(48);
+    expect(sawThrough).not.toHaveBeenCalled();
+    expect(f.saw.debug().near).toBeGreaterThan(0);
+    expect(sliceZombie).not.toHaveBeenCalled();
+    f.ticks(26);
+    expect(sliceZombie).toHaveBeenCalledTimes(1);
+    const [, , center, normal] = vi.mocked(sliceZombie).mock.calls[0]!;
+    expect(center[1]).toBeCloseTo(1.52);
+    expect(center[1]).toBeCloseTo(f.ring[1]!.local[1]);
+    expect(Math.abs(normal[1])).toBeCloseTo(1);
+    expect(f.saw.debug().lastThrough).toBe('torso');
+  });
+
+  it('does not treat a max-thickness hit on a non-sliceable body as a limb', () => {
     const h = harnessBitingAFakeLimb({ thickness: SAW_THROUGH.maxThick });
     h.runFor(2);
     expect(h.actor.sawThrough).not.toHaveBeenCalled();
@@ -781,6 +873,27 @@ describe('chainsaw harness: going through', () => {
     };
     expect(gouts(SAW_THROUGH.maxThick)).toBe(1);                 // the stamp's alone: goutSec has not run
     expect(gouts(0.08)).toBe(2);
+  });
+
+  it('opens an attached skull without calling neck detachment, and respects a blocked split', () => {
+    for (const blocked of [true, false]) {
+      const f = fixture('chainsaw', undefined, () => 0.17);
+      const neck = { limb: 'head', bone: 'neck', a: [0, 1.4, -0.52], b: [0, 1.48, -0.52] };
+      const sawThrough = vi.fn();
+      Object.assign(f.actor, {
+        posed: () => ({ prims: [neck] }), characterName: () => 'zombie', headPopping: () => false, sawThrough,
+      });
+      const face = { primIdx: 0, headRegion: 'split+' };
+      const open = vi.fn(() => blocked ? null : [face]);
+      Object.assign(f.ctx.weapon, { headSplit: { open, isOpen: () => false } });
+      f.saw.press();
+      f.ticks(38);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(sawThrough).not.toHaveBeenCalled();
+      expect(f.saw.debug().lastThrough).toBe(blocked ? null : 'split');
+      expect(f.actor.blast.mock.calls.some(([b]) => b.forceCollapse)).toBe(!blocked);
+      expect(f.ring.includes(face as Wound)).toBe(!blocked);
+    }
   });
 
   it('a head through forces the collapse', () => {

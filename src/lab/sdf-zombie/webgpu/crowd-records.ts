@@ -57,7 +57,7 @@ export const REC_LIGHTS = 16;      // 4 packed picks, -1 empty
 export const REC_SPLIT_N = 17;     // plane normal n.xyz, w = thetaP (the + side's angle, >= 0)
 export const REC_SPLIT_H = 18;     // hinge point h.xyz, w = d0 (the plane offset: s(q) = n.q - d0)
 export const REC_SPLIT_A = 19;     // hinge axis a.xyz, w = thetaM (the - side's angle, <= 0)
-export const REC_SPLIT_R = 20;     // x = r (the region sphere's radius about h), yzw spare
+export const REC_SPLIT_R = 20;     // x = r (the region sphere's radius about h), y ablations, z single plane, w spare
 /** BODY NORMAL MAP placement (body-normal.wgsl.ts): xyz = where the body was spawned (bodyNormCfg.yzw), w spare.
  *  Per-body for the same reason as REC_GORE: the crowd copies ONE source view's uniforms onto the whole type
  *  (game-main.ts copyUniformValues), so with the origin in bodyNormCfg every crowd member but the source tested
@@ -97,7 +97,7 @@ export interface RecordSource {
   /** Four packed light picks (`index + weight`, -1 empty). Omitted = none. */
   lights?: readonly number[];
   /** The head split of the posed body this record draws (`posed.split`). Omitted or null = closed. */
-  split?: SplitWarp | null;
+  split?: SplitWarp | import('../saw-slice').SlicePlane | null;
   /** Body normal map placement origin (REC_NMAP_ORIGIN). Omitted = the world origin. */
   nmapOrigin?: ArrayLike<number>;
   /** The face sheet's head semi-axes (REC_HEAD_AXES). Omitted = DEFAULT_HEAD_AXES. */
@@ -156,7 +156,16 @@ export function createCrowdRecords(capacity = MAX_CROWD_INSTANCES): CrowdRecords
       // No split, or one with neither side turned, is the zero record (see REC_SPLIT_N).
       const sp = s.split;
       const so = b + REC_SPLIT_N * 4;
-      if (sp && (sp.thetaP !== 0 || sp.thetaM !== 0)) {
+      if (sp && 'normal' in sp) {
+        // A released slice uses one world plane. R.z selects a single cap, R.x covers the piece
+        // for the finite-difference normal and the wet tissue look. No hinges or moving sides.
+        put4(so, sp.normal, 0);
+        put4(b + REC_SPLIT_H * 4, sp.center, 0);
+        // A.xyz is free on a non-hinged piece. Its longitudinal direction follows
+        // the tumbling chest. R.w enables the ragged lengthwise cut only.
+        put4(b + REC_SPLIT_A * 4, sp.up ?? [0, 0, 0], 0);
+        put4(b + REC_SPLIT_R * 4, [4, 0, 1], sp.up ? 1 : 0);
+      } else if (sp && (sp.thetaP !== 0 || sp.thetaM !== 0)) {
         put4(so, sp.n, sp.thetaP);
         put4(b + REC_SPLIT_H * 4, sp.h, sp.d0);
         put4(b + REC_SPLIT_A * 4, sp.a, sp.thetaM);

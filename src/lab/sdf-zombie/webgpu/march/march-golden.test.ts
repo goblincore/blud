@@ -55,6 +55,9 @@ describe('march.wgsl split golden', () => {
   // Re-recorded again 2026-12-06 on the owner's call (chainsaw milestone 2b): the saw's walls (saw-walls.ts) are on
   // by default, so APPLY_WOUNDS, the trace's post-hit capture, the wound masks, the shading normal block and what is
   // built from them moved (the next test holds the text without them to the snapshot this one had before).
+  // 2026-12-18: the single-plane saw slice changes MAP_BODY and the joined helpers, and its
+  // exposed tissue changes the trace shading block and the entries built from it. The
+  // ?saw=plain path below compiles out both the slice and the existing kerf walls.
   it('keeps every string export byte-identical', () => {
     expect(digest(M)).toMatchSnapshot();
   });
