@@ -47,6 +47,9 @@ describe('areas', () => {
     expect(areaOf('webgpu/game-seams-fx.ts')).toBe('Game: debug seams');
     expect(areaOf('webgpu/game-main.ts')).toBe('Entrypoints and labs');
     expect(areaOf('webgpu/game-tick.ts')).toBe('Game: loop and player');
+    expect(areaOf('webgpu/game-render-forward.ts')).toBe('Game: rendering and lighting');
+    expect(areaOf('webgpu/game-deferred-setup.ts')).toBe('Deferred renderer (inactive experiment)');
+    expect(areaOf('webgpu/deferred-layer.ts')).toBe('Deferred renderer (inactive experiment)');
     expect(areaOf('webgpu/game-weapon-rig.ts')).toBe('Game: weapons');
     expect(areaOf('level-materials/panel-textures.worker.ts')).toBe('level-materials/');
     expect(areaOf('webgl/renderer.ts')).toBe('webgl/');

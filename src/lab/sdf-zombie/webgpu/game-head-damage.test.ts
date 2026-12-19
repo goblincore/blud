@@ -17,7 +17,7 @@ import { createHeadSeams } from './game-seams-head';
 import { headShape } from './flame-anchors';
 import { traceRaySurface } from './flail-strike';
 import flailSrc from './game-flail.ts?raw';
-import mainSrc from './game-main.ts?raw';
+import weaponSrc from './game-weapon-setup.ts?raw';
 
 function freshActor(id = 1): ZombieActor {
   const view = new Proxy({}, { get: () => () => {} });
@@ -93,6 +93,6 @@ describe('a split head is not head damage\'s: both ways in decline', () => {
   it('the flail falls through to its plain crater when the ladder declines (source pin: the flail has no harness)', () => {
     expect(flailSrc).toContain('if (region && deps.headHit?.(a, h.point, h.dir, { meterCredit: f.meterCredit, shove: f.shove, side, gain })) {');
     // With no head damage leaf the hit still counts as taken (no plain crater), as before the split existed.
-    expect(mainSrc).toContain('headHit: (a, p, d, f) => ctx.weapon.headDamage?.hit(a, p, d, f) ?? true,');
+    expect(weaponSrc).toContain('headHit: (a, p, d, f) => ctx.weapon.headDamage?.hit(a, p, d, f) ?? true,');
   });
 });

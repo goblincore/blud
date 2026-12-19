@@ -2,8 +2,10 @@
 
 Blud is the SDF FPS under [`src/lab/sdf-zombie/`](src/lab/sdf-zombie).
 This directory includes the game, labs, character tools and benchmarks.
-The sprite port survives in Git history at `d6d76867b`. The FPS renderer's
-`legacy` setting selects forward rendering. Deferred rendering stays opt-in.
+The sprite port survives in Git history at `d6d76867b`. The FPS uses the
+forward renderer by default (`legacy` in switches). Forward rendering is under
+active development. Deferred rendering (`?renderer=deferred`) was an experiment
+and is no longer under development.
 
 ## Start here
 

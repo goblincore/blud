@@ -27,6 +27,7 @@ import { traceRaySurface } from './flail-strike';
 import { spawnSlug, stepProjectiles, traceProjectile, woundFromSlug } from './game-weapon';
 import { HUMANOIDS } from './skeleton-spike/skull-cast';
 import tickSrc from './game-tick.ts?raw';
+import pelletSrc from './game-pellet-hits.ts?raw';
 import spawnSrc from './game-spawn.ts?raw';
 
 afterEach(() => setBurstTuning({ ...BURST_TUNING_DEFAULTS }));
@@ -708,18 +709,18 @@ describe('the last verdict', () => {
 
 describe('the wiring', () => {
   it('the projectile loop asks the head-shot leaf before it stamps a round\'s own wound', () => {
-    expect(tickSrc).toContain('ctx.weapon.headShot?.hit(hitActor, hitPoint, dirN, p.shot, p.kind)');
-    expect(tickSrc).not.toContain('ctx.weapon.headDamage?.burst(');
+    expect(pelletSrc).toContain('ctx.weapon.headShot?.hit(hitActor, hitPoint, dirN, p.shot, p.kind)');
+    expect(pelletSrc).not.toContain('ctx.weapon.headDamage?.burst(');
     expect(tickSrc).toContain('a.advanceHeadPop(dt)');
   });
   it('THE LEAF IS ASKED BEFORE THE SKULL\'S OWN HIT PATH, and a round it takes never reaches it (no ejected eyes, no broken plate)', () => {
-    const asked = tickSrc.indexOf('ctx.weapon.headShot?.hit(hitActor, hitPoint, dirN, p.shot, p.kind)');
-    const impact = tickSrc.indexOf('ctx.render.segMeshRenderer.impact(hitActor');
+    const asked = pelletSrc.indexOf('ctx.weapon.headShot?.hit(hitActor, hitPoint, dirN, p.shot, p.kind)');
+    const impact = pelletSrc.indexOf('ctx.render.segMeshRenderer.impact(hitActor');
     expect(asked).toBeGreaterThan(0);
     expect(impact).toBeGreaterThan(asked);
     // One call of impact in the player's projectile loop, and it is inside the branch of a round the leaf declined.
-    expect(tickSrc.split('segMeshRenderer.impact(hitActor').length - 1).toBe(1);
-    expect(tickSrc.slice(asked, impact)).toContain('if (!burstHandled && ctx.render.segMeshRenderer) {');
+    expect(pelletSrc.split('segMeshRenderer.impact(hitActor').length - 1).toBe(1);
+    expect(pelletSrc.slice(asked, impact)).toContain('if (!burstHandled && ctx.render.segMeshRenderer) {');
   });
   it('the actor is told which character it is, and the zombie\'s pop is wired by that name', () => {
     expect(spawnSrc).toContain('characterName: name,');

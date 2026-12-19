@@ -155,12 +155,12 @@ describe('cause 3: every mouse button goes through the recorded frame', () => {
   });
 
   it('the canvas listeners only queue; they no longer drive any weapon', () => {
-    const main = read('game-main.ts');
-    const down = main.slice(main.indexOf("ctx.boot.canvas.addEventListener('mousedown'"));
+    const player = read('game-player-setup.ts');
+    const down = player.slice(player.indexOf("ctx.boot.canvas.addEventListener('mousedown'"));
     const body = down.slice(0, down.indexOf('});'));
     expect(body).toContain('ctx.weapon.pendingMouse.push(');
     expect(body).not.toMatch(/onMouseDown|pendingFire|dynamite/);
-    expect(main).not.toMatch(/addEventListener\('mouseup', \(e\) => ctx\.weapon\.\w+\?\.onMouseUp/);
+    expect(player).not.toMatch(/addEventListener\('mouseup', \(e\) => ctx\.weapon\.\w+\?\.onMouseUp/);
     expect(read('game-demo-record.ts')).toContain('mouse: ctx.weapon.pendingMouse');
   });
 });
@@ -258,7 +258,9 @@ describe('cause 5: worker results are consumed on the frames the recording consu
     expect(read('soldier-corpse-bake.ts')).toContain("(gate?.may('corpse') ?? true) ? jobs.takeCompleted() : null");
     const tick = read('game-tick.ts');
     expect(tick).toContain('if (ctx.demo.replayFromBoot) beginReplayEvents(ctx.demo, inputFrame.events ?? []);');
-    expect(tick.match(/soldierCorpses\?\.update\(ctx\.world\.actors,\w+,demoAsyncGate\(ctx\)\)/g)?.length).toBe(2);
+    for (const stage of ['game-actor-step.ts', 'game-pellet-hits.ts']) {
+      expect(read(stage).match(/soldierCorpses\?\.update\(ctx\.world\.actors,\w+,demoAsyncGate\(ctx\)\)/g)?.length).toBe(1);
+    }
   });
 });
 

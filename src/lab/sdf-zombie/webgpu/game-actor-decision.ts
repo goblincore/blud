@@ -1,0 +1,125 @@
+// src/lab/sdf-zombie/webgpu/game-actor-decision.ts
+//
+// Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
+
+import type { EncounterOrder } from './encounter-director';
+import type { Vec3 } from '../types';
+import type { MotionState } from '../motion';
+import { makeRng, type Rng } from '../wander';
+import { BRAIN_TUNING, type BrainPlayer } from '../brain';
+import { makeZombieMind, type EnemyMind, type MindOutput } from './enemy-mind';
+import type { MissingLimbs } from '../collapse';
+import type { ActorOptions } from './game-actor-contract';
+import { clearCombatMove } from './game-actor-navigation';
+import { type ActorMelt, MELT_MOTION_UNTIL } from './game-actor-melt';
+
+export function createActorDecision(
+  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture'>,
+  rangedSight: (state: MotionState, player: BrainPlayer) => boolean,
+  disarmedNow: () => boolean,
+  missingLimbs: () => MissingLimbs,
+) {
+  const armor = opts.profile?.armor;
+  const armWeapon = opts.profile?.armWeapon;
+  const mind: EnemyMind = opts.mind ?? makeZombieMind(armWeapon ? { ...BRAIN_TUNING, swingSide: armWeapon.side } : undefined);
+  let brainPlayer: BrainPlayer | null = null;
+  let brainAlerted = false;
+  let ringToken = false;
+  let ringDrift: -1 | 0 | 1 = 0;
+  let encounterOrder: EncounterOrder | null = null;
+  let routeCache: { goal: Vec3; path: Vec3[]; age: number } | null = null;
+  /** A SECOND, independent RNG for swing-variant rolls. It must not share the
+   *  wander/motion generator: drawing an extra value per frame from that one
+   *  would shift every subsequent wander decision and change trajectories
+   *  that existing tests and captures pin. */
+  const swingRng: Rng = makeRng((opts.seed ^ 0x5eed5eed) >>> 0);
+
+  const actorRoom = (state: MotionState) => opts.navigation?.roomAt(state.wander.pos) || opts.room;
+
+  function routeGoal(pos: Vec3, goal: Vec3, dt: number): Vec3 | null {
+    const nav = opts.navigation;
+    if (!nav || nav.canTravel(pos, goal)) return goal;
+    if (!routeCache || routeCache.age > 0.6 || Math.hypot(goal[0] - routeCache.goal[0], goal[2] - routeCache.goal[2]) > 0.6) {
+      routeCache = { goal, path: nav.route(pos, goal), age: 0 };
+    }
+    routeCache.age += dt;
+    return nav.follow(pos, routeCache.path);
+  }
+
+  function decide(state: MotionState, bodyYaw: number, sdt: number, doomed: boolean, melt: ActorMelt | null): MindOutput {
+    let think = mind.step({
+      dt: sdt,
+      self: {
+        x: state.wander.pos[0], z: state.wander.pos[2],
+        yaw: bodyYaw, room: actorRoom(state),
+      },
+      player: encounterOrder ? encounterOrder.player : brainPlayer,
+      alerted: encounterOrder ? encounterOrder.visible : brainAlerted,
+      ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
+      hasToken: ringToken,
+      drift: ringDrift,
+      ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
+      roll: swingRng(),
+      rollDrift: swingRng(),
+      missing: missingLimbs(),
+      ...(!mind.meleeCapable && !encounterOrder ? {
+        bounds: opts.bounds,
+        lineOfSight: brainPlayer !== null && rangedSight(state, brainPlayer),
+        canMoveTo: (target: Vec3) => clearCombatMove(state.wander.pos, target, opts.furniture),
+      } : {}),
+    });
+    brainAlerted = false;   // one-shot: the first sub-step consumes it
+
+    // Let the mind advance its timers, then suppress actions during rupture.
+    if (doomed && !melt) {
+      think = {
+        ...think, target: null, halt: true,
+        attack: null, fire: false, weaponUp: false, contact: false, advance: null,
+      };
+    } else if (melt) {
+      // A MELTING BODY WALKS INTO ITS MELT (owner, 2026-11-14: halted, it read as paused for a second before
+      // anything happened). It keeps going where it was going, slower and slower (the cruise scale in game-actor.ts), and
+      // only loses its verbs: no swing, no shot, no contact.
+      think = { ...think, attack: null, fire: false, weaponUp: false, contact: false };
+      if (melt.state.t >= MELT_MOTION_UNTIL) think = { ...think, target: null, halt: true, advance: null };
+    }
+    if (encounterOrder) {
+      if (encounterOrder.moveTarget) {
+        think = {
+          ...think, target: encounterOrder.moveTarget, halt: think.committed && think.halt,
+          faceHeading: encounterOrder.visible ? think.faceHeading : null, fire: false, weaponUp: false,
+        };
+      }
+      if (encounterOrder.halt || mind.debug().holdSecs > 0) think = { ...think, target: null, halt: true, fire: false };
+      if (!encounterOrder.visible) think = { ...think, attack: null, fire: false, weaponUp: false };
+      // Only soldiers need a firing lane. The gibbet's ranged attack needs sight alone.
+      if (!encounterOrder.fireAllowed && mind.kind === 'soldier') think = { ...think, fire: false };
+      if (think.target) {
+        const routed = routeGoal(state.wander.pos, think.target, sdt);
+        think = { ...think, target: routed, halt: think.halt || routed === null };
+      }
+    }
+    return think;
+  }
+
+  return {
+    mind, decide, actorRoom,
+    get player() { return encounterOrder ? encounterOrder.player : brainPlayer; },
+    get visible() { return encounterOrder?.visible; },
+    // Burn and knock reactions can still use direct input when an order loses sight.
+    get reactionPlayer() { return encounterOrder?.player ?? brainPlayer; },
+    get bounds() {
+      return encounterOrder && encounterOrder.mode !== 'idle' && opts.navigation ? opts.navigation.bounds : opts.bounds;
+    },
+    setEncounterOrder: (order: EncounterOrder) => { encounterOrder = order; },
+    setBrainInput: (p: BrainPlayer | null, alerted: boolean) => {
+      brainPlayer = p;
+      // Sticky until a step consumes it: the shot may land between frames.
+      if (alerted) brainAlerted = true;
+    },
+    setRingInput: (hasToken: boolean, drift: -1 | 0 | 1) => {
+      ringToken = hasToken;
+      ringDrift = drift;
+    },
+  };
+}

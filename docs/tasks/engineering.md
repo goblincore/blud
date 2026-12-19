@@ -231,8 +231,9 @@ the hash after every recorded tick (`meta.stateTrace`); a replay compares itself
   hand) — fixed: `mergeImportLines()` in `scripts/lib/game-main-deps.ts` merges the generated module's import lines
   per specifier (the fixed game-context header, `importsFor()`'s re-inference of `withCtx`, and `--imports`), in the
   new-module and append paths; tests pin one declaration each.
-- [ ] `game-tick.ts` is still one 1,190-line `tick()`. Split it into `system(ctx, dt)` calls in order: this is the
-  ECS schedule. What is left in `main()` is ~5,500 lines of inline boot code and the `setDrawFn` closure.
+- [x] Split the simulation into ordered systems in [game-tick.ts](../../src/lab/sdf-zombie/webgpu/game-tick.ts).
+  The [source map](../architecture/repository-map.md#trace-a-tick) covers the frame schedule, actor helpers,
+  feature setup and renderer split. `game-tick.test.ts` checks timing and order with and without bullet time.
 - [ ] Then folders, one quiet cluster at a time (`deferred-`, `post-`, `shutter-`, spike entrypoints first; `game-*`
   and `skeleton-spike/` after the skull PRs merge), with a script that moves files and rewrites imports, scripts and HTML.
 

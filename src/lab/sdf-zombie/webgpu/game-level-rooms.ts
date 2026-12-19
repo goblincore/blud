@@ -36,6 +36,21 @@ export function roomIdAt(ctx: GameContext, x: number, z: number): number {
   return ctx.world.level.rooms.find(r => r.name === key)?.id ?? -1;
 }
 
+/** Light lists need a room even in a tunnel. Use the nearest room centre outside any room. */
+export function lightingRoomIdAt(ctx: GameContext, x: number, z: number): number {
+  const key = ctx.world.level.keyAt(x, z);
+  const inRoom = ctx.world.level.rooms.find(r => r.name === key);
+  if (inRoom) return inRoom.id;
+  // Tunnel and doorway surfaces: the nearest room by centre (dynRoom's rule).
+  let best = ctx.world.level.rooms[0]!, bestD = Infinity;
+  for (const r of ctx.world.level.rooms) {
+    const cx = (r.minX + r.maxX) / 2, cz = (r.minZ + r.maxZ) / 2;
+    const d = (cx - x) ** 2 + (cz - z) ** 2;
+    if (d < bestD) { bestD = d; best = r; }
+  }
+  return best.id;
+}
+
 /** Highest room ceiling in the level (world-space y, floor + height): the bundle/gib ceiling fallback for a
  *  point inside no enclosure. */
 export function levelCeilingM(ctx: GameContext): number {

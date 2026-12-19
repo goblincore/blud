@@ -92,7 +92,7 @@ describe('createFlashlight kit twin', () => {
   });
 
   it('is scaled by the flashlight gate in the game loop, like the spot and the body beam', () => {
-    const src = readFileSync('src/lab/sdf-zombie/webgpu/game-main.ts', 'utf8') as string;
+    const src = readFileSync('src/lab/sdf-zombie/webgpu/game-render-frame.ts', 'utf8') as string;
     expect(src).toContain('setKitBeamGain(ctx.vfx.beamTuning.gain * flashlightGate(ctx))');
   });
 });

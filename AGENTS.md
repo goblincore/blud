@@ -14,8 +14,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
   `webgpu/game-tick.ts` orders the simulation and `game-state-*.ts` owns its state.
   `level-materials/` holds procedural surfaces, including the panel worker.
 - Character labs use `/sdf-lab.html` (WebGL) and `/sdf-lab-webgpu.html` (WebGPU).
-  The FPS uses WebGPU. Its `legacy` renderer setting means forward rendering.
-  Deferred rendering stays opt-in.
+- **Active renderer:** WebGPU forward rendering, selected by default and named
+  `legacy` in the switches. Start rendering work in `webgpu/game-render-forward.ts`.
+  Deferred rendering (`?renderer=deferred`) is an inactive experiment.
 - The sprite game and NotBlood simulation were removed. Look up old behavior
   with `git show d6d76867b:src/main.ts` or the [reference guide](docs/reference/legacy-dynamite-gibbing.md).
 

@@ -29,7 +29,7 @@ import { AXE_HEAD, chopKick, chopOpenFrac } from './axe-head';
 import { headAlive, headShape } from './flame-anchors';
 import { FLAIL_HEAD, headNeck, traceRaySurface } from './flail-strike';
 import { AXE_HIT } from './axe-strike';
-import mainSrc from './game-main.ts?raw';
+import frameSrc from './game-render-frame.ts?raw';
 
 const made: { dispose(): void }[] = [];
 afterEach(() => { for (const r of made.splice(0)) r.dispose(); });
@@ -354,14 +354,14 @@ describe('the leaf: the per-frame tick', () => {
     }
   });
 
-  it('the draw stage feeds it: game-main calls drawEye with the render camera before the skull meshes and the crowd\'s sync', () => {
-    const iEye = mainSrc.indexOf('ctx.weapon.headSplit?.drawEye(camera.position.toArray());');
-    expect(iEye).toBeGreaterThan(mainSrc.indexOf("ctx.telemetry.telemetry.lap('region', 'draw:probe-gather-lights');"));
+  it('the draw stage feeds it: game-render-frame calls drawEye with the render camera before the skull meshes and the crowd\'s sync', () => {
+    const iEye = frameSrc.indexOf('ctx.weapon.headSplit?.drawEye(camera.position.toArray());');
+    expect(iEye).toBeGreaterThan(frameSrc.indexOf("ctx.telemetry.telemetry.lap('region', 'draw:probe-gather-lights');"));
     // The skull follows view.splitDrawn, which this call settles for the frame.
-    const iSkull = mainSrc.indexOf('ctx.render.segMeshRenderer.update(');
+    const iSkull = frameSrc.indexOf('ctx.render.segMeshRenderer.update(');
     expect(iSkull).toBeGreaterThan(iEye);
-    expect(mainSrc.slice(iSkull, mainSrc.indexOf("ctx.telemetry.telemetry.end('skeleton-mesh', meshTiming);"))).toContain("warp: (owner, segment) => (segment === 'head' ? (owner as ZombieActor).view.splitDrawn : null),");
-    expect(iEye).toBeLessThan(mainSrc.indexOf('refreshActorTiles();', iEye));
+    expect(frameSrc.slice(iSkull, frameSrc.indexOf("ctx.telemetry.telemetry.end('skeleton-mesh', meshTiming);"))).toContain("warp: (owner, segment) => (segment === 'head' ? (owner as ZombieActor).view.splitDrawn : null),");
+    expect(iEye).toBeLessThan(frameSrc.indexOf('refreshActorTiles();', iEye));
   });
 
   it('a FROZEN actor\'s split asks for the frozen hull build again whenever it changes (the hulls follow the pose\'s split)', () => {
