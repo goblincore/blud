@@ -10,14 +10,16 @@ import { MARCH_BODY, CONE_MARCH, MAP_BODY, WOUND_SHADOW, MARCH_TRACE_POST, DEPTH
 
 describe('final-hit analytic normal integration', () => {
   it('binds an independent default-off uniform and propagates actor/chunk requests', async () => {
-    const gpu = (await import('../../../../zombie-gpu?raw')).default;
+    const uniforms = (await import('../../../../zombie-gpu/uniforms?raw')).default;
+    const march = (await import('../../../../zombie-gpu/march-material?raw')).default;
+    const chunk = (await import('../../../../zombie-gpu/chunk-view?raw')).default;
     // spawnEnemy, which stamps the uniform on a new view, lives in game-spawn.ts (2026-10-07).
     // The uniform defaults to 0 and the game's mode defaults to 1, so that stamp is what turns
     // the analytic normal on for every new body.
     const game = (await import('../../../../game-spawn?raw')).default;
-    expect(gpu).toContain('normalGradientCfg: uniform(new THREE.Vector4(0, 0, 0, 0))');
-    expect(gpu).toContain('normalGradientCfg: u.normalGradientCfg');
-    expect(gpu).toContain('u.normalGradientCfg.value.copy(template.normalGradientCfg.value)');
+    expect(uniforms).toContain('normalGradientCfg: uniform(new THREE.Vector4(0, 0, 0, 0))');
+    expect(march).toContain('normalGradientCfg: u.normalGradientCfg');
+    expect(chunk).toContain('u.normalGradientCfg.value.copy(template.normalGradientCfg.value)');
     // Receivers moved onto the GameContext in the 2026-09-17 game-main
     // decomposition (`normalGradientMode` -> `ctx.telemetry.normalGradientMode`).
     // Spelling only — the uniform, the call and the argument order are unchanged.

@@ -3,8 +3,10 @@
 // Keeps docs/architecture/module-index.md honest: every module of the active
 // tree has a header summary, and the committed index matches the tree.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { AREAS, INDEX_PATH, areaOf, collect, entrypoints, render, summarize } from './module-index';
+import { dirname, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { ROOT, subsystems, subsystemTests } from './subsystems.mjs';
+import { localGuides, AREAS, INDEX_PATH, areaOf, collect, entrypoints, render, summarize } from './module-index';
 
 describe('summarize', () => {
   it('takes the first sentence after the path label', () => {
@@ -65,6 +67,29 @@ describe('the module index', () => {
     // Fix: start the file with `// <path>` / `//` / `// One sentence.`, then
     // run `npx tsx scripts/module-index.ts`.
     expect(entries.filter((e) => e.summary === null).map((e) => e.path)).toEqual([]);
+  });
+
+  it('keeps directory guides and their test links current', () => {
+    for (const { file, text } of localGuides(entries)) {
+      expect(readFileSync(file, 'utf8'), file).toBe(text);
+      for (const [, href] of text.matchAll(/\]\(([^)]+)\)/g)) {
+        expect(existsSync(resolve(dirname(file), href!)), `${file} links to ${href}`).toBe(true);
+      }
+    }
+  });
+
+  it('runs the same suites for a directory module and its public entrypoint', () => {
+    for (const { path, tests } of subsystems) {
+      const entry = `${path}.ts`;
+      const modules = entries.filter(e => e.path.startsWith(`${path}/`));
+      expect(modules.length).toBeGreaterThan(0);
+      expect(entries.some(e => e.path === entry)).toBe(true);
+      const suites = new Set(Object.values(tests).flat());
+      for (const file of [entry, ...modules.map(e => e.path)]) {
+        expect(areaOf(file)).toBe(`${path}/`);
+        expect(subsystemTests(new Set([`${ROOT}/${file}`])), file).toEqual(suites);
+      }
+    }
   });
 
   it('is up to date (run: npx tsx scripts/module-index.ts)', () => {

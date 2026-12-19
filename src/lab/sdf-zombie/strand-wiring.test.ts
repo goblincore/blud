@@ -68,16 +68,16 @@ describe('strand — the GPU half is actually connected', () => {
   });
 
   it('uploads the strand row wherever it uploads the other prim rows', () => {
-    // The failure this pins is the one the meltCfg note in zombie-gpu.ts
+    // The failure this pins is the one the meltCfg note in zombie-gpu/body-passes.ts
     // exists for: data the shader reads and nothing ever writes. Read as
     // source because the upload is inside a closure with no seam to call.
-    const src = readFileSync('src/lab/sdf-zombie/webgpu/zombie-gpu.ts', 'utf8') as string;
-    const warp = (src.match(/writeRow\(ROW_PRIM_WARP,/g) ?? []).length;
-    const strand = (src.match(/writeRow\(ROW_PRIM_STRAND,/g) ?? []).length;
-    expect(strand).toBeGreaterThan(0);
-    // Both prim-row sets are written at every site, or one path renders
-    // strands and another does not.
-    expect(strand).toBe(warp);
+    for (const view of ['body-view', 'chunk-view']) {
+      const src = readFileSync('src/lab/sdf-zombie/webgpu/zombie-gpu/' + view + '.ts', 'utf8') as string;
+      const warp = (src.match(/writeRow\(ROW_PRIM_WARP,/g) ?? []).length;
+      const strand = (src.match(/writeRow\(ROW_PRIM_STRAND,/g) ?? []).length;
+      expect(strand, view).toBeGreaterThan(0);
+      expect(strand, view).toBe(warp);
+    }
   });
 
   it('gives the strand row an index of its own', () => {

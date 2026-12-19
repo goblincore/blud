@@ -94,7 +94,7 @@ describe('body grain block (post-hit, one fine octave)', () => {
 
 describe('body grain plumbing (palette -> meltCfg.w -> record -> gInstMelt.w)', () => {
   it('applyMaterial writes the palette grain into meltCfg.w and syncs the record', async () => {
-    const gpu = (await import('../../../../zombie-gpu?raw')).default;
+    const gpu = (await import('../../../../zombie-gpu/body-view?raw')).default;
     const start = gpu.indexOf('applyMaterial(m, light) {');
     expect(start).toBeGreaterThan(-1);
     const apply = gpu.slice(start, gpu.indexOf('dispose() {', start));

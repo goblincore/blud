@@ -35,6 +35,8 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
+| [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
 | [webgpu/march/](#webgpumarch) | 88 | The SDF march shader, split by stage (WGSL). |
@@ -62,18 +64,61 @@ Each line is the first sentence of the module's header comment.
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
-| [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
+| [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 87 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
-| [Rig, pose and motion](#rig-pose-and-motion) | 26 | Rigs, poses, IK, gait, motion profiles, hands. |
+| [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## motion/
+
+Character motion from hit reactions to the final rig targets.
+
+- `motion.ts` — Expose the character motion API.
+- `motion/aim.ts` — Follow hands and feet with their tips, then aim the head and open the jaw.
+- `motion/carry.ts` — Solve weapon carry, grip, support hand and flailing arm targets.
+- `motion/contract.ts` — Define motion state, configuration, signals and frame output and initialize persistent state.
+- `motion/fall.ts` — Resolve authored deaths, corpse poses, ledge release and topple impulses.
+- `motion/floor-contact.ts` — Apply corpse floor contact, lift and rest release to the simulated rig.
+- `motion/frame.ts` — Commit motion state and assemble rig targets, impulses and pose controls.
+- `motion/joints.ts` — Index rig joints and derive foot, grip and body dimensions from the authored pose.
+- `motion/locomotion.ts` — Advance wander, ground height, facing, stance and footwork.
+- `motion/plants.ts` — Apply fire kicks and solve foot and hand plants against the ground.
+- `motion/reaction.ts` — Resolve collapse, judder, hit stagger and flailing before movement.
+- `motion/recoil.ts` — Apply hit recoil and burning overrides to the posed body and weapon.
+- `motion/standing.ts` — Build standing joint targets with lean, stagger, attack and crouch offsets.
+- `motion/step.ts` — Run one deterministic motion step in order from hit reactions to the final rig frame.
+- `motion/stride.ts` — Choose gait, arm style and attack timing from movement and fire hold.
+- `motion/tuning.ts` — Define motion tuning, shared limits and deterministic rig substeps.
+
+## webgpu/zombie-gpu/
+
+WebGPU body, crowd and chunk views and their march bindings.
+
+- `webgpu/zombie-gpu.ts` — Expose the WebGPU character and chunk views, march materials and shared bindings.
+- `webgpu/zombie-gpu/body-contract.ts` — Define the actor GPU view and its bindings for the lab, the game and crowd rendering.
+- `webgpu/zombie-gpu/body-passes.ts` — Build the main, cone, depth and refine passes and keep their proxy bounds and bindings aligned.
+- `webgpu/zombie-gpu/body-view.ts` — Create and update a posed character view, including atlas uploads, culling and material changes.
+- `webgpu/zombie-gpu/chunk-material.ts` — Bind reusable chunk materials to the state of the piece being drawn.
+- `webgpu/zombie-gpu/chunk-view.ts` — Pose and reuse detached chunk views, including material inheritance, baking and disposal.
+- `webgpu/zombie-gpu/crowd-material.ts` — Wire instanced crowd rays, depth passes, material handles and per-view records.
+- `webgpu/zombie-gpu/defaults.ts` — Define the shipped march flags and cone depth range.
+- `webgpu/zombie-gpu/depth-sources.ts` — Build the sampling nodes and bindings for cone, shell, occlusion and depth-prepass textures.
+- `webgpu/zombie-gpu/fallbacks.ts` — Share fallback storage, textures and uniforms for optional march inputs.
+- `webgpu/zombie-gpu/frame-controls.ts` — Select shared motion, edge, wounded-body and flesh shader modes across views.
+- `webgpu/zombie-gpu/march-entries.ts` — Build shared WGSL entry nodes and lazily compile original, split and mesh compute variants.
+- `webgpu/zombie-gpu/march-material.ts` — Bind raymarch inputs by WGSL parameter name and route the resulting surface to the requested outputs.
+- `webgpu/zombie-gpu/material-contract.ts` — Describe march result swizzles, surface classes, shadow and segment-volume bindings.
+- `webgpu/zombie-gpu/tiles.ts` — Attach view bounds to the tile grid and diagnose near-plane reach.
+- `webgpu/zombie-gpu/uniforms.ts` — Create the default march uniforms, blank maps and refine-tail bindings.
+- `webgpu/zombie-gpu/wound-packing.ts` — Allocate march data textures and pack wound rows, flags and conservative culling bounds.
 
 ## level-materials/
 
@@ -796,7 +841,6 @@ Per-actor GPU records, crowd atlas, character views, wounds on screen.
 - `webgpu/visual-actor-set.ts` — Pure selector for which actors need per-actor visual upkeep this tick, using a view-cone and distance test biased toward keeping bodies.
 - `webgpu/wound-threat.ts` — CPU THREAT MASKS for the owner re-fold (2026-09-21, wound-cost investigation; docs/dev-notes/2026-09-21-multiscale-march/WOUND-COST.md).
 - `webgpu/wound-volume-store.ts` — THE BAKED WOUND VOLUME, host half (`?woundvol`, march/wound-volume-flag.ts): the one 3D texture every wounded primitive's box lives in, the boxes a…
-- `webgpu/zombie-gpu.ts` — The WebGPU view of the body: packs primitives into a float data texture and drives the WGSL march.
 
 ## Post-processing
 
@@ -991,7 +1035,6 @@ Rigs, poses, IK, gait, motion profiles, hands.
 - `ik.ts` — Pure FABRIK inverse kinematics over point chains — the same representation the verlet rig (rig.ts) already runs.
 - `jaw.ts` — THE JAW (bride Task 12) — the one piece of a face that moves on its own.
 - `motion-profile.ts` — Per-character MOTION PROFILE: which gait(s) a body walks with, how fast it wanders, how it carries a weapon.
-- `motion.ts` — The motion ORCHESTRATOR — one pure function per frame that composes the four task-1..3 modules (wander, gait, ik, stagger, collapse) into the…
 - `pose-library.ts` — Which pose clips each character has, by the name the lab and the game use for it.
 - `pose.ts` — The POSE LAYER's pure half (spec docs/superpowers/specs/2026-10-03-goblin-pose-layer-design.md, plan…
 - `rig-bind.ts` — Binds a built body to a verlet rig and applies the rig pose back onto its primitives, with head, jaw and hem handling.

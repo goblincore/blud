@@ -38,6 +38,13 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
 - **Find it:** [docs/architecture/module-index.md](docs/architecture/module-index.md)
   lists every module of the active tree with a one-line summary, grouped by
   area. Grep it before you grep the tree.
+- **Character subsystems** keep the public imports in `motion.ts` and
+  `webgpu/zombie-gpu.ts`. For a change inside either one, open the
+  [motion guide](src/lab/sdf-zombie/motion/README.md) or the
+  [GPU guide](src/lab/sdf-zombie/webgpu/zombie-gpu/README.md) for owners and tests.
+  Inside the directory import siblings directly to avoid a cycle through the
+  public file. Update `scripts/subsystems.mjs` when entry paths or shared tests
+  change. The index command below regenerates both guides.
 - **Every module starts with a header comment** whose first sentence says what
   the module owns (`// <path>`, a blank `//`, then the sentence). The index is
   generated from it. After adding, moving or re-describing a module, run
