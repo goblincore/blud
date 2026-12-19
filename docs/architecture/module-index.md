@@ -37,6 +37,7 @@ Each line is the first sentence of the module's header comment.
 | --- | --- | --- |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
 | [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
+| [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
@@ -68,7 +69,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 87 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 86 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -122,6 +123,36 @@ Character motion from hit reactions to the final rig targets.
 - `motion/step.ts` — Run one deterministic motion step in order from hit reactions to the final rig frame.
 - `motion/stride.ts` — Choose gait, arm style and attack timing from movement and fire hold.
 - `motion/tuning.ts` — Define motion tuning, shared limits and deterministic rig substeps.
+
+## webgpu/sdf-layer/
+
+Forward SDF render targets, depth passes, temporal history and composition.
+
+- `webgpu/sdf-layer.ts` — Expose the forward SDF layer, its passes, camera layers and shader sources.
+- `webgpu/sdf-layer/checker.wgsl.ts` — Reconstruct checker samples and combine near and far depth ranges.
+- `webgpu/sdf-layer/composite.ts` — Composite flesh and late effects and weave mesh or frame fields back into the output.
+- `webgpu/sdf-layer/composite.wgsl.ts` — Composite SDF colour and depth over the polygonal scene, including held and interlaced samples.
+- `webgpu/sdf-layer/contract.ts` — Define SDF layer creation options, public controls and diagnostic outputs.
+- `webgpu/sdf-layer/depth-seed.ts` — Create the optional early-Z seed lazily, check its gate and retire the mesh with the layer.
+- `webgpu/sdf-layer/depth-targets.ts` — Allocate cone, occluder, shell and depth targets and track body lists and temporal starts.
+- `webgpu/sdf-layer/field-targets.ts` — Allocate field history and build the mesh and full-frame interleave materials.
+- `webgpu/sdf-layer/frame-policy.ts` — Decide half-rate holds, rotate held camera transforms and sort bodies front to back.
+- `webgpu/sdf-layer/frame-state.ts` — Keep field cadence, held camera transforms, frame size and output destination.
+- `webgpu/sdf-layer/history.ts` — Allocate temporal and checker history and invalidate it on discontinuities.
+- `webgpu/sdf-layer/interleave.wgsl.ts` — Weave the current field with retained rows and their matching depths.
+- `webgpu/sdf-layer/layer.ts` — Wire the SDF passes and implement runtime settings, diagnostics and disposal.
+- `webgpu/sdf-layer/layers.ts` — Define camera layer masks, cone tiles and depth prepass sizing.
+- `webgpu/sdf-layer/march-targets.ts` — Allocate march attachments and construct optional detail and refine passes.
+- `webgpu/sdf-layer/march.ts` — Apply sample jitter, run body and chunk draws or compute, then save the temporal start.
+- `webgpu/sdf-layer/precompile.ts` — Warm object and fullscreen pipelines in their actual targets and restore renderer and camera state.
+- `webgpu/sdf-layer/prepasses.ts` — Draw cone, hull, shell and quarter-resolution depth before the march.
+- `webgpu/sdf-layer/render.ts` — Order a frame from camera and target preparation through opaque geometry, march, resolve and composite.
+- `webgpu/sdf-layer/resize.ts` — Resize the layer and history targets together, then invalidate accumulated frames.
+- `webgpu/sdf-layer/resolve.ts` — Resolve temporal history, detail, refinement and optional upscaling after a march.
+- `webgpu/sdf-layer/resources.ts` — Construct the per-layer GPU resources in allocation order and share them across passes.
+- `webgpu/sdf-layer/screen-passes.ts` — Bind the composite, temporal and checker fullscreen materials, camera and late effects scene.
+- `webgpu/sdf-layer/shader-nodes.ts` — Construct the shared WGSL nodes in declaration order, including the checker edge dependency.
+- `webgpu/sdf-layer/temporal.wgsl.ts` — Reproject and blend the previous frame into the current SDF sample.
 
 ## webgpu/zombie-gpu/
 
@@ -948,7 +979,6 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/screen-lab-goblin.ts` — THE SCREEN LAB's goblin, pure half (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 6, plan Task 5; look round 1,…
 - `webgpu/screen-pass.ts` — THE SCREEN PASS, shared by the lab page (screen-lab-main.ts) and the game (plan 2026-10-16-emergence-in-the-flat.md Task 2): the march…
 - `webgpu/screen-set.ts` — THE EMERGENCE SET (moved out of screen-lab-main.ts, plan 2026-10-16-emergence-in-the-flat Task 3): the polygonal pieces the egg comes out among,…
-- `webgpu/sdf-layer.ts` — Renders the raymarched bodies into their own render target, at their own resolution, and composites the result back over the polygonal scene.
 - `webgpu/seed-upload.ts` — SEED ROW UPLOAD (meat pool and seed upload pass, 2026-10-29): a shutter motion seed (shutter-game-layer.ts, gib-shutter-layer.ts: an RGBA32F…
 - `webgpu/selective-march.ts` — Projects posed heads and wounds onto the original T16 lattice for selective crowd marching.
 - `webgpu/serial-compile.ts` — ONE compileAsync AT A TIME.

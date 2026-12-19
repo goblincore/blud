@@ -21,6 +21,9 @@ a large entrypoint. The first sentence of each module header supplies its entry.
    renderer choice. The default forward path (`legacy` in switches) prepares
    lights in `game-render-forward-lights.ts`, then `game-render-forward.ts`
    submits the crowd and chunks to `sdf-layer.ts`. This is the active renderer.
+   See [render.ts](../../src/lab/sdf-zombie/webgpu/sdf-layer/render.ts) for pass
+   order and the [layer guide](../../src/lab/sdf-zombie/webgpu/sdf-layer/README.md)
+   for targets, shaders and related tests.
    The [character GPU guide](../../src/lab/sdf-zombie/webgpu/zombie-gpu/README.md)
    maps body uploads, crowd draws, detached chunks and material bindings.
    `webgpu/march/` holds the WGSL.

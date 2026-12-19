@@ -58,6 +58,21 @@ export const subsystems = [
     },
   },
   {
+    path: 'webgpu/sdf-layer',
+    about: 'Forward SDF render targets, depth passes, temporal history and composition.',
+    start: [
+      'Start at [render.ts](render.ts) for pass order and [resources.ts](resources.ts) for resource creation.',
+      '[layer.ts](layer.ts) connects settings to live state. [contract.ts](contract.ts) defines the public API.',
+      'March alpha carries clip depth. Keep the mesh and flesh field histories aligned when changing resolution or cadence.',
+    ],
+    tests: {
+      'Layer and warmup': [test('webgpu/sdf-layer'), 'scripts/march-private-seed-guard.test.ts'],
+      'Temporal history': [test('webgpu/field-render'), test('webgpu/temporal-start'), test('webgpu/temporal-accum'), test('webgpu/adaptive-checker')],
+      'Depth seed': [test('webgpu/earlyz/seed-pass'), test('webgpu/earlyz/seed-gate'), test('webgpu/earlyz/seed-depth.wgsl')],
+      'Output': [test('webgpu/upscale/upscale-stage'), test('webgpu/post-aa')],
+    },
+  },
+  {
     path: 'webgpu/zombie-gpu',
     about: 'WebGPU body, crowd and chunk views and their march bindings.',
     start: [
