@@ -43,9 +43,9 @@ describe('gib shutter — settings share the blood exposure contract', () => {
 
 describe('gib shutter — integration tripwires', () => {
   const layerSrc = readFileSync('src/lab/sdf-zombie/webgpu/gib-shutter-layer.ts', 'utf8');
-  const gameSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-main.ts', 'utf8');
-  // tick() moved to game-tick.ts (2026-10-07); the sim tick runs before the render callback.
-  const tickSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-tick.ts', 'utf8');
+  const main = readFileSync('src/lab/sdf-zombie/webgpu/game-main.ts', 'utf8');
+  const gooSetup = readFileSync('src/lab/sdf-zombie/webgpu/game-render-goo.ts', 'utf8');
+  const cameraSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-camera-step.ts', 'utf8');
   // setGibBlur and its exposure/streak setters moved to game-seams-leftover.ts
   // in leaves wave 1 (2026-09-19), then on to game-seams-fx.ts in the
   // 2026-09-20 leftover split.
@@ -60,19 +60,22 @@ describe('gib shutter — integration tripwires', () => {
     // The gib layer owns a SAMPLEABLE depth so the blood resolve (which runs
     // second) can test against the lifted pieces that are absent from the clean
     // capture's depth. Default OFF, so the lab / gib-off frames are unchanged.
-    expect(gameSrc).toContain('gibDepth = ctx.gibs.shutter.occluderDepth');
+    expect(gooSetup).toContain('gibDepth = ctx.gibs.shutter.occluderDepth');
     // Runtime A/B control for the evidence: the shipped default is ON.
-    expect(gameSrc).toContain('ctx.panels.shutterGame.setOccluderDepth(ctx.gibs.occluderEnabled ? gibDepth : null)');
+    expect(gooSetup).toContain('ctx.panels.shutterGame.setOccluderDepth(ctx.gibs.occluderEnabled ? gibDepth : null)');
   });
 
-  it('game-main lifts pieces before the base draw, then chains gib -> blood', () => {
-    expect(tickSrc.indexOf('ctx.gibs.shutter.select(')).toBeGreaterThan(-1);
-    expect(gameSrc.indexOf('ctx.gibs.shutter.select(')).toBe(-1);
-    expect(gameSrc.indexOf('handle.setRenderCallback')).toBeGreaterThan(-1);
+  it('the camera step lifts pieces before the base draw, then chains gib -> blood', () => {
+    expect(cameraSrc.indexOf('ctx.gibs.shutter.select(')).toBeGreaterThan(-1);
+    expect(gooSetup.indexOf('ctx.gibs.shutter.select(')).toBe(-1);
+    expect(main).not.toContain('ctx.gibs.shutter.select(');
+    const setup = main.indexOf('setupGoo(ctx);');
+    expect(setup).toBeGreaterThan(-1);
+    expect(main.indexOf('handle.setRenderCallback')).toBeGreaterThan(setup);
 
-    const gibCaptureIdx = gameSrc.indexOf('ctx.gibs.shutter.capture(capture, scene, camera)');
-    const setSceneIdx = gameSrc.indexOf('ctx.panels.shutterGame.setSceneTexture(src.texture)');
-    const bloodCaptureIdx = gameSrc.indexOf('ctx.panels.shutterGame.capture(capture, ctx.vfx.bloodSim, camera)');
+    const gibCaptureIdx = gooSetup.indexOf('ctx.gibs.shutter.capture(capture, scene, camera)');
+    const setSceneIdx = gooSetup.indexOf('ctx.panels.shutterGame.setSceneTexture(src.texture)');
+    const bloodCaptureIdx = gooSetup.indexOf('ctx.panels.shutterGame.capture(capture, ctx.vfx.bloodSim, camera)');
     expect(gibCaptureIdx).toBeGreaterThan(-1);
     expect(setSceneIdx).toBeGreaterThan(gibCaptureIdx);
     expect(bloodCaptureIdx).toBeGreaterThan(setSceneIdx);
@@ -86,7 +89,7 @@ describe('gib shutter — integration tripwires', () => {
   });
 
   it('prewarms the gib targets against the real capture at boot', () => {
-    expect(gameSrc).toContain('ctx.gibs.shutter.prewarm(ctx.render.postAa.captureTarget)');
+    expect(gooSetup).toContain('ctx.gibs.shutter.prewarm(ctx.render.postAa.captureTarget)');
   });
 
   it('explicitly excludes the deferred route rather than excluding-but-undrawn', () => {
@@ -94,9 +97,9 @@ describe('gib shutter — integration tripwires', () => {
     // the switch is hard-off there so gibs render sharp through their own route
     // instead of vanishing. Reported, not silent. The gate lives in the layer
     // (`supported`) so the API/panel cannot re-enable it either.
-    expect(gameSrc).toContain('const gibRouteSupported = !ctx.boot.deferredMode');
-    expect(gameSrc).toContain('supported: gibRouteSupported');
-    expect(gameSrc).toContain('deferred route: gib motion blur stays off');
+    expect(gooSetup).toContain('const gibRouteSupported = !ctx.boot.deferredMode');
+    expect(gooSetup).toContain('supported: gibRouteSupported');
+    expect(gooSetup).toContain('deferred route: gib motion blur stays off');
     expect(layerSrc).toContain('supported = opts.supported !== false');
     expect(layerSrc).toContain('enabled = supported && !!on');
   });

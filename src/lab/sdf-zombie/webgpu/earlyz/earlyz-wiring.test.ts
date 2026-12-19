@@ -7,13 +7,15 @@
 // browser; this keeps a refactor from silently reordering it.
 import { describe, it, expect } from 'vitest';
 import source from '../game-main?raw';
+import forward from '../game-render-forward?raw';
+import warmup from '../game-render-warmup?raw';
 
 /** Index of the single occurrence of `needle`; throws if it is missing or ambiguous, so a moved
  *  or duplicated anchor fails loudly instead of pinning the wrong line. */
-function only(needle: string): number {
-  const a = source.indexOf(needle);
+function only(needle: string, text = source): number {
+  const a = text.indexOf(needle);
   if (a < 0) throw new Error(`anchor not found: ${needle}`);
-  if (source.indexOf(needle, a + needle.length) >= 0) throw new Error(`anchor is not unique: ${needle}`);
+  if (text.indexOf(needle, a + needle.length) >= 0) throw new Error(`anchor is not unique: ${needle}`);
   return a;
 }
 
@@ -61,18 +63,18 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
     // sdf-layer hides the `bodies` list for the 'split' chunks-only render and gives each listed
     // body its own pass under the depth gate. A front mesh missing from the list stayed visible
     // in both, and the front batch marched again in sdf:march-chunks (2026-10-02 cost run).
-    const call = only('ctx.render.sdfLayer.setBodies(');
-    const crowdList = source.slice(call, source.indexOf('.concat(', call));
+    const call = only('ctx.render.sdfLayer.setBodies(', forward);
+    const crowdList = forward.slice(call, forward.indexOf('.concat(', call));
     expect(crowdList).toContain('crowdMarch');
     expect(crowdList).toContain('t.frontMesh ? [t.mesh, t.frontMesh] : [t.mesh]');
   });
 
   it('does not compile the front mesh of a quad-dispatch type (it never draws)', () => {
-    const fn = source.indexOf('const compileCrowdInBackground');
-    const skip = source.indexOf("if (m === t.frontMesh && t.dispatch === 'quad') continue;", fn);
+    const fn = warmup.indexOf('const compileCrowdInBackground');
+    const skip = warmup.indexOf("if (m === t.frontMesh && t.dispatch === 'quad') continue;", fn);
     expect(skip).toBeGreaterThan(fn);
     // before the mesh is made visible for its compile
-    expect(skip).toBeLessThan(source.indexOf('m.visible = true;', fn));
+    expect(skip).toBeLessThan(warmup.indexOf('m.visible = true;', fn));
   });
 
   it('draws the seed only for a crowd-march boot with early-Z on', () => {
@@ -85,21 +87,16 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
   });
 });
 
-describe('front-pipeline degradation wiring in game-main.ts (source pins)', () => {
-  const calls: number[] = [];
-  for (let i = source.indexOf('degradeFailedEarlyzFronts('); i >= 0; i = source.indexOf('degradeFailedEarlyzFronts(', i + 1)) calls.push(i);
-
-  it('checks twice: right after each front compile, and every frame before the types sync', () => {
-    expect(calls).toHaveLength(2);
-    // The per-frame draw fn comes first in the file, the background compile job last.
-    const [perFrame, afterCompile] = [calls[0]!, calls[1]!];
-    // The first sits inside compileCrowdInBackground, after its precompile await and for the front mesh only.
-    const compileFn = source.indexOf('const compileCrowdInBackground');
-    expect(afterCompile).toBeGreaterThan(compileFn);
-    expect(source.indexOf('m === t.frontMesh', compileFn)).toBeLessThan(afterCompile);
-    // The second is gated on early-Z and precedes the first t.sync of the frame.
-    const sync = source.indexOf('t.sync(camera, grid, vis)');
-    expect(perFrame).toBeLessThan(sync);
-    expect(source.slice(source.lastIndexOf('\n', perFrame) + 1, perFrame)).toContain('if (ctx.crowd.earlyz.on)');
+describe('front-pipeline degradation', () => {
+  it('checks once after the front compile and once before crowd sync each frame', () => {
+    const needle = 'degradeFailedEarlyzFronts(';
+    const perFrame = only(needle, forward);
+    const afterCompile = only(needle, warmup);
+    const compileFn = only('const compileCrowdInBackground', warmup);
+    const front = warmup.indexOf('m === t.frontMesh', compileFn);
+    expect(front).toBeGreaterThan(compileFn);
+    expect(afterCompile).toBeGreaterThan(front);
+    expect(perFrame).toBeLessThan(only('t.sync(camera, grid, vis)', forward));
+    expect(forward.slice(forward.lastIndexOf('\n', perFrame) + 1, perFrame)).toContain('if (ctx.crowd.earlyz.on)');
   });
 });

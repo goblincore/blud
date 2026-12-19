@@ -195,9 +195,8 @@ describe('shutter game — query flags', () => {
 
 describe('shutter game — integration tripwires', () => {
   const layerSrc = readFileSync('src/lab/sdf-zombie/webgpu/shutter-game-layer.ts', 'utf8');
-  const gameSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-main.ts', 'utf8');
-  // tick() moved to game-tick.ts (2026-10-07), where `camera` is `ctx.boot.handle.camera`.
-  const tickSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-tick.ts', 'utf8');
+  const gooSetup = readFileSync('src/lab/sdf-zombie/webgpu/game-render-goo.ts', 'utf8');
+  const cameraSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-camera-step.ts', 'utf8');
   const postSrc = readFileSync('src/lab/sdf-zombie/webgpu/post-aa.ts', 'utf8');
   const gooSrc = readFileSync('src/lab/sdf-zombie/webgpu/goo-layer.ts', 'utf8');
 
@@ -221,11 +220,11 @@ describe('shutter game — integration tripwires', () => {
     expect(filters.length).toBe(2);
   });
 
-  it('game-main poses the sharp half, installs the stage and exposes live setters', () => {
-    expect(tickSrc).toContain('ctx.panels.shutterGame?.poseSharp()');
+  it('the camera step poses the sharp half, installs the stage and exposes live setters', () => {
+    expect(cameraSrc).toContain('ctx.panels.shutterGame?.poseSharp()');
     // The pose must precede the sync it partitions.
-    const poseIdx = tickSrc.indexOf('ctx.panels.shutterGame?.poseSharp()');
-    const syncIdx = tickSrc.indexOf('ctx.goo.layer?.sync(ctx.vfx.bloodSim, ctx.boot.handle.camera)', poseIdx);
+    const poseIdx = cameraSrc.indexOf('ctx.panels.shutterGame?.poseSharp()');
+    const syncIdx = cameraSrc.indexOf('ctx.goo.layer?.sync(ctx.vfx.bloodSim, ctx.boot.handle.camera)', poseIdx);
     expect(syncIdx).toBeGreaterThan(poseIdx);
   });
 
@@ -234,6 +233,6 @@ describe('shutter game — integration tripwires', () => {
     // compile (measured ~0.26 s). The capture target must be the REAL one the
     // resolve will sample, so identity is stable across refit.
     expect(postSrc).toContain('get captureTarget() { return sceneTarget; }');
-    expect(gameSrc).toContain('ctx.panels.shutterGame.prewarm(ctx.render.postAa.captureTarget)');
+    expect(gooSetup).toContain('ctx.panels.shutterGame.prewarm(ctx.render.postAa.captureTarget)');
   });
 });

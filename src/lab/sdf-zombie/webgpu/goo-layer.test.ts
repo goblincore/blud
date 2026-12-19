@@ -14,7 +14,7 @@
 //     layer DID: which targets it drew to, in what order, with which
 //     material flags, under which clears.
 //
-//   * Remaining source tripwires — the tick-order pins on game-tick.ts /
+//   * Remaining source tripwires — the tick-order pins on game-camera-step.ts /
 //     lab-main.ts (KEEP per the 2026-10-07 text-pin audit: tick() has no
 //     unit seam) and the two gut-mask colorNode regexes (a TSL-graph
 //     property the stub cannot see).
@@ -401,7 +401,7 @@ describe('goo sync wiring (the bug that hid the whole layer)', () => {
   // The first two tests are source tripwires on the tick order (KEEP per the
   // audit: tick() has no unit seam); the third runs the layer live.
   it('the game page syncs AFTER the camera is final, so the quads billboard correctly', () => {
-    const src = readFileSync('src/lab/sdf-zombie/webgpu/game-tick.ts', 'utf8');
+    const src = readFileSync('src/lab/sdf-zombie/webgpu/game-camera-step.ts', 'utf8');
     const cam = src.indexOf('ctx.boot.handle.camera.updateMatrixWorld();');
     const sync = src.indexOf('ctx.goo.layer?.sync(ctx.vfx.bloodSim, ctx.boot.handle.camera)');
     expect(cam, 'camera.updateMatrixWorld() must be present').toBeGreaterThan(-1);

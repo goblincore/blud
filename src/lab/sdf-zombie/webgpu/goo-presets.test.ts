@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/goo-presets.test.ts
 //
-// The drift gate: GAME_GOO_DEFAULTS must equal the literals game-main
+// The drift gate: GAME_GOO_DEFAULTS must equal the literals game-render-goo
 // actually applies. A source scan, in the style of the goo-layer tripwires —
 // nothing here constructs a renderer.
 
@@ -17,9 +17,9 @@ import { GAME_GOO_DEFAULTS, applyGameGooDefaults } from './goo-presets';
 import type { GooLayer } from './goo-layer';
 
 describe('GAME_GOO_DEFAULTS (mirror of the game page)', () => {
-  const src = readFileSync('src/lab/sdf-zombie/webgpu/game-main.ts', 'utf8');
+  const src = readFileSync('src/lab/sdf-zombie/webgpu/game-render-goo.ts', 'utf8');
 
-  it('matches every literal game-main applies', () => {
+  it('matches every literal game-render-goo applies', () => {
     const checks: [string, string][] = [
       ['setSizeScale', '0.14'],
       ['setThreshold', '0.65'],
@@ -33,7 +33,7 @@ describe('GAME_GOO_DEFAULTS (mirror of the game page)', () => {
       ['setShadowRed', '0.19'],
     ];
     for (const [setter, value] of checks) {
-      expect(src, `game-main must apply ctx.goo.layer.${setter}(${value})`).toContain(`ctx.goo.layer.${setter}(${value})`);
+      expect(src, `game-render-goo must apply ctx.goo.layer.${setter}(${value})`).toContain(`ctx.goo.layer.${setter}(${value})`);
     }
   });
 

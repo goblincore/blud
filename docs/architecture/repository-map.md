@@ -11,16 +11,39 @@ a large entrypoint. The first sentence of each module header supplies its entry.
 1. `index.html` sends the root URL to `sdf-game.html`, defaulting to Night Train.
    Direct visits to `sdf-game.html` keep the ring testbed.
 2. `webgpu/game-main.ts` boots the game, assembles `GameContext`, wires input
-   and installs the draw callback. `webgpu/lab-renderer.ts` owns the WebGPU
-   renderer and frame scheduling for the game and labs.
+   and calls the feature setup modules. `webgpu/game-render-warmup.ts` runs
+   the loader gate and background compiles. `webgpu/lab-renderer.ts` owns the
+   WebGPU renderer and frame scheduling for the game and labs.
 3. `webgpu/game-tick.ts` orders simulation work. Follow its calls into the
    feature modules, then look in the matching `webgpu/game-state-*.ts` slice.
    `webgpu/game-loop.ts` handles game rules such as death, pickups and restart.
-4. `webgpu/sdf-layer.ts` orchestrates rendering. `webgpu/zombie-gpu.ts` sets up
-   body rendering and `webgpu/march/` holds WGSL by stage. The default forward
-   path is called `legacy` in renderer switches. Deferred rendering is opt-in.
+4. `webgpu/game-render-frame.ts` syncs the camera and skeletons before the
+   renderer choice. The default forward path (`legacy` in switches) prepares
+   lights in `game-render-forward-lights.ts`, then `game-render-forward.ts`
+   submits the crowd and chunks to `sdf-layer.ts`. Deferred rendering is opt-in.
+   `webgpu/zombie-gpu.ts` sets up body rendering and `webgpu/march/` holds WGSL.
 5. `webgpu/game-seams-*.ts` exposes controls and diagnostics on `window.__sdfGame`
    for the scripts in [scripts/](../../scripts). Tests sit beside their modules.
+
+## Trace a tick
+
+The [schedule](../../src/lab/sdf-zombie/webgpu/game-tick.ts) and its
+[order and timing tests](../../src/lab/sdf-zombie/webgpu/game-tick.test.ts)
+are the starting points for a change that spans systems. The following modules live in `webgpu/`.
+
+- `game-player-movement.ts` moves the player before doors and enemies step.
+  `game-actor-visibility.ts` selects bodies even on frozen frames.
+  `game-actor-step.ts` coordinates the crowd. For one enemy, start with
+  `game-actor-contract.ts` and follow the relevant method into `game-actor.ts`.
+  Furniture routing and melt geometry live in `game-actor-navigation.ts` and
+  `game-actor-melt.ts`.
+- `game-weapon-step.ts` handles aim and weapon clocks. `game-shotgun-pose.ts`
+  animates the reload and recoil. Player rounds use `game-pellet-hits.ts`,
+  enemy rounds use `game-projectile-step.ts`, and `game-projectile-views.ts`
+  updates the tracers after both.
+- `game-gib-step.ts` advances chunks before `game-blood-step.ts` reads their
+  positions. `game-camera-step.ts` applies hit feedback and synchronizes goo
+  and motion blur with the final camera.
 
 ## Find a subsystem
 
