@@ -1,0 +1,171 @@
+// src/lab/sdf-zombie/motion/locomotion.ts
+//
+// Advance wander, ground height, facing, stance and footwork.
+
+import type { MotionInput } from './contract';
+import type { Reaction } from './reaction';
+import { isSoldierFamily, runWeight } from '../motion-profile';
+import { clamp, FALL_DROP_M, FALL_GRAVITY, FLOOR_EASE_MPS, MOTION_TUNING, SOLDIER_STANCE } from './tuning';
+import { stepWander, wrapPi } from '../wander';
+import type { Vec3 } from '../types';
+import { stepSoldierFootwork } from '../soldier-footwork';
+import { blendProfiles } from '../gait';
+
+export function stepLocomotion(input: MotionInput, reaction: Reaction) {
+  const { state, profile, sig, dt, cfg, rng, bounds, joints, havePoints, points, idx } = input;
+  const { collapsed, soldierHit, soldierReact, soldierStagger } = reaction;
+
+  // --- locomotion (standing only) -----------------------------------------
+  let wander = state.wander;
+  // Waiting for a support is not an AI deceleration command. Keep the
+  // requested speed separate so every footfall does not restart acceleration.
+  if (state.footwork && !collapsed)
+    wander = { ...wander, speed: state.footwork.driveSpeed };
+  const mobilityTarget = isSoldierFamily(profile) ? clamp(sig.mobilityInjury?.severity ?? 0, 0, 1) : 0;
+  const mobilityPosture = clamp((state.mobilityPosture ?? 0)
+    + clamp(mobilityTarget - (state.mobilityPosture ?? 0), -1.4 * dt, 2.8 * dt), 0, 1);
+  const protectiveCrouchSec = !isSoldierFamily(profile) || collapsed || sig.fatal ? 0
+    : soldierHit ? 2 : Math.max(0, (state.protectiveCrouchSec ?? 0) - dt);
+  const protectiveTarget = protectiveCrouchSec > 0 ? 1 : 0;
+  const protectiveCrouchPosture = clamp((state.protectiveCrouchPosture ?? 0)
+    + clamp(protectiveTarget - (state.protectiveCrouchPosture ?? 0), -1.4 * dt, 2.8 * dt), 0, 1);
+  const crouchPosture = Math.max(mobilityPosture, protectiveCrouchPosture);
+  const travelCruise = (isSoldierFamily(profile)
+    ? profile.cruise * (sig.wounded.legL || sig.wounded.legR ? 0.55 : 1) * (1 - .65 * mobilityPosture)
+    : profile.cruise) * (sig.cruiseScale ?? 1);
+  if (!collapsed && cfg.wander) wander = stepWander(wander, rng, dt, bounds, travelCruise,
+    cfg.faceHeading === undefined ? undefined : { faceHeading: cfg.faceHeading });
+  if (!collapsed && soldierReact && soldierStagger.active) {
+    wander = { ...wander, pos: [
+      clamp(wander.pos[0] + soldierStagger.travelDelta[0], bounds.minX, bounds.maxX),
+      wander.pos[1],
+      clamp(wander.pos[2] + soldierStagger.travelDelta[2], bounds.minZ, bounds.maxZ),
+    ] };
+  }
+  // --- the floor under the root (sector levels) -----------------------------
+  // feetY eases toward cfg.floorAt at FLOOR_EASE_MPS, or falls under FALL_GRAVITY when the floor
+  // drops by more than FALL_DROP_M; the wander root rides it. No floorAt: it stays at the state's
+  // floor (0 on room levels) and nothing below changes by a bit.
+  let feetY = state.floorY;
+  let floorVel = state.floorVel ?? 0;
+  if (cfg.floorAt) {
+    let want = cfg.floorAt(wander.pos[0], wander.pos[2]);
+    // Mid-fall, a disc floor the body cannot step onto (a lip it is beside) is not a landing: it
+    // keeps falling toward the floor under its centre.
+    if (floorVel < 0 && cfg.fallFloorAt && cfg.maxStepUp !== undefined && !(want <= feetY + cfg.maxStepUp)) {
+      const centre = cfg.fallFloorAt(wander.pos[0], wander.pos[2]);
+      if (Number.isFinite(centre)) want = centre;
+    }
+    if (Number.isFinite(want)) {
+      // Mid-fall, a floor ABOVE the feet that it can step onto ends the fall where it is and the
+      // step rule below eases it up (never a snap up to it).
+      if (floorVel < 0 && want > feetY) floorVel = 0;
+      if (floorVel < 0 || want < feetY - FALL_DROP_M) {
+        // A DROP (a ledge, a pit, a blast's knock over the edge): fall, land on the floor.
+        floorVel -= FALL_GRAVITY * dt;
+        feetY = Math.max(want, feetY + floorVel * dt);
+        if (feetY === want) floorVel = 0;
+      } else if (cfg.maxStepUp === undefined || want - feetY <= cfg.maxStepUp) {
+        const max = FLOOR_EASE_MPS * dt;
+        feetY = Math.abs(want - feetY) <= max ? want : feetY + Math.sign(want - feetY) * max;
+      }
+    }
+  }
+  if (wander.pos[1] !== feetY) wander = { ...wander, pos: [wander.pos[0], feetY, wander.pos[2]] };
+  /** A body-frame height on today's floor → the world, on the floor under the body. Branched, not
+   *  `+ 0`: adding zero turns a -0 into +0 and the frames are pinned bit for bit. */
+  const onFloor = (y: number): number => (feetY === 0 ? y : y + feetY);
+  const worldGround = onFloor(joints.groundY);
+
+  // --- body yaw: the damped rigid turn -------------------------------------
+  // The whole body (rest pose, gait/stagger offsets, aim cone, plants via
+  // their world capture) rotates about the root's vertical axis toward the
+  // wander heading — rate-limited, never snapping. Gain 0 pins the authored
+  // facing forever: the strafe-walker. Collapsed freezes the yaw with the
+  // rest of the pose.
+  let bodyYaw = state.bodyYaw;
+  let lean = 0;
+  if (!collapsed) {
+    const gain = cfg.headingFollow ?? MOTION_TUNING.headingFollow;
+    const maxTurn = (profile.turnRate ?? MOTION_TUNING.headingFollowRate) * Math.max(gain, 0) * dt;
+    const dYaw = wrapPi((cfg.faceHeading ?? wander.heading) - bodyYaw);
+    const applied = Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
+    bodyYaw = wrapPi(bodyYaw + applied);
+    const yawRate = dt > 1e-9 ? applied / dt : 0;
+    lean = clamp(yawRate * MOTION_TUNING.turnLean, -MOTION_TUNING.turnLeanMax, MOTION_TUNING.turnLeanMax);
+  }
+
+  const aimedSoldier = isSoldierFamily(profile) && cfg.faceHeading !== undefined;
+  // Real locomotion shares fixed supports in patrol and combat. Forced-speed
+  // authoring previews keep their existing treadmill clip.
+  const groundedSoldier = isSoldierFamily(profile) && (aimedSoldier || cfg.forceSpeed === undefined)
+    && !collapsed && !sig.missing.legL && !sig.missing.legR;
+  const stanceBlend = clamp((state.stanceBlend ?? 0) + (groundedSoldier ? 1 : -1) * SOLDIER_STANCE.blendRate * dt, 0, 1);
+  const stanceDrop = SOLDIER_STANCE.hipDrop * stanceBlend + .16 * crouchPosture;
+  const walkPosture = clamp((state.walkPosture ?? 0) + (groundedSoldier && !aimedSoldier ? 1 : -1) * 3 * dt, 0, 1);
+  // A falling soldier's planted feet leave the ledge with him (sector levels): his contacts drop by
+  // this frame's fall, so the support never pins him to the floor he fell from. 0 otherwise.
+  const fallDy = floorVel < 0 || (state.floorVel ?? 0) < 0 ? feetY - state.floorY : 0;
+  const footworkFrom = fallDy !== 0 && state.footwork ? {
+    ...state.footwork,
+    feet: state.footwork.feet.map(p => [p[0], p[1] + fallDy, p[2]] as Vec3) as [Vec3, Vec3],
+    swing: state.footwork.swing ? { ...state.footwork.swing,
+      from: [state.footwork.swing.from[0], state.footwork.swing.from[1] + fallDy, state.footwork.swing.from[2]] as Vec3,
+      to: [state.footwork.swing.to[0], state.footwork.swing.to[1] + fallDy, state.footwork.swing.to[2]] as Vec3 } : null,
+  } : state.footwork;
+  let footwork = groundedSoldier ? stepSoldierFootwork(footworkFrom, {
+    fromRoot: state.wander.pos, desiredRoot: wander.pos, yaw: bodyYaw, dt,
+    feet: [havePoints ? points[idx.footL]!.pos : joints.base[idx.footL]!, havePoints ? points[idx.footR]!.pos : joints.base[idx.footR]!],
+    hips: (['L', 'R'] as const).map(side => {
+      const p = joints.base[idx[`hip${side}`]]!;
+      return [p[0] - joints.pelvis[0], p[1] - stanceDrop, p[2] - joints.pelvis[2]] as Vec3;
+    }) as [Vec3, Vec3],
+    homes: (['L', 'R'] as const).map(side => {
+      const p = joints.base[idx[`foot${side}`]]!;
+      return [Math.sign(p[0] - joints.pelvis[0]) * SOLDIER_STANCE.stanceWidth, joints.groundY, p[2] - joints.pelvis[2]] as Vec3;
+    }) as [Vec3, Vec3],
+    reach: [joints.leg.L[0] + joints.leg.L[1] - SOLDIER_STANCE.supportReserve * stanceBlend,
+      joints.leg.R[0] + joints.leg.R[1] - SOLDIER_STANCE.supportReserve * stanceBlend],
+    lift: (['L', 'R'] as const).map(side => {
+      const injured = sig.mobilityInjury?.side === side || sig.mobilityInjury?.side === 'both';
+      const wounded = sig.wounded[`leg${side}`];
+      return (wounded ? .04 : .07) * (1 - mobilityPosture * (injured ? .55 : .25));
+    }) as [number, number],
+    stepScale: (['L', 'R'] as const).map(side => {
+      const injured = sig.mobilityInjury?.side === side || sig.mobilityInjury?.side === 'both';
+      return 1 - mobilityPosture * (injured ? .62 : .38);
+    }) as [number, number],
+    groundY: worldGround,
+  }) : undefined;
+  // The footwork root's y is a lerp between last frame's floor and this one's: the root stands on
+  // the eased floor, and the footwork's own root agrees so its next rebase shift has no dy.
+  if (footwork && footwork.root[1] !== feetY)
+    footwork = { ...footwork, root: [footwork.root[0], feetY, footwork.root[2]] };
+  if (footwork) wander = { ...wander, pos: footwork.root,
+    speed: dt > 0 ? Math.hypot(footwork.root[0] - state.wander.pos[0], footwork.root[2] - state.wander.pos[2]) / dt : 0 };
+
+  // Gait amplitude follows actual speed — idle beats and the wander toggle
+  // fade the stride out instead of stepping in place like a treadmill.
+  // forceSpeed is the lab treadmill: the body stands still but blends as if
+  // moving at that speed. For the zombie profile.cruise === WANDER_TUNING
+  // .speed and forceSpeed is undefined, so this arithmetic is unchanged.
+  const speedForBlend = cfg.forceSpeed !== undefined ? cfg.forceSpeed : (cfg.wander ? wander.speed : 0);
+  const wantBlend = !collapsed && (cfg.wander || cfg.forceSpeed !== undefined)
+    ? clamp(speedForBlend / (profile.cruise * MOTION_TUNING.fullStrideAt), 0, 1)
+    : 0;
+  const blend = clamp(
+    state.blend + clamp(wantBlend - state.blend, -MOTION_TUNING.blendRate * dt, MOTION_TUNING.blendRate * dt),
+    0, 1,
+  );
+  const rw = collapsed ? 0 : runWeight(profile, speedForBlend);
+  const gaitProfile = profile.gait.walk === profile.gait.run
+    ? profile.gait.walk : blendProfiles(profile.gait.walk, profile.gait.run, rw);
+
+  return {
+    gaitProfile, wander, bodyYaw, speedForBlend, feetY, blend, footwork, walkPosture, lean,
+    stanceDrop, crouchPosture, rw, floorVel, worldGround, onFloor, stanceBlend, mobilityPosture,
+    protectiveCrouchSec, protectiveCrouchPosture,
+  };
+}
+
+export type Movement = ReturnType<typeof stepLocomotion>;

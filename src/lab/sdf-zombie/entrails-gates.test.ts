@@ -100,7 +100,7 @@ class RopeLedger {
 // ————————————————————————————————————————————————————————————————————
 
 describe('gate 1a: visceraAmp 0 shades and packs as pre-entrails', () => {
-  const gpuSrc = readFileSync('src/lab/sdf-zombie/webgpu/zombie-gpu.ts', 'utf8');
+  const gpuSrc = readFileSync('src/lab/sdf-zombie/webgpu/zombie-gpu/body-view.ts', 'utf8');
 
   it('the live uniform pack sources surfCfg3.w from visceraAmp', () => {
     // The base branch hardcoded 0 into .w (it was SPARE). Sourcing .w from

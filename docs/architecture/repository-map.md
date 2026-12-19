@@ -21,7 +21,9 @@ a large entrypoint. The first sentence of each module header supplies its entry.
    renderer choice. The default forward path (`legacy` in switches) prepares
    lights in `game-render-forward-lights.ts`, then `game-render-forward.ts`
    submits the crowd and chunks to `sdf-layer.ts`. This is the active renderer.
-   `webgpu/zombie-gpu.ts` sets up body rendering and `webgpu/march/` holds WGSL.
+   The [character GPU guide](../../src/lab/sdf-zombie/webgpu/zombie-gpu/README.md)
+   maps body uploads, crowd draws, detached chunks and material bindings.
+   `webgpu/march/` holds the WGSL.
    The [deferred renderer](module-index.md#deferred-renderer-inactive-experiment)
    is an inactive experiment available via `?renderer=deferred`. Both paths
    still use `resolveGameBootMode` in `game-deferred-renderer.ts` at startup.
@@ -78,6 +80,9 @@ Follow `step()` through these modules in `webgpu/`.
    `game-actor-burn.ts` can override the resulting target and attack.
 3. `game-actor-movement.ts` steers before `stepMotion` and corrects the root
    and pose after it. Furniture geometry lives in `game-actor-navigation.ts`.
+   [motion/step.ts](../../src/lab/sdf-zombie/motion/step.ts) orders the motion
+   stages. Use the [motion guide](../../src/lab/sdf-zombie/motion/README.md)
+   to find the stage and tests for a specific pose change.
 4. `game-actor-death.ts` chooses the fall and applies any launch or slump on
    collapse. It also times delayed shots and head bursts for soft targets.
 5. `game-actor-rig.ts` solves joints and contacts, applies impulses and seats

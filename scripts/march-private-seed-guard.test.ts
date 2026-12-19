@@ -12,7 +12,7 @@
 // graph is not inspectable without reaching into three's internals. The
 // runtime proof is the shutter task-3 rig's deferred mode compiling clean.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import * as ts from 'typescript';
 
 const W = 'src/lab/sdf-zombie/webgpu';
@@ -27,7 +27,7 @@ describe('march chains are seeded with the shared private-declaring node', () =>
   });
 
   it('the forward chain seeds with marchNormalRead', () => {
-    const src = read('zombie-gpu.ts');
+    const src = read('zombie-gpu/march-entries.ts');
     expect(src).toMatch(/function buildEntryFn\(entry: string, seed: ReturnType<typeof wgslFn> = marchNormalRead[,)]/);
     expect(src).toMatch(/wgslFn\(src, acc\.slice\(-1\)\)\],\s*\[seed\]/);
     expect(src).toMatch(/const discardRead = wgslFn\(MARCH_DISCARD_READ, \[marchNormalRead\]/);
@@ -35,7 +35,7 @@ describe('march chains are seeded with the shared private-declaring node', () =>
 
     // Split geometry adds hit info on top of discardRead. Inspect the actual
     // arguments so nested calls and the mesh shading flag cannot hide a seed.
-    const file = ts.createSourceFile('zombie-gpu.ts', src, ts.ScriptTarget.Latest);
+    const file = ts.createSourceFile('zombie-gpu/march-entries.ts', src, ts.ScriptTarget.Latest);
     const entries: string[] = [];
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node) && node.expression.getText(file) === 'buildEntryFn') {
@@ -66,7 +66,8 @@ describe('march chains are seeded with the shared private-declaring node', () =>
   it('nobody builds a second copy of the declaring node', () => {
     // A second wgslFn(MARCH_NORMAL_OUT) would redeclare the privates in any
     // material that meets both chains.
-    for (const f of ['zombie-gpu.ts', 'deferred-sdf.ts', 'sdf-layer.ts']) {
+    const modules = readdirSync(W + '/zombie-gpu').filter(f => f.endsWith('.ts')).map(f => 'zombie-gpu/' + f);
+    for (const f of ['zombie-gpu.ts', ...modules, 'deferred-sdf.ts', 'sdf-layer.ts']) {
       expect(read(f)).not.toMatch(/wgslFn\(MARCH_NORMAL_OUT/);
     }
     expect(read('march-private-reads.ts')).toMatch(/wgslFn\(MARCH_NORMAL_OUT\)/);

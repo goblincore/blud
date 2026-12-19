@@ -8,10 +8,10 @@
 //   npm run test:changed            # against origin/main
 //   npm run test:changed -- <ref>   # against another base
 //
-// It maps `x.ts` -> `x.test.ts` and `x-*.test.ts`, and no further: a test of some OTHER module
-// that imports the changed one is not run, and neither is a test that pins the
-// changed file as text. CI catches those. (vitest's own `--changed` cannot be
-// used here: its import-graph walk fails on the `.blob` imports.)
+// It maps `x.ts` -> `x.test.ts` and `x-*.test.ts`, plus the suites in subsystems.mjs.
+// CI catches remaining indirect dependencies. Vitest's own `--changed`
+// import-graph walk fails on the `.blob` imports.
+import { subsystemTests } from './subsystems.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -32,7 +32,7 @@ const GUARDS = [
   'scripts/seam-merge-guard.test.ts',
 ];
 
-const tests = new Set(GUARDS);
+const tests = new Set([...GUARDS, ...subsystemTests(changed)]);
 for (const f of changed) {
   if (!/^(src|scripts)\//.test(f)) continue;
   const m = /^(.*?)(\.test)?\.(ts|mjs)$/.exec(f);
