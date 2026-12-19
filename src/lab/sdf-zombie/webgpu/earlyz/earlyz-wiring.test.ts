@@ -7,6 +7,7 @@
 // browser; this keeps a refactor from silently reordering it.
 import { describe, it, expect } from 'vitest';
 import source from '../game-main?raw';
+import crowd from '../game-crowd-setup?raw';
 import forward from '../game-render-forward?raw';
 import warmup from '../game-render-warmup?raw';
 
@@ -24,8 +25,9 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
   // The string literal, not the comment above it that quotes the same words.
   const guard = only("'stage 1 is legacy-route only (deferred renderer)'");
   const accumGuard = only("'stage 1 excludes temporal accumulation boots (far pass)'");
-  const crowdOff = only("'crowd path off (stage 1 is crowd-only)'");
-  const seed = only('setEarlyzSeed(');
+  const setup = only('setupCrowd(ctx);');
+  const crowdOff = only("'crowd path off (stage 1 is crowd-only)'", crowd);
+  const seed = only('setEarlyzSeed(', crowd);
   // The first crowd type is made by spawnEnemy (game-spawn.ts since 2026-10-07), which main()
   // first reaches through the boot's spawnAll.
   const firstType = only('spawnAll(ctx, ctx.boot.errors);');
@@ -33,9 +35,10 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
   it('boots early-Z, then the deferred/accum guard, then the crowd-off check, then the seed, then the first crowd type', () => {
     expect(boot).toBeLessThan(guard);
     expect(boot).toBeLessThan(accumGuard);
-    expect(Math.max(guard, accumGuard)).toBeLessThan(crowdOff);
+    expect(Math.max(guard, accumGuard)).toBeLessThan(setup);
     expect(crowdOff).toBeLessThan(seed);
-    expect(seed).toBeLessThan(firstType);
+    expect(setup).toBeLessThan(firstType);
+    expect(crowd).not.toContain('crowdTypeFor(');
     expect(source).not.toContain('crowdTypeFor(');
   });
 
@@ -50,13 +53,13 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
   });
 
   it('reports early-Z off when the crowd path is off after the fallback logic resolves', () => {
-    const start = source.lastIndexOf('\n  if (', crowdOff);
-    const block = source.slice(start, crowdOff + 200);
+    const start = crowd.lastIndexOf('\n  if (', crowdOff);
+    const block = crowd.slice(start, crowdOff + 200);
     expect(block).toContain('if (ctx.crowd.earlyz.on && !ctx.crowd.on) {');
     expect(block).toContain('ctx.crowd.earlyz.on = false;');
     // after the refine/cone fallback assigned crowd.on = false
-    expect(source.lastIndexOf('ctx.crowd.fallbackReason = ctx.render.refineWanted', crowdOff)).toBeGreaterThan(0);
-    expect(start).toBeGreaterThan(source.indexOf('ctx.crowd.on = false;\n    console.warn(\'[crowd] refine/cone'));
+    expect(crowd.lastIndexOf('ctx.crowd.fallbackReason = ctx.render.refineWanted', crowdOff)).toBeGreaterThan(0);
+    expect(start).toBeGreaterThan(crowd.indexOf('ctx.crowd.on = false;\n    console.warn(\'[crowd] refine/cone'));
   });
 
   it('lists each crowd type\'s front mesh with its back mesh in setBodies', () => {
@@ -78,7 +81,7 @@ describe('early-Z boot order in game-main.ts (source pins)', () => {
   });
 
   it('draws the seed only for a crowd-march boot with early-Z on', () => {
-    const line = source.slice(source.lastIndexOf('\n', seed) + 1, source.indexOf('\n', seed));
+    const line = crowd.slice(crowd.lastIndexOf('\n', seed) + 1, crowd.indexOf('\n', seed));
     expect(line).toContain('ctx.crowd.earlyz.on');
     expect(line).toContain('ctx.crowd.on');
     expect(line.indexOf('if (')).toBeGreaterThanOrEqual(0);

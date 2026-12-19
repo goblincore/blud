@@ -45,16 +45,17 @@ Each line is the first sentence of the module's header comment.
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
-| [Dev panels](#dev-panels) | 12 | Tuning panels for the labs and the game. |
+| [Dev panels](#dev-panels) | 13 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 21 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
-| [Game: debug seams](#game-debug-seams) | 30 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: loop and player](#game-loop-and-player) | 11 | Tick order, input, movement, bullet time, health and HUD. |
+| [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
+| [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 33 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 18 | Spawning, enemy updates, skeletons, head damage and burning. |
-| [Game: blood and gibs](#game-blood-and-gibs) | 18 | Wound effects, bleeding, chunks and debris in play. |
-| [Game: levels](#game-levels) | 20 | Level loading, sectors, props, scripted scenes and visibility. |
-| [Game: rendering and lighting](#game-rendering-and-lighting) | 21 | Graphics settings, renderer wiring, lights, probes and culling. |
-| [Game: replay and measurement](#game-replay-and-measurement) | 10 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
+| [Game: actors and damage](#game-actors-and-damage) | 21 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
+| [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
+| [Game: rendering and lighting](#game-rendering-and-lighting) | 32 | Graphics settings, renderer wiring, lights, probes and culling. |
+| [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
+| [Game: feature modules](#game-feature-modules) | 1 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 14 | Blood views, the goo layer, impact splashes. |
@@ -293,7 +294,7 @@ One module per HTML page; see the entrypoint table above.
 - `webgpu/deferred-shadows-main.ts` — M2 task 4 GPU smoke page: the explicit flashlight shadow maps (deferred-shadows.ts) driving the deferred layer's receiver-aware sampling.
 - `webgpu/explosion-vfx-spike-main.ts` — LOOK-PASS page for the procedural explosion burst.
 - `webgpu/flame-lab-main.ts` — THE FLAME LAB. Two burning bodies, the real march, the real post chain, and nothing else -- no AI, no damage, no gibs, so what you are looking at is…
-- `webgpu/game-main.ts` — Boot the SDF game, assemble GameContext, wire input and rendering, and expose window.__sdfGame.
+- `webgpu/game-main.ts` — Boot the SDF game, schedule its simulation and drawing, and assemble the browser API.
 - `webgpu/hull-spike-main.ts` — Hull-refine phase 0 spike (spec §7).
 - `webgpu/humanoid-spike-main.ts` — Task 7 — the dedicated spike page controller + bootstrap.
 - `webgpu/lab-main.ts` — The SDF zombie lab, on WebGPU.
@@ -312,6 +313,7 @@ Tuning panels for the labs and the game.
 - `webgpu/bullet-time-panel.ts` — The BULLET TIME tuning panel: one slider per bullet-time.ts knob, live.
 - `webgpu/dynamite-panel.ts` — The DYNAMITE / GIB tuning panel.
 - `webgpu/flame-panel.ts` — The flame lab's tuning panel.
+- `webgpu/game-panel-setup.ts` — Wire the live tuning panels and start loading the selected gib assets.
 - `webgpu/game-state-panels.ts` — PANELS slice of the GameContext decomposition.
 - `webgpu/goo-panel.ts` — See panel-chrome.ts for the shared shell (title bar, collapse caret, close button) every tuning panel sits in.
 - `webgpu/light-layers-panel.ts` — The LIGHT LAYERS panel (owner 2026-09-28): one checkbox per body-lighting layer added since the melee branch (light-layers.ts), all off by default,…
@@ -357,12 +359,14 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-body-discs.ts` — The dream preview's body mask seam (docs/dev-notes/2026-11-30-dream-look-test/live.html): where the drawn bodies are on screen, as discs…
 - `webgpu/game-seams-boot.ts` — The window.__sdfGame boot and frame diagnostics: backend, tiles, frame hash, pass timings, draw counts, frame cap and shadow toggles.
 - `webgpu/game-seams-capture-views.ts` — Extra views of a replayed run, for capture scripts (2026-12-01; scripts/sdf-demo-views.mjs, capture-views.ts).
+- `webgpu/game-seams-cast.ts` — Expose crowd selection, actor spawns, wound tuning and flesh appearance to the browser API.
 - `webgpu/game-seams-debris.ts` — Debris seams (plan docs/superpowers/plans/2026-10-25-sector-levels-3b-debris-and-barrels.md Task 9): where every loose piece a fight leaves behind…
 - `webgpu/game-seams-debug-probe.ts` — Debug probe and world inspection seams, lifted verbatim out of the window.__sdfGame object literal in game-main.ts.
 - `webgpu/game-seams-demo-step.ts` — The window.__sdfGame demo recording, demo info, manual stepping, bodies-on-screen and demo-hold members.
 - `webgpu/game-seams-doors.ts` — Door seams (game-doors.ts): the level's doors as plain data, forcing one open or shut, the phase-change log, and `doorRay` — the same sector ray…
 - `webgpu/game-seams-dynamite.ts` — Dynamite/explosion seams: the panel's tuning surface and the wound-only diagnostic detonation (the real `detonate`/`overcook` stay in game-main.ts's…
 - `webgpu/game-seams-earlyz.ts` — EARLY-Z console/capture seam (spec 2026-10-01): plain data only.
+- `webgpu/game-seams-explosions.ts` — Expose live detonations, overcooking and gib asset resets to the browser API.
 - `webgpu/game-seams-face.ts` — Swap a character's face sheet picture while the game runs (2026-11-30): the dream research's generated faces…
 - `webgpu/game-seams-fire.ts` — Fire/burn seams: the flare test harness plus every burn/fire-technique tuning readback.
 - `webgpu/game-seams-flail.ts` — Flail automation seams (scripts/flail-gate.mjs): swing without a mouse, read the swing and the damage back.
@@ -375,6 +379,7 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-render-diag.ts` — The window.__sdfGame render diagnostics: texture round-trip probes, pipeline log and census, shader source lookup and the scene census.
 - `webgpu/game-seams-render-quality.ts` — The window.__sdfGame render-quality members: FOV, impact splash, shell, upscale, SDF scale, fisheye and viewmodel FOV controls.
 - `webgpu/game-seams-render.ts` — The window.__sdfGame render-pass members: chunk pass, occluder, cone, FXAA, smear, blast distort, half rate, bone look and depth gates.
+- `webgpu/game-seams-replay.ts` — Expose recorded demo discovery, playback and individual replay steps to the browser API.
 - `webgpu/game-seams-shell-diag.ts` — The window.__sdfGame shell diagnostics: the per-pixel shell off/on cross-tab and the chunk census of pieces in the frustum.
 - `webgpu/game-seams-skeleton.ts` — Skeleton=mesh / bone-tube evidence seams: the bone-mesh switch, the body-build cache census, which skeleton path is live, the bone-tube diagnostics…
 - `webgpu/game-seams-spawn-goo.ts` — The window.__sdfGame spawn and goo members: dynamite state readout, crowd spawning, test chunks, spin fixtures, gore look and goo perf.
@@ -388,6 +393,7 @@ Tick order, input, movement, bullet time, health and HUD.
 
 - `webgpu/game-bullet-time.ts` — BULLET TIME's in-game looks (bullet-time.ts holds the state and the math), lifted beside game-tick.ts rather than into it.
 - `webgpu/game-camera-step.ts` — Apply view feedback and camera transforms, then synchronize goo and motion blur with the new view.
+- `webgpu/game-hud-setup.ts` — Create the HUD, aiming reticles and hit overlay.
 - `webgpu/game-hud.ts` — The HUD text line: frame time, bodies on screen, room, weapon slot, ammo and render-mode flags, refreshed from the game context.
 - `webgpu/game-loader-status.ts` — Boot helper for the game page: updating the loader status text.
 - `webgpu/game-loop.ts` — THE GAME LOOP in the game (docs/superpowers/plans/2026-09-26-game-loop.md): health and damage, death and restart, pickups and loadout, finite ammo,…
@@ -395,6 +401,7 @@ Tick order, input, movement, bullet time, health and HUD.
 - `webgpu/game-menu.ts` — The Esc menu's decisions, as pure functions: where New game starts, which levels the dev picker offers, the URL that starts one, and when the menu…
 - `webgpu/game-player-input.ts` — Player input helpers: mouse look, key-edge handling, per-frame input application and the player's current room.
 - `webgpu/game-player-movement.ts` — Player movement, autopilot and carrying freshly fired shots along with the player.
+- `webgpu/game-player-setup.ts` — Place the player, set up pointer lock and queue keyboard and mouse input for the tick.
 - `webgpu/game-player.ts` — First-person player for sdf-game.html: pointer-look state, WASD intent, gravity, and CAPSULE-vs-AABB collision against the level's collider list.
 - `webgpu/game-tick.ts` — Schedule one simulation frame in order, from time scaling and input through camera feedback.
 
@@ -443,11 +450,13 @@ Spawning, enemy updates, skeletons, head damage and burning.
 - `webgpu/game-actor-contract.ts` — Public actor interface, spawn options, detached pieces and explosion inputs.
 - `webgpu/game-actor-melt.ts` — Per-body melt state, seeded variations, hit-driven melt front and posed geometry.
 - `webgpu/game-actor-navigation.ts` — Ground-plane chase routing, sight checks and collision against furniture.
+- `webgpu/game-actor-setup.ts` — Prepare character textures, shared face data and wound settings before the first spawn.
 - `webgpu/game-actor-step.ts` — Enemy decisions, crowd separation, body simulation and occluder updates.
 - `webgpu/game-actor-visibility.ts` — Select the bodies that need visual updates, including frozen frames.
 - `webgpu/game-actor.ts` — Create one enemy and coordinate its decisions, motion, damage and view updates.
 - `webgpu/game-burning.ts` — IN-GAME BURNING (2026-09-18 flare test harness), lifted beside game-main.ts rather than into its closure (the decomposition's rule for new features).
 - `webgpu/game-crowd-queries.ts` — Crowd queries: the live body of a crowd type nearest the player, and the set of actors whose bone can show.
+- `webgpu/game-crowd-setup.ts` — Select the crowd path, configure early depth and initialize draw state before spawning actors.
 - `webgpu/game-crowd-types.ts` — Crowd helper for the game page: lazily creating the one CrowdType per character and spawn room.
 - `webgpu/game-head-damage.ts` — THE MELEE HEAD DAMAGE LEAF, v2 (spec docs/superpowers/specs/2026-09-28-melee-head-damage-design.md §15; plan Task 17).
 - `webgpu/game-head-shot.ts` — THE HEAD-SHOT LEAF: what a gun round does to a zombie's head besides an ordinary wound (head-burst.ts headShotRule): a precise slug from close to…
@@ -455,6 +464,7 @@ Spawning, enemy updates, skeletons, head damage and burning.
 - `webgpu/game-kit-eye.ts` — THE POPPING KIT EYE, in the game (kit-eye.ts has the rules and the shape).
 - `webgpu/game-kit-prewarm.ts` — KIT PRE-WARM: every cast kit mesh is drawn once, one build a step, before the player first sees it (teratoma first-sight hitch, 2026-10-28).
 - `webgpu/game-skeleton-actors.ts` — An actor's skeleton resources: bone field sources, the shared volume atlas (acquire, release), binding and release.
+- `webgpu/game-skeleton-setup.ts` — Set up bone instances and segment meshes, organ mode, volume resources and bone culling.
 - `webgpu/game-skull-shots.ts` — A PROJECTILE AT BONE WITH NO FLESH IN FRONT OF IT.
 - `webgpu/game-spawn.ts` — Spawning the cast: spawnEnemy (body, view, march settings, skeleton, kit), spawnAll, rebuildCast, and the game's march constants.
 - `webgpu/game-zombie-face.ts` — The zombie's flat face sheet (url, atlas rect, mean) and headShape, the head prim that normalises the face projection.
@@ -465,9 +475,11 @@ Wound effects, bleeding, chunks and debris in play.
 
 - `webgpu/game-bleed.ts` — Gut rope stepping, and registering wound and cut bleeds on actors.
 - `webgpu/game-blood-mix.ts` — The blood mix in the game (on by default since 2026-12-08; `?bloodmix=0` or `__sdfGame.setBloodMix(false)` turns it off): a hit's baked burst, mist…
+- `webgpu/game-blood-setup.ts` — Create the blood simulation, then connect its views and sever callbacks after goo and panel setup.
 - `webgpu/game-blood-step.ts` — Advance bleeding, trails, surface blood, splats and impact effects.
 - `webgpu/game-brain-gib.ts` — THE BRAIN MESH (melee head damage, plan Task 11; spec §14 decision 3).
 - `webgpu/game-chunk-bake.ts` — Chunk bake and draw helpers: lit chunk materials, drawn chunk mesh iteration, picking, the gore showcase and bake completion.
+- `webgpu/game-chunk-lighting-setup.ts` — Initialize the chunk bake state and seed bone and chunk lighting from the first actor.
 - `webgpu/game-chunk-pieces.ts` — Chunk gib pieces: creating, dressing and releasing a piece view, spawning a chunk piece, and gibbing chunk meat and baked pieces.
 - `webgpu/game-gib-actor.ts` — Gibbing a whole actor (gibActor: chunks, blood, blast profile, retire) and spawning the gibs scheduled for later frames.
 - `webgpu/game-gib-pieces.ts` — Gib piece spawners: building one asset-mesh gib piece or one sprite gib piece and registering it with the game.
@@ -496,6 +508,7 @@ Level loading, sectors, props, scripted scenes and visibility.
 - `webgpu/game-level-art.ts` — LEVEL ART in the game (mesh key spec §5): fetch and parse <id>.art.glb, then attach every mesh to the level group tagged with its room, so the…
 - `webgpu/game-level-batch.ts` — LEVEL BATCHING, THE RENDERER SIDE (draw-count pass, 2026-10-28; the pure core is level-batch.ts): pickup batches and the static level matrices.
 - `webgpu/game-level-lights.ts` — Level lighting helpers: hemisphere light intensity, accent rooms, the scene lights for a room, and refreshing the level lights.
+- `webgpu/game-level-load.ts` — Load the selected level and art, or build the default ring, then seed colliders and visibility.
 - `webgpu/game-level-prewarm.ts` — LEVEL PRE-WARM: every level mesh is drawn once, one material build a step, nearest the player first, before the player first sees it (E1M1…
 - `webgpu/game-level-rooms.ts` — Runtime helpers for the active level (Level Format v1 — spec docs/superpowers/specs/2026-09-23-level-format-design.md).
 - `webgpu/game-level-setup.ts` — Build encounter navigation, level geometry, outdoor scenery and the game loop.
@@ -516,22 +529,33 @@ Graphics settings, renderer wiring, lights, probes and culling.
 - `webgpu/game-deferred-lights.ts` — THE SHARED GAME LIGHT LIST (hybrid deferred M2, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
 - `webgpu/game-deferred-renderer.ts` — THE GAME'S DEFERRED FRAME COORDINATOR (hybrid deferred M2 task 5, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
 - `webgpu/game-deferred-scene.ts` — THE GAME SCENE ROUTER (hybrid deferred M2 task 3, spec docs/superpowers/specs/2026-09-06-hybrid-deferred-m2-design.md).
+- `webgpu/game-deferred-setup.ts` — Wire the deferred coordinator and its scene producers when deferred rendering is selected.
 - `webgpu/game-dynamic-light.ts` — DYNAMIC LIGHT in the game (docs/superpowers/specs/2026-09-26-night-train-dynamic-light-design.md): every level lamp follows its mood and scripted…
 - `webgpu/game-graphics.ts` — Defines live character sampling, flesh shading and camera reprojection settings.
 - `webgpu/game-light-list.ts` — THE SHARED LIGHT LIST, GAME SIDE (Shared Light List plan 1, Task 6).
 - `webgpu/game-lighting-setup.ts` — Install the level lights, ambient rig, flashlight and shadow settings.
 - `webgpu/game-march-accept.ts` — THE MARCH'S ACCEPT LAW AS THE GAME SHIPS IT: the numbers game-main writes into every body view's aaCfg.y/z/w and perfCfg.w, and the march's step…
 - `webgpu/game-outdoor.ts` — OUTDOOR v1 in the game (spec docs/superpowers/specs/2026-09-23-outdoor-v1-design.md §6, §7): the moon DirectionalLight and its room-fitted shadow,…
+- `webgpu/game-probe-gather-setup.ts` — Set up the dynamic probe gather, flash and tracer budgets, and lighting diagnostics.
+- `webgpu/game-probe-room-setup.ts` — Bake room probe grids and bind per-room light lists to level materials.
 - `webgpu/game-probe-weight.ts` — Clamped setter for the global probe-lighting weight on the game context.
+- `webgpu/game-render-camera.ts` — Configure the camera, view model, SDF layer and screen-space shadows.
 - `webgpu/game-render-compare.ts` — Provides an opt-in live comparison of adaptive checkerboard and camera reprojection.
 - `webgpu/game-render-controls.ts` — Render helpers: SDF scale and adaptive scaling, fisheye and viewmodel FOV, actor culling, bone cull modes and the trained upscale.
 - `webgpu/game-render-forward-lights.ts` — Prepare forward lighting for actors, skeletons, probes and debris with reusable per-frame scratch.
 - `webgpu/game-render-forward.ts` — Cull the level and actors, sync crowd batches and render the forward SDF pass and effects.
 - `webgpu/game-render-frame.ts` — Install the frame callback and sync camera, actor and skeleton views before either renderer runs.
 - `webgpu/game-render-goo.ts` — Set up screen-space blood, motion blur capture stages and the goo tuning panel.
+- `webgpu/game-render-hulls.ts` — Build the occlusion, shadow and shell hulls and configure the depth pass.
+- `webgpu/game-render-pacing.ts` — Select background compilation and frame pacing for this boot.
+- `webgpu/game-render-post.ts` — Initialize post-processing and the lights shared with the effects layer.
+- `webgpu/game-render-sizing.ts` — Initialize effects and panel state before sizing the render layers and enabling resize handling.
+- `webgpu/game-render-temporal.ts` — Configure motion reprojection, field interlacing and temporal accumulation.
+- `webgpu/game-render-upscale.ts` — Select and load the upscaler and apply sharpening for the current graphics settings.
 - `webgpu/game-render-warmup.ts` — Warm the renderer, release the loader gate and schedule background pipeline compilation.
 - `webgpu/game-reprojection.ts` — Alternates full scene renders with camera-only presents in the live FPS loop.
 - `webgpu/game-tile-playtest.ts` — The opt-in tile-culling playtest controller for the game: owns tile bindings, the enable and ray-cull toggles, and fallback counters.
+- `webgpu/game-tile-setup.ts` — Bind actor tile culling to the render camera, developer controls and diagnostics.
 
 ## Game: replay and measurement
 
@@ -540,13 +564,21 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 - `webgpu/game-bench-scenario.ts` — The scripted firefight, as DATA.
 - `webgpu/game-bench.ts` — Runs a Scenario against the page and reports per-segment frame cost.
 - `webgpu/game-demo-autoplay.ts` — `?demofile=<name>|latest`: a page that plays a saved recording by itself (demo replay, 2026-11-30).
+- `webgpu/game-demo-readback.ts` — Provide GPU readbacks for replay image hashes and instance diagnostics.
 - `webgpu/game-demo-record.ts` — Demo recording helpers: reading input frames, describing recorded wounds, placing from a demo, the demo HUD and recording start.
 - `webgpu/game-demo-replay.ts` — Demo replay: applying a recording's boot flags, the replay driver that owns the sim clock, and demo synthesis.
 - `webgpu/game-demo-save.ts` — Demo recording stop: ends the recorder and saves the demo file to the dev server.
 - `webgpu/game-sim-state.ts` — Builds the plain sim snapshot sim-state-hash.ts digests, from the live GameContext.
 - `webgpu/game-telemetry-controls.ts` — The on-screen gameplay telemetry recorder widget: record, mark, save-to-disk and download buttons around a GameTelemetry log.
 - `webgpu/game-telemetry-scene.ts` — Telemetry scene helpers: capturing a frozen actor and camera snapshot, and the bench scene census (bodies, wounds, chunks, droplets).
+- `webgpu/game-telemetry-setup.ts` — Connect frame timings, GPU counters and development telemetry controls.
 - `webgpu/game-telemetry.ts` — Opt-in, bounded live-play recorder (GameTelemetry): frame timings, phase spans, events and snapshots, with no GPU waits.
+
+## Game: feature modules
+
+Other gameplay features wired into the game loop.
+
+- `webgpu/game-boot-config.ts` — Initialize the loop controller, deterministic seed, tuning, loader and renderer choice.
 
 ## Weapons and viewmodel (render)
 

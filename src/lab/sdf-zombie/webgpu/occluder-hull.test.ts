@@ -12,7 +12,7 @@ import type * as THREE from 'three/webgpu';
 // Entry-point SOURCE, imported with Vite's ?raw rather than read through
 // node:fs — this tsconfig ships `types: ['vite/client']` and no @types/node,
 // so an fs read does not type-check here even though vitest runs it.
-import gameMainSrc from './game-main.ts?raw';
+import gameHullSrc from './game-render-hulls.ts?raw';
 import labMainSrc from './lab-main.ts?raw';
 import benchMainSrc from './bench-main.ts?raw';
 import { buildHullInstances, HULL_SHRINK, createOccluderHull, SHADOW_HULL_INFLATE, SHADOW_SPAN_STEP, type WoundSphere } from './occluder-hull';
@@ -532,7 +532,7 @@ describe('the pre-pass ships DISABLED (2026-09-01 holes-at-range)', () => {
   // a green suite is not evidence that the holes are gone. The evidence is
   // the before/after capture and the frame-time A/B in the commit.
   const entries: [string, string][] = [
-    ['game-main.ts', gameMainSrc],
+    ['game-render-hulls.ts', gameHullSrc],
     ['lab-main.ts', labMainSrc],
     ['bench-main.ts', benchMainSrc],
   ];
