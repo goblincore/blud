@@ -15,7 +15,7 @@ import { rngStreams, seedFromUnit } from './rng';
 import { type TracerBasis, TRACER, faceEyeBasis, tracerBasis, tracerHeadOn, tracerLength, tracerNearFade, tracerNearScale } from './tracer-sprite';
 import { pulledAim } from './saw-drift';
 import { type Frustum, shotAim } from './free-aim';
-import { muzzleWorldPosition } from '../../../game/weapons/muzzle-pos';
+import { muzzleWorldPosition } from '../muzzle-pos';
 import { type Vec3 } from '../types';
 import { eyeOf } from './game-player';
 import { slotLowerAmount, stepWeaponSlot, slotReady } from './game-weapon-slots';

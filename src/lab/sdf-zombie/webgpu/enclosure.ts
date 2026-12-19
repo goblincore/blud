@@ -8,11 +8,7 @@ import type { Box, EnclosureWalls, Vec3 } from '../ambient';
 /**
  * A toggleable Cornell-box enclosure for the bounce spike.
  *
- * SCOPE. This is the same category of object as the lab's existing reference
- * cube — a thing to look at, not a room format. The spec is explicit that P1
- * must not depend on a level concept, because there isn't one: `src/game/
- * arena.ts` and `src/sim/arenagen` are pre-SDF WIP the owner has moved past.
- * A real room editor is P2 and is blocked on deciding that levels are next.
+ * The enclosure is a lab reference object independent of the level format.
  *
  * The walls are plain unlit meshes. They are what the character's bounce is
  * derived FROM; they are not themselves lit by it, and giving them real

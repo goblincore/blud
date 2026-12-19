@@ -2,7 +2,7 @@
 //
 // X1.27 task E1 — the pure grip/toss controller's timing and continuity
 // contract. The keys deliberately shadow the Blood reference silhouette
-// VIEWED ONLY (public/assets/animations/weapons/dynamite-throw.json: 17
+// VIEWED ONLY (original dynamite throw: 17
 // frames at 42 ms, open-hand tile 3225 first at frame index 4 = 168 ms):
 // the 150 ms release marker and 240 ms swing land just under that early
 // underhand release. No Blood pixels enter the implementation.

@@ -8,7 +8,7 @@
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
 import type { GameContext } from './game-context';
-import { EXPLOSION_LAUNCH, EXPLOSION_STANDARD } from '../../../game/gibs/tuning';
+import { EXPLOSION_LAUNCH, EXPLOSION_STANDARD } from '../explosion-tuning';
 import { spawnImpactGout } from '../blood-sim';
 import { type BuildResult } from '../build-body';
 import { concussionVelocity } from '../explosion-aoe';

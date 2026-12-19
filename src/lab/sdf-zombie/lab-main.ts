@@ -3,7 +3,8 @@
 // Entrypoint of the original WebGL SDF lab page (sdf-lab.html): scene, panels, damage tools and the render loop.
 
 import * as THREE from 'three';
-import { createRenderer } from '../../engine/renderer';
+import { FACE_TEXTURES, type FaceTexName } from './face-textures';
+import { createRenderer } from './webgl/renderer';
 import { buildBody, DEFAULT_BUILD_OPTS, type BuildResult } from './build-body';
 import { makeZombie } from './body';
 import { DEFAULT_FACE, type FaceParams } from './face';
@@ -30,9 +31,9 @@ import {
   addButton, addSection, addSelect, addSlider, clearOverride,
   loadOverride, saveOverride, serializeOverride, MATERIAL_SLIDERS, FACE_SLIDERS,
 } from './panel';
-import { createPostFxComposer } from '../../vfx/post-fx/composer';
-import { PostFxBus } from '../../vfx/post-fx/post-fx-bus';
-import { DEFAULT_POST_FX } from '../../vfx/post-fx/config';
+import { createPostFxComposer } from './webgl/composer';
+import { PostFxBus } from './webgl/post-fx-bus';
+import { DEFAULT_POST_FX } from './webgl/config';
 
 const mount = document.getElementById('app');
 if (!mount) throw new Error('#app not found');
@@ -57,13 +58,7 @@ refCube.position.set(0.6, 0.2, 0.3);
 scene.add(refCube);
 
 // ---------------------------------------------------------------------------
-// Post-FX. The lab ran WITHOUT this until 2026-08-15: createRenderer exposes
-// setDrawFn to swap in an EffectComposer and only src/main.ts ever called it,
-// so the lab drew straight to the screen with no Bayer dither, no BLOOD.PAL
-// snap, no scanlines. The lab spec promised the opposite and warned that a
-// raymarcher judged in a clean viewport would lie about how it looks in Blud.
-// It did — every look judgment recorded before this date was made through the
-// wrong chain.
+// Lab post-processing. setDrawFn routes the scene through the composer.
 //
 // `postCfg` is re-read by the composer every frame, so live mutation works.
 // ---------------------------------------------------------------------------
@@ -115,56 +110,9 @@ const viewMaterialTemplate = view.material;
 
 // ---------------------------------------------------------------------------
 // Face texture, projected flat onto the front of the head.
-//
-// Two sources, switchable in the panel:
-//
-// - `smiley` is a DIAGNOSTIC. Flat yellow, a red border marking the edge of
-//   the projected rect, and a blue mark in the top-left corner. It has no
-//   baked lighting, no transparent background and no crop ambiguity, so if it
-//   lands wrong you can see exactly HOW — mirrored, rotated, offset, or
-//   smeared round the skull. Debugging projection with the Blood sprite means
-//   fighting four confounds at once.
-// - `blood-zombie` is the real candidate: tile 1200, the front-facing standing
-//   axe zombie (77x116), cropped to its head. DEV PLACEHOLDER — extracted
-//   Blood art, never ships. Used because it is already quantized to BLOOD.PAL.
-// ---------------------------------------------------------------------------
-type FaceTexName = 'zombie-flat' | 'smiley' | 'blood-zombie';
-
-/**
- * url, plus the crop rect in TOP-LEFT pixel coordinates: [x, y, w, h, sheetW,
- * sheetH]. Pixels rather than uv because that is how you read them off an
- * image, and top-left because that is how images are indexed everywhere except
- * OpenGL. The conversion happens once, below.
- */
-const FACE_TEXTURES: Record<FaceTexName, { url: string; rect: [number, number, number, number, number, number]; mean: number }> = {
-  // ORIGINAL art, so unlike the extracted sprite this one can actually ship.
-  //
-  // Drawn as a LUMINANCE MASK on neutral mid-grey rather than as a picture:
-  // because the texture is applied as a multiplier, mid-grey divided by the
-  // mean comes out at 1.0 and leaves the flesh untouched, so only the features
-  // act — sockets and mouth darken, eyes and teeth brighten. Flat fills and no
-  // baked shading, which is the property that made the smiley legible and the
-  // Blood sprite muddy.
-    // mean is MEASURED off the file, not guessed — it sets the level the
-  // multiplier divides out, so a stale value shifts the whole head's
-  // brightness. Re-measure after editing the art.
-  'zombie-flat': { url: '/assets/lab/zombie-face.png', rect: [0, 0, 64, 64, 64, 64], mean: 0.406 },
-  smiley: { url: '/assets/lab/smiley.png', rect: [0, 0, 64, 64, 64, 64], mean: 0.66 },
-  'blood-zombie': {
-    url: '/assets/blood-tiles/1200.png',
-    // Just the FACE of the standing axe zombie, off a 77x116 sheet. The head
-    // is only ~16px across on this sprite — the eyes are the pale pixels at
-    // y 2-4 — so an earlier 34x32 rect was dragging in the whole torso and
-    // painting the sprite's own silhouette across the middle of the face.
-    rect: [32, 0, 18, 16, 77, 116],
-    // Measured off the crop: 84/255. Divides out the sprite's baked
-    // lighting so it modulates the flesh rather than blacking it out.
-    mean: 0.33,
-  },
-};
-
 function loadFaceTexture(name: FaceTexName) {
   const def = FACE_TEXTURES[name];
+  if (!def) return;
   const tex = new THREE.TextureLoader().load(def.url);
   tex.magFilter = THREE.NearestFilter;   // chunky texels, not a blurry smear
   tex.minFilter = THREE.NearestFilter;

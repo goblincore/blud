@@ -25,8 +25,7 @@
 // lab launch is: INDEPENDENT per-piece table spread + a SHARED coherent
 // body shove. That is what this module produces.
 //
-// UNIT CHAIN (verified against the existing port, not re-derived from C — the
-// NotBlood source tree is NOT present on this machine; see PHYSICS.md "gaps"):
+// Unit conversion from the original port (Git d6d76867b).
 //
 //   death-outcome.ts `spread(f)`  = floor((f * 0x40000) / 120)   raw xvel field
 //   outcome-adapter.ts             MoveThing integrates xvel >> 12
@@ -70,10 +69,7 @@ const BU = {
 
 /**
  * The ported NotBlood horizontal/vertical spread magnitude, in m/s, for a raw
- * `atc`/`at10` field. This is the EXACT unit chain the retired port uses
- * (`death-outcome.ts` spread -> `outcome-adapter.ts` descale ->
- * `tuning.ts` buPerTicToMps); the lab does not import the retired modules (they
- * pull Rapier/THREE), so the arithmetic is mirrored here and pinned by test.
+ * `atc`/`at10` field. Round before descaling to preserve the fixed-point result.
  */
 export function sourceSpreadMps(field: number): number {
   if (!(field > 0)) return 0;

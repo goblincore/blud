@@ -1,34 +1,13 @@
 // src/lab/sdf-zombie/fpv.ts
 //
-// Pure first-person controller for the SDF lab's FPV walk mode (spec §1):
-// pointer-lock look (yaw/pitch from mouse deltas, pitch clamped), WASD ground
-// movement on the arena plane at the game's 1.75 m eye height, arena-bounds
-// clamping (bounds injected), plus the dynamite COOK state machine: idle →
-// cooking (held; charge 0..1 over DYNAMITE_COOK.maxChargeSec) → thrown
-// (release velocity mapped through the game's charge→velocity band exactly as
-// weapons/dynamite.ts does) → cooldown. Cooking past max charge self-detonates
-// in hand (spec §2 flourish hook): stepCook emits an 'overcook' SIGNAL and the
-// wiring resolves the in-hand explosion + hand wounds — never this module.
+// Handles first-person look, walking and dynamite cooking in the SDF lab.
 //
-// No rendering, no THREE, no Date.now/Math.random — `now` (the injected cook
-// clock) and `dt` are parameters, so identical (state, input, dt, now, bounds)
-// inputs produce bit-identical results. Game constants come from DYNAMITE_COOK
-// + BALLISTIC_BOUNDS (src/game/gibs/tuning.ts); the few values the game keeps
-// private (eye height, walk speed, mouse sensitivity, pitch clamp, throw hand
-// offset) are named constants here, each citing its source.
-//
-// Conventions (documented once, used everywhere in this module):
-//   - yaw: radians; 0 = facing -Z; positive = clockwise seen from above (y up).
-//     Mouse right (dx > 0) increases yaw — the same WORLD behavior as the game's
-//     pointer-look (main.ts MOUSE_SENS_BANGLE), with the sign normalized so
-//     "look right" turns toward +X. Forward = (sin yaw, 0, -cos yaw).
-//   - pitch: radians; positive = up; mouse down (dy > 0) decreases pitch.
-//     Clamped to ±FPV_TUNING.pitchClampRad (the game's PITCH_LIMIT_BANGLE).
-//   - pos: the player's FEET on the ground plane, y always 0; the eye/camera
-//     sits +eyeHeightM above (see eyePos). Matches the sim's feet-based player
-//     (sim/player.ts y = feet; floor = 0).
+// stepCook emits a throw or overcook signal. The caller applies the effects.
+// Inputs include time, bounds and mouse deltas. Positions are measured at
+// the feet. Yaw zero faces -Z and turns toward +X with positive mouse X.
+// Pitch increases upward, opposite the mouse Y direction.
 import type { Vec3 } from './types';
-import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from './dynamite-tuning';
 
 const TAU = Math.PI * 2;
 
@@ -89,20 +68,13 @@ export type CookSignal =
   | { kind: 'overcook' };
 
 export const FPV_TUNING = {
-  /** Eye height above the feet (m). The game keeps this private
-   *  (src/sim/render.ts EYE_HEIGHT_M = 1.75); the lab mirrors it as a constant. */
+  /** Eye height above the feet (m). */
   eyeHeightM: 1.75,
-  /** Walk speed (m/s) — sim/player.ts WALK = metersPerSecToFp(6). */
   walkSpeedMps: 6.0,
-  /** Pointer-look sensitivity (rad per mouse count) — main.ts MOUSE_SENS_BANGLE. */
   mouseSensRadPerCount: 0.0022,
-  /** Pitch clamp (±rad) — main.ts PITCH_LIMIT_BANGLE = π/2 − 0.05. */
   pitchClampRad: Math.PI / 2 - 0.05,
-  /** Post-throw lockout (s) before the next cook can start — the game's throwing
-   *  anim (dynamite.ts PHASE_DURATIONS.throwingMs = 336 ms) as a feel value. */
   throwRecoverSec: 0.4,
-  /** Camera-space throw origin offset (m), mirroring main.ts DYN_THROW_*: the
-   *  bundle leaves the lower-right of the view and arcs toward center. */
+  /** Camera-space offset in metres. The bundle leaves the lower-right of the view. */
   handOffsetM: { lateral: 0.35, vertical: -0.5, forward: 0.4 },
 } as const;
 
@@ -139,7 +111,7 @@ export function eyePos(state: FpvState): Vec3 {
 }
 
 /** Camera-space unit axes for the FPV look. `forward` includes the pitch — this
- *  is the LOOK basis (main.ts's camera basis), NOT the lobbed throw direction:
+ *  is the LOOK basis, NOT the lobbed throw direction:
  *  the throw's upward lob applies only to the launch vector (throwDirection). */
 function lookBasis(yaw: number, pitch: number): { forward: Vec3; right: Vec3; up: Vec3 } {
   const cosP = Math.cos(pitch);
@@ -155,7 +127,7 @@ function lookBasis(yaw: number, pitch: number): { forward: Vec3; right: Vec3; up
 }
 
 /** Throw origin (m): eye + camera-space hand offset — the bundle leaves the
- *  hands (mirrors muzzleWorldPosition in src/game/weapons/muzzle-pos.ts). */
+ *  hands (mirrors muzzleWorldPosition in muzzle-pos.ts). */
 export function throwOrigin(state: FpvState): Vec3 {
   const eye = eyePos(state);
   const { forward, right, up } = lookBasis(state.yaw, state.pitch);
@@ -167,19 +139,13 @@ export function throwOrigin(state: FpvState): Vec3 {
   ];
 }
 
-// ——— Charge → velocity: the game's mapping, by its constants ————————————————
-// weapons/dynamite.ts: chargeFraction(heldSec) clamps to [0,1] over
-// DYNAMITE_COOK.maxChargeSec; throwVelocityMps lerps min→max across the band.
-// Re-derived here FROM THE CONSTANTS (dynamite.ts itself imports THREE, so the
-// pure lab mirrors the behavior instead of the module).
-
-/** Cook charge 0..1 — clamp over DYNAMITE_COOK.maxChargeSec (mirrors dynamite.ts). */
+/** Normalized charge reaches one after DYNAMITE_COOK.maxChargeSec. */
 export function chargeFraction(heldSec: number): number {
   return clamp(heldSec / DYNAMITE_COOK.maxChargeSec, 0, 1);
 }
 
 /** Throw speed (m/s) from a charge fraction — lerp across the game's
- *  minVelocityMps → maxVelocityMps band (mirrors dynamite.ts throwVelocityMps). */
+ *  minVelocityMps → maxVelocityMps band. */
 export function throwSpeedMps(chargeFrac: number): number {
   const c = clamp(chargeFrac, 0, 1);
   return DYNAMITE_COOK.minVelocityMps
@@ -194,8 +160,7 @@ export function throwDirection(yaw: number, pitch: number): Vec3 {
   return [Math.sin(yaw) * h, Math.sin(eff), -Math.cos(yaw) * h];
 }
 
-/** Full release velocity at `now`: throwDirection × throwSpeedMps(charge) —
- *  the exact mapping weapons/dynamite.ts's doThrow performs, as a vector. */
+/** Release velocity in m/s at the current cook time. */
 export function releaseVelocity(state: FpvState, now: number): Vec3 {
   const speed = throwSpeedMps(chargeFraction(now - state.cook.cookStart));
   const d = throwDirection(state.yaw, state.pitch);

@@ -33,7 +33,7 @@ import {
   buildGameDeferredLights, type GameLightCandidate,
 } from './game-deferred-lights';
 import type { SurfaceAttachmentName } from './deferred-surface';
-import { stoneTextures } from '../../../game/level/stone-textures';
+import { stoneTextures } from '../level-materials/stone-textures';
 import { buildBody, DEFAULT_BUILD_OPTS, type BuildResult } from '../build-body';
 import { parseBlob } from '../blob-parse';
 import { compileBlob, compileFace } from '../blob-compile';

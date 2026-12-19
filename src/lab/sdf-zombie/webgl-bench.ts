@@ -10,7 +10,7 @@
 // differs.
 
 import * as THREE from 'three';
-import { createRenderer } from '../../engine/renderer';
+import { createRenderer } from './webgl/renderer';
 import { buildBody, DEFAULT_BUILD_OPTS } from './build-body';
 import { makeZombie } from './body';
 import { DEFAULT_FACE } from './face';

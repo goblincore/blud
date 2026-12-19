@@ -2,6 +2,13 @@
 
 Tests, harnesses, the game-main decomposition, tooling, process notes. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## SDF-only source tree (2026-12-19)
+
+The original port, sprite animation pipeline, theme preview and NotBlood simulation
+are in Git history at `d6d76867b`. The [repository map](../architecture/repository-map.md)
+traces the active game and the [module index](../architecture/module-index.md)
+groups gameplay by responsibility. Root visits now open Night Train by default.
+
 ## Recording and replaying a run — demo replay made deterministic (2026-11-30)
 
 **How to record a run while playing.** Open the level with `demo=record` (and a `seed`, any number):

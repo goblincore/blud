@@ -1,18 +1,9 @@
 // src/lab/sdf-zombie/webgpu/lab-renderer.ts
 //
-// A WebGPU renderer for the SDF lab ONLY. The game keeps `src/engine/renderer.ts`
-// and its WebGLRenderer; the two coexist deliberately.
+// Creates the WebGPU renderer and controls frame scheduling and resolution for the FPS, labs and benchmarks.
 //
-// Why this file exists rather than a flag on the shared factory: the lab is
-// firewalled from src/sim and src/game by construction, so it can carry a
-// second renderer without the game noticing. Adding a mode switch to the shared
-// createRenderer would put a large, uncertain change directly in the shipped
-// path, which is exactly what the WebGPU spec scopes against.
-//
-// Mirrors the shared handle shape (setRenderCallback / setDrawFn / same 960x540
-// cap) so lab code can move across with minimal edits. The one unavoidable
-// difference is that WebGPURenderer needs `await renderer.init()`, so this
-// factory is ASYNC where the WebGL one is not.
+// The WebGL lab has a separate synchronous factory in webgl/renderer.ts.
+// WebGPURenderer needs an asynchronous renderer.init() before drawing.
 
 // EVERYTHING comes from 'three/webgpu', which re-exports the whole library
 // alongside the WebGPU additions. Importing THREE from 'three' and the
@@ -115,7 +106,7 @@ export interface LabRendererHandle {
   setLoopRunning(on: boolean): void;
 }
 
-/** Matches src/engine/renderer.ts, so the lab looks the same on both paths
+/** Matches webgl/renderer.ts, so the lab looks the same on both paths
  *  (these are the 'fit' cap). */
 const MAX_RENDER_W = 960;
 const MAX_RENDER_H = 540;

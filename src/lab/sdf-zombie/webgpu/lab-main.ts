@@ -699,6 +699,7 @@ async function main() {
   function loadFaceTexture(name: FaceTexName) {
     faceMode = 1;
     const def = FACE_TEXTURES[name];
+    if (!def) return;
     const tex = new THREE.TextureLoader().load(def.url);
     tex.magFilter = THREE.NearestFilter;   // chunky texels, not a blurry smear
     tex.minFilter = THREE.NearestFilter;

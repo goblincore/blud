@@ -12,7 +12,7 @@
 // additive beside the burst/trail/splat paths above them: the lab consumes
 // those and must stay bit-identical, so nothing below touches them.
 import type { Vec3 } from './types';
-import { BLOOD_TRAIL, GIB_BURST, BLOOD_SPLAT } from '../../game/gibs/tuning';
+import { BLOOD_TRAIL, GIB_BURST, BLOOD_SPLAT } from './blood-tuning';
 import { add, basisFromAxis, dot, normalize, scale } from './vec';
 import { curlAccelAt, type CurlFlow } from './curl-sample';
 import type { SurfaceHit } from './blood-surface';

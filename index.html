@@ -1,24 +1,18 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Blud</title>
-    <style>
-      html, body { margin: 0; padding: 0; overflow: hidden; background: #111; color: #eee;
-        font-family: ui-monospace, monospace; }
-      #app { position: fixed; inset: 0; }
-      #hud { position: fixed; top: 8px; left: 8px; pointer-events: none;
-        font-size: 12px; line-height: 1.4; text-shadow: 0 1px 0 #000; }
-      #prompt { position: fixed; inset: 0; display: flex; align-items: center;
-        justify-content: center; pointer-events: none; font-size: 14px; }
-      #prompt.hidden { display: none; }
-    </style>
-  </head>
-  <body>
-    <div id="app"></div>
-    <div id="hud"></div>
-    <div id="prompt">click to play</div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <title>Blud</title>
+  <script>
+    // Keep the FPS markup and boot logic in one place. Preserve deep links.
+    const game = new URL('./sdf-game.html', location.href);
+    game.search = location.search;
+    game.hash = location.hash;
+    if (!game.searchParams.has('level')) game.searchParams.set('level', 'night-train');
+    location.replace(game);
+  </script>
+</head>
+<body>
+  <a href="./sdf-game.html?level=night-train">Play Blud</a>
+</body>
 </html>

@@ -11,7 +11,7 @@ import type { GameContext } from './game-context';
 import { DEFAULT_EMITTER_GAINS, type EmitterGainKey } from './sector-materials';
 import { DEFAULT_SECTOR_LIGHT, gainParam, writeSectorLevels, type SectorLightConfig } from './sector-light';
 import { simTimeMs } from './sim-clock';
-import { wrapGlowTime } from '../../../game/level/emitter-layout';
+import { wrapGlowTime } from '../level-materials/emitter-layout';
 import { parseEmitPush, type EmitPushStep } from './emit-push';
 
 /** The emitter push steps this boot (emit-push.ts; ?emitpush=spill,exit,key, none, all; no param = all). */

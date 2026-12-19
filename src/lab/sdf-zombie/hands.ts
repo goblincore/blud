@@ -42,7 +42,7 @@
 //    per-hand projection frame that binding needs.
 //
 // The reference for all of it is the game's own first-person dynamite frames
-// (the QAV tile set behind public/assets/animations/weapons/dynamite-*.json —
+// (the original QAV tile set —
 // tiles 3192 lead fist + bundle, 3225 open hand). REFERENCE ONLY: no pixels
 // are copied, no extracted asset is imported or committed.
 //
@@ -85,7 +85,7 @@
 import type { Primitive, Vec3 } from './types';
 import { MEASURED_HANDS, type MeasuredSegment } from './hand-measured';
 import { FPV_TUNING, type CookState } from './fpv';
-import { DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { DYNAMITE_COOK } from './dynamite-tuning';
 
 // ——— Small vector helpers (local: vec.ts is world-space body maths) ————————
 

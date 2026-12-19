@@ -1,20 +1,6 @@
 // src/lab/sdf-zombie/webgpu/gib-sprites.ts
 //
-// BILLBOARDED GIB SPRITES — the reference game's own approach.
-//
-// The owner, after three passes at procedural mesh gore: "generate spritesheets
-// based on the rendered SDF and then cut those up randomly and use them in the
-// gibs. this makes it more like the original blud source and is easier to reason
-// about in a way. sure you trade 3d but its not important in this case tbh", and
-// then "the placeholder atlas is fine to see how it feels then we can generate
-// our own sheet".
-//
-// He is right about the reference: Blood's gibs ARE cut-up renders of the enemy,
-// and the retired game in this repo already renders them as billboards —
-// `src/game/gibs/chunks.ts` spawns a `PlaneGeometry` with an atlas texture,
-// `transparent`, `depthWrite: false`, plus a trail and a decal. This module is
-// that shape for the active game, minus Rapier (the active game's chunk stepper
-// owns the physics and already collides with walls, floors and ceilings).
+// Draws billboarded gib sprites for the FPS using positions supplied by the chunk simulation.
 //
 // THE PLACEHOLDER ATLAS IS DEV-ONLY. `public/assets/gibs-placeholder/` is
 // gitignored (extracted Blood assets: never commit, never ship), so this path is

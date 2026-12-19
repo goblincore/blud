@@ -40,12 +40,12 @@
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, exp, float, fwidth, materialColor, max, min, positionWorld, texture, uniform, uniformArray, uv, vec3, vec4, wgslFn } from 'three/tsl';
-import { blankPanel, fillPanel, generatePanel, mottleTexture, panelTextures, wrapPanel, type PanelKind, type PanelMaps, type PanelTextureSet } from '../../../game/level/panel-textures';
+import { blankPanel, fillPanel, generatePanel, mottleTexture, panelTextures, wrapPanel, type PanelKind, type PanelMaps, type PanelTextureSet } from '../level-materials/panel-textures';
 import { runPool, type PoolWorker } from './panel-pool';
 import { emittersOn, flatFit, isStone, lineSeedTiles, polyBox, sectorMaterialsOn, surfaceKind, SURFACE_LOOKS, wallFit, wallU, type SurfaceKind, type SurfaceLook } from './sector-materials';
 import { createEmitterBounce, emitterReach, emitterSurfaces, type EmitBake, type EmitterBounce } from './sector-emitters';
 import { DEFAULT_PUSH_BAKE, pushBakeGains } from './emit-push';
-import { FLUORO_RGB, SIGN_RGB } from '../../../game/level/emitter-layout';
+import { FLUORO_RGB, SIGN_RGB } from '../level-materials/emitter-layout';
 import { EM_HASH, EM_RAND, EMITTER_FN, type EmitterKind } from './emitter-glow.wgsl';
 import type { GameContext } from './game-context';
 import { createSectorFx, CEIL_WHISPER, EMIT_PUSH, type SectorFxRuntime } from './game-sector-light';
@@ -177,7 +177,7 @@ function flushPanelJobs(): void {
   let cpu = 0;
   runPool(jobs, {
     size: Math.min(4, (navigator.hardwareConcurrency || 2) - 1),
-    spawn: () => new Worker(new URL('../../../game/level/panel-textures.worker.ts', import.meta.url), { type: 'module' }) as unknown as PoolWorker,
+    spawn: () => new Worker(new URL('../level-materials/panel-textures.worker.ts', import.meta.url), { type: 'module' }) as unknown as PoolWorker,
     message: job => ({ kind: job.kind, seed: PANEL_SEEDS[job.kind] }),
     onResult: (job, data) => {
       const m = data as Omit<PanelMaps, 'height'> & { ms: number };

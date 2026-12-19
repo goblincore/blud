@@ -13,6 +13,7 @@
 // LANDINGS: the bake also writes the 3D path of a few dozen of the burst's pieces (impact-shed.json, a
 // BloodSheetShed). buildBloodSheetLandings drops each through the same fall and says when and where it
 // meets the floor, so a host can leave a mark there. Camera-independent, a pure function of the event.
+import { BLOOD_TRAIL } from './blood-tuning';
 import type { Vec3 } from './types';
 import { basisFromAxis } from './vec';
 
@@ -133,10 +134,8 @@ export const BLOOD_SHEET_TUNING = {
   frontPush: 0.05,
   /** A heavy hit's second side card is turned this far about the spray axis, in radians. */
   secondTurn: 0.6,
-  /** The burst falls at this many m/s2 along world -Y. The blood sim's droplets use the same number
-   *  (BLOOD_TRAIL.gravity in src/game/gibs/tuning.ts); copied, not imported, so this module stays free of the
-   *  retired game. */
-  fallGravity: 5.0,
+  /** The sheets and their droplets fall together (m/s² along world -Y). */
+  fallGravity: BLOOD_TRAIL.gravity,
   /** Seconds after the hit before the fall starts, so the root is not seen sliding off the wound at once. */
   fallDelay: 0.06,
   /** With a floor: the last part of the event's LIFETIME over which a sheet still in the air fades (a safety

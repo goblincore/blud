@@ -17,7 +17,7 @@ import {
   SB_CELL_PX, SB_CELL_TYPES, SB_GLASS, SB_GLYPH_PX, SB_LEDS, SB_ROW_PX, SB_TEXT_MEAN, SCREEN_AMBER, SCREEN_AMBER_RATE,
   SCREEN_FLICKER, SCREEN_GREEN, SCREEN_RATES, SIGN_BACKLIT, SIGN_BUZZ, SIGN_RGB, VS_BASE, VS_BASE_UP, VS_CELL_PX, VS_FRAME_PX,
   VS_PLANET_CHANCE, VS_PLANET_COOL, VS_PLANET_WARM, VS_RIM, VS_STAR, type RGB3,
-} from '../../../game/level/emitter-layout';
+} from '../level-materials/emitter-layout';
 
 const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 /** A layout colour as a WGSL vec3 literal. */

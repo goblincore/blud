@@ -139,6 +139,21 @@ async function bootstrap(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) return;
 
+  // The capture script uses this reference strip only on the dev server.
+  if (import.meta.env.DEV) {
+    const strip = document.createElement('div');
+    strip.id = 'reference';
+    strip.style.cssText = 'position:fixed;bottom:8px;right:8px;z-index:9;display:flex;gap:4px;background:#15151ac0;padding:6px;border-radius:6px';
+    for (const tile of [3321, 3323, 3325]) {
+      const image = new Image();
+      image.src = `/assets/blood-tiles/${tile}.png`;
+      image.style.cssText = 'height:120px;image-rendering:pixelated';
+      image.alt = tile === 3321 ? 'Blood burning run reference' : '';
+      strip.append(image);
+    }
+    document.body.append(strip);
+  }
+
   const handle = await createLabRenderer(mount);
   const { scene, camera } = handle;
   // GPU pass timing (the corpse-cost discipline): timestamps per labelled pass,

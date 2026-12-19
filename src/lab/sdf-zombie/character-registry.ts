@@ -66,16 +66,9 @@ import tallowBlobSrc from './characters/tallow.blob?raw';
 import {
   ZOMBIE_PROFILE, SOLDIER_PROFILE, JUGGERNAUT_PROFILE, WARBULL_PROFILE, TWINHEAD_PROFILE, BUTCHER_PROFILE, FLAYER_PROFILE, DEADEYE_PROFILE, GOREHOUND_PROFILE, GUTCRAWLER_PROFILE, GIBBET_PROFILE, CHAIR_PROFILE, GAMER_PROFILE, motionProfileFor, type MotionProfile,
 } from './motion-profile';
+import { FACE_TEXTURES, type FaceSheet } from './face-textures';
 
-/** A face sheet's texture and its crop. `mean` is the level the shader
- *  divides out (`tex.rgb / faceCfg2.y`), so a wrong one shifts the whole
- *  head's brightness — it must be MEASURED off the file, never guessed. */
-export interface FaceSheet {
-  url: string;
-  /** TOP-LEFT pixel coords: [x, y, w, h, sheetW, sheetH]. */
-  rect: [number, number, number, number, number, number];
-  mean: number;
-}
+export { FACE_TEXTURES, type FaceSheet, type FaceTexName } from './face-textures';
 
 export interface CharacterEntry {
   name: string;
@@ -113,33 +106,6 @@ export interface CharacterEntry {
    *  profile get motionProfileFor(name) — the zombie default. */
   profile: MotionProfile;
 }
-
-// ---------------------------------------------------------------------------
-// Face texture sheets. Same three sources as the WebGL lab, same crop rects.
-//
-// - `zombie-flat` is ORIGINAL art and the shipping candidate: a luminance MASK
-//   on neutral mid-grey rather than a picture, so mid-grey divided by the mean
-//   comes out at 1.0 and only the features act.
-// - `smiley` is a DIAGNOSTIC — flat yellow, a red border on the projected
-//   rect, a blue mark top-left. No baked lighting, no alpha, no crop ambiguity,
-//   so a misregistration shows you exactly HOW it is wrong.
-// - `blood-zombie` is extracted Blood art. DEV PLACEHOLDER, never ships.
-//
-// `rect` is in TOP-LEFT pixel coordinates: [x, y, w, h, sheetW, sheetH].
-// `mean` is MEASURED off the file — it sets the level the multiplier divides
-// out, so a stale value shifts the whole head's brightness.
-// ---------------------------------------------------------------------------
-export type FaceTexName = 'zombie-flat' | 'smiley' | 'blood-zombie';
-
-export const FACE_TEXTURES: Record<FaceTexName, FaceSheet> = {
-  'zombie-flat': { url: '/assets/lab/zombie-face.png', rect: [0, 0, 64, 64, 64, 64], mean: 0.406 },
-  smiley: { url: '/assets/lab/smiley.png', rect: [0, 0, 64, 64, 64, 64], mean: 0.66 },
-  'blood-zombie': {
-    url: '/assets/blood-tiles/1200.png',
-    rect: [32, 0, 18, 16, 77, 116],
-    mean: 0.33,
-  },
-};
 
 /** The zombie's shared flat sheet — the fallback for any character whose
  *  .blob declares no `sheet` block, which is most of them. */

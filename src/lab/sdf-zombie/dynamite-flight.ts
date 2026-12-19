@@ -1,17 +1,9 @@
 // src/lab/sdf-zombie/dynamite-flight.ts
 //
-// Pure ballistic integrator for a thrown dynamite bundle (spec §3): gravity,
-// floor bounce and wall bounce with Blood's elastic feel, fuse countdown
-// (impact + timer rules per the game), and a spin state for the cheap mesh
-// prop. Mirrors the sim kThing mover (src/sim/thing.ts) and the sim projectile
-// fuse rules (src/sim/projectile.ts) WITHOUT importing them — the sim modules
-// own SimState, which the lab doesn't have. All game numbers arrive as data:
-// DYNAMITE_COOK + BALLISTIC_BOUNDS from src/game/gibs/tuning.ts; gravity /
-// elastic / rest-speed from the kThing mover's documented comments (cited
-// below, not imported); the light airdrag from tuning.ts's source-sim note
-// (actAirDrag a2=128 ≈ 0.2%/tic) — the source sim that produced the ~68 m
-// full-charge reach (which tuned the 6→28 m/s band) included that drag, so
-// reproducing the reach requires it.
+// Integrates a thrown dynamite bundle through gravity, drag, collisions, bounce, spin and fuse expiry.
+//
+// dynamite-tuning.ts supplies the launch settings and fallback bounds.
+// FLIGHT_TUNING below supplies the motion constants.
 //
 // stepFlight(state, dt) is a pure (state, dt) → state function; detonation is
 // NOT resolved here — the wiring polls detonated(state) and runs the gore
@@ -19,7 +11,7 @@
 // (the sim's own tic rate), so identical inputs yield identical trajectories.
 import type { Vec3 } from './types';
 import { landingFloor, type DebrisGround } from './debris-ground';
-import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from '../../game/gibs/tuning';
+import { BALLISTIC_BOUNDS, DYNAMITE_COOK } from './dynamite-tuning';
 
 /** Arena rectangle on the ground plane (injected; defaults to BALLISTIC_BOUNDS). */
 export interface FlightBounds {
@@ -85,30 +77,18 @@ export interface FlightState {
 }
 
 export const FLIGHT_TUNING = {
-  /** Gravity (m/s²) — src/sim/thing.ts THING_GRAVITY_DV comment: "matches the
-   *  Rapier world gravity from src/physics/world.ts: y=-25 → magnitude 25 m/s²". */
+  /** Downward acceleration in m/s². */
   gravityMps2: 25,
-  /** Floor/wall restitution — src/sim/thing.ts DEFAULT_ELASTIC = 24576 in 16.16
-   *  = 0.375: "Blood thingInfo elastic for TNT (0.375 in 16.16)". */
+  /** TNT floor and wall restitution, originally 24576 in 16.16 fixed point. */
   elastic: 0.375,
-  /** Below this |vy| on floor contact the bundle rests (keeps sliding
-   *  horizontally — src/sim/thing.ts REST_VY = metersPerSecToFp(0.5)). */
+  /** Below this vertical speed on floor contact the bundle can only slide. */
   restSpeedMps: 0.5,
-  /** Light airdrag (/s) — tuning.ts source-sim note: "actAirDrag a2=128
-   *  ≈ 0.2%/tic" → 128/65536 per tic × 120 tics/s = 0.234375/s. Exponential
-   *  decay applied per sub-step. Reproduces the source-simulated ~68 m
-   *  full-charge reach that tuned the velocity band. */
+  /** Exponential drag per second, from actAirDrag (128/65536 per tick at 120 Hz). */
   airdragPerSec: 0.234375,
-  /** Impact grace (s) before geometry contact counts — src/sim/projectile.ts
-   *  THROW.impactGraceTics = round(0.05 · 120). */
+  /** Ignore early or near-hand contact when testing impact detonation. */
   impactGraceSec: 0.05,
-  /** Impact safe distance (m) from spawn — src/sim/projectile.ts
-   *  IMPACT_SAFE_DIST_SQ_FP = (0.7 m)²: contact closer than this never
-   *  detonates (protects the spawn-in-hand contact). */
   impactSafeDistM: 0.7,
-  /** Integrator sub-step (s) — the sim's fixed 120 tic/s (src/sim/units.ts
-   *  TICS_PER_SEC = 120). Bounces and impact checks happen per sub-step,
-   *  exactly like the game's per-tic mover. */
+  /** Evaluate collisions and fuses at 120 Hz. */
   subStepSec: 1 / 120,
   /** Prop tumble rate (rad/s) while airborne. Blood's bundle does NOT tumble
    *  (ang set once at spawn, never updated — dynamite.ts header) — this is a

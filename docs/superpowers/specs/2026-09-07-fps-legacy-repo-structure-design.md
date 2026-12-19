@@ -1,8 +1,8 @@
 # FPS / legacy repo-structure design
 
 - **Date:** 2026-09-07
-- **Status:** approved (Stage 1 of 2). Stage 2 is the physical migration and is
-  **pending**, not executed.
+- **Superseded 2026-12-19.** The sprite port was removed. The proposed dual-game layout and launch commands below are historical. See the [current source map](../../architecture/repository-map.md).
+
 - **Scope:** correct navigation and launch commands without moving runtime files.
 
 ## Problem

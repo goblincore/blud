@@ -1,17 +1,7 @@
 # Stage 2 — fps/legacy/shared physical migration plan
 
 - **Date:** 2026-09-07
-- **Status:** **PENDING — NOT EXECUTED.** This is a handoff plan, not a change set.
-- **Owner:** prepared for the coordinator / a future Stage 2 executor.
-- **Prerequisite (hard gate):** In-flight deferred-rendering (M2) work reviewed and
-  integrated **and** Stage 1 is committed **and** the review corrections to this
-  docset are integrated. Task completion alone does **not** satisfy this gate.
-
-> This plan is **dependency-aware** and deliberately ordered to avoid breaking a
-> consumer at any single step. It moves **no runtime code**.
-> The base-source inventory below is **evidence**, not a substitute for Step 0:
-> the tree may have grown (or M2 may have added deferred files) since this was
-> written, so Step 0 re-scans the import/path surface at the execution HEAD.
+- **Superseded 2026-12-19.** The sprite port was removed. The proposed dual-game layout and launch commands below are historical. See the [current source map](../../architecture/repository-map.md).
 
 ---
 

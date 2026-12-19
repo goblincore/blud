@@ -29,8 +29,8 @@
 // The two centre guards below (JS 1e-9, WGSL 1.0e-6) are a deliberate
 // exception to that pairing, not a drift to fix — see FISHEYE_WGSL's doc.
 //
-// A SECOND radial warp lives at src/vfx/post-fx/barrel-pass.ts, for the
-// WebGL path (src/main.ts). That is not duplication to fold in here: it
+// A SECOND radial warp lives at webgl/barrel-pass.ts, for the
+// WebGL lab (lab-main.ts). That is not duplication to fold in here: it
 // belongs to a different renderer stack, and its map is strictly worse for
 // this job — it clamps out-of-range samples to black, which is exactly the
 // failure this module eliminates by construction (see the corner-pinning
