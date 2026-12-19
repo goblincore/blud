@@ -63,8 +63,11 @@ are the starting points for a change that spans systems. The following modules l
 
 [game-actor-contract.ts](../../src/lab/sdf-zombie/webgpu/game-actor-contract.ts)
 defines the public methods. [game-actor.ts](../../src/lab/sdf-zombie/webgpu/game-actor.ts)
-owns the live body, hit processing, severing and view uploads. Its `step()`
-coordinates these modules in `webgpu/`.
+wires the handlers and uploads poses. `game-actor-body.ts` holds the current
+rest body, posed geometry, rig and motion state. A cut can replace the rest
+body and rig, so read them from `live` again after a hit.
+
+Follow `step()` through these modules in `webgpu/`.
 
 1. `game-actor-corpse.ts` selects substeps. Collapsed bodies use a fixed clock,
    sleep checks and interpolation between simulated poses.
@@ -72,12 +75,30 @@ coordinates these modules in `webgpu/`.
    `game-actor-burn.ts` can override the resulting target and attack.
 3. `game-actor-movement.ts` steers before `stepMotion` and corrects the root
    and pose after it. Furniture geometry lives in `game-actor-navigation.ts`.
-4. `game-actor-rig.ts` solves joints and contacts, applies impulses and seats
+4. `game-actor-death.ts` chooses the fall and applies any launch or slump on
+   collapse. It also times delayed shots and head bursts for soft targets.
+5. `game-actor-rig.ts` solves joints and contacts, applies impulses and seats
    the weapon. `game-actor-flesh.ts` handles flesh motion and electrical arcs.
 
 Melting has its own clock. `beginMelt` and `stepMelt` call `game-actor-melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
+
+## Trace a hit
+
+Start in [game-actor-hits.ts](../../src/lab/sdf-zombie/webgpu/game-actor-hits.ts).
+The order of operations depends on how damage arrived.
+
+- `hit` and `hitSlug` test armor before stamping. `endHits` finishes a batch
+  by combining pellet reactions, checking cuts and refreshing the pose once.
+- `stampBlast` queues fresh wounds for motion. `blast` applies the resolver's
+  collapse credit once and refreshes the pose **before** checking cuts.
+- `game-actor-wounds.ts` owns armor, the wound ring, soldier injury history
+  and pending motion signals. A visual eviction leaves injury history intact.
+- `game-actor-reactions.ts` chooses the stagger, counts distinct trigger pulls
+  and applies knockback. `game-actor-death.ts` tracks the killing volley.
+- `game-actor-sever.ts` handles limb cuts, saw planes and head pops. It
+  rebinds the rig before notifying the caller about a detached piece.
 
 ## Find a subsystem
 

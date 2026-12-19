@@ -50,7 +50,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 33 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 27 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: actors and damage](#game-actors-and-damage) | 33 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 32 | Graphics settings, renderer wiring, lights, probes and culling. |
@@ -447,19 +447,25 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 
 Spawning, enemy updates, skeletons, head damage and burning.
 
+- `webgpu/game-actor-body.ts` — Keep the live rest body, posed geometry, rig and motion state aligned across actor subsystems.
 - `webgpu/game-actor-burn.ts` — Handle ignition, panic movement, blocked turns, recovery and fatal burn falls.
 - `webgpu/game-actor-contract.ts` — Public actor interface, spawn options, detached pieces and explosion inputs.
 - `webgpu/game-actor-corpse.ts` — Track fixed corpse steps, interpolated poses, sleep, wall contacts and collisions with other bodies.
+- `webgpu/game-actor-death.ts` — Plan soft-target deaths, killing volleys, authored falls, ragdoll launches and delayed head bursts.
 - `webgpu/game-actor-decision.ts` — Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
 - `webgpu/game-actor-flesh.ts` — Manage flesh jiggle impulses, their effect on the skull and body, and the brain surface for electrical arcs.
+- `webgpu/game-actor-hits.ts` — Resolve gunfire and explosions, including pellet batches, armor absorption, collapse credit and sever checks.
 - `webgpu/game-actor-melt.ts` — Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
 - `webgpu/game-actor-movement.ts` — Steer walkers and floaters, then correct the motion frame against floors, navigation and furniture.
 - `webgpu/game-actor-navigation.ts` — Ground-plane chase routing, sight checks and collision against furniture.
+- `webgpu/game-actor-reactions.ts` — Choose hit reactions, track successive trigger pulls and move the root for knockback.
 - `webgpu/game-actor-rig.ts` — Solve joint constraints, floor and body contact, then seat held weapons on the solved hands.
 - `webgpu/game-actor-setup.ts` — Prepare character textures, shared face data and wound settings before the first spawn.
+- `webgpu/game-actor-sever.ts` — Resolve limb and saw cuts, rebind the live rig, release equipment and burst swollen heads.
 - `webgpu/game-actor-step.ts` — Enemy decisions, crowd separation, body simulation and occluder updates.
 - `webgpu/game-actor-visibility.ts` — Select the bodies that need visual updates, including frozen frames.
-- `webgpu/game-actor.ts` — Create one enemy and coordinate its decisions, motion, damage and view updates.
+- `webgpu/game-actor-wounds.ts` — Manage wound stamps, persistent soldier injuries, armor, limb availability and motion signals.
+- `webgpu/game-actor.ts` — Coordinate an enemy’s simulation, damage handlers, pose uploads and public controls.
 - `webgpu/game-burning.ts` — IN-GAME BURNING (2026-09-18 flare test harness), lifted beside game-main.ts rather than into its closure (the decomposition's rule for new features).
 - `webgpu/game-crowd-queries.ts` — Crowd queries: the live body of a crowd type nearest the player, and the set of actors whose bone can show.
 - `webgpu/game-crowd-setup.ts` — Select the crowd path, configure early depth and initialize draw state before spawning actors.

@@ -1124,6 +1124,25 @@ describe('blast reaction — the body must not tear in half', () => {
   const chestOf = (a: ReturnType<typeof makeTestActor>): Vec3 =>
     [...a.posed().clusters.find(c => c.limb === 'torso')!.center] as Vec3;
 
+  it('charges the resolved blast credit once regardless of the number of craters', () => {
+    const source = makeTestActor();
+    const stamp = source.hit(chestOf(source), [0, 0, -1])!;
+    const control = makeTestActor();
+    const cratered = makeTestActor();
+    const effect = { meterCredit: 0.15, impulse: null, reaction: 'none' as const };
+    control.blast({ ...effect, wounds: [] });
+    cratered.blast({
+      ...effect,
+      wounds: Array.from({ length: 6 }, () => ({
+        ...stamp, type: 'blast' as const, radius: 0.01, shot: { weapon: 'explosion' as const },
+      })),
+    });
+    expect(cratered.wounds().length).toBeGreaterThan(0);
+    for (const actor of [control, cratered]) actor.step(1 / 60);
+    expect(control.debug().meter).toBeGreaterThan(0);
+    expect(cratered.debug().meter).toBeCloseTo(control.debug().meter, 8);
+  });
+
   it('keeps the chest-to-foot span intact through a point-blank blast', () => {
     const a = makeTestActor({ start: [0, 0, 0] });
     for (let f = 0; f < 30; f++) a.step(1 / 60);

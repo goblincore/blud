@@ -65,6 +65,26 @@ describe('cultist: soft target, two hits', () => {
     expect(CULTIST_PROFILE.flail!.yawOut).toBeGreaterThan(Math.PI / 2); // behind the shoulder
   });
 
+  it('counts each unnumbered pellet batch as one trigger pull', () => {
+    const c = cultist();
+    function fire() {
+      const hem = c.actor.posed().prims.find(p => p.bone === 'hem' && p.shell)!;
+      const [x, y] = mid(hem);
+      c.actor.beginHits();
+      for (const offset of [-0.02, 0, 0.02]) {
+        expect(c.actor.hit([x + offset, y, 1], [0, 0, -1])).not.toBeNull();
+      }
+      c.actor.endHits();
+    }
+    fire();
+    c.step(120);
+    expect(c.actor.motionFrame()!.collapsed).toBe(false);
+    fire();
+    c.step(120);
+    expect(c.actor.motionFrame()!.collapsed).toBe(true);
+    expect(c.released()).toBe(1);
+  });
+
   it('one volley staggers (pellets of one pull count once); the second kills and the gun stops', () => {
     const c = cultist();
     volley(c);
