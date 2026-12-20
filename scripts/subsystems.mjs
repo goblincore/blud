@@ -23,6 +23,66 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'webgpu/explosion',
+    query: 'explosion-modules',
+    entry: 'webgpu/explosion-vfx',
+    about: 'Procedural fire, smoke, embers and shockwaves for dynamite bursts.',
+    start: [
+      'Start at [createExplosionVfx](effect.ts) for the frame loop and [contract.ts](contract.ts) for the public API.',
+      'The [game](../game-dynamite-setup.ts) controls the preset. [scaleBurstVisual](../game-wound-vfx.ts) applies `?fxsize` once before spawn.',
+      'Six slots share four draws. Keep the [effects scene](../character-effects.ts) transform at identity because vertices are in world space. Pin the seed and time steps to reproduce a burst.',
+      'Run `npm run context -- explosion` for detonation, tuning and visual checks.',
+    ],
+    tests: { 'Burst integration': [test('webgpu/explosion-vfx')] },
+    topics: {
+      'explosion-spawn': {
+        modules: ['burst', 'pool', 'tuning'],
+        note: 'Reuse the first expired slot, then the oldest if all are live. Sample fire, smoke and embers in order. Flame licks use a separate random stream.',
+        tests: ['explosion-aoe', 'blast-fx', 'webgpu/game-state-dynamite', 'webgpu/dynamite-panel'].map(test),
+      },
+      'explosion-motion': {
+        modules: ['envelopes', 'billboards', 'embers', 'extents', 'tuning'],
+        note: 'Fire and smoke use separate height curves. Read the bounds of the emitted quads in extents when checking the plume silhouette.',
+        tests: ['blast-fx', 'webgpu/dynamite-panel'].map(test),
+      },
+      'explosion-render': {
+        modules: ['geometry', 'materials', 'warp', 'billboards'],
+        note: 'Geometry owns the mesh buffers. Limit curl strength relative to noise scale and check both open and clipped views for seams.',
+        tests: ['webgpu/curl-volume-node', 'webgpu/curl-volume', 'webgpu/soft-fade'].map(test),
+      },
+    },
+  },
+  {
+    path: 'webgpu/splash',
+    query: 'splash-modules',
+    entry: 'webgpu/impact-splash',
+    about: 'Impact blood bursts, procedural crowns, spray, mist and baked sheets.',
+    start: [
+      'Start at [createImpactSplashLayer](layer.ts) for event lifetimes, sprite modes and camera sync. See [contract.ts](contract.ts) for layer options.',
+      'The layer starts in procedural mode. The [game blood mix](../game-blood-mix.ts) enables baked sheets and consumes their landing schedules.',
+      'Run `npm run context -- impact-splash` for hit wiring and visual checks.',
+    ],
+    tests: { 'Splash integration': [test('webgpu/impact-splash')] },
+    topics: {
+      'splash-shape': {
+        modules: ['event', 'frame', 'layout', 'shape', 'sampling', 'droplets', 'tuning'],
+        note: 'Each event snapshots its profile. When the procedural crown is hidden, build only the spray droplets and skip the strand and membrane geometry.',
+        tests: ['webgpu/impact-splash-profiles', 'webgpu/blood-compare-main'].map(test),
+      },
+      'splash-sheets': {
+        modules: ['sheets', 'event'],
+        note: 'The seed selects a burst among variants that have not failed to load. Without shed metadata a burst can still draw but leaves no marks.',
+        tests: ['blood-sheet-cards', 'blood-sheet-atlas', 'blood-sheet-shade', 'blood-mix', 'blood-mix-hit',
+          'webgpu/game-blood-mix', 'webgpu/blood-compare-main'].map(test),
+      },
+      'splash-render': {
+        modules: ['meshes', 'shading', 'upload', 'droplets'],
+        note: 'Sort translucent membranes against the current camera during sync. The game attaches the group to the SDF late scene so bursts depth-test against the composited bodies.',
+        tests: ['impact-mist', 'webgpu/impact-mist.wgsl', 'webgpu/soft-fade', 'webgpu/blood-compare-main'].map(test),
+      },
+    },
+  },
+  {
     path: 'webgpu/post-processing',
     query: 'post-modules',
     entry: 'webgpu/post-aa',

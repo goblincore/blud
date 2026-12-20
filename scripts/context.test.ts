@@ -87,6 +87,56 @@ describe('feature and source discovery', () => {
     expect(json('--search', 'zzzzzzzz')).toEqual([]);
   });
 
+  it('points from visual effects to both game entrypoints', () => {
+    const result = json('visual effects');
+    expect(result.query).toBe('effects');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'webgpu/explosion-vfx.ts', 'webgpu/impact-splash.ts',
+    ]));
+  });
+
+  it.each([
+    'change how an explosion looks',
+    'change how explosion smoke fades',
+    'adjust the explosion shockwave ring',
+  ])('opens the game explosion guide and seam check for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('explosion');
+    expect(result.entry).toBe('webgpu/explosion-vfx.ts');
+    expect(result.guide).toBe('webgpu/explosion/README.md');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/explosion/envelopes.ts' }));
+    expect(result.tests).toContain(gpu + '/explosion-vfx.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('explosion-seam-check.mjs'));
+  });
+
+  it.each([
+    'change blood impact splash',
+    'change blood splash',
+    'adjust baked blood sheets',
+    'blood spray',
+  ])('opens the hit burst guide and sheet capture for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('impact-splash');
+    expect(result.entry).toBe('webgpu/impact-splash.ts');
+    expect(result.guide).toBe('webgpu/splash/README.md');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/splash/sheets.ts' }));
+    expect(result.tests).toContain(gpu + '/impact-splash.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('blood-sheet-capture.mjs'));
+  });
+
+  it('routes internal effects edits to integration and topic-specific tests', () => {
+    const warp = lookup('explosion/warp');
+    expect(warp.tests).toContain(gpu + '/explosion-vfx.test.ts');
+    expect(warp.tests).toContain(gpu + '/soft-fade.test.ts');
+    expect(warp.tests).not.toContain(gpu + '/game-state-dynamite.test.ts');
+    expect(lookup('explosion/pool').tests).toContain(ROOT + '/explosion-aoe.test.ts');
+    const sheets = lookup('splash/sheets');
+    expect(sheets.tests).toContain(gpu + '/impact-splash.test.ts');
+    expect(sheets.tests).toContain(ROOT + '/blood-sheet-cards.test.ts');
+    expect(sheets.tests).not.toContain(gpu + '/impact-mist.wgsl.test.ts');
+    expect(lookup('splash/upload').tests).toContain(gpu + '/impact-mist.wgsl.test.ts');
+  });
+
   it.each([
     'change post processing anti aliasing',
     'adjust VHS smear',

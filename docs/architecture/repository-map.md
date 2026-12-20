@@ -14,6 +14,7 @@ Start from a description, feature name, subsystem topic or source path.
 npm run context -- "change how a chainsaw bite bleeds"
 npm run context -- chainsaw
 npm run context -- actor-damage
+npm run context -- effects
 npm run context -- webgpu/sdf-layer/render.ts
 ```
 
@@ -224,6 +225,51 @@ for test groups. For the headless GPU check follow the setup in
 [scripts/chainsaw-gate.mjs](../../scripts/chainsaw-gate.mjs) and set
 `OUT=.lab-tmp/chainsaw` to keep captures out of the historical reference folder.
 
+## Trace an explosion
+
+Start with `npm run context -- effects` if a translucent effect disappears
+behind a body. The forward renderer draws explosions in
+[characterEffects.scene](../../src/lab/sdf-zombie/webgpu/character-effects.ts)
+and impact splashes in `sdfLayer.lateScene`. Both preserve scene depth after
+the SDF composite. The explosion mesh uses world-space coordinates, so keep
+its parent transform at identity.
+
+Run `npm run context -- "change how an explosion looks"` for the game path and
+[explosion modules](../../src/lab/sdf-zombie/webgpu/explosion/README.md).
+`game-dynamite-step.ts` resolves damage in `explosion-aoe.ts`, then scales
+the visual burst once with `scaleBurstVisual`. Leave `fireScale` at 1 when
+using `?fxsize` to avoid applying the size twice.
+
+- `explosion-spawn` covers ground and air placement, slot reuse and seeded particles.
+- `explosion-motion` covers plume height, ignition, smoke fade and ember physics.
+- `explosion-render` covers mesh uploads, materials and curl warp.
+
+Run the capture and seam checks in the guide in order. The clipped check
+excludes the occluder. For the in-game shot, start Vite and Chrome on free
+ports with the lab wrapper, for example
+
+```sh
+LAB_VITE_PORT=5247 LAB_CDP_PORT=9247 LAB_TMP="$PWD/.lab-tmp/effects-servers" \
+  bash scripts/native-spike/servers.sh node scripts/sdf-explosion-fx-shot.mjs 5247 9247 .lab-tmp/effects/game
+```
+
+## Trace an impact splash
+
+Run `npm run context -- "change blood impact splash"` for the
+[splash modules](../../src/lab/sdf-zombie/webgpu/splash/README.md).
+`game-wound-vfx.ts` attaches the group to the SDF late scene when available.
+`game-blood-mix.ts` switches the layer from procedural cards to baked sheets.
+`game-blood-step.ts` advances burst ages and pending marks before
+`game-camera-step.ts` syncs the geometry to the camera.
+
+- `splash-shape` covers event profiles, crown geometry and spray droplets.
+- `splash-sheets` covers loading, variant selection and landing times. Missing
+  shed data can leave a visible burst without marks. Follow `blood` for stains.
+- `splash-render` covers shading, mist and camera-sorted membranes.
+
+Use the capture in `npm run context -- impact-splash` to compare the current,
+procedural and baked modes. For blended fluid, follow `goo`.
+
 ## Trace screen-space blood
 
 Run `npm run context -- "change how blood goo blends droplets"` to follow the
@@ -268,6 +314,8 @@ With all effects off, the scene draws straight to the canvas.
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |
+| [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |
 | [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
 | [Chainsaw](#trace-a-chainsaw-bite) | `webgpu/game-chainsaw.ts` | `webgpu/chainsaw/combat.ts`, `webgpu/chainsaw/bite.ts`, `webgpu/chainsaw/rig.ts` |
