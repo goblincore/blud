@@ -8,15 +8,51 @@ a large entrypoint. The first sentence of each module header supplies its entry.
 
 ## Find the code for a task
 
-Run `npm run context -- --list` for supported topics. For example,
-`npm run context -- actor-damage` starts at hit handling and lists the
-modules involved, exported functions with line numbers, direct dependencies
-and related tests. A single source path works too, even outside a guided
-directory. Try `npm run context -- webgpu/sdf-layer/render.ts`.
+Start from a description, feature name, subsystem topic or source path.
 
-For machine-readable output, use `npm run --silent context -- actor-damage --json`.
-The command reads local source without starting the game. It uses the same
-test selection as `npm run test:changed`, which also runs project-wide guards.
+```sh
+npm run context -- "change how a chainsaw bite bleeds"
+npm run context -- chainsaw
+npm run context -- actor-damage
+npm run context -- webgpu/sdf-layer/render.ts
+```
+
+A description with several words opens the top match. Check its title first.
+Search ranks shared words in topic names, feature keywords, paths, exported
+names and module summaries. It runs locally without starting the game.
+
+| To find | Run |
+| --- | --- |
+| Available topics | `npm run context -- --list` |
+| Alternative matches | `npm run context -- --search "blood landing on walls"` |
+| Explicitly exported declarations and re-exports | `npm run context -- --symbol createZombieActor` |
+| Direct importers | `npm run context -- webgpu/game-chainsaw.ts --callers` |
+| Direct dependencies | `npm run context -- chainsaw --deps` |
+| Related tests | `npm run context -- chainsaw --tests` |
+| Branch impact including uncommitted edits | `npm run context -- --changed` |
+| Machine-readable test selection against a different base | `npm run --silent context -- --changed --base HEAD --tests --json` |
+
+The first report limits long lists. Append `--json` with silent npm output for
+the full report. Focused lists include all matches. For a group, callers and
+dependencies only list paths outside the selection. The graph follows relative
+imports in the active tree, including types, re-exports and literal dynamic
+imports. It cannot trace runtime dispatch or computed paths.
+
+`--changed` compares the working tree with the merge base of HEAD and
+`origin/main` by default, including untracked files and both sides of moves.
+It lists all changed files and analyzes game modules in the active tree.
+Its test list includes the same source guards as `npm run test:changed`.
+Both commands combine sibling and subsystem rules with direct imports from
+non-GPU `.test.ts` files under the game tree and `scripts/`. Indirect test
+dependencies can still be missed. Manual GPU checks are suggestions only.
+Check each script's setup, use owned ports and run one GPU job at a time.
+
+Maintain cross-directory reading paths, keywords, constraints and checks in
+[features.ts](../../scripts/context/features.ts). The first step is the entry.
+Optional path prefixes associate support files with a feature in branch and
+file reports. Keep directory guides and their shared test routes in
+[subsystems.mjs](../../scripts/subsystems.mjs). The command derives symbols,
+line numbers, importers and test imports from live source on each run.
 
 ## Follow a frame
 
