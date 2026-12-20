@@ -7,6 +7,8 @@ Read [stepMotion](step.ts) for execution order. [game-actor.ts](../webgpu/game-a
 Stages share the inputs in [contract.ts](contract.ts). They refine the current targets and kicks in place.
 The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned targets.
 
+`npm run context -- motion` shows exported functions, direct dependencies and related tests.
+
 ## Ownership
 
 - [aim.ts](aim.ts) — Follow hands and feet with their tips, then aim the head and open the jaw.

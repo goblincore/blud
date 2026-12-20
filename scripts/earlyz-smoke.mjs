@@ -1,8 +1,8 @@
 // scripts/earlyz-smoke.mjs — early-Z stage 1 boot smoke (plan 2026-10-01 Task 11). NOT a perf gate.
 // Usage: scripts/earlyz-run.sh smoke [--on | --off]
 //
-// Two boots on one tab, the pack scene staged in each:
-//   off  ?frozen=1           the shipped boot, FIRST: flag false, nothing patched, no seed, no front
+// Two boots on one tab with crowddispatch=boxes, the pack scene staged in each.
+//   off  ?frozen=1           the control boot, FIRST: flag false, nothing patched, no seed, no front
 //                            batch, the pack visible (positive control), and the GPU baseline
 //                            (device not lost, uncaptured-error count) the flag-on boot is held to.
 //   on   ?frozen=1&earlyz=1  the plan checks (flag, patch + detection, patch hits, seed, the pack in
@@ -237,7 +237,9 @@ async function runPhase(p) {
   phase = p;
   logs[p] = [];
   console.log(`--- phase ${p} ---`);
-  const boot = await bootAndWarm(p === 'on' ? 'frozen=1&earlyz=1' : 'frozen=1');
+  // The default quad dispatch has no front faces. Both phases need box proxies
+  // to exercise the conservative depth patch and camera-inside fallback.
+  const boot = await bootAndWarm('frozen=1&crowddispatch=boxes' + (p === 'on' ? '&earlyz=1' : ''));
   console.log('boot', JSON.stringify(boot));
   const staged = await stagePack();
   const info = await readEarlyz();
@@ -250,6 +252,7 @@ async function runPhase(p) {
   const pack = info.batches[PACK_TYPE] ?? { front: -1, back: -1 };
   const packVisible = [`the pack is visible (${PACK_TYPE} visible >= ${staged.spawned})`,
     !crowd.error && visibleOf(crowd, PACK_TYPE) >= staged.spawned];
+  const boxes = ['box proxies selected', crowd.dispatch === 'boxes'];
   let checks;
   if (p === 'off') {
     gpuBaseline = gpu.uncapturedCount;
@@ -257,7 +260,7 @@ async function runPhase(p) {
     checks = [
       ['flag off', info.flag === false],
       ['earlyz not on', info.on === false],
-      packVisible,
+      boxes, packVisible,
       ['no front batch (every type front === 0)', fronts.length > 0 && fronts.every((f) => f === 0)],
       ['no seed built', info.seed.built === false && info.seed.on === false],
       ['patch never emitted', info.patchHits === 0],
@@ -276,7 +279,7 @@ async function runPhase(p) {
         Object.values(info.batches).every((b) => b.frontDisabled === null)],
       [`the pack drew as front batches (${PACK_TYPE} front === ${staged.spawned}, back === 0)`,
         pack.front === staged.spawned && pack.back === 0],
-      packVisible,
+      boxes, packVisible,
       ['no uncaptured GPU errors (earlyz listener)', info.gpuErrors.length === 0],
       ['GPU device not lost', gpu.lost === null],
       [`uncaptured GPU error count ${gpu.uncapturedCount} <= flag-off baseline ${bar}${gpuBaseline === null ? ' (off did not run)' : ''}`,

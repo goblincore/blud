@@ -1,21 +1,21 @@
-// src/lab/sdf-zombie/webgpu/game-actor-sever.ts
+// src/lab/sdf-zombie/webgpu/actors/sever.ts
 //
 // Resolve limb and saw cuts, rebind the live rig, release equipment and burst swollen heads.
 
-import type { BuildResult } from '../build-body';
-import { bindRig } from '../rig-bind';
-import { inflateHead } from '../head-pop';
-import { severLimb, severDistal, type SeverResult } from '../sever';
-import { planeSever, woundsAfterPlane } from '../plane-sever';
-import { cutAlong } from './saw-cut';
-import { posedDetachedChunk } from '../detached-pose';
-import { cutLimbs, cutChains, chainOrder, jointPoint, midJointCut, JOINT_TOUGHNESS, SOLDIER_TOUGHNESS } from '../connectivity';
-import type { LimbId, Vec3 } from '../types';
-import { isSoldierFamily } from '../motion-profile';
-import type { ActorOptions } from './game-actor-contract';
-import type { ActorBody } from './game-actor-body';
-import type { ActorWounds } from './game-actor-wounds';
-import type { ActorReactions } from './game-actor-reactions';
+import type { BuildResult } from '../../build-body';
+import { bindRig } from '../../rig-bind';
+import { inflateHead } from '../../head-pop';
+import { severLimb, severDistal, type SeverResult } from '../../sever';
+import { planeSever, woundsAfterPlane } from '../../plane-sever';
+import { cutAlong } from '../saw-cut';
+import { posedDetachedChunk } from '../../detached-pose';
+import { cutLimbs, cutChains, chainOrder, jointPoint, midJointCut, JOINT_TOUGHNESS, SOLDIER_TOUGHNESS } from '../../connectivity';
+import type { LimbId, Vec3 } from '../../types';
+import { isSoldierFamily } from '../../motion-profile';
+import type { ActorOptions } from './contract';
+import type { ActorBody } from './body';
+import type { ActorWounds } from './wounds';
+import type { ActorReactions } from './reactions';
 
 export function createActorSever(
   opts: ActorOptions, live: ActorBody, wounds: ActorWounds, reactions: ActorReactions,

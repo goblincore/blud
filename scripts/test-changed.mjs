@@ -11,10 +11,8 @@
 // It maps `x.ts` -> `x.test.ts` and `x-*.test.ts`, plus the suites in subsystems.mjs.
 // CI catches remaining indirect dependencies. Vitest's own `--changed`
 // import-graph walk fails on the `.blob` imports.
-import { subsystemTests } from './subsystems.mjs';
+import { testsForFiles } from './test-selection.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
 
 const base = process.argv[2] ?? 'origin/main';
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -28,28 +26,12 @@ const changed = new Set([
 /** Always run: they read the tree as a whole and take a few seconds. */
 const GUARDS = [
   'scripts/module-index.test.ts',
+  'scripts/context.test.ts',
   'scripts/game-context-coverage.test.ts',
   'scripts/seam-merge-guard.test.ts',
 ];
 
-const tests = new Set([...GUARDS, ...subsystemTests(changed)]);
-for (const f of changed) {
-  if (!/^(src|scripts)\//.test(f)) continue;
-  const m = /^(.*?)(\.test)?\.(ts|mjs)$/.exec(f);
-  if (!m) continue;
-  for (const ext of ['ts', 'mjs']) {
-    const t = `${m[1]}.test.${ext}`;
-    if (existsSync(t)) tests.add(t);
-  }
-  // Sibling suites named after the module: pack.ts -> pack-golden.test.ts.
-  const dir = dirname(f);
-  const stem = basename(m[1]);
-  if (existsSync(dir)) {
-    for (const n of readdirSync(dir)) {
-      if (n.startsWith(`${stem}-`) && /\.test\.(ts|mjs)$/.test(n)) tests.add(join(dir, n));
-    }
-  }
-}
+const tests = new Set([...GUARDS, ...testsForFiles(changed)]);
 
 console.log(`${changed.size} changed files -> ${tests.size} test files (base ${base})`);
 const r = spawnSync('npx', ['vitest', 'run', ...tests], { stdio: 'inherit' });

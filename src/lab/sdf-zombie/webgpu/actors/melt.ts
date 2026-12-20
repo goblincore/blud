@@ -1,20 +1,20 @@
-// src/lab/sdf-zombie/webgpu/game-actor-melt.ts
+// src/lab/sdf-zombie/webgpu/actors/melt.ts
 //
 // Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
 
-import type { BuildResult } from '../build-body';
+import type { BuildResult } from '../../build-body';
 import {
   meltFrameOf, meltInitBody, stepMelt as advanceMelt, MELT_TUNING,
   applyMelt, applyMeltOrgans, progressAt, remeltClusters, MELT_TUNING_BODY, type MeltBodyTuning,
   type MeltFrame, type MeltState,
-} from '../melt';
-import type { ActorOptions } from './game-actor-contract';
+} from '../../melt';
+import type { ActorOptions } from './contract';
 import {
   groupCentroid, meltGroupOf, limbOfGroup, meltBoneSpawnVel, mulberry32, partitionBones, releaseOrder,
   releaseThreshold, type BoneGroup,
-} from '../melt-bones';
-import type { Wound } from '../damage';
-import type { Primitive, Vec3 } from '../types';
+} from '../../melt-bones';
+import type { Wound } from '../../damage';
+import type { Primitive, Vec3 } from '../../types';
 
 /** Melt progress (0..1) up to which a melting body's motion still steps (step()). 0.45: the front has taken the
  *  shins and is into the thighs; from there the body is sinking, not standing. (0.3 at the 2 s melt: 0.6 s.) */

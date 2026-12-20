@@ -7,6 +7,8 @@ For a posed body, start at [createZombieGpuView](body-view.ts). Follow [body-pas
 For shared draws, start at [createCrowdMaterial](crowd-material.ts) or [createChunkGpuView](chunk-view.ts).
 Check [march-material.ts](march-material.ts) against the [WGSL](../march/) when changing named inputs.
 
+`npm run context -- zombie-gpu` shows exported functions, direct dependencies and related tests.
+
 ## Ownership
 
 - [body-contract.ts](body-contract.ts) — Define the actor GPU view and its bindings for the lab, the game and crowd rendering.

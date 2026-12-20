@@ -1,11 +1,47 @@
 // scripts/subsystems.mjs
 //
-// Shared by module-index.ts and test-changed.mjs. The same test paths serve
+// Shared by module-index.ts, context.ts and test-changed.mjs. The same test paths serve
 // as links in each local guide and Vitest inputs for edits inside the folder.
 export const ROOT = 'src/lab/sdf-zombie';
 const test = name => `${ROOT}/${name}.test.ts`;
 
+const actorTests = (...names) => names.map(name => test('webgpu/game-actor-' + name));
+
 export const subsystems = [
+  {
+    path: 'webgpu/actors',
+    entry: 'webgpu/game-actor',
+    about: 'Actor setup, simulation, movement, damage and death.',
+    start: [
+      'Start with [createZombieActor](../game-actor.ts) for wiring and [contract.ts](contract.ts) for public methods.',
+      '[game-tick.ts](../game-tick.ts) calls [visibility.ts](visibility.ts) and [step.ts](step.ts) for the crowd.',
+      'After a cut, read the current rig and rest body from the live state in [body.ts](body.ts).',
+    ],
+    tests: { 'Actor integration': [test('webgpu/game-actor')] },
+    topics: {
+      'actor-damage': {
+        modules: ['hits', 'wounds', 'reactions', 'sever', 'death'],
+        note: 'Follow hit or hitSlug through endHits. A blast applies collapse credit once and refreshes the pose before sever checks.',
+        tests: actorTests('first-wound', 'bounded-wounds', 'bullet-time-hit', 'torso-slug', 'saw-through',
+          'soldier', 'juggernaut', 'bride', 'cultist', 'warbull', 'contact'),
+      },
+      'actor-movement': {
+        modules: ['decision', 'movement', 'navigation', 'rig', 'flesh'],
+        note: 'Steer before stepMotion and correct the pose against the world afterwards.',
+        tests: actorTests('decision', 'collision', 'floor', 'sector-sight', 'elbow', 'warbull', 'cerebrax', 'gibbet', 'tallow', 'soldier'),
+      },
+      'actor-death': {
+        modules: ['death', 'corpse', 'burn', 'melt'],
+        note: 'Corpse physics uses fixed substeps. Melting has an independent clock.',
+        tests: actorTests('corpse-steps', 'contact', 'melt', 'soldier', 'cultist', 'tallow'),
+      },
+      'actor-tick': {
+        modules: ['setup', 'visibility', 'step'],
+        note: 'Visibility runs even on frozen frames. Replay gates asynchronous corpse baking.',
+        tests: [test('webgpu/game-tick'), test('webgpu/demo-replay-determinism'), ...actorTests('decision', 'corpse-steps')],
+      },
+    },
+  },
   {
     path: 'motion',
     about: 'Character motion from hit reactions to the final rig targets.',
@@ -19,6 +55,21 @@ export const subsystems = [
       'Gait and facing': [test('gait-pins'), test('facing-chain')],
       'Floor contact': [test('motion-floor')],
       'Game integration': [test('webgpu/game-actor')],
+    },
+  },
+  {
+    path: 'webgpu/sdf-layer',
+    about: 'Forward SDF render targets, depth passes, temporal history and composition.',
+    start: [
+      'Start at [render.ts](render.ts) for pass order and [resources.ts](resources.ts) for resource creation.',
+      '[layer.ts](layer.ts) connects settings to live state. [contract.ts](contract.ts) defines the public API.',
+      'March alpha carries clip depth. Keep the mesh and flesh field histories aligned when changing resolution or cadence.',
+    ],
+    tests: {
+      'Layer and warmup': [test('webgpu/sdf-layer'), 'scripts/march-private-seed-guard.test.ts'],
+      'Temporal history': [test('webgpu/field-render'), test('webgpu/temporal-start'), test('webgpu/temporal-accum'), test('webgpu/adaptive-checker')],
+      'Depth seed': [test('webgpu/earlyz/seed-pass'), test('webgpu/earlyz/seed-gate'), test('webgpu/earlyz/seed-depth.wgsl')],
+      'Output': [test('webgpu/upscale/upscale-stage'), test('webgpu/post-aa')],
     },
   },
   {
@@ -42,12 +93,22 @@ export const subsystems = [
   },
 ];
 
+// The entrypoint and shared files (e.g. actor body and contract) affect every topic.
+// New or removed modules default to broad coverage until explicitly assigned.
 export function subsystemTests(changed) {
   const tests = new Set();
-  for (const { path, tests: groups } of subsystems) {
-    const entry = `${ROOT}/${path}`;
-    if (changed.has(`${entry}.ts`) || [...changed].some(f => f.startsWith(`${entry}/`) && f.endsWith('.ts'))) {
+  for (const { path, entry = path, tests: groups, topics = {} } of subsystems) {
+    const prefix = `${ROOT}/${path}/`;
+    for (const file of changed) {
+      const isEntry = file === `${ROOT}/${entry}.ts`;
+      if (!isEntry && !(file.startsWith(prefix) && file.endsWith('.ts'))) continue;
       for (const suite of Object.values(groups).flat()) tests.add(suite);
+      const name = file.slice(prefix.length, -3);
+      const all = Object.values(topics);
+      const matched = isEntry ? [] : all.filter(topic => topic.modules.includes(name));
+      for (const topic of matched.length ? matched : all) {
+        for (const suite of topic.tests) tests.add(suite);
+      }
     }
   }
   return tests;

@@ -35,7 +35,9 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
 | [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
+| [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
@@ -52,7 +54,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 33 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 33 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: actors and damage](#game-actors-and-damage) | 14 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
@@ -67,7 +69,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 87 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 86 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -76,6 +78,30 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/actors/
+
+Actor setup, simulation, movement, damage and death.
+
+- `webgpu/actors/body.ts` — Keep the live rest body, posed geometry, rig and motion state aligned across actor subsystems.
+- `webgpu/actors/burn.ts` — Handle ignition, panic movement, blocked turns, recovery and fatal burn falls.
+- `webgpu/actors/contract.ts` — Public actor interface, spawn options, detached pieces and explosion inputs.
+- `webgpu/actors/corpse.ts` — Track fixed corpse steps, interpolated poses, sleep, wall contacts and collisions with other bodies.
+- `webgpu/actors/death.ts` — Plan soft-target deaths, killing volleys, authored falls, ragdoll launches and delayed head bursts.
+- `webgpu/actors/decision.ts` — Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
+- `webgpu/actors/flesh.ts` — Manage flesh jiggle impulses, their effect on the skull and body, and the brain surface for electrical arcs.
+- `webgpu/actors/hits.ts` — Resolve gunfire and explosions, including pellet batches, armor absorption, collapse credit and sever checks.
+- `webgpu/actors/melt.ts` — Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
+- `webgpu/actors/movement.ts` — Steer walkers and floaters, then correct the motion frame against floors, navigation and furniture.
+- `webgpu/actors/navigation.ts` — Ground-plane chase routing, sight checks and collision against furniture.
+- `webgpu/actors/reactions.ts` — Choose hit reactions, track successive trigger pulls and move the root for knockback.
+- `webgpu/actors/rig.ts` — Solve joint constraints, floor and body contact, then seat held weapons on the solved hands.
+- `webgpu/actors/setup.ts` — Prepare character textures, shared face data and wound settings before the first spawn.
+- `webgpu/actors/sever.ts` — Resolve limb and saw cuts, rebind the live rig, release equipment and burst swollen heads.
+- `webgpu/actors/step.ts` — Enemy decisions, crowd separation, body simulation and occluder updates.
+- `webgpu/actors/visibility.ts` — Select the bodies that need visual updates, including frozen frames.
+- `webgpu/actors/wounds.ts` — Manage wound stamps, persistent soldier injuries, armor, limb availability and motion signals.
+- `webgpu/game-actor.ts` — Coordinate an enemy’s simulation, damage handlers, pose uploads and public controls.
 
 ## motion/
 
@@ -97,6 +123,36 @@ Character motion from hit reactions to the final rig targets.
 - `motion/step.ts` — Run one deterministic motion step in order from hit reactions to the final rig frame.
 - `motion/stride.ts` — Choose gait, arm style and attack timing from movement and fire hold.
 - `motion/tuning.ts` — Define motion tuning, shared limits and deterministic rig substeps.
+
+## webgpu/sdf-layer/
+
+Forward SDF render targets, depth passes, temporal history and composition.
+
+- `webgpu/sdf-layer.ts` — Expose the forward SDF layer, its passes, camera layers and shader sources.
+- `webgpu/sdf-layer/checker.wgsl.ts` — Reconstruct checker samples and combine near and far depth ranges.
+- `webgpu/sdf-layer/composite.ts` — Composite flesh and late effects and weave mesh or frame fields back into the output.
+- `webgpu/sdf-layer/composite.wgsl.ts` — Composite SDF colour and depth over the polygonal scene, including held and interlaced samples.
+- `webgpu/sdf-layer/contract.ts` — Define SDF layer creation options, public controls and diagnostic outputs.
+- `webgpu/sdf-layer/depth-seed.ts` — Create the optional early-Z seed lazily, check its gate and retire the mesh with the layer.
+- `webgpu/sdf-layer/depth-targets.ts` — Allocate cone, occluder, shell and depth targets and track body lists and temporal starts.
+- `webgpu/sdf-layer/field-targets.ts` — Allocate field history and build the mesh and full-frame interleave materials.
+- `webgpu/sdf-layer/frame-policy.ts` — Decide half-rate holds, rotate held camera transforms and sort bodies front to back.
+- `webgpu/sdf-layer/frame-state.ts` — Keep field cadence, held camera transforms, frame size and output destination.
+- `webgpu/sdf-layer/history.ts` — Allocate temporal and checker history and invalidate it on discontinuities.
+- `webgpu/sdf-layer/interleave.wgsl.ts` — Weave the current field with retained rows and their matching depths.
+- `webgpu/sdf-layer/layer.ts` — Wire the SDF passes and implement runtime settings, diagnostics and disposal.
+- `webgpu/sdf-layer/layers.ts` — Define camera layer masks, cone tiles and depth prepass sizing.
+- `webgpu/sdf-layer/march-targets.ts` — Allocate march attachments and construct optional detail and refine passes.
+- `webgpu/sdf-layer/march.ts` — Apply sample jitter, run body and chunk draws or compute, then save the temporal start.
+- `webgpu/sdf-layer/precompile.ts` — Warm object and fullscreen pipelines in their actual targets and restore renderer and camera state.
+- `webgpu/sdf-layer/prepasses.ts` — Draw cone, hull, shell and quarter-resolution depth before the march.
+- `webgpu/sdf-layer/render.ts` — Order a frame from camera and target preparation through opaque geometry, march, resolve and composite.
+- `webgpu/sdf-layer/resize.ts` — Resize the layer and history targets together, then invalidate accumulated frames.
+- `webgpu/sdf-layer/resolve.ts` — Resolve temporal history, detail, refinement and optional upscaling after a march.
+- `webgpu/sdf-layer/resources.ts` — Construct the per-layer GPU resources in allocation order and share them across passes.
+- `webgpu/sdf-layer/screen-passes.ts` — Bind the composite, temporal and checker fullscreen materials, camera and late effects scene.
+- `webgpu/sdf-layer/shader-nodes.ts` — Construct the shared WGSL nodes in declaration order, including the checker edge dependency.
+- `webgpu/sdf-layer/temporal.wgsl.ts` — Reproject and blend the previous frame into the current SDF sample.
 
 ## webgpu/zombie-gpu/
 
@@ -492,25 +548,6 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 
 Spawning, enemy updates, skeletons, head damage and burning.
 
-- `webgpu/game-actor-body.ts` — Keep the live rest body, posed geometry, rig and motion state aligned across actor subsystems.
-- `webgpu/game-actor-burn.ts` — Handle ignition, panic movement, blocked turns, recovery and fatal burn falls.
-- `webgpu/game-actor-contract.ts` — Public actor interface, spawn options, detached pieces and explosion inputs.
-- `webgpu/game-actor-corpse.ts` — Track fixed corpse steps, interpolated poses, sleep, wall contacts and collisions with other bodies.
-- `webgpu/game-actor-death.ts` — Plan soft-target deaths, killing volleys, authored falls, ragdoll launches and delayed head bursts.
-- `webgpu/game-actor-decision.ts` — Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
-- `webgpu/game-actor-flesh.ts` — Manage flesh jiggle impulses, their effect on the skull and body, and the brain surface for electrical arcs.
-- `webgpu/game-actor-hits.ts` — Resolve gunfire and explosions, including pellet batches, armor absorption, collapse credit and sever checks.
-- `webgpu/game-actor-melt.ts` — Seed and advance each melt, deform the body and release bones and droplets as the melt front passes.
-- `webgpu/game-actor-movement.ts` — Steer walkers and floaters, then correct the motion frame against floors, navigation and furniture.
-- `webgpu/game-actor-navigation.ts` — Ground-plane chase routing, sight checks and collision against furniture.
-- `webgpu/game-actor-reactions.ts` — Choose hit reactions, track successive trigger pulls and move the root for knockback.
-- `webgpu/game-actor-rig.ts` — Solve joint constraints, floor and body contact, then seat held weapons on the solved hands.
-- `webgpu/game-actor-setup.ts` — Prepare character textures, shared face data and wound settings before the first spawn.
-- `webgpu/game-actor-sever.ts` — Resolve limb and saw cuts, rebind the live rig, release equipment and burst swollen heads.
-- `webgpu/game-actor-step.ts` — Enemy decisions, crowd separation, body simulation and occluder updates.
-- `webgpu/game-actor-visibility.ts` — Select the bodies that need visual updates, including frozen frames.
-- `webgpu/game-actor-wounds.ts` — Manage wound stamps, persistent soldier injuries, armor, limb availability and motion signals.
-- `webgpu/game-actor.ts` — Coordinate an enemy’s simulation, damage handlers, pose uploads and public controls.
 - `webgpu/game-burning.ts` — IN-GAME BURNING (2026-09-18 flare test harness), lifted beside game-main.ts rather than into its closure (the decomposition's rule for new features).
 - `webgpu/game-crowd-queries.ts` — Crowd queries: the live body of a crowd type nearest the player, and the set of actors whose bone can show.
 - `webgpu/game-crowd-setup.ts` — Select the crowd path, configure early depth and initialize draw state before spawning actors.
@@ -942,7 +979,6 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/screen-lab-goblin.ts` — THE SCREEN LAB's goblin, pure half (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 6, plan Task 5; look round 1,…
 - `webgpu/screen-pass.ts` — THE SCREEN PASS, shared by the lab page (screen-lab-main.ts) and the game (plan 2026-10-16-emergence-in-the-flat.md Task 2): the march…
 - `webgpu/screen-set.ts` — THE EMERGENCE SET (moved out of screen-lab-main.ts, plan 2026-10-16-emergence-in-the-flat Task 3): the polygonal pieces the egg comes out among,…
-- `webgpu/sdf-layer.ts` — Renders the raymarched bodies into their own render target, at their own resolution, and composites the result back over the polygonal scene.
 - `webgpu/seed-upload.ts` — SEED ROW UPLOAD (meat pool and seed upload pass, 2026-10-29): a shutter motion seed (shutter-game-layer.ts, gib-shutter-layer.ts: an RGBA32F…
 - `webgpu/selective-march.ts` — Projects posed heads and wounds onto the original T16 lattice for selective crowd marching.
 - `webgpu/serial-compile.ts` — ONE compileAsync AT A TIME.

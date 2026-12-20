@@ -23,7 +23,9 @@ const SUMMARY_MAX = 150;
 /** First match wins. Patterns test the path relative to ROOT, without `.ts`. */
 export const AREAS: ReadonlyArray<{ name: string; about: string; match: RegExp }> = [
   // Group each public entrypoint with its implementation directory.
-  ...subsystems.map(({ path, about }) => ({ name: `${path}/`, about, match: new RegExp(`^${path}($|/)`) })),
+  ...subsystems.map(({ path, entry = path, about }) => ({
+    name: `${path}/`, about, match: new RegExp(`^(${entry}$|${path}/)`),
+  })),
   // Subdirectories are already areas.
   { name: 'level-materials/', about: 'Procedural level textures, worker generation and emitter layouts.', match: /^level-materials\// },
   { name: 'webgl/', about: 'WebGL character lab and benchmark renderer, including lab post-processing.', match: /^webgl\// },
@@ -199,9 +201,9 @@ export function render(entries: ModuleEntry[], pages: Array<{ page: string; modu
 
 /** Small, directory-local lookup tables from the same headers as the global index. */
 export function localGuides(entries: ModuleEntry[]) {
-  return subsystems.map(({ path, start, tests }) => {
+  return subsystems.map(({ path, entry: api = path, start, tests, topics = {} }) => {
     const dir = join(ROOT, path);
-    const entry = `${basename(path)}.ts`;
+    const entry = `${basename(api)}.ts`;
     const link = (file: string) => `[${basename(file)}](${relative(dir, file).split('\\').join('/')})`;
     const modules = entries.filter(e => e.path.startsWith(`${path}/`));
     const lines = [
@@ -212,14 +214,22 @@ export function localGuides(entries: ModuleEntry[]) {
       `Public imports go through [${entry}](../${entry}). Internal modules import each other directly.`,
       ...start,
       '',
+      '`npm run context -- ' + basename(path) + '` shows exported functions, direct dependencies and related tests.',
+      '',
+      ...Object.entries(topics).map(([topic, { modules, note }]) =>
+        '- `npm run context -- ' + topic + '` — ' + modules.map(name => link(join(dir, name + '.ts'))).join(', ') + '. ' + note),
+      ...(Object.keys(topics).length ? [''] : []),
       '## Ownership',
       '',
       ...modules.map(e => `- ${link(join(ROOT, e.path))} — ${e.summary}`),
       '',
       '## Tests',
       '',
-      '`npm run test:changed` includes these suites for changes to the entrypoint or its modules.',
+      Object.keys(topics).length
+        ? '`npm run test:changed` runs shared checks and matching topics. Entrypoint and unlisted modules run all groups.'
+        : '`npm run test:changed` includes these suites for changes to the entrypoint or its modules.',
       '',
+      ...Object.entries(topics).map(([name, topic]) => `- ${name} — ${topic.tests.map(link).join(', ')}`),
       ...Object.entries(tests).map(([name, files]) => `- ${name} — ${files.map(link).join(', ')}`),
       '',
     ];

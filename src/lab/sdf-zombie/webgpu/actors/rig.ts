@@ -1,26 +1,26 @@
-// src/lab/sdf-zombie/webgpu/game-actor-rig.ts
+// src/lab/sdf-zombie/webgpu/actors/rig.ts
 //
 // Solve joint constraints, floor and body contact, then seat held weapons on the solved hands.
 
-import { impulseAt, pinTips, type BoundRig } from '../rig-bind';
-import { constrainRigBends, stepRig, type RigPoint } from '../rig';
-import { joystickSwell } from '../joystick';
+import { impulseAt, pinTips, type BoundRig } from '../../rig-bind';
+import { constrainRigBends, stepRig, type RigPoint } from '../../rig';
+import { joystickSwell } from '../../joystick';
 import {
   ANKLE_LIMITS, BODY_COLLIDE, carryFeet, floorGrip, FOOT_CARRY, FOOT_PLANT, HIP_LIMITS, SPINE_CONES, plantFeet,
   relaxAnkles, relaxBodyCollisions, relaxBraces, relaxHipCones, relaxRopeConstraints, relaxSpineCones,
   releaseFeet,
-} from '../collapse';
-import { BLOW_AIR_DAMPING, BLOW_AIR_SEC } from '../blow-away';
-import type { Vec3 } from '../types';
+} from '../../collapse';
+import { BLOW_AIR_DAMPING, BLOW_AIR_SEC } from '../../blow-away';
+import type { Vec3 } from '../../types';
 import {
   applyFloorContact, corpseLift, FALL_DROP_M, STANDING_RIG, releasedRestScale, type MotionJoints,
   type MotionState, type MotionFrame,
-} from '../motion';
-import { isSoldierFamily, wantsTorsoGuards } from '../motion-profile';
-import { GUN_GRIP, gunPoint } from '../carry';
-import type { ActorOptions } from './game-actor-contract';
-import type { createCorpsePhysics } from './game-actor-corpse';
-import type { createActorFlesh } from './game-actor-flesh';
+} from '../../motion';
+import { isSoldierFamily, wantsTorsoGuards } from '../../motion-profile';
+import { GUN_GRIP, gunPoint } from '../../carry';
+import type { ActorOptions } from './contract';
+import type { createCorpsePhysics } from './corpse';
+import type { createActorFlesh } from './flesh';
 
 /** A slump's feet hold a straight leg (a forward pitch pulling them taut is the rump up in the air); they let go
  *  only when the knee is folded out of range or would go under the floor (rig.ts). */

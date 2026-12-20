@@ -66,7 +66,8 @@ describe('march chains are seeded with the shared private-declaring node', () =>
   it('nobody builds a second copy of the declaring node', () => {
     // A second wgslFn(MARCH_NORMAL_OUT) would redeclare the privates in any
     // material that meets both chains.
-    const modules = readdirSync(W + '/zombie-gpu').filter(f => f.endsWith('.ts')).map(f => 'zombie-gpu/' + f);
+    const modules = ['zombie-gpu', 'sdf-layer'].flatMap(dir =>
+      readdirSync(`${W}/${dir}`).filter(f => f.endsWith('.ts')).map(f => `${dir}/${f}`));
     for (const f of ['zombie-gpu.ts', ...modules, 'deferred-sdf.ts', 'sdf-layer.ts']) {
       expect(read(f)).not.toMatch(/wgslFn\(MARCH_NORMAL_OUT/);
     }

@@ -1,15 +1,15 @@
-// src/lab/sdf-zombie/webgpu/game-actor-burn.ts
+// src/lab/sdf-zombie/webgpu/actors/burn.ts
 //
 // Handle ignition, panic movement, blocked turns, recovery and fatal burn falls.
 
-import type { Vec3 } from '../types';
-import type { MotionState } from '../motion';
-import { headingDir } from '../wander';
-import type { BrainPlayer } from '../brain';
-import { resolveBurnTier } from '../motion-profile';
-import { createBurnPanic, stepBurnPanic, type BurnPanicState } from '../burn-behaviour';
-import type { ActorOptions } from './game-actor-contract';
-import type { MindOutput } from './enemy-mind';
+import type { Vec3 } from '../../types';
+import type { MotionState } from '../../motion';
+import { headingDir } from '../../wander';
+import type { BrainPlayer } from '../../brain';
+import { resolveBurnTier } from '../../motion-profile';
+import { createBurnPanic, stepBurnPanic, type BurnPanicState } from '../../burn-behaviour';
+import type { ActorOptions } from './contract';
+import type { MindOutput } from '../enemy-mind';
 
 /** A panicking burner moving slower than this (m/s) for this long (s) is blocked: it turns. */
 const BURN_STUCK_MPS = 0.25;

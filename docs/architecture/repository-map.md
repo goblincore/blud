@@ -6,6 +6,18 @@ All game paths below are relative to `src/lab/sdf-zombie/`. Search the
 [generated index](module-index.md) by behavior or filename before opening
 a large entrypoint. The first sentence of each module header supplies its entry.
 
+## Find the code for a task
+
+Run `npm run context -- --list` for supported topics. For example,
+`npm run context -- actor-damage` starts at hit handling and lists the
+modules involved, exported functions with line numbers, direct dependencies
+and related tests. A single source path works too, even outside a guided
+directory. Try `npm run context -- webgpu/sdf-layer/render.ts`.
+
+For machine-readable output, use `npm run --silent context -- actor-damage --json`.
+The command reads local source without starting the game. It uses the same
+test selection as `npm run test:changed`, which also runs project-wide guards.
+
 ## Follow a frame
 
 1. `index.html` sends the root URL to `sdf-game.html`, defaulting to Night Train.
@@ -21,6 +33,9 @@ a large entrypoint. The first sentence of each module header supplies its entry.
    renderer choice. The default forward path (`legacy` in switches) prepares
    lights in `game-render-forward-lights.ts`, then `game-render-forward.ts`
    submits the crowd and chunks to `sdf-layer.ts`. This is the active renderer.
+   See [render.ts](../../src/lab/sdf-zombie/webgpu/sdf-layer/render.ts) for pass
+   order and the [layer guide](../../src/lab/sdf-zombie/webgpu/sdf-layer/README.md)
+   for targets, shaders and related tests.
    The [character GPU guide](../../src/lab/sdf-zombie/webgpu/zombie-gpu/README.md)
    maps body uploads, crowd draws, detached chunks and material bindings.
    `webgpu/march/` holds the WGSL.
@@ -42,7 +57,7 @@ The marks on `window.__bootMarks` correspond to the stages in `main()`.
   weapon setup use `lightingRoomIdAt` in `game-level-rooms.ts` for the nearest
   room in a tunnel. Gameplay uses `roomIdAt`, which can return `-1` there.
 - `game-crowd-setup.ts` and `game-skeleton-setup.ts` prepare shared draw state.
-  `game-actor-setup.ts` prepares character defaults before enemies spawn.
+  `actors/setup.ts` prepares character defaults before enemies spawn.
 - `game-player-setup.ts` queues input. `game-weapon-setup.ts` loads the hands
   and weapons before render warmup starts.
 
@@ -53,8 +68,8 @@ The [schedule](../../src/lab/sdf-zombie/webgpu/game-tick.ts) and its
 are the starting points for a change that spans systems. The following modules live in `webgpu/`.
 
 - `game-player-movement.ts` moves the player before doors and enemies step.
-  `game-actor-visibility.ts` selects bodies even on frozen frames.
-  `game-actor-step.ts` coordinates the crowd. Follow [one enemy](#trace-one-enemy)
+  `actors/visibility.ts` selects bodies even on frozen frames.
+  `actors/step.ts` coordinates the crowd. Follow [one enemy](#trace-one-enemy)
   for decisions, movement and damage.
 - `game-weapon-step.ts` handles aim and weapon clocks. `game-shotgun-pose.ts`
   animates the reload and recoil. Player rounds use `game-pellet-hits.ts`,
@@ -66,46 +81,46 @@ are the starting points for a change that spans systems. The following modules l
 
 ## Trace one enemy
 
-[game-actor-contract.ts](../../src/lab/sdf-zombie/webgpu/game-actor-contract.ts)
+[actors/contract.ts](../../src/lab/sdf-zombie/webgpu/actors/contract.ts)
 defines the public methods. [game-actor.ts](../../src/lab/sdf-zombie/webgpu/game-actor.ts)
-wires the handlers and uploads poses. `game-actor-body.ts` holds the current
+wires the handlers and uploads poses. `actors/body.ts` holds the current
 rest body, posed geometry, rig and motion state. A cut can replace the rest
 body and rig, so read them from `live` again after a hit.
 
 Follow `step()` through these modules in `webgpu/`.
 
-1. `game-actor-corpse.ts` selects substeps. Collapsed bodies use a fixed clock,
+1. `actors/corpse.ts` selects substeps. Collapsed bodies use a fixed clock,
    sleep checks and interpolation between simulated poses.
-2. `game-actor-decision.ts` runs the mind, consumes alerts and applies orders.
-   `game-actor-burn.ts` can override the resulting target and attack.
-3. `game-actor-movement.ts` steers before `stepMotion` and corrects the root
-   and pose after it. Furniture geometry lives in `game-actor-navigation.ts`.
+2. `actors/decision.ts` runs the mind, consumes alerts and applies orders.
+   `actors/burn.ts` can override the resulting target and attack.
+3. `actors/movement.ts` steers before `stepMotion` and corrects the root
+   and pose after it. Furniture geometry lives in `actors/navigation.ts`.
    [motion/step.ts](../../src/lab/sdf-zombie/motion/step.ts) orders the motion
    stages. Use the [motion guide](../../src/lab/sdf-zombie/motion/README.md)
    to find the stage and tests for a specific pose change.
-4. `game-actor-death.ts` chooses the fall and applies any launch or slump on
+4. `actors/death.ts` chooses the fall and applies any launch or slump on
    collapse. It also times delayed shots and head bursts for soft targets.
-5. `game-actor-rig.ts` solves joints and contacts, applies impulses and seats
-   the weapon. `game-actor-flesh.ts` handles flesh motion and electrical arcs.
+5. `actors/rig.ts` solves joints and contacts, applies impulses and seats
+   the weapon. `actors/flesh.ts` handles flesh motion and electrical arcs.
 
-Melting has its own clock. `beginMelt` and `stepMelt` call `game-actor-melt.ts`
+Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
 ## Trace a hit
 
-Start in [game-actor-hits.ts](../../src/lab/sdf-zombie/webgpu/game-actor-hits.ts).
+Start in [actors/hits.ts](../../src/lab/sdf-zombie/webgpu/actors/hits.ts).
 The order of operations depends on how damage arrived.
 
 - `hit` and `hitSlug` test armor before stamping. `endHits` finishes a batch
   by combining pellet reactions, checking cuts and refreshing the pose once.
 - `stampBlast` queues fresh wounds for motion. `blast` applies the resolver's
   collapse credit once and refreshes the pose **before** checking cuts.
-- `game-actor-wounds.ts` owns armor, the wound ring, soldier injury history
+- `actors/wounds.ts` owns armor, the wound ring, soldier injury history
   and pending motion signals. A visual eviction leaves injury history intact.
-- `game-actor-reactions.ts` chooses the stagger, counts distinct trigger pulls
-  and applies knockback. `game-actor-death.ts` tracks the killing volley.
-- `game-actor-sever.ts` handles limb cuts, saw planes and head pops. It
+- `actors/reactions.ts` chooses the stagger, counts distinct trigger pulls
+  and applies knockback. `actors/death.ts` tracks the killing volley.
+- `actors/sever.ts` handles limb cuts, saw planes and head pops. It
   rebinds the rig before notifying the caller about a detached piece.
 
 ## Find a subsystem

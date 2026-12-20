@@ -22,8 +22,8 @@ import { ADRENALINE, adrenalineDrive, adrenalineScalesAt, combineScales, stepAdr
 import { billboardGib } from './gib-sprites';
 import { advance as advanceSimClock } from './sim-clock';
 import { stepPlayerMovement } from './game-player-movement';
-import { updateActorVisibility } from './game-actor-visibility';
-import { stepActors } from './game-actor-step';
+import { updateActorVisibility } from './actors/visibility';
+import { stepActors } from './actors/step';
 import { stepWeapons } from './game-weapon-step';
 import { stepShotgunPose } from './game-shotgun-pose';
 import { stepPelletHits } from './game-pellet-hits';

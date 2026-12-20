@@ -98,7 +98,7 @@ import { setupHulls, configureDepthPasses } from './game-render-hulls';
 import { prepareSkeleton, finishSkeleton } from './game-skeleton-setup';
 import { setupTemporalRendering } from './game-render-temporal';
 import { setupUpscale } from './game-render-upscale';
-import { setupActorDefaults } from './game-actor-setup';
+import { setupActorDefaults } from './actors/setup';
 import { setupRoomProbes } from './game-probe-room-setup';
 import { setupChunkLighting } from './game-chunk-lighting-setup';
 import { setupPlayer } from './game-player-setup';

@@ -1,15 +1,15 @@
-// src/lab/sdf-zombie/webgpu/game-actor-visibility.ts
+// src/lab/sdf-zombie/webgpu/actors/visibility.ts
 //
 // Select the bodies that need visual updates, including frozen frames.
 
-import type { GameContext } from './game-context';
-import type { Vec3 } from '../types';
-import { bodyInSight } from './actor-sight';
-import type { ZombieActor } from './game-actor';
-import { eyeOf } from './game-player';
-import { captureViewPose } from './game-seams-capture-views';
-import { bodyMaySee, zoneCullTick } from './game-zone-cull';
-import { selectVisualActors } from './visual-actor-set';
+import type { GameContext } from '../game-context';
+import type { Vec3 } from '../../types';
+import { bodyInSight } from '../actor-sight';
+import type { ZombieActor } from './contract';
+import { eyeOf } from '../game-player';
+import { captureViewPose } from '../game-seams-capture-views';
+import { bodyMaySee, zoneCullTick } from '../game-zone-cull';
+import { selectVisualActors } from '../visual-actor-set';
 
 export function updateActorVisibility(ctx: GameContext): void {
   // Which actors need PER-ACTOR VISUAL upkeep this tick: the padded view

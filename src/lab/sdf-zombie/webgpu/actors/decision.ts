@@ -1,17 +1,17 @@
-// src/lab/sdf-zombie/webgpu/game-actor-decision.ts
+// src/lab/sdf-zombie/webgpu/actors/decision.ts
 //
 // Feed the enemy mind, consume alerts and apply encounter orders and cached routes before movement.
 
-import type { EncounterOrder } from './encounter-director';
-import type { Vec3 } from '../types';
-import type { MotionState } from '../motion';
-import { makeRng, type Rng } from '../wander';
-import { BRAIN_TUNING, type BrainPlayer } from '../brain';
-import { makeZombieMind, type EnemyMind, type MindOutput } from './enemy-mind';
-import type { MissingLimbs } from '../collapse';
-import type { ActorOptions } from './game-actor-contract';
-import { clearCombatMove } from './game-actor-navigation';
-import { type ActorMelt, MELT_MOTION_UNTIL } from './game-actor-melt';
+import type { EncounterOrder } from '../encounter-director';
+import type { Vec3 } from '../../types';
+import type { MotionState } from '../../motion';
+import { makeRng, type Rng } from '../../wander';
+import { BRAIN_TUNING, type BrainPlayer } from '../../brain';
+import { makeZombieMind, type EnemyMind, type MindOutput } from '../enemy-mind';
+import type { MissingLimbs } from '../../collapse';
+import type { ActorOptions } from './contract';
+import { clearCombatMove } from './navigation';
+import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
   opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture'>,
