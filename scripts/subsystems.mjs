@@ -23,6 +23,41 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'webgpu/post-processing',
+    query: 'post-modules',
+    entry: 'webgpu/post-aa',
+    about: 'Scene capture, post-processing effects, temporal history and final output to the canvas.',
+    start: [
+      'Start at [createPostAa](pipeline.ts) for frame order and [contract.ts](contract.ts) for the controls. The all-off path calls the scene directly.',
+      'The [game](../game-render-post.ts) selects the blud VHS preset. The factory starts with VHS off. Use `?vhs=off` for comparisons.',
+      'Run `npm run context -- post-processing` for game wiring and visual checks.',
+    ],
+    tests: { 'Pipeline integration': [test('webgpu/post-aa')] },
+    topics: {
+      'post-capture': {
+        modules: ['targets', 'viewport', 'contact-shadows', 'glow'],
+        note: 'Keep the capture target stable across resizes. Shutter runs before glow and FXAA. Contact shadows read the original capture color and depth.',
+        tests: ['webgpu/shutter-game-layer', 'webgpu/post-glow', 'webgpu/post-sscs.wgsl', 'webgpu/lab-renderer'].map(test),
+      },
+      'post-temporal': {
+        modules: ['antialias', 'antialias.wgsl', 'vhs', 'tuning', 'targets'],
+        note: 'VHS reads the previous input and replaces smear while enabled. Changing FXAA invalidates tape history because the input color space changes.',
+        tests: ['webgpu/post-vhs', 'webgpu/post-vhs.wgsl', 'webgpu/vhs-panel', 'webgpu/shutter-game-layer'].map(test),
+      },
+      'post-fire': {
+        modules: ['tongues', 'fire-volume', 'targets', 'antialias.wgsl'],
+        note: 'Flame tongues and volumetric fire composite before shutter capture. Fire resolves at the march resolution and feeds heat to the blit.',
+        tests: ['webgpu/post-tongues', 'webgpu/fire-volume-pack', 'webgpu/fire-volume-tuning', 'webgpu/fire-volume.wgsl'].map(test),
+      },
+      'post-output': {
+        modules: ['output', 'blit.wgsl', 'distortion', 'viewport'],
+        note: 'The blit decodes display color before the canvas encodes it again. Rotation reprojection can reuse a completed frame once at the same size.',
+        tests: ['blast-refraction', 'webgpu/dynamite-panel', 'webgpu/fisheye', 'webgpu/post-contrast',
+          'webgpu/post-flash-grade.wgsl', 'webgpu/reprojection', 'webgpu/lab-renderer'].map(test),
+      },
+    },
+  },
+  {
     path: 'webgpu/goo',
     query: 'goo-modules',
     entry: 'webgpu/goo-layer',

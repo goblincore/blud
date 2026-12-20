@@ -35,6 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/post-processing/](#webgpupost-processing) | 17 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
@@ -71,7 +72,7 @@ Each line is the first sentence of the module's header comment.
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
-| [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
+| [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
@@ -82,6 +83,28 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/post-processing/
+
+Scene capture, post-processing effects, temporal history and final output to the canvas.
+
+- `webgpu/post-aa.ts` — Public API for the post-processing pipeline shared by the game and labs.
+- `webgpu/post-processing/antialias.ts` — Apply FXAA and manage the separate display-space smear history.
+- `webgpu/post-processing/antialias.wgsl.ts` — Detect edges with FXAA, blend display-space history and copy raw inputs without color conversion.
+- `webgpu/post-processing/blit.wgsl.ts` — Sample the final frame with lens warping, heat, refraction, sharp upscaling and display encoding.
+- `webgpu/post-processing/contact-shadows.ts` — Bind scene color, depth and the flesh mask for screen-space contact shadows before FXAA.
+- `webgpu/post-processing/contract.ts` — Describe the post-processing controls, output sinks and optional shutter capture stage.
+- `webgpu/post-processing/distortion.ts` — Project blast and burn refraction into four bounded uniform slots for the final blit.
+- `webgpu/post-processing/fire-volume.ts` — March fire capsules, resolve temporal fire history and supply the heat texture to the final blit.
+- `webgpu/post-processing/fullscreen.ts` — Draw post-processing passes with one owned fullscreen quad geometry and orthographic camera.
+- `webgpu/post-processing/glow.ts` — Extract and blur bright pixels at half resolution and add the glow in working space.
+- `webgpu/post-processing/output.ts` — Present a completed frame with lens correction, refraction, grading and optional rotation reprojection.
+- `webgpu/post-processing/pipeline.ts` — Route scene capture, shutter, lighting, temporal effects and presentation in frame order.
+- `webgpu/post-processing/targets.ts` — Allocate, resize and initialize the scene, effect and history targets at their required resolutions.
+- `webgpu/post-processing/tongues.ts` — Build the flame tongue mask from depth and blend it back into the captured scene.
+- `webgpu/post-processing/tuning.ts` — Define default anti-aliasing settings and the slider limits for smear and tape effects.
+- `webgpu/post-processing/vhs.ts` — Keep previous tape inputs separate from smear history and apply the active VHS preset.
+- `webgpu/post-processing/viewport.ts` — Fit the canvas to the viewport while keeping the content resolution capped.
 
 ## webgpu/goo/
 
@@ -959,7 +982,6 @@ Per-actor GPU records, crowd atlas, character views, wounds on screen.
 AA, glow, VHS, shutter blur, fisheye.
 
 - `webgpu/fisheye.ts` — THE LENS. A radial magnifying warp applied at the canvas blit: the middle of the screen samples a small patch of the rendered frame (magnified,…
-- `webgpu/post-aa.ts` — X1.25: PSX-friendly anti-aliasing for the SDF lab.
 - `webgpu/post-adrenaline-border.wgsl.ts` — THE LOW-HEALTH RED BORDER (owner 2026-10-27: "once you're below a certain health and the time scale is affecting you, there should be a red border…
 - `webgpu/post-adrenaline-edge.wgsl.ts` — THE ADRENALINE EDGE (owner 2026-10-27: "there needs to be a visual indicator of this state — maybe distortion around the border/edges of the…
 - `webgpu/post-contrast.wgsl.ts` — THE FINAL S-CURVE (owner 2026-09-27: "the overall scene lacks a little contrast - everything a bit medium grey"; softened after a replay: "still…

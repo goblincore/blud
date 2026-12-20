@@ -4,14 +4,21 @@
 // X1.25 post chain. Nothing here compiles a shader — the WGSL tests are the
 // same text guards goo-layer.test.ts applies (the wgslFn ^-anchored parse
 // contract, the reserved-word lint, and kernel tripwires), plus value pins
-// on the owner-approved defaults. The one BEHAVIOURAL test is the all-off
+// on the owner-approved defaults. One behavior check is the all-off
 // parity path: render() with every effect off must be an exact pass-through
 // — the same code path the pre-post-aa draw took — which a stub renderer
 // can prove (no redirect, no extra passes, the chain called exactly once).
 
-import { describe, it, expect } from 'vitest';
-// @ts-expect-error — node:fs available in vitest via happy-dom/node
-import { readFileSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
+import aaSrc from './post-processing/antialias?raw';
+import pipelineSrc from './post-processing/pipeline?raw';
+import distortionSrc from './post-processing/distortion?raw';
+import fireSrc from './post-processing/fire-volume?raw';
+import glowSrc from './post-processing/glow?raw';
+import outputSrc from './post-processing/output?raw';
+import targetSrc from './post-processing/targets?raw';
+import tongueSrc from './post-processing/tongues?raw';
+import vhsSrc from './post-processing/vhs?raw';
 import * as THREE from 'three/webgpu';
 import {
   POST_AA_DEFAULTS, POST_AA_SMEAR_MAX,
@@ -166,22 +173,18 @@ describe('post-aa defaults (owner brief)', () => {
 });
 
 describe('post-aa module wiring', () => {
-  // Cwd-relative (vitest runs from the repo root) — the same discipline the
-  // goo-layer source tripwires apply.
-  const src = readFileSync('src/lab/sdf-zombie/webgpu/post-aa.ts', 'utf8');
-
   it('history is a ping-pong pair, never sampled where written', () => {
-    expect(src).toContain('blendHistTex.value = histRead.texture');
-    expect(src).toContain('renderer.setRenderTarget(histWrite)');
+    expect(aaSrc).toContain('blendHistTex.value = histRead.texture');
+    expect(aaSrc).toContain("draw('post:smear', blendScene, histWrite)");
   });
 
   it('round 2b: the fire composite blends into the capture, no copy draw', () => {
     // out = scene * T + emission via dstFactor = srcAlpha (srcAlpha is T).
-    expect(src).toContain('fireCompositeMat.blending = THREE.CustomBlending;');
-    expect(src).toContain('fireCompositeMat.blendSrc = THREE.OneFactor;');
-    expect(src).toContain('fireCompositeMat.blendDst = THREE.SrcAlphaFactor;');
-    expect(src).toContain('fireCompositeMat.blendSrcAlpha = THREE.OneFactor;');
-    expect(src).toContain('fireCompositeMat.blendDstAlpha = THREE.ZeroFactor;');
+    expect(fireSrc).toContain('fireCompositeMat.blending = THREE.CustomBlending;');
+    expect(fireSrc).toContain('fireCompositeMat.blendSrc = THREE.OneFactor;');
+    expect(fireSrc).toContain('fireCompositeMat.blendDst = THREE.SrcAlphaFactor;');
+    expect(fireSrc).toContain('fireCompositeMat.blendSrcAlpha = THREE.OneFactor;');
+    expect(fireSrc).toContain('fireCompositeMat.blendDstAlpha = THREE.ZeroFactor;');
   });
 
   // THE FIRE WGSL ENTRY POINTS ALL RETURN vec4<f32> (emission.rgb, T), so a
@@ -193,14 +196,14 @@ describe('post-aa module wiring', () => {
   // composite twins were missed. Pass the node through unwrapped.
   it('the fire materials never re-wrap a vec4 wgslFn result', () => {
     for (const mat of ['fireMarchMat', 'fireResolveMat', 'fireCompositeMat']) {
-      expect(src).toContain(`${mat}.colorNode = ${mat.replace(/Mat$/, 'Out')} as never;`);
-      expect(src).not.toContain(`${mat}.colorNode = vec4(`);
+      expect(fireSrc).toContain(`${mat}.colorNode = ${mat.replace(/Mat$/, 'Out')} as never;`);
+      expect(fireSrc).not.toContain(`${mat}.colorNode = vec4(`);
     }
   });
 
   it('round 2b: the fire resolve + history run at the march resolution', () => {
-    expect(src).toContain('fireHistA.setSize(fireTarget.width, fireTarget.height);');
-    expect(src).toContain('fireHistB.setSize(fireTarget.width, fireTarget.height);');
+    expect(targetSrc).toContain('fireHistA.setSize(fireTarget.width, fireTarget.height);');
+    expect(targetSrc).toContain('fireHistB.setSize(fireTarget.width, fireTarget.height);');
   });
 
   it('a sink added AFTER the redirect is handed the current target', () => {
@@ -209,7 +212,7 @@ describe('post-aa module wiring', () => {
     // what hid the goo layer entirely on the game page: game-main awaits the
     // gun GLB between registering sdfLayer and registering gooLayer, so the
     // redirect had already happened by the time the goo arrived.
-    expect(src).toMatch(/addSink\(s\) \{[\s\S]*?if \(redirected\) s\.setOutputTarget\(sceneTarget\);[\s\S]*?\}/);
+    expect(pipelineSrc).toMatch(/addSink\(s\) \{[\s\S]*?if \(redirected\) s\.setOutputTarget\(sceneTarget\);[\s\S]*?\}/);
   });
 
   it('every declared WGSL parameter is supplied at the call site', () => {
@@ -228,7 +231,7 @@ describe('post-aa module wiring', () => {
         .map(s => s.split(':')[0]!.trim())
         .sort();
     };
-    const callSiteKeys = (constName: string): string[] => {
+    const callSiteKeys = (src: string, constName: string): string[] => {
       const re = new RegExp(String.raw`wgslFn\(${constName}\)\(\{([\s\S]*?)\}\)`);
       const m = src.match(re);
       expect(m).not.toBeNull();
@@ -236,22 +239,23 @@ describe('post-aa module wiring', () => {
         .map(x => x[1]!)
         .sort();
     };
-    const callSites: Array<[string, string]> = [
-      ['POST_AA_FXAA_WGSL', POST_AA_FXAA_WGSL],
-      ['POST_AA_BLEND_WGSL', POST_AA_BLEND_WGSL],
-      ['POST_AA_BLIT_WGSL', POST_AA_BLIT_WGSL],
-      ['POST_AA_COPY_WGSL', POST_AA_COPY_WGSL],
+    const callSites: Array<[string, string, string]> = [
+      ['POST_AA_FXAA_WGSL', POST_AA_FXAA_WGSL, aaSrc],
+      ['POST_AA_BLEND_WGSL', POST_AA_BLEND_WGSL, aaSrc],
+      ['POST_AA_BLIT_WGSL', POST_AA_BLIT_WGSL, outputSrc],
+      ['POST_AA_COPY_WGSL', POST_AA_COPY_WGSL, vhsSrc],
+      ['POST_AA_COPY_WGSL', POST_AA_COPY_WGSL, tongueSrc],
       // The VHS stage binds by name too, sampler included: three's wgslFn
       // resolves keys against the parsed header, so a missing `samp` would be
       // silently unbound (and generateInput would substitute float(0)).
-      ['POST_VHS_WGSL', POST_VHS_WGSL],
+      ['POST_VHS_WGSL', POST_VHS_WGSL, vhsSrc],
       // The glow pair: the blur declares a sampler the extract does not, so
       // each call site must match ITS header — the same silent-unbind trap.
-      ['POST_GLOW_EXTRACT_WGSL', POST_GLOW_EXTRACT_WGSL],
-      ['POST_GLOW_BLUR_WGSL', POST_GLOW_BLUR_WGSL],
+      ['POST_GLOW_EXTRACT_WGSL', POST_GLOW_EXTRACT_WGSL, glowSrc],
+      ['POST_GLOW_BLUR_WGSL', POST_GLOW_BLUR_WGSL, glowSrc],
     ];
-    for (const [constName, wgsl] of callSites) {
-      expect(callSiteKeys(constName)).toEqual(headerParams(wgsl));
+    for (const [constName, wgsl, source] of callSites) {
+      expect(callSiteKeys(source, constName)).toEqual(headerParams(wgsl));
     }
   });
 
@@ -261,13 +265,13 @@ describe('post-aa module wiring', () => {
     // needs the pair to be LinearFilter; and the motion gate must read a
     // dedicated INPUT pair — the smear history is the pass's own output
     // family and would latch the gate on.
-    expect(src).toMatch(/const vhsInA = new THREE\.RenderTarget\(1, 1, vhsPairOpts\);/);
-    expect(src).toMatch(/const vhsInB = new THREE\.RenderTarget\(1, 1, vhsPairOpts\);/);
-    expect(src).toMatch(/vhsPairOpts = \{[\s\S]*?minFilter: THREE\.LinearFilter[\s\S]*?\}/);
-    expect(src).toContain('samp: vhsCurTex');
-    expect(src).toContain('vhsCurTex.value = vhsWrite.texture');
-    expect(src).toContain('vhsPrevTex.value = vhsRead.texture');
-    expect(src).not.toMatch(/vhsPrevTex\.value = hist(Read|A|B)\.texture/);
+    expect(targetSrc).toMatch(/const vhsInA = new THREE\.RenderTarget\(1, 1, vhsPairOpts\);/);
+    expect(targetSrc).toMatch(/const vhsInB = new THREE\.RenderTarget\(1, 1, vhsPairOpts\);/);
+    expect(targetSrc).toMatch(/vhsPairOpts = \{[\s\S]*?minFilter: THREE\.LinearFilter[\s\S]*?\}/);
+    expect(vhsSrc).toContain('samp: vhsCurTex');
+    expect(vhsSrc).toContain('vhsCurTex.value = vhsWrite.texture');
+    expect(vhsSrc).toContain('vhsPrevTex.value = vhsRead.texture');
+    expect(vhsSrc).not.toMatch(/vhsPrevTex\.value = hist(Read|A|B)\.texture/);
   });
 });
 
@@ -909,11 +913,83 @@ describe('post-aa blast depth (?blastfx=depth)', () => {
   });
 
   it('a burn band never takes the sphere, whatever the step says (source pin)', () => {
-    const src = readFileSync('src/lab/sdf-zombie/webgpu/post-aa.ts', 'utf8');
-    expect(src).toContain("const shell = blastDepthOn && b.kind === 'blast'");
+    expect(distortionSrc).toContain("const shell = blastDepthOn && b.kind === 'blast'");
   });
 
   it('checks the depth where the warped lookup lands, through the same lens the colour takes', () => {
     expect(POST_AA_BLIT_WGSL).toContain('postAaBlastLanded(depthTex, fisheyeWarp(uvIn - off, lens), flipY, shellZ)');
+  });
+});
+
+describe('post-processing pass boundaries', () => {
+  it('runs shutter capture before glow, contact shadows and display encoding', () => {
+    const { renderer, calls } = stubRenderer();
+    const post = createPostAa(renderer);
+    const stage = new THREE.RenderTarget(8, 8);
+    post.setCaptureStage(capture => {
+      expect(capture).toBe(post.captureTarget);
+      calls.passes.push('shutter');
+      return stage;
+    });
+    post.setGlow(true, 1);
+    post.setSscs(true);
+    post.render(() => calls.passes.push('world'));
+    expect(calls.passes.slice(calls.passes.indexOf('world'))).toEqual([
+      'world', 'shutter', 'post:glow-extract', 'post:glow-blur', 'post:sscs',
+      'post:fxaa', 'post:smear', 'post:blit',
+    ]);
+    post.dispose();
+    stage.dispose();
+  });
+
+  it('allows one reprojection per full frame and drops the saved frame on resize', () => {
+    const { renderer, calls } = stubRenderer();
+    vi.stubGlobal('location', { search: '?reproject=60' });
+    const post = createPostAa(renderer);
+    try {
+      const map = new THREE.Matrix4();
+      expect(post.presentRotation(map)).toBe(false);
+      post.render(() => {});
+      expect(post.presentRotation(map)).toBe(true);
+      expect(calls.passes.at(-1)).toBe('post:blit');
+      expect(post.presentRotation(map)).toBe(false);
+
+      post.render(() => {});
+      post.setSharpUpscale(true);
+      expect(post.presentRotation(map)).toBe(false);
+    } finally {
+      post.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('restores automatic clearing if a composite fails', () => {
+    const { renderer } = stubRenderer();
+    const post = createPostAa(renderer);
+    renderer.render = () => {
+      if (!renderer.autoClear) throw new Error('failed composite');
+    };
+    expect(() => post.render(() => {})).toThrow('failed composite');
+    expect(renderer.autoClear).toBe(true);
+    post.dispose();
+  });
+
+  it('releases fullscreen geometry and materials when the pipeline is disposed', () => {
+    const { renderer } = stubRenderer();
+    const live = new Set<THREE.BufferGeometry | THREE.Material>();
+    renderer.render = (scene) => {
+      const quad = scene.children[0] as THREE.Mesh | undefined;
+      if (!quad) return;
+      for (const resource of [quad.geometry, quad.material as THREE.Material]) {
+        if (live.has(resource)) continue;
+        live.add(resource);
+        resource.addEventListener('dispose', () => live.delete(resource));
+      }
+    };
+    const post = createPostAa(renderer);
+    post.render(() => {});
+    expect(live.size).toBeGreaterThan(0);
+    post.dispose();
+    expect(live.size).toBe(0);
   });
 });
