@@ -59,6 +59,7 @@ it('keeps a piece and its anatomy together until the live chunk is removed or it
   expect(ctx.world.actors).toHaveLength(0);
   expect(scene.children).toHaveLength(4);
   expect(ctx.render.skeletonSources.has(actor)).toBe(false);
+  expect(actor.crowd!.type.detach).toHaveBeenCalledTimes(1);
   expect(actor.crowd!.type.detach).toHaveBeenCalledWith(3);
   const first = scene.children[0]!.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   const gd = vi.spyOn(first.geometry, 'dispose'), md = vi.spyOn(first.material, 'dispose');
