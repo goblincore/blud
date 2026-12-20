@@ -52,10 +52,12 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
 - **Check for drift** with `npm run context -- --audit`. Review new modules
   without guides, test gaps and feature guidance that may need updating.
   Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
-- **Public imports** stay at `motion.ts`, `webgpu/game-actor.ts`, `webgpu/game-chainsaw.ts`,
+- **Public imports** stay at `motion.ts`, `webgpu/game-actor.ts`,
+  `webgpu/game-spawn.ts`, `webgpu/game-chainsaw.ts`,
   `webgpu/zombie-gpu.ts` and `webgpu/sdf-layer.ts`. See the
   [motion](src/lab/sdf-zombie/motion/README.md),
   [actor](src/lab/sdf-zombie/webgpu/actors/README.md),
+  [enemy spawning](src/lab/sdf-zombie/webgpu/spawn/README.md),
   [chainsaw](src/lab/sdf-zombie/webgpu/chainsaw/README.md),
   [character GPU](src/lab/sdf-zombie/webgpu/zombie-gpu/README.md) and
   [SDF layer](src/lab/sdf-zombie/webgpu/sdf-layer/README.md) guides.

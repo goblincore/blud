@@ -139,6 +139,18 @@ are the starting points for a change that spans systems. The following modules l
   positions. `game-camera-step.ts` applies hit feedback and synchronizes goo
   and motion blur with the final camera.
 
+## Trace enemy spawning
+
+Run `npm run context -- "spawn a new enemy"` for the path from the level to
+the actor. The [spawn guide](../../src/lab/sdf-zombie/webgpu/spawn/README.md)
+lists the modules and focused tests. Keep callers on `webgpu/game-spawn.ts`.
+
+- `spawn-placement` follows the level list, zombie override, floor height and
+  floater navigation. Rebuilds release the previous cast before repopulating it.
+- `spawn-view` follows crowd reservation, character creation, appearance and
+  scene registration. A full or narrow atlas falls back to a per-body draw.
+- `spawn-behavior` follows mind selection, firing and damage callbacks.
+
 ## Trace one enemy
 
 [actors/contract.ts](../../src/lab/sdf-zombie/webgpu/actors/contract.ts)

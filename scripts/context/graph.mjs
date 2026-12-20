@@ -8,7 +8,8 @@ import { ROOT } from '../subsystems.mjs';
 
 function resolveLocal(file, specifier, known) {
   if (!specifier.startsWith('.')) return;
-  const base = posix.join(posix.dirname(file), specifier);
+  // Vite source guards import the owning file as text.
+  const base = posix.join(posix.dirname(file), specifier.replace(/\?raw$/, ''));
   const candidates = [base, base + '.ts', base + '.js', base + '/index.ts', base + '/index.js'];
   if (base.endsWith('.js')) candidates.push(base.slice(0, -3) + '.ts');
   return candidates.find(p => known.has(p));

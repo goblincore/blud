@@ -85,6 +85,25 @@ export const features: Record<string, Feature> = {
     note: 'Capture the posed body for detached pieces. After a cut read the live rig again. Replay controls when baked chunks become available.',
     checks: [saw, replay],
   },
+  'enemy-spawning': {
+    prefixes: ['webgpu/spawn/'],
+    keywords: 'spawn spawns zombie enemy enemies placement position cast rebuild monster character room floor override crowd',
+    steps: {
+      Entry: 'webgpu/game-spawn.ts',
+      Level: 'webgpu/active-level.ts',
+      Cast: 'webgpu/spawn/cast.ts',
+      Enemy: 'webgpu/spawn/enemy.ts',
+      Placement: 'webgpu/spawn/placement.ts',
+      View: 'webgpu/spawn/view.ts',
+      Crowd: 'webgpu/spawn/crowd.ts',
+      Appearance: 'webgpu/spawn/appearance.ts',
+      Mind: 'webgpu/spawn/mind.ts',
+      Damage: 'webgpu/spawn/damage.ts',
+      Actor: 'webgpu/game-actor.ts',
+    },
+    note: 'Reserve a crowd slot before building the view. Bind skeleton sources before the first tick. Rebuilds keep advancing actor IDs and seeds.',
+    checks: ['bash scripts/sdf-late-spawn-gate.sh', replay],
+  },
   'enemy-ai': {
     keywords: 'enemy ai zombie brain aggro chase alert attack navigation pathfinding sight',
     steps: {
@@ -147,10 +166,10 @@ export const features: Record<string, Feature> = {
       Art: 'webgpu/game-level-art.ts',
       Setup: 'webgpu/game-level-setup.ts',
       Rooms: 'webgpu/game-level-rooms.ts',
-      Enemies: 'webgpu/game-spawn.ts',
+      Enemies: 'webgpu/spawn/cast.ts',
       Warmup: 'webgpu/game-level-prewarm.ts',
     },
-    note: 'Movers keep a reference to the collider array. Refresh it in place when gates or barrels change.',
+    note: 'Movers keep a reference to the collider array. Refresh it in place when gates or barrels change. Follow enemy-spawning for individual actors.',
   },
   rendering: {
     prefixes: ['webgpu/game-render-', 'webgpu/sdf-layer', 'webgpu/zombie-gpu', 'webgpu/earlyz/', 'webgpu/march/'],

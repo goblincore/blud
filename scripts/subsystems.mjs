@@ -23,6 +23,35 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'webgpu/spawn',
+    entry: 'webgpu/game-spawn',
+    about: 'Build the enemy cast, place actors and bind their views, minds and damage callbacks.',
+    start: [
+      'Start with [spawnEnemy](enemy.ts) for one actor or [spawnAll and rebuildCast](cast.ts) for the level.',
+      'Use `npm run context -- enemy-spawning` to trace the path from a level spawn through the actor factory.',
+    ],
+    tests: { 'Spawn and rebuild': [test('webgpu/game-spawn')] },
+    topics: {
+      'spawn-placement': {
+        modules: ['cast', 'placement'],
+        note: 'Only zombie slots take the spawn override. Keep the authored height off the sector map.',
+        tests: ['active-level', 'stress-spawns', 'sector-ground', 'floater-move', 'game-actor-sector-sight'].map(s => test('webgpu/' + s)),
+      },
+      'spawn-view': {
+        modules: ['view', 'appearance', 'crowd'],
+        note: 'Reserve the atlas slot after building the body, before creating the GPU view. Attach before scene registration.',
+        tests: ['character-view', 'crowd-atlas', 'crowd-type', 'crowd-spawn', 'earlyz/earlyz-wiring',
+          'march/body/blocks/post/shading-normal.wgsl'].map(s => test('webgpu/' + s)),
+      },
+      'spawn-behavior': {
+        modules: ['mind', 'damage'],
+        note: 'The registry name determines head damage rules. The motion profile selects the mind and its attacks.',
+        tests: [test('webgpu/enemy-mind'), test('webgpu/game-head-shot'),
+          ...actorTests('soldier', 'cultist', 'warbull', 'tallow', 'gibbet', 'bride', 'juggernaut', 'cerebrax', 'melt')],
+      },
+    },
+  },
+  {
     path: 'webgpu/chainsaw',
     query: 'chainsaw-modules',
     entry: 'webgpu/game-chainsaw',

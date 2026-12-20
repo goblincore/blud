@@ -28,7 +28,8 @@ import { spawnSlug, stepProjectiles, traceProjectile, woundFromSlug } from './ga
 import { HUMANOIDS } from './skeleton-spike/skull-cast';
 import tickSrc from './game-tick.ts?raw';
 import pelletSrc from './game-pellet-hits.ts?raw';
-import spawnSrc from './game-spawn.ts?raw';
+import enemySrc from './spawn/enemy.ts?raw';
+import spawnSrc from './spawn/damage.ts?raw';
 
 afterEach(() => setBurstTuning({ ...BURST_TUNING_DEFAULTS }));
 
@@ -723,7 +724,7 @@ describe('the wiring', () => {
     expect(pelletSrc.slice(asked, impact)).toContain('if (!burstHandled && ctx.render.segMeshRenderer) {');
   });
   it('the actor is told which character it is, and the zombie\'s pop is wired by that name', () => {
-    expect(spawnSrc).toContain('characterName: name,');
+    expect(enemySrc).toContain('characterName: name,');
     expect(spawnSrc).toContain("...(name === 'zombie' ? {\n      onDecapitate:");
   });
   it('the zombie is spawned with the pop and with the decapitation rule; every head the split fits gets the pop', () => {
