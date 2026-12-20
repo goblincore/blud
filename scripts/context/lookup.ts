@@ -28,7 +28,7 @@ export function listTopics() {
   return [...Object.keys(features), ...subsystems.flatMap(s => [basename(s.path), ...Object.keys(s.topics ?? {})])];
 }
 
-function relatedFeatures(paths: Set<string>) {
+export function relatedFeatures(paths: Set<string>) {
   return Object.keys(features).filter(name => {
     const { steps, prefixes } = features[name]!;
     return Object.values(steps).some(f => paths.has(f)) ||
@@ -47,7 +47,7 @@ function checks(names: string[]) {
   return [...new Set(names.flatMap(name => features[name]?.checks ?? []))];
 }
 
-function ownerOf(file: string) {
+export function ownerOf(file: string) {
   return subsystems.find(s => file === (s.entry ?? s.path) + '.ts' || file.startsWith(s.path + '/'));
 }
 

@@ -29,6 +29,7 @@ names and module summaries. It runs locally without starting the game.
 | Direct importers | `npm run context -- webgpu/game-chainsaw.ts --callers` |
 | Direct dependencies | `npm run context -- chainsaw --deps` |
 | Related tests | `npm run context -- chainsaw --tests` |
+| Advisory guide and test gaps | `npm run context -- --audit` |
 | Branch impact including uncommitted edits | `npm run context -- --changed` |
 | Machine-readable test selection against a different base | `npm run --silent context -- --changed --base HEAD --tests --json` |
 
@@ -53,6 +54,29 @@ Optional path prefixes associate support files with a feature in branch and
 file reports. Keep directory guides and their shared test routes in
 [subsystems.mjs](../../scripts/subsystems.mjs). The command derives symbols,
 line numbers, importers and test imports from live source on each run.
+
+### Audit the guides after a refactor
+
+Run `npm run context -- --audit` for a short report or
+`npm run --silent context -- --audit --json` for all paths and evidence.
+Warnings exit successfully. The command reads files and Git history without
+editing guides, running checks or changing CI. Invalid arguments and Git
+errors still fail.
+
+- **Branch findings** use the same merge base as `--changed`, including
+  uncommitted and new files. Pass `--base HEAD` to review only local edits.
+  Check new modules outside every feature and subsystem, and changed modules
+  for which the test runner finds no related suite.
+- **Guidance review** appears when a feature changes by at least 100 added
+  and deleted lines combined or three modules. The audit compares each
+  feature's reading order and path prefixes separately from its constraint
+  note. It flags the parts that stayed unchanged. Confirm the guidance still
+  fits the behavior. A large diff alone cannot establish that a rule is stale.
+- **Whole-tree findings** include missing reading steps, modules with no
+  mapped tests and dependencies worth adding to a guide. A suggestion needs
+  at least three steps importing the dependency and those steps must account
+  for at least a quarter of its direct importers. This filters out ubiquitous
+  utilities. A missing test mapping can still have indirect coverage.
 
 ## Follow a frame
 

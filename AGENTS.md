@@ -49,6 +49,9 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   [source map](docs/architecture/repository-map.md#find-the-code-for-a-task)
   for scope and [feature maps](scripts/context/features.ts) for reading order,
   constraints and manual checks.
+- **Check for drift** with `npm run context -- --audit`. Review new modules
+  without guides, test gaps and feature guidance that may need updating.
+  Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
 - **Public imports** stay at `motion.ts`, `webgpu/game-actor.ts`,
   `webgpu/zombie-gpu.ts` and `webgpu/sdf-layer.ts`. See the
   [motion](src/lab/sdf-zombie/motion/README.md),
