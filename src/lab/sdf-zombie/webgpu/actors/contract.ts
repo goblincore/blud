@@ -338,7 +338,7 @@ export interface ZombieActor {
    * `effect.reaction` narrows the reaction for melee: 'flinch' or 'none'.
    */
   blast(effect: ActorBlastEffect): void;
-  /** Rewrite the ring wound with this event id in place (the chainsaw's growing cut, saw-cut.ts): no reaction, no
+  /** Rewrite the ring wound with this event id in place (the chainsaw's growing cut, chainsaw/cut.ts): no reaction, no
    *  meter, no sever check; the wound rows are uploaded. False when that wound is no longer on the ring (or the body
    *  is melting): the caller stamps a new one. Optional: a fake without it always stamps anew. */
   regrowWound?(eventId: number, wound: Wound): boolean;

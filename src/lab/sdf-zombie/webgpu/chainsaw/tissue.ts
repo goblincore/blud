@@ -1,10 +1,10 @@
-// src/lab/sdf-zombie/webgpu/game-saw-tissue.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/tissue.ts
 //
 // Draws wet strands across a separating torso, then lets each torn end recoil and slump against its own cut face.
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import type { Primitive, Vec3 } from '../types';
-import { tissueAxes, tissueRuptures, tissueBridges, type TissueBridge } from '../saw-tissue';
+import type { Primitive, Vec3 } from '../../types';
+import { tissueAxes, tissueRuptures, tissueBridges, type TissueBridge } from '../../saw-tissue';
 
 const SIDES = 7, RINGS = 8;
 const SETTLE = 0.29;

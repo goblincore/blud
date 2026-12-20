@@ -1,4 +1,6 @@
-// src/lab/sdf-zombie/webgpu/saw-cut.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/cut.ts
+//
+// Grow a body-local wound segment and measure when a bite can sever a limb.
 //
 // THE CHAINSAW'S GROWING CUT (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 4; milestone 2a).
 // Pure. A bite owns ONE open cut on a body. Each tick in contact the bar's contact point (in the BODY's frame, so a
@@ -6,14 +8,14 @@
 // holds the drag and the bar, and is level while the saw is held still. The drag's direction is LATCHED the first time
 // the drag reaches SAW_CUT.minDrag, and the cut only ever grows along it (dragging out and back keeps the long cut).
 // Past CUT.maxLen the cut closes and the next opens where it ended, at most SAW_CUT.cutsPerBite a bite; a bar that
-// leaves the open cut has STRAYED, and the bite is over. game-chainsaw.ts stamps and rewrites the wound.
+// leaves the open cut has STRAYED, and the bite is over. bite.ts stamps and rewrites the wound.
 // MILESTONE 3, GOING THROUGH (spec section 5; SAW_THROUGH below): the flesh under the bar is measured on the cut's own
 // limb (limbThickness); a cut most of the way through it, on a bite that has lasted, is due (throughDue), and cutAlong
 // says where along the limb's prim the blade plane crosses.
-import { CUT, type CutCalibre } from '../cut-wound';
-import type { ClusterInfo, Primitive, Vec3 } from '../types';
-import { sdBody } from '../validate';
-import { levelChain, levelNormal } from './saw-contact';
+import { CUT, type CutCalibre } from '../../cut-wound';
+import type { ClusterInfo, Primitive, Vec3 } from '../../types';
+import { sdBody } from '../../validate';
+import { levelChain, levelNormal } from './contact';
 
 export const SAW_CALIBRE: Omit<CutCalibre, 'depth'> = { kerf: 0.035, lip: 1.1 };
 

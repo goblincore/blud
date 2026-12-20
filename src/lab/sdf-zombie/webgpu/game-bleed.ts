@@ -23,7 +23,7 @@ import { woundStreamId } from './game-wound-streams'
 import { seatBloodSpawn } from './game-hit-trace'
 import { impactSplashProfiles } from './impact-splash-profiles'
 import { rngStreams } from './rng'
-import { SAW_FLESH } from './saw-cut'
+import { SAW_FLESH } from './chainsaw/cut'
 import { actorSpawnCentre } from './game-hit-trace'
 import { bloodMixForHit, bloodMixGout } from '../blood-mix-hit'
 import { bloodMixFloorY, emitBloodMixHit } from './game-blood-mix'
@@ -232,7 +232,7 @@ export function throwGunFlesh(ctx: GameContext, a: ZombieActor, wound: Wound, ki
   ctx.boot.onGoreDispatch?.(a, pieces);
 }
 
-/** FLESH OFF THE CHAINSAW (saw-cut.ts SAW_FLESH): torn meat chunks off the open cut `wound` at the bar's contact
+/** FLESH OFF THE CHAINSAW (chainsaw/cut.ts SAW_FLESH): torn meat chunks off the open cut `wound` at the bar's contact
  *  `point`, thrown the way the chain runs and out of the skin (flesh-bits.ts fleshBits: the same cone, sizes and
  *  speeds as a crater's, at the saw's scale), into the saw's own pool (game-mesh-gibs 'saw-meat'). Mesh chunks only:
  *  until meat-chunks.glb has loaded the saw throws nothing (the SDF bits read as round blobs and cost a march each).

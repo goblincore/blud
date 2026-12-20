@@ -9,9 +9,9 @@ import { Box3, Euler, Mesh, Object3D, Quaternion, Texture, Vector3 } from 'three
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SAW_LOOK } from './game-chainsaw';
 import { SHOULDER_L_VIEW, SHOULDER_R_VIEW } from './game-weapon-rig';
-import { GRIP_MIN, GRIP_MAX } from './saw-angle';
-import { bindSawGrip } from './saw-grip';
-import { makeSaw, sawPose, stepSaw } from './saw-pose';
+import { GRIP_MIN, GRIP_MAX } from './chainsaw/angle';
+import { bindSawGrip } from './chainsaw/grip';
+import { makeSaw, sawPose, stepSaw } from './chainsaw/pose';
 
 async function model(name: string) {
   const bytes = readFileSync(`public/assets/lab/${name}.glb`);

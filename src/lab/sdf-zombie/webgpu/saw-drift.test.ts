@@ -2,8 +2,8 @@
 //
 // Check that blade walk can be resisted and cannot spin or permanently offset the view.
 import { describe, expect, it } from 'vitest';
-import { NO_PULL, boneResponse, pulledAim, stepSawDrift, type SawLoad } from './saw-drift';
-import { growBite, openBite } from './saw-cut';
+import { NO_PULL, boneResponse, pulledAim, stepSawDrift, type SawLoad } from './chainsaw/drift';
+import { growBite, openBite } from './chainsaw/cut';
 
 const load: SawLoad = {
   chain: [1, 0, 0], age: 1, near: 0.5, smallTarget: false, distance: 0.45, yaw: 0, pitch: 0, frustum: { tanH: 1, tanV: 0.75 },

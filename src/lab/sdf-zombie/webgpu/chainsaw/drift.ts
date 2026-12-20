@@ -1,9 +1,9 @@
-// src/lab/sdf-zombie/webgpu/saw-drift.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/drift.ts
 //
 // A loaded chain walks along the cut, pulling the shot off the player's aim without turning the camera.
-import type { AimPoint, Frustum } from './free-aim';
-import type { Vec3 } from '../types';
-import { dot } from '../vec';
+import type { AimPoint, Frustum } from '../free-aim';
+import type { Vec3 } from '../../types';
+import { dot } from '../../vec';
 
 export const NO_PULL: AimPoint = { x: 0, y: 0 };
 

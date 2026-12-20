@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FLAIL_BLOOD } from './flail-blood';
-import { SAW_BLOOD, chainBloodScroll, makeSawBlood, soakBlood, stepBlood } from './saw-blood';
+import { SAW_BLOOD, chainBloodScroll, makeSawBlood, soakBlood, stepBlood } from './chainsaw/blood';
 
 describe('blood on the saw', () => {
   it('starts clean', () => expect(makeSawBlood().level).toBe(0));

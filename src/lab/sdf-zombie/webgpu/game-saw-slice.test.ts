@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
 import { clearSawSlices, releaseLive } from './game-chunk-pieces';
-import { sliceZombie } from './game-saw-slice';
+import { sliceZombie } from './chainsaw/slice';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import { ZOMBIE } from '../body';
 import type { GameContext } from './game-context';

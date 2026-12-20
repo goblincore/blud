@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bladeRollForWorldPlane, GRIP_MIN, GRIP_MAX, makeSawAngle, sawAngleNormal, stepSawRoll, stepSawAngle } from './saw-angle';
-import { biteSeg, openBite } from './saw-cut';
+import { bladeRollForWorldPlane, GRIP_MIN, GRIP_MAX, makeSawAngle, sawAngleNormal, stepSawRoll, stepSawAngle } from './chainsaw/angle';
+import { biteSeg, openBite } from './chainsaw/cut';
 import type { Vec3 } from '../types';
 
 const aim = (x: number, y: number): Vec3 => { const n = Math.hypot(x, y, 1); return [x/n, y/n, -1/n]; };

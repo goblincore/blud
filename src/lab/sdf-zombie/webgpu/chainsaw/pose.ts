@@ -1,4 +1,6 @@
-// src/lab/sdf-zombie/webgpu/saw-pose.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/pose.ts
+//
+// Advance the rev, bite and kickback clocks and derive the pose and chain speed.
 //
 // THE CHAINSAW'S STATE AND POSE (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3). Pure: no three,
 // no wall clock, no random. game-chainsaw.ts steps it on the tick's fireDt (so bullet time slows it) and poses the
@@ -7,8 +9,8 @@
 // Hold fire: `rev` runs 0 -> 1 and the saw goes from its rest carry to pushed out along the aim, rolled flat (the bar
 // is a vertical plate at rest; a saw held still cuts level, so pushed out the plate lies near level). In flesh `bite`
 // eases to 1 and the shake grows. A cut going through (milestone 3 raises it) kicks the saw back for throughSec.
-import type { Vec3 } from '../types';
-import { FREE_CHAIN, biteDrive, type BoneResponse } from './saw-drift';
+import type { Vec3 } from '../../types';
+import { FREE_CHAIN, biteDrive, type BoneResponse } from './drift';
 
 export type SawPhase = 'idle' | 'rev' | 'bite' | 'through';
 

@@ -3,7 +3,7 @@
 // THE SAW'S WALLS (saw-walls.ts). Text and arithmetic only; the GPU proof is scripts/chainsaw-gate.mjs.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CUT, CUT_SHADE } from '../../cut-wound';
-import { SAW_CALIBRE, SAW_CUT } from '../saw-cut';
+import { SAW_CALIBRE, SAW_CUT } from '../chainsaw/cut';
 import { SAW_MULCH, SAW_WALL, SAW_WALL_MOTION, sawWetCalm, sawAgeOverride, sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm, sawWallField, sawWallGrowth, sawWallPeakHeight, sawWallReach, sawWallsOn, wallHitCapture, type SawWallCut } from './saw-walls';
 import { smin } from '../../validate';
 import type { Vec3 } from '../../types';

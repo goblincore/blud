@@ -375,7 +375,7 @@ export interface WoundRing {
   /** Push a bundle with no stamp-time record (resolveExplosion's blast
    *  wounds arrive already resolved against a posed body). */
   stampBundle(wounds: readonly Wound[]): void;
-  /** Rewrite the wound whose event id is `eventId`, in its slot (the chainsaw's growing cut, saw-cut.ts): `wound`
+  /** Rewrite the wound whose event id is `eventId`, in its slot (the chainsaw's growing cut, chainsaw/cut.ts): `wound`
    *  takes that id. False when no such wound is on the ring any more (evicted, merged away, baked, or the ring was
    *  rebuilt): the caller stamps afresh. No stamp-time record is kept for it. */
   update(eventId: number, wound: Wound): boolean;

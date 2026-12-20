@@ -1,9 +1,11 @@
-// src/lab/sdf-zombie/webgpu/saw-blood.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/blood.ts
+//
+// Track how quickly the saw soaks and dries and align the blood texture with the chain.
 //
 // BLOOD ON THE CHAINSAW (chainsaw milestone 2c): one level, 0 clean to 1 soaked, that the bar and the chain wear
-// (game-chainsaw.ts draws it with the flail's recipe). It SOAKS by the second while the chain is in an open cut and
+// (materials.ts draws it with the flail's recipe). It SOAKS by the second while the chain is in an open cut and
 // DRIES as the flail's does (flail-blood.ts: the same level, the same 120 s). Pure: no three.
-import { makeFlailBlood, setBloodLevel, stepBlood, type FlailBlood } from './flail-blood';
+import { makeFlailBlood, setBloodLevel, stepBlood, type FlailBlood } from '../flail-blood';
 
 export const SAW_BLOOD = {
   /** Level gained per second in a cut: soaked after about three seconds of grinding. */

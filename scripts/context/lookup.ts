@@ -3,7 +3,7 @@
 // Resolve a feature, subsystem, file or diff into one source and verification report.
 import { basename } from 'node:path';
 import { collect, type ModuleEntry } from '../module-index';
-import { ROOT, subsystems } from '../subsystems.mjs';
+import { ROOT, subsystemName, subsystems } from '../subsystems.mjs';
 import { changedTests, testsForFiles } from '../test-selection.mjs';
 import { buildGraph } from './graph.mjs';
 import { features } from './features';
@@ -25,7 +25,7 @@ export function snapshot(changed = new Set<string>()): Graph {
 }
 
 export function listTopics() {
-  return [...Object.keys(features), ...subsystems.flatMap(s => [basename(s.path), ...Object.keys(s.topics ?? {})])];
+  return [...Object.keys(features), ...subsystems.flatMap(s => [subsystemName(s), ...Object.keys(s.topics ?? {})])];
 }
 
 export function relatedFeatures(paths: Set<string>) {
@@ -64,7 +64,7 @@ function notesFor(file: string) {
 export function contextFor(query: string, graph = snapshot()) {
   const key = query.trim().replace(/^\.\//, '').replace(new RegExp('^' + ROOT + '/'), '').replace(/\/$/, '');
   const feature = Object.hasOwn(features, key) ? features[key] : undefined;
-  const subsystem = subsystems.find(s => basename(s.path) === key || s.path === key || Object.hasOwn(s.topics ?? {}, key));
+  const subsystem = subsystems.find(s => subsystemName(s) === key || s.path === key || Object.hasOwn(s.topics ?? {}, key));
   let owner = subsystem;
   let paths: string[];
   const notes: string[] = [];
@@ -72,7 +72,9 @@ export function contextFor(query: string, graph = snapshot()) {
   if (feature) {
     for (const [role, path] of Object.entries(feature.steps)) roles.set(path, role);
     paths = [...roles.keys()];
+    owner = subsystems.find(s => (s.entry ?? s.path) + '.ts' === paths[0]);
     notes.push(feature.note);
+    if (owner?.topics) notes.push('For focused files and tests, try ' + Object.keys(owner.topics).join(', ') + '.');
   } else if (subsystem) {
     const topic = Object.entries(subsystem.topics ?? {}).find(([name]) => name === key)?.[1];
     if (topic) {
@@ -116,7 +118,7 @@ export function contextForChanges(changed: Set<string>, base: string, graph = sn
   for (const path of affected) {
     const owner = ownerOf(path);
     if (!owner) continue;
-    topics.add(basename(owner.path));
+    topics.add(subsystemName(owner));
     for (const [name, topic] of Object.entries(owner.topics ?? {})) {
       if (topic.modules.includes(basename(path, '.ts'))) topics.add(name);
     }

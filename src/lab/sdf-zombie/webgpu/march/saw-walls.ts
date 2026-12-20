@@ -167,7 +167,7 @@ const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
  * primitive span start (ROW_WOUND_FLAGS.z; 0 for an unowned wound), which a rewrite keeps unless the slot's midpoint
  * crosses onto another part. Two saw cuts on one part therefore share a seed, as two cuts of one length did before.
  * THE ALONG COORDINATE is still measured from the slot's midpoint. In a one-way drag one end of the slot stays put
- * (saw-cut.ts biteSeg: the entry end) and the other grows, but the harness orders the ends by the chain, not by which
+ * (chainsaw/cut.ts biteSeg: the entry end) and the other grows, but the harness orders the ends by the chain, not by which
  * one grows, so the shader cannot tell which end is the fixed one; and a drag back past the entry moves both. From the
  * midpoint the fingers SLIDE along a growing cut at half the drag's speed. Stopping that needs one more bit on the
  * cut's record (which end holds still), which is not there.

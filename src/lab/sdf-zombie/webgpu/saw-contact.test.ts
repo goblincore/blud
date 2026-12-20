@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/saw-contact.test.ts
 import { describe, expect, it } from 'vitest';
-import { SAW, levelNormal, sawContact, type SawTrace } from './saw-contact';
+import { SAW, levelNormal, sawContact, type SawTrace } from './chainsaw/contact';
 import type { Vec3 } from '../types';
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

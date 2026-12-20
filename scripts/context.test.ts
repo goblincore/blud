@@ -42,7 +42,7 @@ describe('source context', () => {
     expect(formatContext(info)).toContain('endHits');
   });
 
-  it('handles repo paths, active-tree paths and individual modules outside the four guides', () => {
+  it('handles repo paths, active-tree paths and individual modules outside guided directories', () => {
     const file = lookup(`${gpu}/sdf-layer/render.ts`);
     expect(file.modules).toEqual(lookup('webgpu/sdf-layer/render.ts').modules);
     expect(file.modules).toHaveLength(1);
@@ -71,6 +71,7 @@ describe('feature and source discovery', () => {
     }
     const output = run(['chainsaw'], graph);
     expect(output).toContain('bleed key');
+    expect(output).toContain('chainsaw-combat, chainsaw-rig, chainsaw-slice');
     expect(output).toContain('game-chainsaw.test.ts');
     expect(output).toContain('chainsaw-gate.mjs');
   });
@@ -79,7 +80,7 @@ describe('feature and source discovery', () => {
     expect(json('change how a chainsaw bite bleeds').query).toBe('chainsaw');
     expect(json('enemy losing a limb').query).toBe('dismemberment');
     expect(json('actor damage').query).toBe('actor-damage');
-    expect(lookup('webgpu/saw-drift.ts').features).toContain('chainsaw');
+    expect(lookup('webgpu/chainsaw/drift.ts').features).toContain('chainsaw');
     const results = json('--search', 'blood landing on walls');
     expect(results[0].target).toBe('blood');
     expect(results.length).toBeGreaterThan(1);
@@ -90,20 +91,34 @@ describe('feature and source discovery', () => {
     expect(json('--symbol', 'createZombieActor')).toContainEqual(expect.objectContaining({
       path: 'webgpu/game-actor.ts', line: expect.any(Number),
     }));
-    expect(json('--symbol', 'SAW_LOOK')[0].path).toBe('webgpu/game-chainsaw.ts');
+    expect(json('--symbol', 'SAW_LOOK').map((s: { path: string }) => s.path)).toEqual(
+      expect.arrayContaining(['webgpu/game-chainsaw.ts', 'webgpu/chainsaw/model.ts']));
     expect(json('--symbol', 'createZombie')).toEqual([]);
   });
 
   it('discovers reverse imports and all direct chainsaw tests in both commands', () => {
     const file = 'webgpu/game-chainsaw.ts';
     expect(json(file, '--callers')).toContain('webgpu/game-weapon-setup.ts');
-    expect(json(file, '--deps')).toContain('webgpu/saw-cut.ts');
-    expect(json('chainsaw', '--deps')).not.toContain('webgpu/saw-cut.ts');
+    expect(json(file, '--deps')).toContain('webgpu/chainsaw/combat.ts');
+    expect(json('chainsaw', '--deps')).not.toContain('webgpu/chainsaw/combat.ts');
+    expect(json('chainsaw/slice', '--callers')).toContain('webgpu/game-state-bake.ts');
     const suites = json(file, '--tests');
     expect(suites).toEqual(testsForFiles(new Set([ROOT + '/' + file])));
     for (const name of ['chainsaw-grip', 'saw-chain-motion', 'game-chainsaw']) {
       expect(suites).toContain(gpu + '/' + name + '.test.ts');
     }
+  });
+
+  it('separates the cross-directory chainsaw guide from local ownership and routes shared modules', () => {
+    expect(lookup('chainsaw').tests).toContain(ROOT + '/cut-wound.test.ts');
+    expect(lookup('chainsaw').guide).toBe('webgpu/chainsaw/README.md');
+    expect(lookup('chainsaw').modules.some(m => m.path === 'webgpu/actors/sever.ts')).toBe(true);
+    expect(lookup('chainsaw-modules').modules.every(m => m.path.startsWith('webgpu/chainsaw/'))).toBe(true);
+    const bite = lookup('chainsaw/bite').tests;
+    expect(bite).toContain(gpu + '/game-chainsaw.test.ts');
+    expect(bite).toContain(gpu + '/game-saw-slice.test.ts');
+    expect(bite).not.toContain(gpu + '/chainsaw-grip.test.ts');
+    expect(lookup('chainsaw/model').tests).toContain(gpu + '/chainsaw-grip.test.ts');
   });
 
   it('handles re-exports, type imports, index files, JS extensions and literal lazy imports', () => {

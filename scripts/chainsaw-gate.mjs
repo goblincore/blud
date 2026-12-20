@@ -493,7 +493,7 @@ async function closeShot(name, pos, off, dist = INTERIOR_D, { paused = false } =
   await advance(2);
   return img;
 }
-/** GOING THROUGH (saw-cut.ts SAW_THROUGH, plane-sever.ts PLANE_SEVER, saw-pose.ts SAW_POSE: the numbers the checks
+/** GOING THROUGH (chainsaw/cut.ts SAW_THROUGH, plane-sever.ts PLANE_SEVER, chainsaw/pose.ts SAW_POSE: the numbers the checks
  *  below are written against; no seam gives them). */
 const THROUGH = { minSec: 0.28, maxThick: 0.3, minT: 0.15, throughSec: 0.35 };
 /** T's stance: the eye this far from the forearm's middle (inside SAW.reach, 0.9 m). */
@@ -519,7 +519,7 @@ const sawTick = (id, i, track = false) => evaluate(`(() => { const z = __sdfGame
   __sdfGame.step(1, 1 / 60); const s = __sdfGame.saw(); const p = z.posed().prims[${i}];
   return { bone: s.bone, drift: s.drift, phase: s.phase, throughs: s.throughs, lastThrough: s.lastThrough, thick: s.thick, near: s.near, biteSec: s.biteSec, cut: s.cut, contact: s.contact, cutsTotal: s.cutsTotal, bites: s.bites,
     bar: { a: [...p.a], b: [...p.b] }, live: __sdfGame.chunkCounts().live }; })()`);
-/** Where the blade plane through `point` with normal `n` crosses the bar a-b (saw-cut.ts cutAlong, then planeSever's clamp). */
+/** Where the blade plane through `point` with normal `n` crosses the bar a-b (chainsaw/cut.ts cutAlong, then planeSever's clamp). */
 const crossing = (a, b, point, n) => {
   const ax = sub(b, a), L = len(ax), dn = dot3(ax, n) / L, rel = sub(point, a);
   const t = Math.abs(dn) >= 0.35 ? dot3(rel, n) / (dn * L) : dot3(rel, ax) / (L * L);

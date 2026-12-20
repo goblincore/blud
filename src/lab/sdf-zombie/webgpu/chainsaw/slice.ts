@@ -1,18 +1,18 @@
-// src/lab/sdf-zombie/webgpu/game-saw-slice.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/slice.ts
 //
 // Release a sawn zombie into paired SDF pieces with their own clipped skeleton and organ meshes.
 import * as THREE from 'three/webgpu';
-import type { Vec3 } from '../types';
-import { planSlice, worldSlice, type SlicePlane } from '../saw-slice';
-import { squashFactors, type Chunk } from '../gib-chunks';
-import type { GameContext } from './game-context';
-import type { ZombieActor } from './game-actor';
-import { releaseSkeletonActor } from './game-skeleton-actors';
-import { retireActor } from './game-gib-spawn';
-import { spawnChunkPiece } from './game-chunk-pieces';
-import { buildSawAnatomy } from './skeleton-spike/saw-anatomy';
-import { attachSawSpill, type SawSpill } from './game-saw-spill';
-import { attachSawTissue, type TissuePair } from './game-saw-tissue';
+import type { Vec3 } from '../../types';
+import { planSlice, worldSlice, type SlicePlane } from '../../saw-slice';
+import { squashFactors, type Chunk } from '../../gib-chunks';
+import type { GameContext } from '../game-context';
+import type { ZombieActor } from '../game-actor';
+import { releaseSkeletonActor } from '../game-skeleton-actors';
+import { retireActor } from '../game-gib-spawn';
+import { spawnChunkPiece } from '../game-chunk-pieces';
+import { buildSawAnatomy } from '../skeleton-spike/saw-anatomy';
+import { attachSawSpill, type SawSpill } from './spill';
+import { attachSawTissue, type TissuePair } from './tissue';
 
 export interface SawSliceDebug {
   actorId: number;

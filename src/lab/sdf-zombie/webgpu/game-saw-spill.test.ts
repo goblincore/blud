@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { expect, it } from 'vitest';
 import type { Vec3 } from '../types';
-import { attachSawSpill } from './game-saw-spill';
+import { attachSawSpill } from './chainsaw/spill';
 
 const up: Vec3 = [0, 1, 0], bar: Vec3 = [0, 0, -1];
 

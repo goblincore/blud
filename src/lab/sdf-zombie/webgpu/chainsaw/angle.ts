@@ -1,8 +1,8 @@
-// src/lab/sdf-zombie/webgpu/saw-angle.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/angle.ts
 //
 // Chooses a chainsaw blade plane from meaningful changes in the player's aim, without reacting to tiny jitter.
-import type { Vec3 } from '../types';
-import { levelNormal } from './saw-contact';
+import type { Vec3 } from '../../types';
+import { levelNormal } from './contact';
 
 const dot = (a: Vec3, b: Vec3) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];

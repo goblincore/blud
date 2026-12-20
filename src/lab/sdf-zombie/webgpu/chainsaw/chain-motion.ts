@@ -1,4 +1,4 @@
-// src/lab/sdf-zombie/webgpu/saw-chain-motion.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/chain-motion.ts
 //
 // Moves the chainsaw's exaggerated tooth silhouette with its scrolling link texture.
 // Each link is rigid, including the sharpened face normals. All links share a draw.

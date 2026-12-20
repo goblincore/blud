@@ -1,11 +1,11 @@
-// src/lab/sdf-zombie/webgpu/game-saw-spill.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/spill.ts
 //
 // Draw the loose ends of the gut tubes on the falling half that still carries their roots.
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import type { Vec3 } from '../types';
-import { planSawSpill, stepSawSpill, type SpillTube } from '../saw-spill';
-import { lerp } from '../vec';
+import type { Vec3 } from '../../types';
+import { planSawSpill, stepSawSpill, type SpillTube } from '../../saw-spill';
+import { lerp } from '../../vec';
 
 export interface SawSpill {
   group: THREE.Group;

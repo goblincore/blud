@@ -14,7 +14,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ROOT, subsystems } from './subsystems.mjs';
+import { ROOT, subsystemName, subsystems } from './subsystems.mjs';
 
 export { ROOT };
 export const INDEX_PATH = 'docs/architecture/module-index.md';
@@ -201,7 +201,8 @@ export function render(entries: ModuleEntry[], pages: Array<{ page: string; modu
 
 /** Small, directory-local lookup tables from the same headers as the global index. */
 export function localGuides(entries: ModuleEntry[]) {
-  return subsystems.map(({ path, entry: api = path, start, tests, topics = {} }) => {
+  return subsystems.map(group => {
+    const { path, entry: api = path, start, tests, topics = {} } = group;
     const dir = join(ROOT, path);
     const entry = `${basename(api)}.ts`;
     const link = (file: string) => `[${basename(file)}](${relative(dir, file).split('\\').join('/')})`;
@@ -214,7 +215,7 @@ export function localGuides(entries: ModuleEntry[]) {
       `Public imports go through [${entry}](../${entry}). Internal modules import each other directly.`,
       ...start,
       '',
-      '`npm run context -- ' + basename(path) + '` shows exported functions, direct dependencies and related tests.',
+      '`npm run context -- ' + subsystemName(group) + '` shows exported functions, direct dependencies and related tests.',
       '',
       ...Object.entries(topics).map(([topic, { modules, note }]) =>
         '- `npm run context -- ' + topic + '` — ' + modules.map(name => link(join(dir, name + '.ts'))).join(', ') + '. ' + note),

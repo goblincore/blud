@@ -1,4 +1,4 @@
-// src/lab/sdf-zombie/webgpu/saw-grip.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/grip.ts
 //
 // Seats the goblin fists on the saw's two fixed handles and articulates the arms behind the wrists.
 import { Group, Quaternion, Vector3, type Object3D } from 'three/webgpu';
