@@ -123,13 +123,18 @@ const settleAndLock = async () => {
     g.setRenderLock(true); g.step(2, 1 / 60);
     await g.resolveGpu();
   })()`);
+  // A first draw at a new scale can still be compiling when resolveGpu drains the queue.
+  // Submit locked frames in separate browser tasks so texture uploads and pipelines can finish.
+  for (let i = 0; i < 6; i++) {
+    await evaluate('__sdfGame.step(1, 1 / 60); __sdfGame.resolveGpu()');
+  }
   await sleep(400);
 };
 
 const capture = async (name) => {
-  const response = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
-  const data = response.result?.data;
-  assert.ok(data, `${name}: Page.captureScreenshot returned no data`);
+  // A manually stepped page may still have the previous frame in the compositor.
+  const data = await evaluate('window.__sdfGame.presentedShot()');
+  assert.ok(data, `${name}: presentedShot returned no data`);
   const buf = Buffer.from(data, 'base64');
   const file = `${run.mode}-r${String(run.scale).replace('.', '_')}-${name}.png`;
   writeFileSync(`${outDir}/${file}`, buf);
@@ -220,10 +225,13 @@ const assertActivePath = (mode, diag) => {
 
 const stage = async (scale) => evaluate(`(() => {
   const g = window.__sdfGame;
-  const required = ['setLoopRunning','freeze','setRenderLock','setLightClockFrozen','setLightTime','step','resolveGpu',
+  const required = ['setLoopRunning','setDemoHold','setProbeBlend','setProbeFall','setFieldStyle','presentedShot',
+    'freeze','setRenderLock','setLightClockFrozen','setLightTime','step','resolveGpu',
     'setPose','zombies','screenPosOf','cameraWorld','screenRayToWorld','stampWoundAt','setSdfScale'];
   const missing = required.filter((k) => typeof g[k] !== 'function');
   if (missing.length) return { deterministic: false, missing };
+  // Pin temporal probe history and field parity too (see march-hash.mjs).
+  g.setLoopRunning(false); g.setDemoHold(true); g.setProbeBlend(1); g.setProbeFall(1); g.setFieldStyle('off');
   g.woundPanel?.(false); g.gooPanel?.(false); g.setAdaptive?.(false); g.setSdfScale(${scale});
   g.teleport(1);
   const actor = g.zombies().find((z) => z.room === 1);
@@ -298,17 +306,30 @@ try {
     run = { mode, scale, startedAt: now(), status: 'running', pageErrors: [], captures: [] };
     evidence.runs.push(run); save();
     try {
-      const url = `http://localhost:${vite}/sdf-game.html?frozen=1&skeleton=${mode}`;
+      // The VHS preset changes even on locked frames. Compare the mesh and flesh without tape noise.
+      const url = `http://localhost:${vite}/sdf-game.html?seed=1&frozen=1&vhs=off&skeleton=${mode}`;
       run.url = url;
       const navigation = await send('Page.navigate', { url });
       if (navigation.result?.errorText) throw new Error(`navigation failed: ${navigation.result.errorText}`);
       const deadline = Date.now() + bootMs;
       while (Date.now() < deadline) {
         if (run.pageErrors.some((e) => e.kind === 'exception' || e.kind === 'console.error' || e.kind === 'log.error')) break;
-        if (await evaluate('window.__sdfGame?.backend ?? null')) break;
+        // Changing scale while the general march pipeline warms can invalidate its bindings.
+        if (await evaluate('!!window.__warmDone && !!window.__sdfGame?.roomProbesReady()')) {
+          if (!(await evaluate('window.__sdfGame.crowdInfo().on'))) break;
+          // A switch from individual to crowd draws between captures changes the image.
+          const warm = await evaluate('window.__sdfGame.warmBackground()');
+          if (warm.crowd === 'ready' || warm.crowd === 'failed') break;
+        }
         await sleep(250);
       }
       assert.equal(await evaluate('window.__sdfGame?.backend ?? null'), 'webgpu', 'game did not boot WebGPU before deadline');
+      assert.ok(await evaluate('!!window.__warmDone'), 'pipeline warm-up did not finish before deadline');
+      assert.ok(await evaluate('window.__sdfGame.roomProbesReady()'), 'room probes did not finish loading before capture');
+      run.warm = await evaluate('window.__sdfGame.warmBackground()');
+      if (await evaluate('window.__sdfGame.crowdInfo().on')) {
+        assert.equal(run.warm.crowd, 'ready', 'crowd draws did not finish warming before capture');
+      }
       run.stage = await stage(scale);
       assert.equal(run.stage.deterministic, true, `missing deterministic seams: ${run.stage.missing?.join(',')}`);
       if (lifecycle && mode === 'volume') {

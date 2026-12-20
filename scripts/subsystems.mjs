@@ -7,6 +7,7 @@ import { basename } from 'node:path';
 export const ROOT = 'src/lab/sdf-zombie';
 const test = name => `${ROOT}/${name}.test.ts`;
 
+const skeletonTests = (...names) => names.map(name => test('webgpu/skeleton-spike/' + name));
 const actorTests = (...names) => names.map(name => test('webgpu/game-actor-' + name));
 
 /**
@@ -22,6 +23,41 @@ export const subsystemName = group => group.query ?? basename(group.path);
 
 /** @type {Subsystem[]} */
 export const subsystems = [
+  {
+    path: 'webgpu/skeleton-spike/renderer',
+    query: 'skeleton-modules',
+    entry: 'webgpu/skeleton-spike/mesh-renderer',
+    about: 'The default forward renderer for actor bones, skulls, eyes and exposed organs.',
+    start: [
+      'Start at [createSegmentMeshRenderer](setup.ts) and [frame.ts](frame.ts). The [API](contract.ts) takes live sources from the [bone contract](../contract.ts).',
+      'Run `npm run context -- skeleton` for the game path. Use `skeleton-cast` for character differences and `skeleton-retirement` for floating bones after gibbing.',
+      'The [game](../../game-render-frame.ts) holds mesh poses with the marched skin. [Light sync](../../game-render-forward-lights.ts) follows instance updates.',
+    ],
+    tests: { 'Renderer and diagnostics': [test('webgpu/game-seams-skeleton'), ...skeletonTests('mesh-renderer')] },
+    topics: {
+      'skeleton-visibility': {
+        modules: ['frame', 'visibility', 'geometry'],
+        note: 'Keep actor slots in roster order. Check isLive, the visual set and bone exposure separately. Eyes can keep an intact head visible. Organs require a wound within reach.',
+        tests: skeletonTests('contract', 'mesh', 'mesh-cache-hit', 'organ-reach', 'skeleton-kit', 'shipped-mix'),
+      },
+      'skeleton-batches': {
+        modules: ['batches', 'instances', 'draw'],
+        note: 'Warm referenced geometry before its first wound. Split copies share vertices with closed geometry and own separate instance rows. Light picks follow owners when rows move.',
+        tests: [...skeletonTests('segment-instance', 'segment-diagnostics', 'mesh-split'), test('webgpu/bone-instancer')],
+      },
+      'skeleton-materials': {
+        modules: ['surfaces', 'materials', 'geometry'],
+        note: 'Preserve WGSL include order and share the hash and noise nodes. Split surfaces read wounds at the closed pose and lighting at the turned position.',
+        tests: skeletonTests('mesh-appearance', 'mesh-organ', 'mesh-organ-tubes', 'sculpt-paint', 'sculpt-default-pin', 'sculpt-renderer', 'mesh-split'),
+      },
+      'skeleton-damage': {
+        modules: ['damage', 'debris', 'fragments', 'eyes', 'pose', 'draw'],
+        note: 'Use the same head transform and hinge turns for drawing, shot tests and launching fragments. Damage follows the owner across slot changes.',
+        tests: [...skeletonTests('mesh-eyes', 'anatomical-eyes', 'anatomical-skull', 'anatomical-skull-fit', 'skull-split-hit',
+          'sculpt-fragments', 'sculpt-explode', 'mesh-split'), test('webgpu/game-mesh-gibs')],
+      },
+    },
+  },
   {
     path: 'webgpu/explosion',
     query: 'explosion-modules',
