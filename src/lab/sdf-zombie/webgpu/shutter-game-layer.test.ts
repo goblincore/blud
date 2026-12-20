@@ -18,6 +18,8 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — node:fs available in vitest via happy-dom/node
 import { readFileSync } from 'node:fs';
+import gooLayerSrc from './goo/layer?raw';
+import gooUploadSrc from './goo/upload?raw';
 import type { Droplet } from '../blood-sim';
 import {
   SHUTTER_GAME_ANGLE_DEG, SHUTTER_GAME_REFERENCE_FPS,
@@ -198,7 +200,6 @@ describe('shutter game — integration tripwires', () => {
   const gooSetup = readFileSync('src/lab/sdf-zombie/webgpu/game-render-goo.ts', 'utf8');
   const cameraSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-camera-step.ts', 'utf8');
   const postSrc = readFileSync('src/lab/sdf-zombie/webgpu/post-aa.ts', 'utf8');
-  const gooSrc = readFileSync('src/lab/sdf-zombie/webgpu/goo-layer.ts', 'utf8');
 
   it('clamps exposure against particle age (no pre-birth streaks)', () => {
     expect(layerSrc).toContain('clampToAge: true');
@@ -214,9 +215,9 @@ describe('shutter game — integration tripwires', () => {
   });
 
   it('goo-layer exposes the partition seam and both sync paths honour it', () => {
-    expect(gooSrc).toContain('setSelection(sel');
+    expect(gooLayerSrc).toContain('setSelection(sel');
     // Two droplet loops (area priority + insertion order) must both filter.
-    const filters = gooSrc.match(/if \(selection && !selection\.droplet\(d\)\) continue;/g) ?? [];
+    const filters = gooUploadSrc.match(/if \(selection && !selection\.droplet\(d\)\) continue;/g) ?? [];
     expect(filters.length).toBe(2);
   });
 

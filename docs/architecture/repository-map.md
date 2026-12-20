@@ -224,12 +224,30 @@ for test groups. For the headless GPU check follow the setup in
 [scripts/chainsaw-gate.mjs](../../scripts/chainsaw-gate.mjs) and set
 `OUT=.lab-tmp/chainsaw` to keep captures out of the historical reference folder.
 
+## Trace screen-space blood
+
+Run `npm run context -- "change how blood goo blends droplets"` to follow the
+game from [setup](../../src/lab/sdf-zombie/webgpu/game-render-goo.ts) through
+the [goo modules](../../src/lab/sdf-zombie/webgpu/goo/README.md). For stains
+left on walls or floors use `npm run context -- blood`.
+
+- `goo-upload` covers particle selection, stream assignment and density quads.
+- `goo-surface` pairs the CPU reference with the reconstruction shaders. The
+  game selects smooth reconstruction. Use `?goorecon=original` for comparison.
+- `goo-passes` covers render targets, blur, compositing and shutter samples.
+
+Use the density and per-stream captures listed by `npm run context -- goo` for
+repeatable droplet comparisons. For game parity, serve the branch on 5247 and
+the reference checkout on 5248 with Chrome debugging on 9247. Omitting the
+reference ports only measures variation between captures of the branch.
+
 ## Find a subsystem
 
 | Change | Start here | Follow through |
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
 | [Chainsaw](#trace-a-chainsaw-bite) | `webgpu/game-chainsaw.ts` | `webgpu/chainsaw/combat.ts`, `webgpu/chainsaw/bite.ts`, `webgpu/chainsaw/rig.ts` |
 | Dynamite and blast | `dynamite-tuning.ts`, `explosion-tuning.ts` | `dynamite-flight.ts`, `explosion-aoe.ts`, `webgpu/game-dynamite-step.ts` |
 | [Actors and damage](module-index.md#game-actors-and-damage) | `webgpu/game-spawn.ts`, `webgpu/game-actor.ts` | `damage.ts`, `webgpu/skeleton-spike/` for mesh bones and organs |

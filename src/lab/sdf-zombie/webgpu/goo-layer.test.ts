@@ -31,6 +31,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three/webgpu';
 // @ts-expect-error — node:fs available in vitest via happy-dom/node
 import { readFileSync } from 'node:fs';
+import densitySrc from './goo/density?raw';
 import {
   GOO_TUNING, GOO_SURFACE_WGSL, GOO_ALPHA_WGSL, GOO_BLUR_WGSL,
   GOO_DENSITY_BLUE_IS_GUT_MASK,
@@ -544,7 +545,7 @@ describe('gut mask wiring (source tripwires)', () => {
     //
     // The mask now rides .b, which is genuinely free — .r and .b both held
     // `fall`, so dividing depth by .r instead of .b costs nothing.
-    const src = readFileSync('src/lab/sdf-zombie/webgpu/goo-layer.ts', 'utf8');
+    const src = densitySrc;
     expect(src).toMatch(
       /colorNode\s*=\s*vec4\(weightedFall,\s*weightedFall\.mul\(viewDepth\),\s*weightedFall\.mul\(gutMask\),\s*1\)/,
     );
@@ -1491,4 +1492,24 @@ describe('per-stream wiring (live layer on a stub renderer)', () => {
     expect(g.log.initClears()).toHaveLength(4);
     g.dispose();
   });
+});
+
+it('disposes the four shutter materials for original and smooth, raw and blurred density', () => {
+  const f = gooLayerFixture();
+  const target = new THREE.RenderTarget(8, 8);
+  const materials = new Set<THREE.Material>();
+  for (const reconstruction of ['original', 'smooth'] as const) {
+    f.layer.setReconstruction(reconstruction);
+    for (const blur of [0, 2]) {
+      f.layer.setBlurPx(blur);
+      expect(f.layer.renderLayer(f.camera, target)).toBe(true);
+      materials.add(f.log.draws().at(-1)!.material!);
+    }
+  }
+  expect(materials.size).toBe(4);
+  let disposed = 0;
+  for (const material of materials) material.addEventListener('dispose', () => disposed++);
+  f.dispose();
+  target.dispose();
+  expect(disposed).toBe(4);
 });

@@ -35,6 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
@@ -65,7 +66,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
-| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 14 | Blood views, the goo layer, impact splashes. |
+| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
@@ -81,6 +82,29 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/goo/
+
+Screen-space blood droplets, density fields and surface reconstruction.
+
+- `webgpu/goo-layer.ts` — Public API for screen-space blood density, surface reconstruction and rendering.
+- `webgpu/goo/contract.ts` — Define the light inputs, particle selection, render controls and diagnostics shared by the game and labs.
+- `webgpu/goo/density.ts` — Build the instanced density quads and their weighted depth, gut and stream attributes.
+- `webgpu/goo/field.ts` — Reconstruct smooth density, depth, gut fraction and silhouette coverage on the CPU for comparison with WGSL.
+- `webgpu/goo/filters.ts` — Bind the horizontal and vertical blur passes and the optional per-stream combine pass.
+- `webgpu/goo/filters.wgsl.ts` — Blur density, combine independent streams and upsample low-resolution goo.
+- `webgpu/goo/layer.ts` — Connect the public goo controls to instance uploads, rendering passes and the lifetime of the layer.
+- `webgpu/goo/low-resolution.ts` — Shade goo at density resolution and upsample it for the optional low-resolution surface path.
+- `webgpu/goo/passes.ts` — Render density before the scene, then composite the surface or accumulate a shutter sample.
+- `webgpu/goo/resources.ts` — Construct and dispose the shared goo render targets, materials, geometry and fullscreen camera.
+- `webgpu/goo/selection.ts` — Rank projected particles, fade old splats and assign independent blood streams to packed channels.
+- `webgpu/goo/smooth.wgsl.ts` — Reconstruct continuous blood surfaces and coverage with depth-aware bilinear samples.
+- `webgpu/goo/surface.ts` — Bind original, smooth and shutter materials to the raw, blurred and stream-combined density textures.
+- `webgpu/goo/surface.wgsl.ts` — Shade the original nearest-texel surface and calculate its overlay alpha.
+- `webgpu/goo/targets.ts` — Allocate half-float targets for additive density, separable blur and optional stream fusion.
+- `webgpu/goo/tuning.ts` — Set goo particle limits, density scale, blur and surface lighting defaults.
+- `webgpu/goo/uniforms.ts` — Create one set of live camera, lighting and coverage controls shared across material variants.
+- `webgpu/goo/upload.ts` — Pose the selected droplets, splats and extra blobs in reusable instance buffers.
 
 ## collapse/
 
@@ -797,7 +821,6 @@ Blood views, the goo layer, impact splashes.
 - `webgpu/blood-surface-material.ts` — The surface blood material: one lit material per room that draws both the old geometry stains and the baked blood paint, so a level compiles one…
 - `webgpu/blood-view-gpu.ts` — Instanced billboard renderer for blood-sim: gooey specular droplets + flat floor splats.
 - `webgpu/goo-layer-test-support.ts` — Recording stub renderer and fixtures for the behavioural goo-layer tests: the real createGooLayer runs its real sync()/render() against this stub…
-- `webgpu/goo-layer.ts` — Screen-space metaball blood (gobs-and-goo spec §3): the viscous goo the billboard droplets could never sell.
 - `webgpu/goo-presets.ts` — THE GAME'S GOO DEFAULTS, in one importable place (blood-surface comparison task, 2026-09-13).
 - `webgpu/goo-strands.ts` — THE GOO (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4): strands between the torn lip and the egg, beads…
 - `webgpu/impact-splash-profiles.ts` — Sprite tuning is independent per weapon; existing events retain a snapshot.
