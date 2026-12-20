@@ -15,6 +15,7 @@ import { applyBoneMesh, applyOrganMode } from './game-render-controls';
 import { ORGAN_DETAIL_SETS, type OrganLook, type OrganLookName } from './skeleton-spike/mesh-organ';
 import { ORGAN_MESHES, organMeshKey, type OrganMeshName } from './skeleton-spike/mesh';
 import { segmentBoundSphere } from './skeleton-spike/organ-reach';
+import { batchDraws, type SegmentBatchMesh } from './skeleton-spike/segment-instance';
 import { traceProjectile } from './game-weapon';
 import { sdBody } from '../validate';
 import { splitLookOk, type SplitLookSet } from './skeleton-spike/mesh-split';
@@ -215,7 +216,11 @@ export function createSkeletonSeams(ctx: GameContext) {
       // A split copy is drawn from its bone's twin geometry: instance data of its own on the bone's vertex data. The
       // shared position attribute says which plate either is.
       const plateOf = (g: THREE.BufferGeometry) => plates.find(p => p.geometry.getAttribute('position') === g.getAttribute('position'))?.id ?? null;
-      const batchOf = (g: THREE.BufferGeometry) => r.object.children.find(c => (c as THREE.InstancedMesh).geometry === g) as THREE.InstancedMesh | undefined;
+      // A split draw uses its twin directly. Closed draws point at the cache geometry
+      // while the batch owns an instanced share with its own matrix and light rows.
+      const batchOf = (g: THREE.BufferGeometry) => r.object.children.find(
+        (child): child is SegmentBatchMesh => batchDraws(child, g),
+      );
       const materialOf = (g: THREE.BufferGeometry) => (batchOf(g)?.material as THREE.Material | undefined)?.name ?? null;
       const paintOf = (g: THREE.BufferGeometry) => ((batchOf(g)?.material as THREE.Material | undefined)?.userData.sculptPaint as 1 | 2 | undefined) ?? null;
       // The head segment's mesh as cached (a split copy shares its position attribute, as a plate's does).

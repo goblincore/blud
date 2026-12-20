@@ -9,6 +9,7 @@ import { createSkeletonSeams } from './game-seams-skeleton';
 import { ORGAN_MESHES, SegmentMeshCache } from './skeleton-spike/mesh';
 import { ORGAN_DETAIL_SETS } from './skeleton-spike/mesh-organ';
 import { createSegmentMeshRenderer } from './skeleton-spike/mesh-renderer';
+import { ensureSegmentMatrices, instancedShareOf } from './skeleton-spike/segment-instance';
 import { createSkeletonSources } from './skeleton-spike/contract';
 import { parseBlob } from '../blob-parse';
 import { compileBlob } from '../blob-compile';
@@ -104,8 +105,20 @@ describe('__sdfGame.meshSkeletonShow: draw or hide the bone meshes and the eyes'
 });
 
 describe('__sdfGame.skullDrawn: an actor\'s split skull copies among this frame\'s bone draws', () => {
-  // The renderer's batches as the seam reads them: one mesh a geometry, on a named material.
-  const geo = (position: object = {}) => ({ getAttribute: (name: string) => (name === 'position' ? position : undefined) });
+  const positionAttr = () => new THREE.Float32BufferAttribute([0, 0, 0], 3);
+  const geo = (position = positionAttr()) => {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', position);
+    ensureSegmentMatrices(geometry, 1);
+    return geometry;
+  };
+  // A closed batch draws a separate geometry with the same vertex attributes.
+  const shared = (base: THREE.BufferGeometry) => {
+    const geometry = instancedShareOf(base);
+    geometry.userData.segmentBase = base;
+    ensureSegmentMatrices(geometry, 1);
+    return geometry;
+  };
   const M = new THREE.Matrix4().makeTranslation(1, 2, 3), m = M.toArray();
   it('lists the copies by piece (bone or eye) and counts the actor\'s draws; a closed head has none; null without the renderer or the actor', () => {
     const a = { id: 7 }, b = { id: 8 };
@@ -113,7 +126,7 @@ describe('__sdfGame.skullDrawn: an actor\'s split skull copies among this frame\
     const draw = (owner: unknown, geometry: unknown, piece: 0 | 1 | 2 | null) => ({ owner, eye: geometry === eye || geometry === eyeSplit, piece, matrix: M, geometry });
     const drawn = [draw(a, bone, null), draw(a, boneSplit, 0), draw(a, boneSplit, 1), draw(a, boneSplit, 2), draw(a, eyeSplit, 1), draw(a, eyeSplit, 2), draw(b, bone, null), draw(b, eye, null)];
     // The bone materials say which paint they draw; the eyes' say nothing.
-    const children = [[bone, 'skeleton-bone', 1], [boneSplit, 'skeleton-bone-split', 2], [eye, 'skeleton-eye'], [eyeSplit, 'skeleton-eye-split']]
+    const children = [[shared(bone), 'skeleton-bone', 1], [boneSplit, 'skeleton-bone-split', 2], [shared(eye), 'skeleton-eye'], [eyeSplit, 'skeleton-eye-split']]
       .map(([geometry, name, sculptPaint]) => ({ geometry, material: { name, userData: sculptPaint === undefined ? {} : { sculptPaint } } }));
     const seams = createSkeletonSeams({ world: { actors: [a, b] }, render: { segMeshRenderer: { drawn, object: { children } }, skeletonSources: new Map() } } as unknown as GameContext);
     const row = (eyeRow: boolean, piece: number | null, material: string, paint: 1 | 2 | null) => ({ eye: eyeRow, piece, matrix: m, material, plate: null, head: false, paint });
@@ -130,12 +143,12 @@ describe('__sdfGame.skullDrawn: an actor\'s split skull copies among this frame\
   it('names the plate of each bone drawn plate by plate, closed or as its twin\'s copy; the whole skull and an eye have none', () => {
     const a = { id: 7 }, head = { segment: 'head' };
     // A plate's split twin has a geometry of its own on the plate's position attribute.
-    const frontalAt = {}, mandibleAt = {};
+    const frontalAt = positionAttr(), mandibleAt = positionAttr();
     const frontal = geo(frontalAt), mandible = geo(mandibleAt), mandibleTwin = geo(mandibleAt), merged = geo(), eye = geo();
     const pieces = [{ id: 'frontal', geometry: frontal }, { id: 'mandible', geometry: mandible }];
     const draw = (geometry: unknown, piece: 0 | 1 | 2 | null) => ({ owner: a, eye: geometry === eye, piece, matrix: M, geometry });
     const drawn = [draw(frontal, null), draw(mandibleTwin, 0), draw(mandibleTwin, 2), draw(merged, null), draw(eye, null)];
-    const children = [[frontal, 'skeleton-plate'], [mandibleTwin, 'skeleton-plate-split'], [eye, 'skeleton-eye']].map(([geometry, name]) => ({ geometry, material: { name, userData: {} } }));
+    const children = [[shared(frontal), 'skeleton-plate'], [mandibleTwin, 'skeleton-plate-split'], [shared(eye), 'skeleton-eye']].map(([geometry, name]) => ({ geometry, material: { name, userData: {} } }));
     const seams = createSkeletonSeams({
       world: { actors: [a] },
       // The cache's mesh for the head is the merged skull.
@@ -151,10 +164,10 @@ describe('__sdfGame.skullDrawn: an actor\'s split skull copies among this frame\
     expect(out.character).toBe('zombie');
   });
   it('says which row is the sculpted head and which paint each bone is under', () => {
-    const a = { id: 7 }, head = { segment: 'head' }, headAt = {};
+    const a = { id: 7 }, head = { segment: 'head' }, headAt = positionAttr();
     const headGeo = geo(headAt), headTwin = geo(headAt), limb = geo(), eye = geo();
     const draw = (geometry: unknown, piece: 0 | 1 | 2 | null) => ({ owner: a, eye: geometry === eye, organ: false, piece, matrix: M, geometry });
-    const children = [[headGeo, 'skeleton-bone', 2], [headTwin, 'skeleton-bone-split', 2], [limb, 'skeleton-bone', 1], [eye, 'skeleton-eye']]
+    const children = [[shared(headGeo), 'skeleton-bone', 2], [headTwin, 'skeleton-bone-split', 2], [shared(limb), 'skeleton-bone', 1], [shared(eye), 'skeleton-eye']]
       .map(([geometry, name, sculptPaint]) => ({ geometry, material: { name, userData: sculptPaint === undefined ? {} : { sculptPaint } } }));
     const seamsOf = (drawn: unknown[]) => createSkeletonSeams({
       world: { actors: [a] },
