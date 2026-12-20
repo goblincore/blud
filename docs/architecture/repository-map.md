@@ -241,12 +241,34 @@ repeatable droplet comparisons. For game parity, serve the branch on 5247 and
 the reference checkout on 5248 with Chrome debugging on 9247. Omitting the
 reference ports only measures variation between captures of the branch.
 
+## Trace post-processing
+
+Run `npm run context -- post-processing` for the game path or `post-modules` for
+the [directory guide](../../src/lab/sdf-zombie/webgpu/post-processing/README.md).
+The [frame wrapper](../../src/lab/sdf-zombie/webgpu/game-render-frame.ts) passes
+the scene draw to [the pipeline](../../src/lab/sdf-zombie/webgpu/post-processing/pipeline.ts).
+With all effects off, the scene draws straight to the canvas.
+
+1. `post-capture` redirects the scene and goo layers into one target. Resizing
+   preserves its identity and invalidates the smear, VHS and fire histories.
+2. `post-fire` draws flame tongues and volumetric fire. The shutter callback
+   registered by [game-render-goo.ts](../../src/lab/sdf-zombie/webgpu/game-render-goo.ts)
+   can then supply a new color target for glow. Optional contact shadows
+   (`?sscs=on`) always sample the original capture color and depth.
+3. `post-temporal` applies FXAA and then VHS or smear. The game selects the
+   `blud` VHS preset. Use `?vhs=off` to see smear. VHS compares successive
+   inputs, so freezing its clock alone does not reset history.
+4. `post-output` applies lens warping, refraction and grading at the canvas.
+   Check that intermediate passes keep the image upright and display color
+   is encoded exactly once.
+
 ## Find a subsystem
 
 | Change | Start here | Follow through |
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |
 | [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
 | [Chainsaw](#trace-a-chainsaw-bite) | `webgpu/game-chainsaw.ts` | `webgpu/chainsaw/combat.ts`, `webgpu/chainsaw/bite.ts`, `webgpu/chainsaw/rig.ts` |
 | Dynamite and blast | `dynamite-tuning.ts`, `explosion-tuning.ts` | `dynamite-flight.ts`, `explosion-aoe.ts`, `webgpu/game-dynamite-step.ts` |

@@ -18,6 +18,7 @@
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — node:fs available in vitest via happy-dom/node
 import { readFileSync } from 'node:fs';
+import postSrc from './post-processing/pipeline?raw';
 import gooLayerSrc from './goo/layer?raw';
 import gooUploadSrc from './goo/upload?raw';
 import type { Droplet } from '../blood-sim';
@@ -199,19 +200,19 @@ describe('shutter game — integration tripwires', () => {
   const layerSrc = readFileSync('src/lab/sdf-zombie/webgpu/shutter-game-layer.ts', 'utf8');
   const gooSetup = readFileSync('src/lab/sdf-zombie/webgpu/game-render-goo.ts', 'utf8');
   const cameraSrc = readFileSync('src/lab/sdf-zombie/webgpu/game-camera-step.ts', 'utf8');
-  const postSrc = readFileSync('src/lab/sdf-zombie/webgpu/post-aa.ts', 'utf8');
 
   it('clamps exposure against particle age (no pre-birth streaks)', () => {
     expect(layerSrc).toContain('clampToAge: true');
   });
 
   it('post-aa runs the stage after the chain and before FXAA/VHS', () => {
-    const chainIdx = postSrc.indexOf('chain();');
-    const stageIdx = postSrc.indexOf('captureStage(sceneTarget)');
-    const fxaaIdx = postSrc.indexOf("setPassLabel('post:fxaa')");
+    const chainIdx = postSrc.indexOf('chain();', postSrc.indexOf('targets.initialize(screen)'));
+    const stageIdx = postSrc.indexOf('captureStage?.(sceneTarget)');
+    const fxaaIdx = postSrc.indexOf('aa.applyFxaa(src)');
     expect(chainIdx).toBeGreaterThan(-1);
     expect(stageIdx).toBeGreaterThan(chainIdx);
     expect(fxaaIdx).toBeGreaterThan(stageIdx);
+    expect(postSrc.indexOf('tape.render(src, srcIsDisplay)')).toBeGreaterThan(fxaaIdx);
   });
 
   it('goo-layer exposes the partition seam and both sync paths honour it', () => {

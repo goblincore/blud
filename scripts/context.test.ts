@@ -88,6 +88,34 @@ describe('feature and source discovery', () => {
   });
 
   it.each([
+    'change post processing anti aliasing',
+    'adjust VHS smear',
+    'change shutter capture order',
+    'change FXAA before VHS',
+  ])('opens the post-processing guide and shutter check for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('post-processing');
+    expect(result.entry).toBe('webgpu/post-aa.ts');
+    expect(result.guide).toBe('webgpu/post-processing/README.md');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/post-processing/pipeline.ts' }));
+    expect(result.tests).toContain(gpu + '/shutter-game-layer.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('sdf-shutter-game-check.mjs'));
+  });
+
+  it('routes post-processing edits to their source guards and effect tests', () => {
+    expect(lookup('webgpu/post-aa.ts').tests).toContain(gpu + '/shutter-game-layer.test.ts');
+    expect(lookup('post-modules').modules.every(m => m.path.startsWith('webgpu/post-processing/'))).toBe(true);
+    const pipeline = lookup('post-processing/pipeline').modules[0]!;
+    expect(pipeline.directTests).toContain(gpu + '/shutter-game-layer.test.ts');
+    const tape = lookup('post-processing/vhs');
+    expect(tape.modules[0]!.directTests).toContain(gpu + '/post-aa.test.ts');
+    expect(tape.tests).toContain(gpu + '/post-vhs.wgsl.test.ts');
+    expect(tape.tests).not.toContain(gpu + '/fire-volume-pack.test.ts');
+    expect(lookup('post-fire').tests).toContain(gpu + '/fire-volume.wgsl.test.ts');
+    expect(lookup('post-output').tests).toContain(ROOT + '/blast-refraction.test.ts');
+  });
+
+  it.each([
     'change how blood goo blends droplets',
     'smooth goo reconstruction',
     'blood density threshold',
