@@ -87,6 +87,54 @@ describe('feature and source discovery', () => {
     expect(json('--search', 'zzzzzzzz')).toEqual([]);
   });
 
+  it.each([
+    'spawn a new enemy',
+    'spawn an enemy',
+    'change how a zombie spawns',
+    'change enemy spawn location',
+  ])('opens the spawn path and its tests for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('enemy-spawning');
+    expect(result.entry).toBe('webgpu/game-spawn.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/spawn/enemy.ts' }));
+    expect(result.tests).toContain(gpu + '/game-spawn.test.ts');
+  });
+
+  it('distinguishes spawning gibs and chasing the player from spawning an enemy', () => {
+    expect(json('spawn gibs').entry).toBe('webgpu/game-gib-spawn.ts');
+    expect(json('zombie chase player').query).toBe('enemy-ai');
+  });
+
+  it('routes spawn changes to integration tests, focused suites and raw source guards', () => {
+    const placement = lookup('spawn/placement').tests;
+    expect(placement).toContain(gpu + '/game-spawn.test.ts');
+    expect(placement).toContain(gpu + '/floater-move.test.ts');
+    expect(placement).not.toContain(gpu + '/game-head-shot.test.ts');
+    expect(lookup('spawn/damage').modules[0]!.directTests).toContain(gpu + '/game-head-shot.test.ts');
+    expect(lookup('spawn/appearance').modules[0]!.directTests).toContain(
+      gpu + '/march/body/blocks/post/shading-normal.wgsl.test.ts');
+  });
+
+  it.each([
+    ['ragdoll foot planting', 'feet', 'collapse-ground'],
+    ['stop a corpse sliding on the floor', 'floor', 'collapse-ground'],
+    ['change the collapse damage meter', 'state', 'collapse'],
+    ['ragdoll self collision', 'collisions', 'collapse-body'],
+  ])('finds the ragdoll solver and relevant test for "%s"', (query, owner, suite) => {
+    const result = json(query);
+    expect(result.query).toBe('ragdoll');
+    expect(result.entry).toBe('collapse.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'collapse/' + owner + '.ts' }));
+    expect(result.tests).toContain(ROOT + '/' + suite + '.test.ts');
+  });
+
+  it('routes shared leg geometry to joint and foot tests without widening a foot-only edit', () => {
+    const hips = lookup('collapse/hips').tests;
+    expect(hips).toContain(ROOT + '/collapse-body.test.ts');
+    expect(hips).toContain(ROOT + '/collapse-ankle.test.ts');
+    expect(lookup('collapse/feet').tests).not.toContain(ROOT + '/collapse-body.test.ts');
+  });
+
   it('finds exact exported names and their source lines', () => {
     expect(json('--symbol', 'createZombieActor')).toContainEqual(expect.objectContaining({
       path: 'webgpu/game-actor.ts', line: expect.any(Number),

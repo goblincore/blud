@@ -35,6 +35,8 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
+| [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
 | [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
@@ -55,7 +57,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 28 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 14 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: actors and damage](#game-actors-and-damage) | 13 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
@@ -72,13 +74,44 @@ Each line is the first sentence of the module's header comment.
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
-| [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
+| [Rig, pose and motion](#rig-pose-and-motion) | 24 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## collapse/
+
+Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact.
+
+- `collapse.ts` — Public collapse state machine and ragdoll constraints for the motion and actor solvers.
+- `collapse/ankles.ts` — Carry toes with the shin and relax ankle springs against the floor.
+- `collapse/braces.ts` — Limit trunk and head compression using the live corpse integrity setting.
+- `collapse/collisions.ts` — Build corpse capsules from the rest pose and separate overlapping body parts.
+- `collapse/feet.ts` — Decide when a slumping body plants and releases its feet.
+- `collapse/floor.ts` — Resist sliding at resting contacts on the floor.
+- `collapse/hips.ts` — Bind leg joints and limit hip swing during a fall.
+- `collapse/ropes.ts` — Anchor limb chains and constrain maximum reach without straightening bent joints.
+- `collapse/rotation.ts` — Rotate a limb around a joint axis or along the shortest arc between two poses.
+- `collapse/spine.ts` — Constrain pelvis and neck angles while respecting the floor.
+- `collapse/state.ts` — Accumulate damage and advance a body from standing through falling to settled.
+- `collapse/tuning.ts` — Set collapse thresholds, release timing, ground response and rope slack.
+
+## webgpu/spawn/
+
+Build the enemy cast, place actors and bind their views, minds and damage callbacks.
+
+- `webgpu/game-spawn.ts` — Public entry points for spawning enemies, rebuilding the cast and updating live character materials.
+- `webgpu/spawn/appearance.ts` — Apply character materials, face projection, room lighting and march defaults and refresh live flesh overrides.
+- `webgpu/spawn/cast.ts` — Populate the level from its spawn list and rebuild the cast after releasing old actors and shared resources.
+- `webgpu/spawn/crowd.ts` — Reserve a shared atlas band during character construction and attach the finished view before scene registration.
+- `webgpu/spawn/damage.ts` — Wire actor callbacks for severing, melting, player melee damage and character-specific head bursts.
+- `webgpu/spawn/enemy.ts` — Assemble one enemy in spawn order and bind the skeleton at rest before the first motion tick.
+- `webgpu/spawn/mind.ts` — Select the enemy mind and connect ranged attacks to projectiles, encounter alerts and muzzle effects.
+- `webgpu/spawn/placement.ts` — Choose the floor, room bounds and furniture for a spawn and cache floater navigation by map and body.
+- `webgpu/spawn/view.ts` — Build the character with its game render bindings, then register the body and its helper meshes.
 
 ## webgpu/chainsaw/
 
@@ -580,7 +613,6 @@ Spawning, enemy updates, skeletons, head damage and burning.
 - `webgpu/game-skeleton-actors.ts` — An actor's skeleton resources: bone field sources, the shared volume atlas (acquire, release), binding and release.
 - `webgpu/game-skeleton-setup.ts` — Set up bone instances and segment meshes, organ mode, volume resources and bone culling.
 - `webgpu/game-skull-shots.ts` — A PROJECTILE AT BONE WITH NO FLESH IN FRONT OF IT.
-- `webgpu/game-spawn.ts` — Spawning the cast: spawnEnemy (body, view, march settings, skeleton, kit), spawnAll, rebuildCast, and the game's march constants.
 - `webgpu/game-zombie-face.ts` — The zombie's flat face sheet (url, atlas rect, mean) and headShape, the head prim that normalises the face projection.
 
 ## Game: blood and gibs
@@ -1070,7 +1102,6 @@ Rigs, poses, IK, gait, motion profiles, hands.
 - `barrel-spin.ts` — The juggernaut's chaingun BARREL SPIN, as plain data.
 - `carry.ts` — ARM CARRIES — how a character holds a long gun, and where the gun is.
 - `charge.ts` — The warbull's BULL CHARGE as plain data (spec 2026-09-27-warbull-design.md, "Melee").
-- `collapse.ts` — Collapse state machine — when a body goes DOWN, per spec §5.
 - `gait-curves.ts` — A stride SHAPE sampled from a reference clip: per-phase sagittal angles and a hip bob, normalised by leg length so proportions cancel.
 - `gait.ts` — Procedural shamble — phase-clocked oscillators producing rest-pose TARGET offsets for the verlet rig (rig.ts), plus a root translation/bob.
 - `glb-clip.ts` — Enough glTF to read ONE skinned clip: GLB chunks, accessors, LINEAR animation channels, and the node hierarchy composed to world positions.

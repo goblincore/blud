@@ -13,10 +13,10 @@ describe('final-hit analytic normal integration', () => {
     const uniforms = (await import('../../../../zombie-gpu/uniforms?raw')).default;
     const march = (await import('../../../../zombie-gpu/march-material?raw')).default;
     const chunk = (await import('../../../../zombie-gpu/chunk-view?raw')).default;
-    // spawnEnemy, which stamps the uniform on a new view, lives in game-spawn.ts (2026-10-07).
+    // applySpawnAppearance stamps the uniform on each new view.
     // The uniform defaults to 0 and the game's mode defaults to 1, so that stamp is what turns
     // the analytic normal on for every new body.
-    const game = (await import('../../../../game-spawn?raw')).default;
+    const game = (await import('../../../../spawn/appearance?raw')).default;
     expect(uniforms).toContain('normalGradientCfg: uniform(new THREE.Vector4(0, 0, 0, 0))');
     expect(march).toContain('normalGradientCfg: u.normalGradientCfg');
     expect(chunk).toContain('u.normalGradientCfg.value.copy(template.normalGradientCfg.value)');

@@ -36,8 +36,8 @@ names and module summaries. It runs locally without starting the game.
 The first report limits long lists. Append `--json` with silent npm output for
 the full report. Focused lists include all matches. For a group, callers and
 dependencies only list paths outside the selection. The graph follows relative
-imports in the active tree, including types, re-exports and literal dynamic
-imports. It cannot trace runtime dispatch or computed paths.
+imports in the active tree, including types, re-exports, Vite `?raw` source
+imports and literal dynamic imports. It cannot trace runtime dispatch or computed paths.
 
 `--changed` compares the working tree with the merge base of HEAD and
 `origin/main` by default, including untracked files and both sides of moves.
@@ -139,6 +139,18 @@ are the starting points for a change that spans systems. The following modules l
   positions. `game-camera-step.ts` applies hit feedback and synchronizes goo
   and motion blur with the final camera.
 
+## Trace enemy spawning
+
+Run `npm run context -- "spawn a new enemy"` for the path from the level to
+the actor. The [spawn guide](../../src/lab/sdf-zombie/webgpu/spawn/README.md)
+lists the modules and focused tests. Keep callers on `webgpu/game-spawn.ts`.
+
+- `spawn-placement` follows the level list, zombie override, floor height and
+  floater navigation. Rebuilds release the previous cast before repopulating it.
+- `spawn-view` follows crowd reservation, character creation, appearance and
+  scene registration. A full or narrow atlas falls back to a per-body draw.
+- `spawn-behavior` follows mind selection, firing and damage callbacks.
+
 ## Trace one enemy
 
 [actors/contract.ts](../../src/lab/sdf-zombie/webgpu/actors/contract.ts)
@@ -166,6 +178,16 @@ Follow `step()` through these modules in `webgpu/`.
 Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
+
+## Trace a collapse
+
+Run `npm run context -- "ragdoll foot planting"` to connect the public
+`collapse.ts` API to the [constraint modules](../../src/lab/sdf-zombie/collapse/README.md).
+The game keeps the order of solver passes in `webgpu/actors/rig.ts`.
+
+- `collapse-triggers` follows damage signals through the fall and settle clocks.
+- `collapse-joints` follows rest-pose ropes, braces, joint limits and collisions.
+- `collapse-feet` covers the planted knee, ankle response and floor grip.
 
 ## Trace a hit
 
