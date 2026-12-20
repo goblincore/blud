@@ -15,13 +15,43 @@ const actorTests = (...names) => names.map(name => test('webgpu/game-actor-' + n
  *   start: string[], tests: Record<string, string[]>, topics?: Record<string, Topic>}} Subsystem
  */
 
-// The chainsaw feature also spans input, actors and march shaders. Give its
-// local directory a distinct query so both reading paths remain addressable.
+// Features like chainsaw and goo span multiple directories. Give their
+// local guides distinct queries so both reading paths remain addressable.
 /** @param {Subsystem} group */
 export const subsystemName = group => group.query ?? basename(group.path);
 
 /** @type {Subsystem[]} */
 export const subsystems = [
+  {
+    path: 'webgpu/goo',
+    query: 'goo-modules',
+    entry: 'webgpu/goo-layer',
+    about: 'Screen-space blood droplets, density fields and surface reconstruction.',
+    start: [
+      'Start at [createGooLayer](layer.ts) for the public controls and [resources.ts](resources.ts) for GPU ownership and disposal.',
+      'Droplet quads add density into a shared field. Optional blur widens each peak before the surface shader applies the threshold that joins droplets.',
+      'The factory starts with original reconstruction. [Game setup](../game-render-goo.ts) selects smooth by default.',
+      'Run `npm run context -- goo` for the full path through the game and the visual checks.',
+    ],
+    tests: { 'Layer integration': [test('webgpu/goo-layer')] },
+    topics: {
+      'goo-upload': {
+        modules: ['selection', 'upload', 'density', 'tuning'],
+        note: 'Red stores density, green stores density times view depth and blue stores gut-weighted density. The node material reserves alpha for opacity.',
+        tests: ['webgpu/goo-upload', 'webgpu/shutter-game-layer', 'webgpu/goo-strands'].map(test),
+      },
+      'goo-surface': {
+        modules: ['field', 'surface.wgsl', 'smooth.wgsl', 'surface', 'low-resolution', 'uniforms', 'tuning'],
+        note: 'Keep the CPU field sampler in sync with smooth reconstruction. Scale silhouette coverage by the density texels per output pixel.',
+        tests: ['webgpu/blood-compare-main', 'webgpu/goo-presets', 'webgpu/game-state-goo'].map(test),
+      },
+      'goo-passes': {
+        modules: ['passes', 'resources', 'targets', 'filters', 'filters.wgsl', 'uniforms', 'low-resolution', 'density', 'surface'],
+        note: 'Clear resized targets before sampling. Shutter samples use the canonical density field. Only the normal scene path applies per-stream fusion.',
+        tests: ['webgpu/shutter-game-layer', 'webgpu/blood-compare-main', 'webgpu/gpu-pass-timing'].map(test),
+      },
+    },
+  },
   {
     path: 'collapse',
     about: 'Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact.',

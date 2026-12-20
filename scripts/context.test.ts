@@ -88,6 +88,29 @@ describe('feature and source discovery', () => {
   });
 
   it.each([
+    'change how blood goo blends droplets',
+    'smooth goo reconstruction',
+    'blood density threshold',
+  ])('opens the goo rendering path and capture checks for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('goo');
+    expect(result.entry).toBe('webgpu/goo-layer.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/goo/density.ts' }));
+    expect(result.tests).toContain(gpu + '/shutter-game-layer.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('goo-capture.mjs'));
+  });
+
+  it('routes goo edits to the local guide, focused tests and source guards', () => {
+    expect(lookup('webgpu/goo-layer.ts').tests).toContain(gpu + '/shutter-game-layer.test.ts');
+    expect(lookup('goo').guide).toBe('webgpu/goo/README.md');
+    expect(lookup('goo-modules').modules.every(m => m.path.startsWith('webgpu/goo/'))).toBe(true);
+    expect(lookup('goo/upload').modules[0]!.directTests).toContain(gpu + '/shutter-game-layer.test.ts');
+    expect(lookup('goo/density').modules[0]!.directTests).toContain(gpu + '/goo-layer.test.ts');
+    expect(lookup('goo/field').tests).toContain(gpu + '/goo-presets.test.ts');
+    expect(lookup('goo/field').tests).not.toContain(gpu + '/goo-strands.test.ts');
+  });
+
+  it.each([
     'spawn a new enemy',
     'spawn an enemy',
     'change how a zombie spawns',
