@@ -35,6 +35,8 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
+| [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
 | [webgpu/post-processing/](#webgpupost-processing) | 17 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
@@ -67,8 +69,8 @@ Each line is the first sentence of the module's header comment.
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
-| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
-| [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
+| [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
+| [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 53 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
@@ -83,6 +85,43 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/explosion/
+
+Procedural fire, smoke, embers and shockwaves for dynamite bursts.
+
+- `webgpu/explosion-vfx.ts` — Public explosion effects API for the game, tuning controls and comparison lab.
+- `webgpu/explosion/billboards.ts` — Project flame licks along their travel direction and shape fire and smoke into the burst plume.
+- `webgpu/explosion/burst.ts` — Position air and ground bursts, recycle slots and derive repeatable particle seeds.
+- `webgpu/explosion/contract.ts` — Describe the explosion renderer, its controls and the per-layer extent report.
+- `webgpu/explosion/effect.ts` — Advance live explosion slots, orient air and ground bursts, and upload each visible layer.
+- `webgpu/explosion/embers.ts` — Integrate ember positions and velocities with gravity and linear drag.
+- `webgpu/explosion/envelopes.ts` — Sample the fireball, rising smoke, expanding ring, flame licks and light intensity over time.
+- `webgpu/explosion/extents.ts` — Measure the drawn bounds and height distribution of each layer without reading back GPU buffers.
+- `webgpu/explosion/geometry.ts` — Own the four GPU layers and write world-space billboard and shockwave vertices.
+- `webgpu/explosion/materials.ts` — Build the shared procedural fire, smoke, ember and shockwave shading graphs.
+- `webgpu/explosion/pool.ts` — Seed each burst once and store its particle parameters in fixed-size slot buffers.
+- `webgpu/explosion/tuning.ts` — Set explosion defaults, pool capacities and valid ranges for live tuning.
+- `webgpu/explosion/warp.ts` — Bound the curl warp relative to the noise scale to avoid visible creases.
+
+## webgpu/splash/
+
+Impact blood bursts, procedural crowns, spray, mist and baked sheets.
+
+- `webgpu/impact-splash.ts` — Public API for impact events, procedural blood geometry, baked sheets and landing marks.
+- `webgpu/splash/contract.ts` — Describe the splash layer controls, sheet loaders and landing queries.
+- `webgpu/splash/droplets.ts` — Detach droplets from seeded strands and simulate spray without tessellating the hidden crown.
+- `webgpu/splash/event.ts` — Snapshot the hit profile, orient the splash and advance its lifetime and dissolve ramp.
+- `webgpu/splash/frame.ts` — Tessellate a live impact into world-space strands, torn membranes and a core with detached droplets.
+- `webgpu/splash/layer.ts` — Manage bounded wound events and coordinate procedural sprites, baked sheets, mist and droplet uploads.
+- `webgpu/splash/layout.ts` — Build seeded strand and sheet layouts and calculate the vertex budget per event.
+- `webgpu/splash/meshes.ts` — Allocate crown geometry, shared depth fade, translucent membranes and droplet and mist instancers.
+- `webgpu/splash/sampling.ts` — Sample deterministic splash variation and interpolate motion and mask values.
+- `webgpu/splash/shading.ts` — Build the wet blood lighting and dissolve mask used by the crown and droplets.
+- `webgpu/splash/shape.ts` — Evaluate crown growth, strand positions and local-to-world transforms shared by geometry and spray.
+- `webgpu/splash/sheets.ts` — Load baked burst variants on demand, dispatch sheet events and cache landing schedules.
+- `webgpu/splash/tuning.ts` — Set the splash shape, droplet timing, buffer strides and hard event budgets.
+- `webgpu/splash/upload.ts` — Upload the live crown and droplet ranges and sort translucent triangles in camera space.
 
 ## webgpu/post-processing/
 
@@ -848,7 +887,6 @@ Blood views, the goo layer, impact splashes.
 - `webgpu/goo-strands.ts` — THE GOO (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4): strands between the torn lip and the egg, beads…
 - `webgpu/impact-splash-profiles.ts` — Sprite tuning is independent per weapon; existing events retain a snapshot.
 - `webgpu/impact-splash-sprites.ts` — Instanced billboard sprites for impact splashes: a procedural splash atlas and normal atlas, and the lit node material that draws them.
-- `webgpu/impact-splash.ts` — Procedural, opt-in wound burst.
 
 ## Fire and explosions (render)
 
@@ -859,7 +897,6 @@ Burning bodies, fire volumes, flames, explosion VFX.
 - `webgpu/burn-profiles.ts` — THE TUNING RECORD for burning bodies, shared by the flame lab, its panel and (spec 2) the game, so a look tuned in the lab is the same look in the…
 - `webgpu/burn-registry.ts` — WHO IS ON FIRE. A keyed, LAZY bag of BurnState — the in-game half of burn-state.ts, whose header says "pure and three-free so the lab, the tests and…
 - `webgpu/burn-room-light.ts` — FIRE → ROOM LIGHT, as pure numbers.
-- `webgpu/explosion-vfx.ts` — PROCEDURAL GPU explosion burst — the visual half of `resolveExplosion`'s `BurstVisual` (../explosion-aoe.ts).
 - `webgpu/fire-capsules.fixture.ts` — A REAL posed zombie BuildResult for the fire-capsule tests.
 - `webgpu/fire-capsules.ts` — THE FIRE FIELD'S SOURCES (burning-feedback round 2, task 4a).
 - `webgpu/fire-volume-pack.ts` — PACKS THE VOLUMETRIC FIRE FIELD's per-frame sources (burning-feedback round 2, task 4b).
