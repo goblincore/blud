@@ -115,6 +115,26 @@ describe('feature and source discovery', () => {
       gpu + '/march/body/blocks/post/shading-normal.wgsl.test.ts');
   });
 
+  it.each([
+    ['ragdoll foot planting', 'feet', 'collapse-ground'],
+    ['stop a corpse sliding on the floor', 'floor', 'collapse-ground'],
+    ['change the collapse damage meter', 'state', 'collapse'],
+    ['ragdoll self collision', 'collisions', 'collapse-body'],
+  ])('finds the ragdoll solver and relevant test for "%s"', (query, owner, suite) => {
+    const result = json(query);
+    expect(result.query).toBe('ragdoll');
+    expect(result.entry).toBe('collapse.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'collapse/' + owner + '.ts' }));
+    expect(result.tests).toContain(ROOT + '/' + suite + '.test.ts');
+  });
+
+  it('routes shared leg geometry to joint and foot tests without widening a foot-only edit', () => {
+    const hips = lookup('collapse/hips').tests;
+    expect(hips).toContain(ROOT + '/collapse-body.test.ts');
+    expect(hips).toContain(ROOT + '/collapse-ankle.test.ts');
+    expect(lookup('collapse/feet').tests).not.toContain(ROOT + '/collapse-body.test.ts');
+  });
+
   it('finds exact exported names and their source lines', () => {
     expect(json('--symbol', 'createZombieActor')).toContainEqual(expect.objectContaining({
       path: 'webgpu/game-actor.ts', line: expect.any(Number),

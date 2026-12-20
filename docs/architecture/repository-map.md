@@ -36,8 +36,8 @@ names and module summaries. It runs locally without starting the game.
 The first report limits long lists. Append `--json` with silent npm output for
 the full report. Focused lists include all matches. For a group, callers and
 dependencies only list paths outside the selection. The graph follows relative
-imports in the active tree, including types, re-exports and literal dynamic
-imports. It cannot trace runtime dispatch or computed paths.
+imports in the active tree, including types, re-exports, Vite `?raw` source
+imports and literal dynamic imports. It cannot trace runtime dispatch or computed paths.
 
 `--changed` compares the working tree with the merge base of HEAD and
 `origin/main` by default, including untracked files and both sides of moves.
@@ -178,6 +178,16 @@ Follow `step()` through these modules in `webgpu/`.
 Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
+
+## Trace a collapse
+
+Run `npm run context -- "ragdoll foot planting"` to connect the public
+`collapse.ts` API to the [constraint modules](../../src/lab/sdf-zombie/collapse/README.md).
+The game keeps the order of solver passes in `webgpu/actors/rig.ts`.
+
+- `collapse-triggers` follows damage signals through the fall and settle clocks.
+- `collapse-joints` follows rest-pose ropes, braces, joint limits and collisions.
+- `collapse-feet` covers the planted knee, ankle response and floor grip.
 
 ## Trace a hit
 

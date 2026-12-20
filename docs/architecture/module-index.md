@@ -35,6 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
@@ -73,13 +74,30 @@ Each line is the first sentence of the module's header comment.
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
-| [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
+| [Rig, pose and motion](#rig-pose-and-motion) | 24 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## collapse/
+
+Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact.
+
+- `collapse.ts` — Public collapse state machine and ragdoll constraints for the motion and actor solvers.
+- `collapse/ankles.ts` — Carry toes with the shin and relax ankle springs against the floor.
+- `collapse/braces.ts` — Limit trunk and head compression using the live corpse integrity setting.
+- `collapse/collisions.ts` — Build corpse capsules from the rest pose and separate overlapping body parts.
+- `collapse/feet.ts` — Decide when a slumping body plants and releases its feet.
+- `collapse/floor.ts` — Resist sliding at resting contacts on the floor.
+- `collapse/hips.ts` — Bind leg joints and limit hip swing during a fall.
+- `collapse/ropes.ts` — Anchor limb chains and constrain maximum reach without straightening bent joints.
+- `collapse/rotation.ts` — Rotate a limb around a joint axis or along the shortest arc between two poses.
+- `collapse/spine.ts` — Constrain pelvis and neck angles while respecting the floor.
+- `collapse/state.ts` — Accumulate damage and advance a body from standing through falling to settled.
+- `collapse/tuning.ts` — Set collapse thresholds, release timing, ground response and rope slack.
 
 ## webgpu/spawn/
 
@@ -1084,7 +1102,6 @@ Rigs, poses, IK, gait, motion profiles, hands.
 - `barrel-spin.ts` — The juggernaut's chaingun BARREL SPIN, as plain data.
 - `carry.ts` — ARM CARRIES — how a character holds a long gun, and where the gun is.
 - `charge.ts` — The warbull's BULL CHARGE as plain data (spec 2026-09-27-warbull-design.md, "Melee").
-- `collapse.ts` — Collapse state machine — when a body goes DOWN, per spec §5.
 - `gait-curves.ts` — A stride SHAPE sampled from a reference clip: per-phase sagittal angles and a hip bob, normalised by leg length so proportions cancel.
 - `gait.ts` — Procedural shamble — phase-clocked oscillators producing rest-pose TARGET offsets for the verlet rig (rig.ts), plus a root translation/bob.
 - `glb-clip.ts` — Enough glTF to read ONE skinned clip: GLB chunks, accessors, LINEAR animation channels, and the node hierarchy composed to world positions.
