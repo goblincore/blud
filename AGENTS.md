@@ -38,10 +38,20 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
 - **Find it:** [docs/architecture/module-index.md](docs/architecture/module-index.md)
   lists every module of the active tree with a one-line summary, grouped by
   area. Grep it before you grep the tree.
-- **Narrow a task** with `npm run context -- actor-damage` or a source path
-  such as `npm run context -- webgpu/sdf-layer/render.ts`. Use `--list` for
-  topic names and `npm run --silent context -- actor-damage --json` for tools.
-  This reads local source and shares test selection with `test:changed`.
+- **Narrow a task** with `npm run context -- "change how a chainsaw bite bleeds"`,
+  `npm run context -- actor-damage` or a source path. A description opens the
+  top local match. Use `--search "enemy losing a limb"` for alternatives,
+  `--symbol createZombieActor` for definitions and `--list` for topics.
+  Append `--callers`, `--deps` or `--tests` for a full list.
+- **Review a branch** with `npm run context -- --changed`. The command shares
+  Git and test selection with `test:changed`. For JSON use
+  `npm run --silent context -- --changed --json`. See the
+  [source map](docs/architecture/repository-map.md#find-the-code-for-a-task)
+  for scope and [feature maps](scripts/context/features.ts) for reading order,
+  constraints and manual checks.
+- **Check for drift** with `npm run context -- --audit`. Review new modules
+  without guides, test gaps and feature guidance that may need updating.
+  Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
 - **Public imports** stay at `motion.ts`, `webgpu/game-actor.ts`,
   `webgpu/zombie-gpu.ts` and `webgpu/sdf-layer.ts`. See the
   [motion](src/lab/sdf-zombie/motion/README.md),
@@ -76,8 +86,8 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   where it lives. **Do not** create a `MEMORY.md` or a `/memory/` persistence.
   Record durable code facts with `--files` pinned to the source file(s).
 - **Verification:** Run the verification appropriate to the change. Locally that is
-  `npm run typecheck` and `npm run test:changed` (the tests beside the files your
-  branch changed, plus the source guards), or `npx vitest run <path>` for one area.
+  `npm run typecheck` and `npm run test:changed` (sibling tests, direct test imports,
+  subsystem suites and source guards), or `npx vitest run <path>` for one area.
   A bare `npm test` is the quick suite: it leaves out the slow group (25 files that
   are 83% of the run time, listed as `SLOW_TESTS` in `vite.config.ts`). Naming a
   file always runs it, slow or not. **Do not run everything locally**

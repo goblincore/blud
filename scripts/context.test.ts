@@ -2,12 +2,21 @@
 //
 // Keep the navigation command aligned with module ownership and local checks.
 import { describe, expect, it } from 'vitest';
-import { collect, ROOT } from './module-index';
-import { contextFor, formatContext, listTopics } from './context';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { ROOT } from './module-index';
+import { run } from './context';
+import { formatContext } from './context/format';
+import { changedFiles } from './context/changed.mjs';
+import { inspectSource } from './context/graph.mjs';
+import { features } from './context/features';
+import { contextFor, contextForChanges, listTopics, snapshot } from './context/lookup';
 import { testsForFiles } from './test-selection.mjs';
 
-const entries = collect();
-const lookup = (query: string) => contextFor(query, entries);
+const graph = snapshot();
+const lookup = (query: string) => contextFor(query, graph);
 const gpu = `${ROOT}/webgpu`;
 
 describe('source context', () => {
@@ -18,7 +27,7 @@ describe('source context', () => {
       const { modules, tests } = lookup(name);
       expect(modules.length, name).toBeGreaterThan(0);
       expect(tests.length, name).toBeGreaterThan(0);
-      expect(tests).toEqual(testsForFiles(new Set(modules.map(m => `${ROOT}/${m.path}`))));
+      expect(tests).toEqual(testsForFiles(new Set(modules.map(m => `${ROOT}/${m.path}`)), graph.tests));
     }
   });
 
@@ -45,5 +54,110 @@ describe('source context', () => {
   it('rejects unknown paths without guessing an owner', () => {
     expect(() => lookup('unknown-topic')).toThrow(/--list/);
     expect(() => lookup('../package.json')).toThrow(/Unknown/);
+  });
+});
+
+describe('feature and source discovery', () => {
+  const json = (...args: string[]) => JSON.parse(run([...args, '--json'], graph));
+
+  it('links ordered roles and manual checks to files that exist', () => {
+    for (const [name, feature] of Object.entries(features)) {
+      const info = lookup(name);
+      expect(info.modules.map(m => m.role)).toEqual(Object.keys(feature.steps));
+      for (const prefix of feature.prefixes ?? []) {
+        expect([...graph.modules.keys()].some(p => p.startsWith(prefix)), prefix).toBe(true);
+      }
+      for (const check of info.checks) expect(existsSync(check.split(' ')[1]!), check).toBe(true);
+    }
+    const output = run(['chainsaw'], graph);
+    expect(output).toContain('bleed key');
+    expect(output).toContain('game-chainsaw.test.ts');
+    expect(output).toContain('chainsaw-gate.mjs');
+  });
+
+  it('opens the best match for a task and offers ranked alternatives through --search', () => {
+    expect(json('change how a chainsaw bite bleeds').query).toBe('chainsaw');
+    expect(json('enemy losing a limb').query).toBe('dismemberment');
+    expect(json('actor damage').query).toBe('actor-damage');
+    expect(lookup('webgpu/saw-drift.ts').features).toContain('chainsaw');
+    const results = json('--search', 'blood landing on walls');
+    expect(results[0].target).toBe('blood');
+    expect(results.length).toBeGreaterThan(1);
+    expect(json('--search', 'zzzzzzzz')).toEqual([]);
+  });
+
+  it('finds exact exported names and their source lines', () => {
+    expect(json('--symbol', 'createZombieActor')).toContainEqual(expect.objectContaining({
+      path: 'webgpu/game-actor.ts', line: expect.any(Number),
+    }));
+    expect(json('--symbol', 'SAW_LOOK')[0].path).toBe('webgpu/game-chainsaw.ts');
+    expect(json('--symbol', 'createZombie')).toEqual([]);
+  });
+
+  it('discovers reverse imports and all direct chainsaw tests in both commands', () => {
+    const file = 'webgpu/game-chainsaw.ts';
+    expect(json(file, '--callers')).toContain('webgpu/game-weapon-setup.ts');
+    expect(json(file, '--deps')).toContain('webgpu/saw-cut.ts');
+    expect(json('chainsaw', '--deps')).not.toContain('webgpu/saw-cut.ts');
+    const suites = json(file, '--tests');
+    expect(suites).toEqual(testsForFiles(new Set([ROOT + '/' + file])));
+    for (const name of ['chainsaw-grip', 'saw-chain-motion', 'game-chainsaw']) {
+      expect(suites).toContain(gpu + '/' + name + '.test.ts');
+    }
+  });
+
+  it('handles re-exports, type imports, index files, JS extensions and literal lazy imports', () => {
+    const result = inspectSource('a/view.ts', [
+      "import type { T } from './types';",
+      "export { x as value } from '../lib';",
+      "export const lazy = () => import('./lazy.js');",
+      "import './types'; // import './fake'",
+      "import 'three';",
+    ].join('\n'), new Set(['a/types.ts', 'lib/index.ts', 'a/lazy.ts', 'a/fake.ts']));
+    expect(result.dependencies).toEqual(['a/types.ts', 'lib/index.ts', 'a/lazy.ts']);
+    expect(result.symbols.map(s => s.name)).toEqual(['value', 'lazy']);
+  });
+
+  it('rejects invalid switches and ambiguous combinations', () => {
+    for (const args of [['--callers'], ['--base', 'main'], ['--changed', '--base'],
+      ['--changed', '--list'], ['--wrong'], ['--symbol', 'x', '--deps']]) {
+      expect(() => run(args, graph)).toThrow();
+    }
+  });
+});
+
+describe('branch context', () => {
+  it('reports features, importers, rules, manual checks and guards for changes', () => {
+    const info = contextForChanges(new Set([gpu + '/game-chainsaw.ts', 'TASKS.md']), 'HEAD', graph);
+    expect(info.features).toContain('chainsaw');
+    expect(info.callers).toContain('webgpu/game-weapon-setup.ts');
+    expect(info.tests).toContain('scripts/context.test.ts');
+    expect(info.tests).toContain(gpu + '/chainsaw-grip.test.ts');
+    expect(info.notes.join(' ')).toContain('bleed key');
+    expect(formatContext(info)).toContain('chainsaw-gate.mjs');
+    expect(formatContext(info)).toContain('TASKS.md');
+    expect(contextForChanges(new Set([gpu + '/chainsaw-grip.test.ts']), 'HEAD', graph).features).toContain('chainsaw');
+    expect(formatContext(contextForChanges(new Set(), 'HEAD', graph))).toContain('No changed files');
+  });
+
+  it('includes committed, staged, unstaged, deleted and new paths from the merge base', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'blud-context-'));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+      '-c', 'commit.gpgsign=false', ...args], { cwd });
+    const write = (path: string, data = 'one') => writeFileSync(join(cwd, path), data);
+    try {
+      git('init', '-q');
+      write('deleted'); write('tracked');
+      git('add', '.'); git('commit', '-qm', 'base');
+      git('branch', 'base');
+      write('committed');
+      git('add', '.'); git('commit', '-qm', 'feature');
+      git('mv', 'deleted', 'staged');
+      write('tracked', 'two'); write('new file');
+      expect([...changedFiles('base', cwd)]).toEqual(['committed', 'deleted', 'new file', 'staged', 'tracked']);
+      expect(() => changedFiles('--help', cwd)).toThrow();
+    } finally {
+      rmSync(cwd, { force: true, recursive: true });
+    }
   });
 });
