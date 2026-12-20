@@ -109,10 +109,10 @@ export interface Wound {
    *  LENGTH (the shader's reach and the threat box are supersets; plain `radius` consumers are not, see cut-wound.ts), `carveN`/`carveDepth` its inward direction and depth, `cutDir` its
    *  along-segment unit (prim-local, same frame as `local`), `kerf` its half-width at the skin. Absent = a crater. */
   shape?: 'cut';
-  /** A weapon is still rewriting this wound in place (the chainsaw's open cut, saw-cut.ts; WoundRing.update): the
+  /** A weapon is still rewriting this wound in place (the chainsaw's open cut, chainsaw/cut.ts; WoundRing.update): the
    *  ring never picks it as the overflow's victim. Cleared when the bite ends. */
   live?: boolean;
-  /** A chainsaw's cut (saw-cut.ts): uploads flags bit 7, and under the saw walls (march/saw-walls.ts) wears splayed
+  /** A chainsaw's cut (chainsaw/cut.ts): uploads flags bit 7, and under the saw walls (march/saw-walls.ts) wears splayed
    *  lips along the slot. Only meaningful with `shape: 'cut'`. */
   sawn?: boolean;
   cutDir?: Vec3;

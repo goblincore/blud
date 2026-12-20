@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { ZOMBIE } from '../body';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import type { Vec3 } from '../types';
-import { attachSawTissue } from './game-saw-tissue';
+import { attachSawTissue } from './chainsaw/tissue';
 
 const body = buildBody(ZOMBIE, DEFAULT_BUILD_OPTS);
 function pair(n: Vec3 = [1, 0, 0]) {

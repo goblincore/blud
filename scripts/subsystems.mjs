@@ -2,12 +2,62 @@
 //
 // Shared by module-index.ts, context.ts and test-changed.mjs. The same test paths serve
 // as links in each local guide and Vitest inputs for edits inside the folder.
+import { basename } from 'node:path';
+
 export const ROOT = 'src/lab/sdf-zombie';
 const test = name => `${ROOT}/${name}.test.ts`;
 
 const actorTests = (...names) => names.map(name => test('webgpu/game-actor-' + name));
 
+/**
+ * @typedef {{modules: string[], note: string, tests: string[]}} Topic
+ * @typedef {{path: string, query?: string, entry?: string, about: string,
+ *   start: string[], tests: Record<string, string[]>, topics?: Record<string, Topic>}} Subsystem
+ */
+
+// The chainsaw feature also spans input, actors and march shaders. Give its
+// local directory a distinct query so both reading paths remain addressable.
+/** @param {Subsystem} group */
+export const subsystemName = group => group.query ?? basename(group.path);
+
+/** @type {Subsystem[]} */
 export const subsystems = [
+  {
+    path: 'webgpu/chainsaw',
+    query: 'chainsaw-modules',
+    entry: 'webgpu/game-chainsaw',
+    about: 'Slot 9 input, the saw in hand, continuous cuts, severing and torso slices.',
+    start: [
+      'Start at [createChainsawHarness](../game-chainsaw.ts) for tick order and [contract.ts](contract.ts) for public methods.',
+      'Run `npm run context -- chainsaw` to trace the weapon across input, actor damage and rendering.',
+      'Import [cut.ts](cut.ts) and [drift.ts](drift.ts) directly for shared rules without loading the weapon rig.',
+    ],
+    tests: { 'Weapon integration': [test('webgpu/game-chainsaw')] },
+    topics: {
+      'chainsaw-combat': {
+        modules: ['angle', 'contact', 'drift', 'cut', 'bite', 'combat', 'blood', 'pose'],
+        note: 'Apply the previous contact to aim before tracing. Grow the cut before resolving the beat and any kickback.',
+        tests: [
+          test('webgpu/saw-angle'), test('webgpu/saw-contact'), test('webgpu/saw-drift'), test('webgpu/saw-cut'),
+          test('webgpu/saw-blood'), test('webgpu/saw-pose'), test('saw-bone'), test('webgpu/game-actor-saw-through'),
+          test('webgpu/game-bleed'), test('webgpu/march/saw-walls'), test('webgpu/game-player-movement'),
+        ],
+      },
+      'chainsaw-rig': {
+        modules: ['rig', 'model', 'materials', 'chain-motion', 'grip', 'pose', 'angle', 'blood'],
+        note: 'The hands and model load independently. Articulated links move with the chain while cached ribbons scroll their texture.',
+        tests: [test('webgpu/chainsaw-grip'), test('webgpu/saw-chain-motion'), test('webgpu/saw-pose'), test('webgpu/saw-blood')],
+      },
+      'chainsaw-slice': {
+        modules: ['slice', 'spill', 'spray', 'tissue', 'bite', 'combat', 'cut'],
+        note: 'A torso stroke can span several wound slots. Try the original plane in the current body pose before falling back to the contact point.',
+        tests: [
+          test('webgpu/game-saw-slice'), test('webgpu/game-saw-spill'), test('webgpu/game-saw-spray'), test('webgpu/game-saw-tissue'),
+          test('saw-slice'), test('saw-spill'), test('saw-tissue'),
+        ],
+      },
+    },
+  },
   {
     path: 'webgpu/actors',
     entry: 'webgpu/game-actor',

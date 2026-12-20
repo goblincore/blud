@@ -19,22 +19,23 @@ const replay = 'node scripts/sdf-demo-replay-check.mjs 5461 9461 record ring 5';
 
 export const features: Record<string, Feature> = {
   chainsaw: {
-    prefixes: ['saw-', 'webgpu/saw-', 'webgpu/game-saw-', 'webgpu/skeleton-spike/saw-'],
+    prefixes: ['saw-', 'webgpu/chainsaw/', 'webgpu/skeleton-spike/saw-'],
     keywords: 'saw bite teeth blade grip rev cut through torso split chainsaw bleeding',
     steps: {
       Controller: 'webgpu/game-chainsaw.ts',
       Input: 'webgpu/mouse-button.ts',
-      Pose: 'webgpu/saw-pose.ts',
-      Grip: 'webgpu/saw-grip.ts',
-      Contact: 'webgpu/saw-contact.ts',
-      Bite: 'webgpu/saw-cut.ts',
+      Contact: 'webgpu/chainsaw/contact.ts',
+      Combat: 'webgpu/chainsaw/combat.ts',
+      Bite: 'webgpu/chainsaw/bite.ts',
+      Geometry: 'webgpu/chainsaw/cut.ts',
       Wound: 'cut-wound.ts',
       Bleeding: 'webgpu/game-bleed.ts',
       Sever: 'webgpu/actors/sever.ts',
-      Torso: 'webgpu/game-saw-slice.ts',
+      Torso: 'webgpu/chainsaw/slice.ts',
+      Rig: 'webgpu/chainsaw/rig.ts',
       Shading: 'webgpu/march/saw-walls.ts',
     },
-    note: 'Rewrite one wound per continuous bite. Keep its bleed key stable and record releases so replay sees them.',
+    note: 'Keep the bleed key stable across rewrites of each open cut. A long drag can start another slot. Queue lost releases for replay.',
     checks: [saw],
   },
   blood: {

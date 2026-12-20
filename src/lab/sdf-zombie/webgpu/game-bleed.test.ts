@@ -4,7 +4,7 @@
 // the spawn centre, ctx.world.level: a room level here, so no centre).
 import { describe, expect, it, vi } from 'vitest';
 import { throwSawFlesh } from './game-bleed';
-import { SAW_FLESH } from './saw-cut';
+import { SAW_FLESH } from './chainsaw/cut';
 import { FLESH_BITS } from '../flesh-bits';
 import type { GameContext } from './game-context';
 import type { ZombieActor } from './game-actor';

@@ -1,18 +1,18 @@
-// src/lab/sdf-zombie/webgpu/game-saw-spray.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/spray.ts
 //
 // A torso tear throws short, opposing jets and small scraps from the moving cut line.
-import { spawnImpactGout } from '../blood-sim';
-import { fleshBits, fleshRand } from '../flesh-bits';
-import { isSteepSlice } from '../saw-slice';
-import { tissueAxes, tissueRows } from '../saw-tissue';
-import type { Primitive, Vec3 } from '../types';
-import { sdPrimitive } from '../validate';
-import { add, dot, normalize, scale, sub } from '../vec';
-import type { ZombieActor } from './game-actor';
-import type { GameContext } from './game-context';
-import { actorSpawnCentre, seatBloodSpawn } from './game-hit-trace';
-import { rngStreams } from './rng';
-import { SAW_FLESH } from './saw-cut';
+import { spawnImpactGout } from '../../blood-sim';
+import { fleshBits, fleshRand } from '../../flesh-bits';
+import { isSteepSlice } from '../../saw-slice';
+import { tissueAxes, tissueRows } from '../../saw-tissue';
+import type { Primitive, Vec3 } from '../../types';
+import { sdPrimitive } from '../../validate';
+import { add, dot, normalize, scale, sub } from '../../vec';
+import type { ZombieActor } from '../game-actor';
+import type { GameContext } from '../game-context';
+import { actorSpawnCentre, seatBloodSpawn } from '../game-hit-trace';
+import { rngStreams } from '../rng';
+import { SAW_FLESH } from './cut';
 
 // Four narrow fans at most. Leave the centre open so the tissue stretching across it stays visible.
 const FAN = { countMul: 0.72, sizeMul: 0.64, speedMul: 0.62, coneScale: 0.38 };

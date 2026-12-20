@@ -2,8 +2,7 @@
 //
 // Rank feature vocabulary and live source metadata locally. Return exact
 // exported names separately so similarly named helpers cannot hide a match.
-import { basename } from 'node:path';
-import { subsystems } from '../subsystems.mjs';
+import { subsystemName, subsystems } from '../subsystems.mjs';
 import { features } from './features';
 import type { Graph } from './lookup';
 
@@ -29,7 +28,7 @@ export function search(query: string, graph: Graph) {
   }
   for (const [name, feature] of Object.entries(features)) rank(name, feature.keywords, feature.note, true);
   for (const group of subsystems) {
-    rank(basename(group.path), '', group.about, true);
+    rank(subsystemName(group), '', group.about, true);
     for (const [name, topic] of Object.entries(group.topics ?? {})) {
       rank(name, topic.modules.join(' '), topic.note, true);
     }

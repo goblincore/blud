@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { Group, Mesh, Texture, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SAW_LOOK } from './game-chainsaw';
-import { SAW_POSE } from './saw-pose';
-import { makeSawChainMotion } from './saw-chain-motion';
+import { SAW_POSE } from './chainsaw/pose';
+import { makeSawChainMotion } from './chainsaw/chain-motion';
 
 describe('saw chain teeth', () => {
   it('transports the teeth and their normals around the nose with a continuous, repeatable loop', async () => {

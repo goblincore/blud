@@ -7,17 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { createChainsawHarness, type ChainsawDeps } from './game-chainsaw';
 import { makeWeaponSlotState, requestSlot, type WeaponSlotState } from './game-weapon-slots';
-import { SAW_POSE } from './saw-pose';
-import { sliceZombie } from './game-saw-slice';
-import { SAW, levelChain } from './saw-contact';
+import { SAW_POSE } from './chainsaw/pose';
+import { sliceZombie } from './chainsaw/slice';
+import { SAW, levelChain } from './chainsaw/contact';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
 import { CUT, type CutCalibre, type CutSeg } from '../cut-wound';
-import { SAW_CALIBRE, SAW_CUT, SAW_THROUGH } from './saw-cut';
+import { SAW_CALIBRE, SAW_CUT, SAW_THROUGH } from './chainsaw/cut';
 import type { Wound } from '../damage';
 import type { ActorBlastEffect } from './game-actor';
 
-vi.mock('./game-saw-slice', () => ({ sliceZombie: vi.fn(() => () => null) }));
+vi.mock('./chainsaw/slice', () => ({ sliceZombie: vi.fn(() => () => null) }));
 
 // stampCut and unwarpCutSeg need a real body's field: stubbed, so the wound records what the harness asked for.
 vi.mock('../cut-wound', async (importOriginal) => ({

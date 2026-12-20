@@ -35,6 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
 | [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
 | [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
@@ -53,7 +54,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
-| [Game: weapons](#game-weapons) | 33 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
+| [Game: weapons](#game-weapons) | 28 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 14 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
@@ -69,7 +70,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 86 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 25 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -78,6 +79,30 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/chainsaw/
+
+Slot 9 input, the saw in hand, continuous cuts, severing and torso slices.
+
+- `webgpu/chainsaw/angle.ts` — Chooses a chainsaw blade plane from meaningful changes in the player's aim, without reacting to tiny jitter.
+- `webgpu/chainsaw/bite.ts` — Grow one body-local bite, manage its wound identity and latch bone contact and torso steering.
+- `webgpu/chainsaw/blood.ts` — Track how quickly the saw soaks and dries and align the blood texture with the chain.
+- `webgpu/chainsaw/chain-motion.ts` — Moves the chainsaw's exaggerated tooth silhouette with its scrolling link texture.
+- `webgpu/chainsaw/combat.ts` — Resolve chainsaw contact, timed reactions, blood, limb and head cuts and torso separation.
+- `webgpu/chainsaw/contact.ts` — Trace the bar from the eye through the aim point and orient the chain along the contact plane.
+- `webgpu/chainsaw/contract.ts` — Define the chainsaw inputs, live weapon API and diagnostic snapshot.
+- `webgpu/chainsaw/cut.ts` — Grow a body-local wound segment and measure when a bite can sever a limb.
+- `webgpu/chainsaw/drift.ts` — A loaded chain walks along the cut, pulling the shot off the player's aim without turning the camera.
+- `webgpu/chainsaw/grip.ts` — Seats the goblin fists on the saw's two fixed handles and articulates the arms behind the wrists.
+- `webgpu/chainsaw/materials.ts` — Build the chain texture and the wet blood masks for the bar, links and fallback model.
+- `webgpu/chainsaw/model.ts` — Build the fallback saw, load the authored model and drive the chain and its blood materials.
+- `webgpu/chainsaw/pose.ts` — Advance the rev, bite and kickback clocks and derive the pose and chain speed.
+- `webgpu/chainsaw/rig.ts` — Pose the saw and hands on the aim rig, including blade roll and the shoulder targets for arm IK.
+- `webgpu/chainsaw/slice.ts` — Release a sawn zombie into paired SDF pieces with their own clipped skeleton and organ meshes.
+- `webgpu/chainsaw/spill.ts` — Draw the loose ends of the gut tubes on the falling half that still carries their roots.
+- `webgpu/chainsaw/spray.ts` — A torso tear throws short, opposing jets and small scraps from the moving cut line.
+- `webgpu/chainsaw/tissue.ts` — Draws wet strands across a separating torso, then lets each torn end recoil and slump against its own cut face.
+- `webgpu/game-chainsaw.ts` — Coordinate slot 9 input, aim drift, combat and the first-person chainsaw rig.
 
 ## webgpu/actors/
 
@@ -513,7 +538,6 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-arms-math.ts` — The FPV arms' pure half: the node contract, the material-name mapping, and the basis that aims an arm.
 - `webgpu/game-arms.ts` — The FPV goblin arms: loads goblin-arm.glb, dresses it, and hands two arm groups (origin = hand centre, local +Y = toward the elbow) to game-main.
 - `webgpu/game-axe.ts` — WEAPON SLOT 7: THE AXE (spec docs/superpowers/specs/2026-10-04-axe-and-head-split-design.md §3-§4).
-- `webgpu/game-chainsaw.ts` — WEAPON SLOT 9: THE CHAINSAW (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3; milestone 1, the saw in hand).
 - `webgpu/game-dynamite-setup.ts` — Set up dynamite props, impulse queues, explosion effects and the blast pass.
 - `webgpu/game-dynamite-step.ts` — The dynamite per-tick step: fuse and flight, overcooking in the hand, and detonateAt (blast damage, kick, gibs, light).
 - `webgpu/game-dynamite-throw.ts` — Dynamite bundle helpers: taking the prop, throwing it, hit tests against bodies, and the explosion light.
@@ -530,10 +554,6 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-projectile-views.ts` — Synchronize muzzle smoke and the tracer pools with the surviving projectiles.
 - `webgpu/game-projectile-world.ts` — Sector collision shared by player rounds and enemy projectiles.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
-- `webgpu/game-saw-slice.ts` — Release a sawn zombie into paired SDF pieces with their own clipped skeleton and organ meshes.
-- `webgpu/game-saw-spill.ts` — Draw the loose ends of the gut tubes on the falling half that still carries their roots.
-- `webgpu/game-saw-spray.ts` — A torso tear throws short, opposing jets and small scraps from the moving cut line.
-- `webgpu/game-saw-tissue.ts` — Draws wet strands across a separating torso, then lets each torn end recoil and slump against its own cut face.
 - `webgpu/game-shotgun-pose.ts` — Advance the muzzle effects and pose the shotgun, shells and hands through reload and recoil.
 - `webgpu/game-shotgun-rest.ts` — Shared shotgun and hand rest poses set at load and read by the view model each tick.
 - `webgpu/game-viewmodel.ts` — View-model TIMING for sdf-game.html's sawed-off: the reload state machine, the hinge curve, the muzzle-flash envelope and the magazine.
@@ -967,14 +987,6 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/reprojection.wgsl.ts` — Maps the latest camera direction into the last shaded post-AA source before the final canvas blit.
 - `webgpu/rocket-light.ts` — ROCKET LIGHT: a volley rocket (the tallow, rocket-view.ts) lights the level as it flies (owner, 2026-11-16: "make the rockets light the level as they…
 - `webgpu/rocket-view.ts` — ROCKET VIEW: how the tallow's volley shot draws (owner, 2026-11-15).
-- `webgpu/saw-angle.ts` — Chooses a chainsaw blade plane from meaningful changes in the player's aim, without reacting to tiny jitter.
-- `webgpu/saw-blood.ts` — BLOOD ON THE CHAINSAW (chainsaw milestone 2c): one level, 0 clean to 1 soaked, that the bar and the chain wear (game-chainsaw.ts draws it with the…
-- `webgpu/saw-chain-motion.ts` — Moves the chainsaw's exaggerated tooth silhouette with its scrolling link texture.
-- `webgpu/saw-contact.ts` — WHAT THE CHAINSAW'S BAR TOUCHES (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3).
-- `webgpu/saw-cut.ts` — THE CHAINSAW'S GROWING CUT (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 4; milestone 2a).
-- `webgpu/saw-drift.ts` — A loaded chain walks along the cut, pulling the shot off the player's aim without turning the camera.
-- `webgpu/saw-grip.ts` — Seats the goblin fists on the saw's two fixed handles and articulates the arms behind the wrists.
-- `webgpu/saw-pose.ts` — THE CHAINSAW'S STATE AND POSE (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3).
 - `webgpu/screen-emergence.wgsl.ts` — THE SCREEN EMERGENCE's march and shading (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 4; plan Task 6, round…
 - `webgpu/screen-lab-goblin.ts` — THE SCREEN LAB's goblin, pure half (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md section 6, plan Task 5; look round 1,…
 - `webgpu/screen-pass.ts` — THE SCREEN PASS, shared by the lab page (screen-lab-main.ts) and the game (plan 2026-10-16-emergence-in-the-flat.md Task 2): the march…

@@ -21,7 +21,7 @@ import type { Vec3 } from '../types';
 import type { GoreTuning } from '../gore-tuning';
 import { FLESH_BITS } from '../flesh-bits';
 import { shotFixEnabled } from '../body-field';
-import { SAW_FLESH } from './saw-cut';
+import { SAW_FLESH } from './chainsaw/cut';
 import { SAW_MEAT_GIB_CAP } from './game-mesh-gibs';
 import { createKeyedPool, meatPoolEnabled, meatPoolKey, MEAT_WARM_PER_KEY } from '../meat-pool';
 
@@ -60,7 +60,7 @@ export function meatSizesFor(gore: GoreTuning | null | undefined): number[] {
   }
   return [...out];
 }
-/** The size buckets the chainsaw throws on any body (saw-cut.ts SAW_FLESH.scale). */
+/** The size buckets the chainsaw throws on any body (chainsaw/cut.ts SAW_FLESH.scale). */
 export function sawMeatSizes(): number[] {
   const out = new Set<number>();
   const lo = meatSize(FLESH_BITS.size[0] * SAW_FLESH.scale), hi = meatSize(FLESH_BITS.size[1] * SAW_FLESH.scale);

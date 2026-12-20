@@ -7,7 +7,7 @@ import { bindRig } from '../../rig-bind';
 import { inflateHead } from '../../head-pop';
 import { severLimb, severDistal, type SeverResult } from '../../sever';
 import { planeSever, woundsAfterPlane } from '../../plane-sever';
-import { cutAlong } from '../saw-cut';
+import { cutAlong } from '../chainsaw/cut';
 import { posedDetachedChunk } from '../../detached-pose';
 import { cutLimbs, cutChains, chainOrder, jointPoint, midJointCut, JOINT_TOUGHNESS, SOLDIER_TOUGHNESS } from '../../connectivity';
 import type { LimbId, Vec3 } from '../../types';

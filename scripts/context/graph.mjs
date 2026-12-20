@@ -28,6 +28,7 @@ export function inspectSource(file, text, known) {
   function visit(node) {
     let spec;
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) spec = node.argument.literal;
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) spec = node.arguments[0];
     if (spec && ts.isStringLiteralLike(spec)) {
       const target = resolveLocal(file, spec.text, known);

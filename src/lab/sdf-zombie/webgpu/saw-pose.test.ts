@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/webgpu/saw-pose.test.ts
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../types';
-import { SAW_POSE, chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawState } from './saw-pose';
+import { SAW_POSE, chainSpeed, makeSaw, sawPhase, sawPose, stepSaw, type SawState } from './chainsaw/pose';
 
 const DT = 1 / 120;
 const run = (s: SawState, input: { held: boolean; biting: boolean; through?: boolean }, sec: number): SawState => {

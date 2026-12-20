@@ -183,12 +183,32 @@ The order of operations depends on how damage arrived.
 - `actors/sever.ts` handles limb cuts, saw planes and head pops. It
   rebinds the rig before notifying the caller about a detached piece.
 
+## Trace a chainsaw bite
+
+Start at [game-chainsaw.ts](../../src/lab/sdf-zombie/webgpu/game-chainsaw.ts)
+for slot 9 input and tick order. Use `npm run context -- chainsaw` for the
+whole feature or `chainsaw-modules` for the local directory.
+
+- `chainsaw-combat` follows the last contact into aim drift, the next trace,
+  body-local wound growth and timed reactions. A rewrite keeps the original
+  bleed identity. A long stroke can close one wound and open another.
+- `chainsaw-rig` follows the fallback model, hands, blade roll, moving links
+  and blood materials. The harness passes the current blade plane to the rig.
+- `chainsaw-slice` follows torso release, cut faces and the tissue and spray
+  that move with the separation.
+
+See the [directory guide](../../src/lab/sdf-zombie/webgpu/chainsaw/README.md)
+for test groups. For the headless GPU check follow the setup in
+[scripts/chainsaw-gate.mjs](../../scripts/chainsaw-gate.mjs) and set
+`OUT=.lab-tmp/chainsaw` to keep captures out of the historical reference folder.
+
 ## Find a subsystem
 
 | Change | Start here | Follow through |
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Chainsaw](#trace-a-chainsaw-bite) | `webgpu/game-chainsaw.ts` | `webgpu/chainsaw/combat.ts`, `webgpu/chainsaw/bite.ts`, `webgpu/chainsaw/rig.ts` |
 | Dynamite and blast | `dynamite-tuning.ts`, `explosion-tuning.ts` | `dynamite-flight.ts`, `explosion-aoe.ts`, `webgpu/game-dynamite-step.ts` |
 | [Actors and damage](module-index.md#game-actors-and-damage) | `webgpu/game-spawn.ts`, `webgpu/game-actor.ts` | `damage.ts`, `webgpu/skeleton-spike/` for mesh bones and organs |
 | [Blood and gibs](module-index.md#game-blood-and-gibs) | `blood-tuning.ts`, `blood-sim.ts` | `webgpu/game-bleed.ts`, `webgpu/game-gib-spawn.ts` |

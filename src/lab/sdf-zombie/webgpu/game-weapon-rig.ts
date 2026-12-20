@@ -13,7 +13,7 @@ import { type GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { rngStreams, seedFromUnit } from './rng';
 import { type TracerBasis, TRACER, faceEyeBasis, tracerBasis, tracerHeadOn, tracerLength, tracerNearFade, tracerNearScale } from './tracer-sprite';
-import { pulledAim } from './saw-drift';
+import { pulledAim } from './chainsaw/drift';
 import { type Frustum, shotAim } from './free-aim';
 import { muzzleWorldPosition } from '../muzzle-pos';
 import { type Vec3 } from '../types';

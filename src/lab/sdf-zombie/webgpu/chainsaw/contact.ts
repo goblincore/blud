@@ -1,15 +1,17 @@
-// src/lab/sdf-zombie/webgpu/saw-contact.ts
+// src/lab/sdf-zombie/webgpu/chainsaw/contact.ts
+//
+// Trace the bar from the eye through the aim point and orient the chain along the contact plane.
 //
 // WHAT THE CHAINSAW'S BAR TOUCHES (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 3). Pure. The bar
 // bites along the aim ray from the eye (free aim: the caller passes game-weapon-rig aimDir, never the camera forward),
-// within the bar's reach, once the saw is pushed out past SAW.biteRev (saw-pose.ts rev). The trace is injected: the game
+// within the bar's reach, once the saw is pushed out past SAW.biteRev (pose.ts rev). The trace is injected: the game
 // passes game-hit-trace.ts traceMeleeHitFrom, which ignores level geometry, as the rod's does.
-import type { Vec3 } from '../types';
+import type { Vec3 } from '../../types';
 
 export const SAW = {
   /** Level reach from the eye (m). */
   reach: 0.9,
-  /** The saw must be pushed out this far (saw-pose.ts rev, 0..1) before it can bite. */
+  /** The saw must be pushed out this far (pose.ts rev, 0..1) before it can bite. */
   biteRev: 0.6,
   /** A bite survives this long without contact (s): the aim riding a limb's edge flickers hit and miss, and that is
    *  one bite, not thirty a second. */

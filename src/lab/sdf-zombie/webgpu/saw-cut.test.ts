@@ -12,7 +12,7 @@ import {
   SAW_CUT, SAW_FLESH, SAW_THROUGH, biteSeg, cutAlong, fleshDue, fleshThickness, growBite, limbThickness, nearThrough, openBite, throughThickness,
   aboveNeck, throughDue, torsoDrag,
   type SawBite, type SawSample,
-} from './saw-cut';
+} from './chainsaw/cut';
 
 const BAR: Vec3 = [0, 0, -1];
 const at = (x: number, y = 1.2): SawSample => ({ point: [x, y, 0], bar: BAR });

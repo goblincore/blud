@@ -10,7 +10,7 @@ import type { Vec3 } from '../types';
 import { cross, dot, normalize, sub } from '../vec';
 import type { ZombieActor } from './game-actor';
 import type { GameContext } from './game-context';
-import { spraySawSlice } from './game-saw-spray';
+import { spraySawSlice } from './chainsaw/spray';
 import { rngStreams } from './rng';
 
 const body = buildBody(ZOMBIE, DEFAULT_BUILD_OPTS);

@@ -64,7 +64,7 @@ export function stepPlayerMovement(ctx: GameContext, moveDt: number, held: reado
     // From the body's feet (its floor; 0 on room levels, so 0 .. 1.8 exactly as before).
     return { min: [p[0] - 0.35, p[1], p[2] - 0.35] as Vec3, max: [p[0] + 0.35, p[1] + 1.8, p[2] + 0.35] as Vec3 };
   });
-  // THE CHAINSAW'S PULL (game-chainsaw.ts pull(), saw-cut.ts SAW_CUT.pull): a biting saw draws the player in, as
+  // THE CHAINSAW'S PULL (game-chainsaw.ts pull(), chainsaw/cut.ts SAW_CUT.pull): a biting saw draws the player in, as
   // forward MOVE INTENT, so the step below collides it like a walk (walls, the body's own box). From last tick's bite.
   // Before the two things that zero the input, so they zero the pull too: a held player pose (the seams' stance:
   // `input` starts at zero for it above) and the loop's block below.

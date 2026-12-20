@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { meatSize, meatSizesFor, meatWarmPasses, sawMeatSizes, sawWarmPerKey, warmSizesFor } from './game-meat-gib';
 import { MEAT_WARM_PER_KEY } from '../meat-pool';
 import { SAW_MEAT_GIB_CAP } from './game-mesh-gibs';
-import { SAW_FLESH } from './saw-cut';
+import { SAW_FLESH } from './chainsaw/cut';
 import { FLESH_BITS } from '../flesh-bits';
 import type { GoreTuning } from '../gore-tuning';
 

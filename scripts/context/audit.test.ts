@@ -14,7 +14,7 @@ import { features } from './features';
 import type { Graph } from './lookup';
 
 const controller = 'webgpu/game-chainsaw.ts';
-const support = 'webgpu/saw-fixture.ts';
+const support = 'webgpu/chainsaw/fixture.ts';
 const extra = 'webgpu/unassigned-fixture.ts';
 
 function fixture() {
@@ -66,7 +66,7 @@ describe('advisory context audit', () => {
     diff.notesUpdated.add('chainsaw');
     expect(audit(graph, diff).branch.reviews).toEqual([]);
     const small = range();
-    for (const path of [controller, support, 'webgpu/saw-angle.ts']) small.changes.set(path, { added: false, lines: 1 });
+    for (const path of [controller, support, 'webgpu/chainsaw/angle.ts']) small.changes.set(path, { added: false, lines: 1 });
     expect(audit(graph, small).branch.reviews[0]?.lines).toBe(3);
   });
 
