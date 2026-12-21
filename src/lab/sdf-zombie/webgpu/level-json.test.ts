@@ -37,6 +37,15 @@ describe('parseLevelJson: two-rooms fixture', () => {
     expect(L.rooms[1]).toMatchObject({ zombies: 0 });
   });
 
+  it('reads a next level, and rejects one that is not a level id', () => {
+    const f = fixture('two-rooms');
+    expect(parseLevelJson(f).next).toBeUndefined();
+    f.next = 'freedoom1-e1m2';
+    expect(parseLevelJson(f).next).toBe('freedoom1-e1m2');
+    f.next = '../x';
+    expect(() => parseLevelJson(f)).toThrow('next: a level id');
+  });
+
   it('rejects an unknown state', () => {
     expect(() => parseLevelJson(fixture('two-rooms'), { state: 'party' })).toThrow('state party');
   });

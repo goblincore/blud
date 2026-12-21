@@ -23,10 +23,10 @@ type Json = Record<string, unknown>;
 /** `unitsPerM`: provenance only, the world scale a converted Doom map was written at (Doom units per
  *  metre, scripts/levels/doom_map.py). The game does not read it; tools that place things by Doom
  *  position (the doom gate's route) do. */
-const TOP = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'arena', 'palette', 'geometry', 'unitsPerM',
+const TOP = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette', 'geometry', 'unitsPerM',
   'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels'];
 /** Handed on to parseLevelJson unchanged. */
-const SHARED = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'arena', 'palette',
+const SHARED = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette',
   'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues'];
 const SECTOR_KEYS = ['floor', 'ceil', 'tint', 'light', 'special', 'hurtPerSec', 'glow', 'materials', 'zone'];
 const LINE_KEYS = ['v', 'front', 'back', 'door', 'exit', 'walls'];

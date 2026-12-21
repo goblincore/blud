@@ -2,6 +2,15 @@
 
 Night Train, the Wake, the Void and menu, level format, game design. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Freedoom E1M1-E1M3: a chained play slice — started 2026-12-21
+
+Owner: convert Freedoom Phase 1's first three maps (`~/Downloads/freedoom-0.13.0/freedoom1.wad`), chain them and play through to feel a run of levels together. Branch `claude/freedoom-level-conversion-22aae1`, which first merges the MAP28 spike (keys, switches, lifts, closets, Doom 2 tables; it had stayed off main).
+- [x] Convert: `scripts/levels/freedoom_episode.sh` writes `freedoom1-e1m{1,2,3}` (gitignored, regenerate in a second) at medium skill (Doom skill 3: 29 / 93 / 97 enemies) and 33 units/m (Freedoom's 64-unit corridors are 1.83 m at 35, under the 1.9 m headroom). Converter changes, none of which alter Doom's maps (MAP28 byte-identical): `--id/--name`, closed sectors nothing opens become solid walls, `--all-lifts`, a door under a 64-unit ceiling opens flush, a lift flush with its ceiling rests a unit under it. `doom_route.py` takes a key from beside its ledge (pickups are horizontal-only). All three reach their exit; E1M3's blue-key doors are side areas.
+- [x] Chain: a level's `next` (level-chain.ts); the complete screen loads it by page navigation (the browser frees the old level), health carried in sessionStorage. E1M3 leads back to E1M1. `npm run dev:freedoom`, or the menu.
+- [ ] **Owner playthrough** of the three in a row (`npm run dev:freedoom`).
+- [ ] Monster cast: today's tables (zombieman → deadeye/butcher/flayer, shotgun guy → soldier, imp → imp/zombie, demon and spectre → butcher). Refine after the playthrough; per-map recasts go in `scripts/levels/overrides/freedoom1-e1m<N>.json`.
+- [ ] Level loading in-game (no page load): needs a teardown of everything a level builds, and a check that memory returns. Open question, see the hand-off.
+
 ## Sector levels + the E1M1 experiment — design approved 2026-10-24
 
 [Spec](../../docs/superpowers/specs/2026-10-24-doom-sector-levels-design.md). Owner theory: abstract, non-representational layouts (the arena, the ring) feel more alien than themed places (train, graveyard). Test: rebuild Doom E1M1's layout from `doomu.wad` (generated level gitignored, like Blood placeholders) in our look, with real heights, doors, glowing hurt pools, darkened sector light, our enemies and chaining barrels. Sectors become the engine's multi-floor support.

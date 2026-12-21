@@ -107,6 +107,8 @@ export interface LevelDef {
   palette: LevelPalette;
   loadout: string[];
   completeOn: string;
+  /** The level this one's exit leads to (level-chain.ts): the complete screen loads it, carrying the player's health. */
+  next?: string;
   /** A TEST ARENA (game-arena.ts): god mode by default, and dev keys respawn the enemy and cycle the character
    *  (`?level=arena`). Absent on every story level. */
   arena?: boolean;

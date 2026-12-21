@@ -1116,6 +1116,7 @@ def main() -> None:
     ap.add_argument("--units-per-m", type=float, default=None,
                     help=f"world scale, Doom units per metre (default {UNITS_PER_M:g}, or the map's own in MAP_UNITS_PER_M; the bodies are not scaled)")
     ap.add_argument("--id", default=None, help="level id and file name (default doom-<map>; e.g. freedoom1-e1m1 so another WAD's map of the same name does not overwrite it)")
+    ap.add_argument("--next", default=None, help="the level id its exit leads to (level-chain.ts), e.g. freedoom1-e1m2")
     ap.add_argument("--name", default=None, help="level display name (default 'Doom <MAP> (dev placeholder)')")
     ap.add_argument("--all-lifts", action="store_true", help="every Doom lift special moves (the game calls a lift on approach), not only the switch lift (62); Freedoom's maps need it")
     ap.add_argument("--out", type=Path, default=Path("public/assets/levels"))
@@ -1136,6 +1137,8 @@ def main() -> None:
     except doom_overrides.OverrideError as e:
         sys.exit(f"{ov_path}: {e}")
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.next:
+        level["next"] = a.next
     path = a.out / f"{level['id']}.level.json"
     dropped = stats["dropped_zero_length_lines"]
     path.write_text(json.dumps(level, indent=1))

@@ -10,6 +10,7 @@
     "dev:blood": "vite --open '/sdf-game.html?level=arena&spawn=zombie'",
     "dev:doom": "vite --open /sdf-game.html?level=doom-e1m1",
     "dev:map28": "vite --open /sdf-game.html?level=doom-map28",
+    "dev:freedoom": "vite --open /sdf-game.html?level=freedoom1-e1m1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",

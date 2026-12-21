@@ -25,6 +25,8 @@ import { VITALS, applyDamage, bitesInReach, godMode, makeVitals, stepVitals, typ
 import { simTimeMs } from './sim-clock';
 import { levelBatchOn } from './level-batch';
 import { createPickupBatches, type PickupBatches } from './game-level-batch';
+import { saveCarry, takeCarry } from './level-chain';
+import { levelUrl } from './game-menu';
 
 export interface LoopRuntime {
   god: boolean;
@@ -53,12 +55,12 @@ export interface LoopRuntime {
   el: { status: HTMLDivElement; notice: HTMLDivElement; hurt: HTMLDivElement; death: HTMLDivElement; complete: HTMLDivElement };
 }
 
-function overlay(title: string, hint: string): HTMLDivElement {
+function overlay(title: string, hint: string, onClick: () => void = () => location.reload()): HTMLDivElement {
   const d = document.createElement('div');
   d.setAttribute('style', 'position:fixed; inset:0; z-index:45; display:none; place-items:center; background:rgba(0,0,0,.6);'
     + ' font:700 42px/1.2 ui-monospace,Menlo,monospace; color:#f2e6d0; text-align:center; cursor:pointer;');
   d.innerHTML = `<div>${title}<small style="display:block; font-size:16px; margin-top:12px; opacity:.8">${hint}</small></div>`;
-  d.addEventListener('click', () => location.reload());
+  d.addEventListener('click', onClick);
   document.body.appendChild(d);
   return d;
 }
@@ -117,8 +119,20 @@ export function createLoop(ctx: GameContext): LoopRuntime {
     meshes: new Map(),
     batches: null,
     noticeLeft: 0,
-    el: { status, notice, hurt, death: overlay('YOU DIED', 'click to restart'), complete: overlay('LEVEL COMPLETE', 'click to play again') },
+    el: { status, notice, hurt, death: overlay('YOU DIED', 'click to restart'), complete: completeOverlay() },
   };
+  // LEVEL CHAIN: the exit's screen goes on to `next` with the player's health (a page load: the browser frees the old
+  // level); a level reached that way starts with the health carried in.
+  function completeOverlay(): HTMLDivElement {
+    const next = def?.next;
+    if (!next) return overlay('LEVEL COMPLETE', 'click to play again');
+    return overlay('LEVEL COMPLETE', 'click for the next level', () => {
+      saveCarry(sessionStorage, next, { health: rt.vitals.health });
+      location.assign(levelUrl(location.href, next));
+    });
+  }
+  const carried = def ? takeCarry(sessionStorage, def.id) : null;
+  if (carried) rt.vitals = { ...rt.vitals, health: Math.max(1, Math.min(VITALS.maxHealth, Math.round(carried.health))) };
   if (authored) {
     const batched = levelBatchOn(location.search);
     for (const p of def.pickups) {

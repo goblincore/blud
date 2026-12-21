@@ -10,8 +10,9 @@
 set -euo pipefail
 wad="${1:-$HOME/Downloads/freedoom-0.13.0/freedoom1.wad}"
 cd "$(git rev-parse --show-toplevel)"
+# Chained: each exit leads to the next map (level-chain.ts); the last back to the first.
 for n in 1 2 3; do
   python3 scripts/levels/doom_map.py "$wad" "E1M$n" --skill 3 --units-per-m 33 --all-lifts \
-    --id "freedoom1-e1m$n" --name "Freedoom E1M$n" --svg .lab-tmp/doom/freedoom1 | head -1
+    --id "freedoom1-e1m$n" --name "Freedoom E1M$n" --next "freedoom1-e1m$(( n % 3 + 1 ))" --svg .lab-tmp/doom/freedoom1 | head -1
   python3 scripts/levels/doom_route.py "public/assets/levels/freedoom1-e1m$n.level.json" | grep -E '^(unlocked|exit)'
 done
