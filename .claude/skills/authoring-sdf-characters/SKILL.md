@@ -7,6 +7,8 @@ description: Use when creating or editing a Blud character - a NEW enemy or crea
 
 The toolchain is called **Blobforge**: the `.blob` format plus its parser,
 compiler, checks, emitter, turntable and this skill. Use that name.
+Run `npm run context -- blob-authoring` for the grammar and compiler or
+`npm run context -- body-field` for geometry limits and containment.
 
 Blud's characters are raymarched signed-distance fields built from blended
 primitives. You author them in `.blob` text, which compiles to `BodyDef`. You
@@ -269,7 +271,7 @@ before you change a number. Paths are relative to `src/lab/sdf-zombie/`.
 | a bent FACE prim shows only its end caps (painted: dots at the corners), rest-body CPU field fine | the pose, not the paint — a rigid-head pass that moves the endpoints must also `qRotate` `bend`; probe `__sdfLab.heroPosed()`, not the rest body | `rig-bind.ts` `applyRig` |
 | a thin prim draws LINES into the air when the body moves; rest-body CPU field and `render-check` see nothing | an endpoint bound to another limb's rig point (the bride's thigh drip rode her hand); `heroPosed()` shows the stretched prim | `rig-bind.ts` `bindEnd`; `rig-bind.test.ts` |
 | a `both`/mirrored part sits on the centreline | mirror did not reflect x | `mirror.ts` |
-| a limb's distal part "disconnects" after a paint or reorder | `clusterCore` picked the wrong prim; mark the structural one `core` | `validate.ts` `clusterCore` |
+| a limb's distal part "disconnects" after a paint or reorder | `clusterCore` picked the wrong prim; mark the structural one `core` | `body-field/validation.ts` `clusterCore` |
 | a small feature is smeared / missing | `blend=` wider than the feature | the `.blob` — shrink blend or use `chamfer` |
 | a stripe of flesh through a painted area, from one angle only | the camera, not the paint — `focusBody` was aiming down the collar | look from another yaw first (`webgpu/lab-main.ts`) |
 | the whole body blanks | a zero in a panel override (`setStepsOverride(0)` used to) | `webgpu/lab-main.ts` |
@@ -342,7 +344,7 @@ guess, and guesses are what `blob:measure` exists to replace.
   of the *same* limb is not. Group a limb's parts together, as `zombie.blob`
   does.
 - **A single cluster may not exceed 64 primitives** (`MAX_CLUSTER_PRIMS` in
-  `validate.ts`). Past that the shader's fixed-iteration loop stops folding
+  `body-field/limits.ts`). Past that the shader's fixed-iteration loop stops folding
   and the surface loses geometry with no error at the shader level.
   `validateBody` now catches this at authoring time; do not raise the
   constant to silence it.
@@ -364,7 +366,7 @@ guess, and guesses are what `blob:measure` exists to replace.
   at all. Reach for hard carves on wounds and stumps, not on faces.
 - **`carve` is currently head-only.** A `carve on <bone> ...` line has no
   limb word and is hardcoded to `limb: 'head'` regardless of which bone it
-  targets (`blob-parse.ts`'s `parseBodyLine`). A carved stump on a leg compiles
+  targets (`parsePart` in `blob-parse/parts.ts`). A carved stump on a leg compiles
   but lands in the *head* cluster — wrong fold group, wrong bounding sphere.
   A carve on a non-head limb is a grammar gap to raise, not to route around.
 - `wide`/`tall`/`deep` scale a part's axes; omitted axes default to 1.

@@ -24,6 +24,98 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'body-field',
+    entry: 'validate',
+    query: 'body-field-modules',
+    about: 'CPU signed distances, shader budgets, body validation and rest-space noise.',
+    start: [
+      'Run `npm run context -- body-field` for the path from [body construction](../build-body.ts) to [validation](validation.ts) and the [reference field](distance.ts).',
+      'The separate [body-field.ts](../body-field.ts) accelerates shot queries. Compare it against `sdBody` when changing the fold. A split head evaluates the closed field through [splitField](../head-split.ts).',
+      'Keep the [march primitives](../webgpu/march/primitives.wgsl.ts), [body march](../webgpu/march/map-body.wgsl.ts) and [bake field](../body-normal-bake/bake.wgsl.ts) in sync. Run `npm run test:gpu` to compare the bake field with the CPU reference.',
+    ],
+    tests: { 'Field contract': [test('validate')] },
+    topics: {
+      'field-shapes': {
+        modules: ['primitive', 'curves', 'shell', 'blend', 'distance'],
+        note: 'Preserve shape dispatch and operation order. Fold all live additive primitives before subtracting carves and cutting grooves.',
+        tests: ['body-field', 'webgpu/march/primitives.wgsl', 'bend', 'taper', 'shell', 'shell-warp', 'strand-wiring', 'blob-box-e2e', 'head-split-cpu'].map(test),
+      },
+      'field-containment': {
+        modules: ['containment', 'flesh-index', 'validation', 'distance', 'primitive'],
+        note: 'Check bones and organs against flesh at each sampled ring. The index only shortens threshold queries with a proven bound. Split bodies use the full field.',
+        tests: ['flesh-above', 'bone-derive', 'build-body', 'blob-checks'].map(test),
+      },
+      'field-limits': {
+        modules: ['limits', 'validation'],
+        note: 'Count flesh and bone rows together for texture width. The shader loop sets a separate maximum number of primitives per limb cluster.',
+        tests: ['pack', 'pack-golden', 'build-body', 'webgpu/crowd-records'].map(test),
+      },
+      'field-noise': {
+        modules: ['noise', 'primitive'],
+        note: 'Anchor surface noise to the dominant primitive in its rest frame. Keep the raycast distance independent of shading noise.',
+        tests: ['rest-space', 'body-grain', 'webgpu/curl-volume'].map(test),
+      },
+    },
+  },
+  {
+    path: 'blob-parse',
+    about: 'Read character source into a BlobDoc with original lines, comments and diagnostics.',
+    start: [
+      'Run `npm run context -- blob-authoring` to trace a character from source through the [compiler](../blob-compile/README.md) to [buildBody](../build-body.ts).',
+      '[Document dispatch](document.ts) builds the [document model](../blob-ast.ts). Keep source lines and trivia for [emitBlob](../blob-emit.ts) and report errors at the offending token.',
+      'For a new shape, update the document model, [part grammar](parts.ts), emitter, [shape checks](../blob-compile/shape-checks.ts) and [primitive translation](../blob-compile/primitive.ts) together.',
+    ],
+    tests: { 'Parse, emit and compile': ['blob-parse', 'blob-emit', 'blob-compile'].map(test) },
+    topics: {
+      'blob-syntax': {
+        modules: ['tokens', 'arguments', 'document', 'state'],
+        note: 'Attach leading trivia to the next significant line and keep trailing trivia on the document. Columns in BlobError are one-based.',
+        tests: ['characters/zombie-blob', 'body-scale'].map(test),
+      },
+      'blob-skeleton': {
+        modules: ['skeleton', 'bones', 'parts', 'modifiers'],
+        note: 'The skeleton declares named joints and mirror blocks. The bones block holds internal geometry, with its own optional radius ratio.',
+        tests: ['mirror', 'bone-derive', 'build-body', 'jaw'].map(test),
+      },
+      'blob-parts': {
+        modules: ['parts', 'modifiers', 'paint', 'morphs', 'bones', 'arguments'],
+        note: 'Flesh and internal parts share the same grammar. Only blob and bar lines can be bones. Keep absent optional values distinct from explicit zeroes.',
+        tests: ['blob-box-e2e', 'shell', 'shell-warp', 'shroud', 'bend', 'taper', 'strand-wiring', 'morph'].map(test),
+      },
+      'blob-appearance': {
+        modules: ['appearance', 'morphs', 'paint'],
+        note: 'Read colours as bare hex on parts and linear triples in palettes. The compiler validates named face, sheet and palette keys.',
+        tests: ['blob-face-sheet', 'face', 'morph'].map(test),
+      },
+    },
+  },
+  {
+    path: 'blob-compile',
+    about: 'Turn parsed character documents into body definitions, generated faces, sheets and palettes.',
+    start: [
+      'Run `npm run context -- blob-authoring` for the full path. The [parser](../blob-parse/README.md) supplies a [BlobDoc](../blob-ast.ts). [compileBlob](body.ts) assembles the definition before [buildBody](../build-body.ts) places its geometry.',
+      'Inspect the result with `npm run blob:inspect -- bloatmaw`. See [body validation](../body-field/README.md) for geometry limits and containment failures.',
+    ],
+    tests: { 'Compilation and assembly': ['blob-compile', 'build-body', 'characters/zombie-blob'].map(test) },
+    topics: {
+      'blob-shapes': {
+        modules: ['shape-checks', 'primitive', 'body'],
+        note: 'Reject unsupported combinations before translation. Use the same primitive conversion for flesh, bones and organs, then keep the internal rows separate.',
+        tests: ['blob-box-e2e', 'bend', 'taper', 'shell', 'shell-warp', 'shroud', 'strand-wiring', 'bone-derive', 'pack-golden'].map(test),
+      },
+      'blob-assembly': {
+        modules: ['directions', 'body'],
+        note: 'Convert pitch and tilt in the authored bone frame. Apply model scale once after generating the face.',
+        tests: ['body-scale', 'mirror', 'jaw'].map(test),
+      },
+      'blob-materials': {
+        modules: ['face', 'palette'],
+        note: 'Resolve face morphs before removing tags. Call compileFace to validate the original keys when supplying an explicit face override.',
+        tests: ['face', 'blob-face-sheet', 'morph', 'blob-emit'].map(test),
+      },
+    },
+  },
+  {
     path: 'rig-bind',
     about: 'Bind rest geometry to Verlet points, then pose flesh, bones and kit frames.',
     start: [

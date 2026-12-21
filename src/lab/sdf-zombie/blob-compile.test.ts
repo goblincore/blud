@@ -152,6 +152,17 @@ describe('box rejections', () => {
   const compile = (line: string) =>
     () => compileBlob(parseBlob(`model t\n  height 1.0\n\nskeleton\n  root pelvis at 0.5\n  bone spine parent=pelvis dir=up len=0.3\n\nbody\n  ${line}\n`));
 
+  it.each([
+    ['warp=0.1 box bend=(0.02,0,0)', 'warp= needs a warpFreq='],
+    ['box bend=(0.02,0,0) strand=2', 'bend= is not supported on a box'],
+    ['box strand=2', 'strand= is not supported on a box'],
+  ])('preserves the first diagnostic and its source location for %s', (options, message) => {
+    expect(compile('bar torso on spine from=0.1 to=0.9 r=0.05 ' + options))
+      .toThrow(expect.objectContaining({
+        name: 'BlobError', line: 9, col: 3, message: expect.stringContaining(message),
+      }));
+  });
+
   it('rejects bend= on a box', () => {
     expect(compile('bar torso on spine from=0.1 to=0.9 r=0.05 box bend=(0.02,0,0)'))
       .toThrow(/bend= is not supported on a box/);

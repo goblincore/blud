@@ -16,7 +16,7 @@
 //
 // COLOUR. `nearestPrim` names the primitive whose surface owns a pixel (the
 // CPU mirror of the shader's paint arg-min). Carried `color` (0..1 LINEAR RGB,
-// per blob-parse.ts parseColorArg) is shaded; flesh without a color falls back
+// per parseColorArg in blob-parse/paint.ts) is shaded; flesh without a color falls back
 // to the palette baseColor. `glow` is folded in additively so glowing organs
 // read as lamps rather than as flat colour. Then linear -> sRGB for the PNG.
 //
