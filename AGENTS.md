@@ -54,7 +54,7 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
 - **Public imports** stay at `motion.ts`, `collapse.ts`, `webgpu/game-actor.ts`,
   `webgpu/game-spawn.ts`, `webgpu/game-chainsaw.ts`,
-  `webgpu/skeleton-spike/mesh-renderer.ts`,
+  `gib-parts.ts`, `gib-tear.ts`, `webgpu/skeleton-spike/mesh-renderer.ts`,
   `webgpu/explosion-vfx.ts`, `webgpu/impact-splash.ts`,
   `webgpu/goo-layer.ts`, `webgpu/post-aa.ts`, `webgpu/zombie-gpu.ts` and
   `webgpu/sdf-layer.ts`. See the
@@ -63,6 +63,8 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   [actor](src/lab/sdf-zombie/webgpu/actors/README.md),
   [enemy spawning](src/lab/sdf-zombie/webgpu/spawn/README.md),
   [chainsaw](src/lab/sdf-zombie/webgpu/chainsaw/README.md),
+  [gib planning](src/lab/sdf-zombie/gib-parts/README.md),
+  [rupture animation](src/lab/sdf-zombie/gib-tear/README.md),
   [skeleton meshes](src/lab/sdf-zombie/webgpu/skeleton-spike/renderer/README.md),
   [explosions](src/lab/sdf-zombie/webgpu/explosion/README.md),
   [impact splashes](src/lab/sdf-zombie/webgpu/splash/README.md),

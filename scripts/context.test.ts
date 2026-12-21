@@ -132,6 +132,36 @@ describe('feature and source discovery', () => {
     expect(lookup('skeleton-modules').modules.every(m => m.path.startsWith(dir))).toBe(true);
   });
 
+  it.each([
+    'make dynamite blast tear a body into pieces',
+    'change how many gibs an explosion releases',
+    'why do chunks snap back after a rupture',
+    'change the gibbing animation',
+  ])('follows the blast from scheduling through release for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('gibbing');
+    expect(result.guide).toBe('gib-parts/README.md');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'webgpu/game-gib-spawn.ts', 'gib-parts/budget.ts', 'gib-tear/frame.ts',
+      'gib-parts/release.ts', 'webgpu/game-gib-actor.ts', 'webgpu/game-gib-step.ts',
+    ]));
+    expect(result.tests).toContain(ROOT + '/gib-rupture.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('sdf-gib-rupture.mjs'));
+  });
+
+  it('keeps piece planning, rupture and release tests focused on the edited stage', () => {
+    const budget = lookup('gib-parts/budget.ts');
+    expect(budget.features).toContain('gibbing');
+    expect(budget.tests).toContain(gpu + '/game-gib-spawn.test.ts');
+    expect(budget.tests).not.toContain(gpu + '/gib-asset-deform-regression.test.ts');
+    const spin = lookup('gib-tear/spin.ts');
+    expect(spin.guide).toBe('gib-tear/README.md');
+    expect(spin.tests).toContain(ROOT + '/gib-rupture.test.ts');
+    expect(spin.tests).toContain(gpu + '/gib-asset-deform-regression.test.ts');
+    expect(spin.tests).not.toContain(gpu + '/game-gib-spawn.test.ts');
+    expect(lookup('gib-release').tests).toContain(ROOT + '/gib-switch.test.ts');
+  });
+
   it('points from visual effects to both game entrypoints', () => {
     const result = json('visual effects');
     expect(result.query).toBe('effects');
