@@ -11,6 +11,7 @@ import { clearSawSlices } from '../game-chunk-pieces';
 import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { spawnEnemy } from './enemy';
+import { crowdCapacities, crowdSizeOn } from '../crowd-capacity';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
   // ?spawn=<character> (playtest): every ZOMBIE slot spawns that registry
@@ -18,8 +19,12 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
   // cultist, juggernaut and warbull slots keep their kind (level-def
   // SpawnKind).
   const list = ctx.world.level.spawnList();
+  const castName = (kind: string) => (kind === 'zombie' ? ctx.boot.spawnOverride ?? 'zombie' : kind);
+  // Only the first cast of a boot counts: a rebuilt cast is the same cast, and these types already exist.
+  if (!ctx.crowd.capacities && ctx.world.level.def && !ctx.world.level.def.arena && crowdSizeOn(location.search))
+    ctx.crowd.capacities = crowdCapacities(list.map(s => ({ name: castName(s.kind), roomId: s.room.id })));
   for (const s of list) {
-    const name = s.kind === 'zombie' ? ctx.boot.spawnOverride ?? 'zombie' : s.kind;
+    const name = castName(s.kind);
     ctx.world.actors.push(spawnEnemy(ctx, name, s.room, s.pos, errs));
   }
   // ?stress=N (sector levels): N more of the level's own kinds near its spawns, for culling at scale (stress-spawns.ts).
