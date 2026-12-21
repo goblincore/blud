@@ -22,11 +22,19 @@ function addEdge(map, key, value) {
 
 // Includes type-only imports, re-exports and literal dynamic imports. A caller
 // here means an importing module, not a runtime function call.
-export function inspectSource(file, text, known) {
+export function inspectSource(file, text, known, metrics) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
   const dependencies = new Set();
   const symbols = [];
+  // Reuse the existing AST walk for hotspots. Nested callbacks have their own
+  // decision count, so a controller does not inherit all its handlers' branches.
+  let decisions = 0;
   function visit(node) {
+    const fn = metrics && ts.isFunctionLike(node) && node.body;
+    const outer = decisions;
+    if (fn) decisions = 0;
+    if (metrics && (ts.isIfStatement(node) || ts.isConditionalExpression(node) ||
+        ts.isCaseClause(node) || ts.isCatchClause(node) || ts.isIterationStatement(node, false))) decisions++;
     let spec;
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
     if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) spec = node.argument.literal;
@@ -36,6 +44,13 @@ export function inspectSource(file, text, known) {
       if (target) dependencies.add(target);
     }
     ts.forEachChild(node, visit);
+    if (fn) {
+      if (decisions > metrics.branches) {
+        metrics.branches = decisions;
+        metrics.line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      }
+      decisions = outer;
+    }
   }
   visit(source);
   function record(node, name, kind) {
@@ -87,7 +102,7 @@ export function indexTests(changed = new Set()) {
   return result;
 }
 
-export function buildGraph(entries, changed = new Set()) {
+export function buildGraph(entries, changed = new Set(), measurements) {
   const known = new Set(entries.map(e => ROOT + '/' + e.path));
   // Keep deleted targets addressable while diagnosing dangling imports.
   for (const path of changed) if (path.startsWith(ROOT + '/')) known.add(path);
@@ -96,7 +111,10 @@ export function buildGraph(entries, changed = new Set()) {
   const relative = file => file.slice(ROOT.length + 1);
   for (const entry of entries) {
     const file = ROOT + '/' + entry.path;
-    const data = inspectSource(file, readFileSync(file, 'utf8'), known);
+    const text = readFileSync(file, 'utf8');
+    const metrics = measurements && { lines: text.trimEnd().split('\n').length, branches: 0, line: null };
+    const data = inspectSource(file, text, known, metrics);
+    if (measurements) measurements.set(entry.path, metrics);
     const dependencies = data.dependencies.map(relative);
     for (const dep of dependencies) addEdge(callers, dep, entry.path);
     const functions = data.symbols.filter(s => s.kind === 'function').map(s => s.name + ':' + s.line);

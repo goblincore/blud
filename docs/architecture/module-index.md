@@ -46,6 +46,8 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
+| [webgpu/flail/](#webgpuflail) | 11 | Slot one swing timing, strike dispatch and the visible spike flail. |
+| [webgpu/head-damage/](#webgpuhead-damage) | 13 | Apply head damage events, projectile bursts and attached pieces to live actors. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
 | [motion/](#motion) | 16 | Character motion from hit reactions to the final rig targets. |
@@ -65,8 +67,8 @@ Each line is the first sentence of the module's header comment.
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
-| [Game: weapons](#game-weapons) | 28 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
-| [Game: actors and damage](#game-actors-and-damage) | 13 | Spawning, enemy updates, skeletons, head damage and burning. |
+| [Game: weapons](#game-weapons) | 27 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
+| [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
@@ -293,6 +295,40 @@ Build the enemy cast, place actors and bind their views, minds and damage callba
 - `webgpu/spawn/mind.ts` — Select the enemy mind and connect ranged attacks to projectiles, encounter alerts and muzzle effects.
 - `webgpu/spawn/placement.ts` — Choose the floor, room bounds and furniture for a spawn and cache floater navigation by map and body.
 - `webgpu/spawn/view.ts` — Build the character with its game render bindings, then register the body and its helper meshes.
+
+## webgpu/flail/
+
+Slot one swing timing, strike dispatch and the visible spike flail.
+
+- `webgpu/flail/blood-material.ts` — Apply blood masks to the haft, ball and links while leaving the gripping hand clean.
+- `webgpu/flail/blur.ts` — Track camera-relative chain motion and submit shutter subjects using unscaled frame time.
+- `webgpu/flail/chain-pose.ts` — Simulate the keyed ball, pin the contact frame and draw links along the chain spline.
+- `webgpu/flail/contract.ts` — Weapon controls, combat callbacks and debug snapshots for the spike flail.
+- `webgpu/flail/controller.ts` — Drive flail input, swing timing, impact feedback and weapon presentation from the game loop.
+- `webgpu/flail/model.ts` — Build the primitive flail, replace it with loaded meshes, and seat the hand on the lit haft.
+- `webgpu/flail/projection.ts` — Project the grip, bolt, ball and world targets through the current lens for the flail debug API.
+- `webgpu/flail/strike.ts` — Resolve a swing against barrels and actors, dispatch head hits and stamp fallback wounds.
+- `webgpu/flail/tuning.ts` — Tune the flail strike, view model and blood material.
+- `webgpu/flail/warmup.ts` — Precompile shutter pipelines on clones of the loaded weapon and retry when lighting changes.
+- `webgpu/game-flail.ts` — Spike flail controls, strike tuning and presentation for weapon slot one.
+
+## webgpu/head-damage/
+
+Apply head damage events, projectile bursts and attached pieces to live actors.
+
+- `webgpu/game-head-damage.ts` — Melee and projectile head damage for live actors.
+- `webgpu/head-damage/actors.ts` — Create actor-specific damage state and capture the rigid frame before applying deformation.
+- `webgpu/head-damage/attachments.ts` — Track points on moving primitives and express attached pieces relative to their live origin.
+- `webgpu/head-damage/burst.ts` — Classify projectile head hits, deduplicate pellets and apply burst deformation, wounds and debris.
+- `webgpu/head-damage/contract.ts` — Public hit, burst and debug interfaces plus per-actor attachment and deformation state.
+- `webgpu/head-damage/controller.ts` — Coordinate melee and projectile hits and release attachments when heads or actors disappear.
+- `webgpu/head-damage/craters.ts` — Trace region anchors and limit wound depth against the posed skull.
+- `webgpu/head-damage/debug.ts` — Read the current head, scalp and eye state for the game debug API without mutating the actor.
+- `webgpu/head-damage/eyes.ts` — Attach and animate exposed eyes, then release the stalk and replace it with a plug.
+- `webgpu/head-damage/flaps.ts` — Attach scalp flaps to the crater rim, step their hinges and release the pooled piece.
+- `webgpu/head-damage/geometry.ts` — Compute head-local directions, surface normals and the rigid frame for a posed actor.
+- `webgpu/head-damage/melee.ts` — Turn melee head events into lasting dents, region wounds, exposed eyes and collapse.
+- `webgpu/head-damage/tuning.ts` — Set melee damage, debris, eye placement and crater depth limits.
 
 ## webgpu/chainsaw/
 
@@ -755,7 +791,6 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-dynamite-step.ts` — The dynamite per-tick step: fuse and flight, overcooking in the hand, and detonateAt (blast damage, kick, gibs, light).
 - `webgpu/game-dynamite-throw.ts` — Dynamite bundle helpers: taking the prop, throwing it, hit tests against bodies, and the explosion light.
 - `webgpu/game-dynamite-tuning.ts` — Dynamite tuning panel hookup: applying tuning values to the game context, the chunk budget ceiling, and reading values back.
-- `webgpu/game-flail.ts` — WEAPON SLOT 1: THE SPIKE FLAIL (spec docs/superpowers/specs/2026-09-26-spike-flail-design.md).
 - `webgpu/game-flare.ts` — WEAPON SLOT 5: THE FLARE TEST HARNESS (2026-09-18), lifted beside game-main.ts.
 - `webgpu/game-grenade-launcher.ts` — Single-shot launcher timing.
 - `webgpu/game-hit-trace.ts` — Slug and melee hit tracing, ceiling and chunk collider queries, on-screen body count and level probe-room stamping.
@@ -785,7 +820,6 @@ Spawning, enemy updates, skeletons, head damage and burning.
 - `webgpu/game-crowd-queries.ts` — Crowd queries: the live body of a crowd type nearest the player, and the set of actors whose bone can show.
 - `webgpu/game-crowd-setup.ts` — Select the crowd path, configure early depth and initialize draw state before spawning actors.
 - `webgpu/game-crowd-types.ts` — Crowd helper for the game page: lazily creating the one CrowdType per character and spawn room.
-- `webgpu/game-head-damage.ts` — THE MELEE HEAD DAMAGE LEAF, v2 (spec docs/superpowers/specs/2026-09-28-melee-head-damage-design.md §15; plan Task 17).
 - `webgpu/game-head-shot.ts` — THE HEAD-SHOT LEAF: what a gun round does to a zombie's head besides an ordinary wound (head-burst.ts headShotRule): a precise slug from close to…
 - `webgpu/game-head-split.ts` — THE HEAD SPLIT LEAF (spec docs/superpowers/specs/2026-10-04-axe-and-head-split-design.md §4-§5).
 - `webgpu/game-kit-eye.ts` — THE POPPING KIT EYE, in the game (kit-eye.ts has the rules and the shape).

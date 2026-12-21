@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import { makeZombie } from '../body';
+import { HEAD_REGIONS } from '../head-damage';
 import { sdBody } from '../validate';
 import type { Vec3 } from '../types';
 import type { GameContext } from './game-context';
@@ -16,7 +17,7 @@ import { createHeadDamage, type HeadDamageDeps } from './game-head-damage';
 import { createHeadSeams } from './game-seams-head';
 import { headShape } from './flame-anchors';
 import { traceRaySurface } from './flail-strike';
-import flailSrc from './game-flail.ts?raw';
+import { createFlailStrike } from './flail/strike';
 import weaponSrc from './game-weapon-setup.ts?raw';
 
 function freshActor(id = 1): ZombieActor {
@@ -35,11 +36,34 @@ function fixture(splitOpen?: (a: ZombieActor) => boolean) {
   const c = headShape(posed)!.centre;
   const dir: Vec3 = [0, 0, -1];
   const point = traceRaySurface(q => sdBody(q, posed), [c[0], c[1] + 0.03, c[2] + 0.6], dir, 1)!;
-  return { a, leaf, deps, point, dir };
+  return { a, leaf, deps, point, dir, ctx };
 }
 const FEEL = { meterCredit: 0.1, shove: 5, side: 'R' as const };
 
 describe('head damage holds state for a head it has hit', () => {
+  it('releases attached pieces once when the actor leaves the cast', () => {
+    const { a, leaf, deps, ctx, dir } = fixture();
+    const pieces: { update: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }[] = [];
+    deps.attach = () => {
+      const piece = { update: vi.fn(), dispose: vi.fn() };
+      pieces.push(piece);
+      return piece;
+    };
+    const { centre, axes } = headShape(a.posed())!;
+    const eye = HEAD_REGIONS.orbitL;
+    const at: Vec3 = [centre[0] + axes[0] * eye[0], centre[1] + axes[1] * eye[1], centre[2] + axes[2] * eye[2]];
+    for (let i = 0; i < 4 && !pieces.length; i++) leaf.hit(a, at, dir, FEEL);
+    expect(pieces.length).toBeGreaterThan(0);
+    leaf.tick(1 / 60);
+    expect(pieces.some(piece => piece.update.mock.calls.length > 0)).toBe(true);
+    ctx.world.actors.length = 0;
+    leaf.tick(1 / 60);
+    leaf.reset();
+    expect(leaf.has(a)).toBe(false);
+    expect(leaf.debug(a.id)).toBeNull();
+    for (const piece of pieces) expect(piece.dispose).toHaveBeenCalledTimes(1);
+  });
+
   it('has(a) is false on a fresh head and true once the flail\'s ladder or a burst has touched it', () => {
     const f = fixture();
     expect(f.leaf.has(f.a)).toBe(false);
@@ -90,9 +114,27 @@ describe('a split head is not head damage\'s: both ways in decline', () => {
     expect(hit(f.a.id)).toBe(true);
     expect(f.leaf.has(f.a)).toBe(true);
   });
-  it('the flail falls through to its plain crater when the ladder declines (source pin: the flail has no harness)', () => {
-    expect(flailSrc).toContain('if (region && deps.headHit?.(a, h.point, h.dir, { meterCredit: f.meterCredit, shove: f.shove, side, gain })) {');
-    // With no head damage leaf the hit still counts as taken (no plain crater), as before the split existed.
+  it.each([true, false])('routes one real flail strike with splitOpen=%s', split => {
+    const f = fixture(() => split);
+    const ctx = { world: { actors: [f.a] }, telemetry: { telemetry: { event: vi.fn() } } };
+    const headHit = vi.fn(f.leaf.hit);
+    const bleed = vi.fn(), onContact = vi.fn();
+    const combat = createFlailStrike(ctx as unknown as GameContext, {
+      eye: () => [f.point[0], f.point[1], f.point[2] + 1],
+      aimDir: () => f.dir, headHit, bleed,
+    });
+    combat.strike('R', false, onContact);
+    expect(combat.lastStrike?.hits).toEqual([f.a.id]);
+    expect(onContact).toHaveBeenCalledTimes(1);
+    expect(onContact).toHaveBeenCalledWith('R', true);
+    expect(headHit).toHaveBeenCalledTimes(1);
+    expect(f.leaf.has(f.a)).toBe(!split);
+    expect(bleed).toHaveBeenCalledTimes(split ? 1 : 0);
+    expect(f.deps.bleed).toHaveBeenCalledTimes(split ? 0 : 1);
+    expect(f.a.wounds().length).toBeGreaterThan(0);
+    expect(f.a.wounds().some(w => w.headSlot === 'keep')).toBe(!split);
+  });
+  it('counts the hit as taken if weapon setup has no head damage leaf', () => {
     expect(weaponSrc).toContain('headHit: (a, p, d, f) => ctx.weapon.headDamage?.hit(a, p, d, f) ?? true,');
   });
 });

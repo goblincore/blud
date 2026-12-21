@@ -350,6 +350,64 @@ export const subsystems = [
     },
   },
   {
+    path: 'webgpu/flail',
+    query: 'flail-modules',
+    entry: 'webgpu/game-flail',
+    about: 'Slot one swing timing, strike dispatch and the visible spike flail.',
+    start: [
+      'Run `npm run context -- flail` for the full path. [Game tick](../game-tick.ts) advances impact time once before [weapon step](../game-weapon-step.ts) supplies the scaled swing time to [the controller](controller.ts).',
+      '[Swing timing](../flail-swing.ts) triggers a strike. [Hit selection](../flail-strike.ts) uses the aim ray and arc. The [drawn chain](chain-pose.ts) follows the impact key.',
+      '[Weapon setup](../game-weapon-setup.ts) connects head hits to [head damage](../head-damage/README.md). If a split head declines a hit, stamp the ordinary crater at the unwarped point and keep the original world point for impulse and debris.',
+    ],
+    tests: { 'Swing timing': [test('webgpu/flail-swing')] },
+    topics: {
+      'flail-combat': {
+        modules: ['controller', 'strike', 'tuning'],
+        note: 'Dispatch each hit once. A swing that connects with several actors still applies one impact and one dose of blood.',
+        tests: ['webgpu/flail-strike', 'webgpu/flail-impact', 'webgpu/game-flail-tear', 'webgpu/game-head-damage', 'head-split-cpu', 'flesh-bits', 'torn-lips'].map(test),
+      },
+      'flail-rig': {
+        modules: ['controller', 'model', 'chain-pose', 'projection', 'tuning'],
+        note: 'Use the primitive weapon until the mesh loads. Pin the ball on the strike frame and clear simulation history on a cancelled swing.',
+        tests: ['webgpu/flail-chain', 'webgpu/flail-impact'].map(test),
+      },
+      'flail-rendering': {
+        modules: ['model', 'blood-material', 'blur', 'warmup', 'chain-pose', 'tuning'],
+        note: 'Exclude the hand from blood masks. Warm shutter pipelines on clones and measure ball speed on unscaled time with camera motion removed.',
+        tests: ['webgpu/flail-blood', 'webgpu/flail-blur', 'webgpu/flail-chain'].map(test),
+      },
+    },
+  },
+  {
+    path: 'webgpu/head-damage',
+    query: 'head-damage-modules',
+    entry: 'webgpu/game-head-damage',
+    about: 'Apply head damage events, projectile bursts and attached pieces to live actors.',
+    start: [
+      'Run `npm run context -- head-damage` for the game path. [Weapon setup](../game-weapon-setup.ts) wires [flail strikes](../flail/strike.ts) and [projectile decisions](../game-head-shot.ts) into [the controller](controller.ts).',
+      'Change thresholds and event order in the [region model](../../head-damage.ts). [Melee](melee.ts) consumes the events. Both melee and [burst](burst.ts) decline an open split head before creating damage state.',
+      '[Actor state](actors.ts) stores the frame before deformation. [Weapon step](../game-weapon-step.ts) ticks the controller. Dispose pieces on head loss and restore eye glow before reusing an actor view.',
+    ],
+    tests: { 'Actor integration': [test('webgpu/game-head-damage')] },
+    topics: {
+      'head-melee': {
+        modules: ['melee', 'craters', 'geometry', 'tuning', 'actors'],
+        note: 'Keep one crater per region. Trace from the first hit anchor and limit depth against the posed skull before exposure.',
+        tests: ['head-damage', 'head-crown', 'head-deform', 'webgpu/game-flail-tear', 'webgpu/flail-strike', 'head-split-cpu', 'flesh-bits'].map(test),
+      },
+      'head-eyes': {
+        modules: ['eyes', 'attachments', 'melee', 'controller', 'debug', 'tuning'],
+        note: 'Each eye uses one pooled piece. Track its socket through the posed prim, dispose the old piece on each transition and release it on retirement.',
+        tests: ['head-damage', 'head-eye', 'head-pop', 'head-deform'].map(test),
+      },
+      'head-burst': {
+        modules: ['burst', 'flaps', 'attachments', 'craters', 'geometry', 'actors', 'tuning', 'controller'],
+        note: 'Deduplicate pellets by shot ID. Preserve the distinction between a glancing hit, a surviving split and a lethal burst.',
+        tests: ['webgpu/game-head-shot', 'head-burst', 'head-damage-burst', 'head-deform-burst', 'head-flap', 'head-crown'].map(test),
+      },
+    },
+  },
+  {
     path: 'webgpu/chainsaw',
     query: 'chainsaw-modules',
     entry: 'webgpu/game-chainsaw',
