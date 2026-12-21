@@ -180,6 +180,39 @@ Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
+## Trace a skeleton
+
+Start with `npm run context -- skeleton`. The historical `skeleton-spike`
+directory owns the default forward actor meshes. The
+[renderer guide](../../src/lab/sdf-zombie/webgpu/skeleton-spike/renderer/README.md)
+maps each internal module to its tests.
+
+- **Character differences** — `skeleton-cast` follows the body and head choices.
+  [skeleton-kit.ts](../../src/lab/sdf-zombie/webgpu/skeleton-spike/skeleton-kit.ts)
+  checks the full set of segment revisions before admitting a body kit.
+  [sculpt-variant.ts](../../src/lab/sdf-zombie/webgpu/skeleton-spike/sculpt-variant.ts)
+  chooses sculpted or fitted skulls using the per-character rules in
+  [skull-cast.ts](../../src/lab/sdf-zombie/webgpu/skeleton-spike/skull-cast.ts).
+  Check `?spawn=<character>` and inspect `__sdfGame.skullDrawn(id)`.
+- **Exposure and drawing** — `skeleton-visibility` covers the live owner,
+  severed segments and wound reach. `skeleton-batches` covers per-instance
+  matrices and lights. `skeleton-materials` covers closed and split surfaces.
+  Use `?skeleton=procedural` for reference or `?organs=sdf` to isolate organs.
+- **Damage** — `skeleton-damage` follows a hit through the same head pose and
+  split transforms used to draw the skull.
+- **Floating bones** — `skeleton-retirement` follows the gib handoff from
+  `game-gib-actor.ts`. Check the actor roster, attached crowd slots and
+  skeleton sources, then inspect the next instance update. Test detached
+  pieces separately with `?gibbonemesh=0` to switch off their tube renderer.
+
+Run the mesh comparison with free lab ports. It checks intact and wounded
+bodies at full and half resolution, with VHS and interlacing off.
+
+```sh
+export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247 SKELETON_MODES=mesh
+bash scripts/native-spike/servers.sh node scripts/skeleton-compare.mjs 5247 9247 .lab-tmp/skeleton/compare
+```
+
 ## Trace a collapse
 
 Run `npm run context -- "ragdoll foot planting"` to connect the public
@@ -314,6 +347,7 @@ With all effects off, the scene draws straight to the canvas.
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Skeleton meshes](#trace-a-skeleton) | `webgpu/skeleton-spike/mesh-renderer.ts` | `webgpu/game-skeleton-actors.ts`, `webgpu/skeleton-spike/renderer/frame.ts`, `webgpu/game-render-frame.ts` |
 | [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |
 | [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |

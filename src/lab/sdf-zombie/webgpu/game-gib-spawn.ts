@@ -9,6 +9,7 @@
 
 
 import { type GameContext } from './game-context';
+import { releaseSkeletonActor } from './game-skeleton-actors';
 import { gibTierPlan } from '../gib-parts';
 import { type Primitive, type Vec3 } from '../types';
 import { type ZombieActor } from './game-actor';
@@ -210,12 +211,16 @@ export function retireActor(ctx: GameContext, a: ZombieActor): void {
   a.character?.retireEquipment();
   const pi = ctx.gibs.pendingGibs.findIndex(q => q.actor === a);
   if (pi >= 0) ctx.gibs.pendingGibs.splice(pi, 1);
-  a.view.object.visible = false;
-  a.view.coneObject.visible = false;
-  ctx.boot.deferredApi?.router.unregister(a.view.object);
-  ctx.boot.deferredApi?.router.unregister(a.view.coneObject);
-  a.view.object.removeFromParent();
-  a.view.coneObject.removeFromParent();
+  // Cast rebuilds only release actors still on the roster. The detached
+  // pieces own their geometry and keep the view's look as a template.
+  releaseSkeletonActor(ctx, a);
+  const { object, coneObject, depthPreObject, refineObject } = a.view;
+  for (const proxy of [object, coneObject, depthPreObject, refineObject]) {
+    if (!proxy) continue;
+    proxy.visible = false;
+    ctx.boot.deferredApi?.router.unregister(proxy);
+    proxy.removeFromParent();
+  }
   const i = ctx.world.actors.indexOf(a);
   if (i >= 0) ctx.world.actors.splice(i, 1);
 }

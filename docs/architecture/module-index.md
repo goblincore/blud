@@ -35,6 +35,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
 | [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
 | [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
 | [webgpu/post-processing/](#webgpupost-processing) | 17 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
@@ -50,7 +51,7 @@ Each line is the first sentence of the module's header comment.
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
 | [webgpu/march/](#webgpumarch) | 88 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
-| [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 31 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
+| [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 30 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
 | [characters/](#characters) | 3 | Character bodies: `.blob` sources, generators and per-character data. |
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
@@ -85,6 +86,27 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## webgpu/skeleton-spike/renderer/
+
+The default forward renderer for actor bones, skulls, eyes and exposed organs.
+
+- `webgpu/skeleton-spike/mesh-renderer.ts` — Public API for the forward game's instanced skeleton, eye and organ meshes.
+- `webgpu/skeleton-spike/renderer/batches.ts` — Pool instance draws per geometry, prewarm new batches and retire unused revisions.
+- `webgpu/skeleton-spike/renderer/contract.ts` — Define the forward segment renderer API, including pose hooks, damage, lighting and diagnostics.
+- `webgpu/skeleton-spike/renderer/damage.ts` — Resolve skull rays, projectile passes, eye impacts and whole-head destruction against the drawn pose.
+- `webgpu/skeleton-spike/renderer/debris.ts` — Launch detached plates and melt bones with their own light attributes, geometry and collision support.
+- `webgpu/skeleton-spike/renderer/draw.ts` — Emit the closed instance or the visible split copies for a posed segment, skull plate or eye.
+- `webgpu/skeleton-spike/renderer/eyes.ts` — Resolve sockets for each head, track lost eyes by owner and animate ejected eyes.
+- `webgpu/skeleton-spike/renderer/fragments.ts` — Cut reusable sculpted skull fragments on demand and launch them from the visible split pose.
+- `webgpu/skeleton-spike/renderer/frame.ts` — Refresh actor slots and pose the visible bones, eyes and exposed organs for one forward frame.
+- `webgpu/skeleton-spike/renderer/geometry.ts` — Prepare per-vertex feature coordinates and organ attributes once per cached segment.
+- `webgpu/skeleton-spike/renderer/instances.ts` — Allocate and grow split and light attributes and restrict GPU uploads to the active rows.
+- `webgpu/skeleton-spike/renderer/materials.ts` — Build the split head materials, select the paint for each geometry and dispose the shared graphs.
+- `webgpu/skeleton-spike/renderer/pose.ts` — Share the last drawn head transform, split hinges and fracture settings between hits and draws.
+- `webgpu/skeleton-spike/renderer/setup.ts` — Connect shared materials, instance batches, per-actor damage and frame updates to the game API.
+- `webgpu/skeleton-spike/renderer/surfaces.ts` — Build the shared forward lighting graph and the closed bone, plate, eye and organ materials.
+- `webgpu/skeleton-spike/renderer/visibility.ts` — Decide which live segments need a draw for visible actors, exposed bone and organ reach.
 
 ## webgpu/explosion/
 
@@ -464,7 +486,6 @@ Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite th
 - `webgpu/skeleton-spike/mesh-eyes.ts` — Eye placement, shading and impact picking for the skull segment mesh, with matching WGSL for the vessel, surface and emission terms.
 - `webgpu/skeleton-spike/mesh-organ-tubes.ts` — ORGANS, LOW-POLY (2026-10-07): an organ segment's mesh as SWEPT TUBES, one closed tube per organ prim, instead of a surface-nets extraction of their…
 - `webgpu/skeleton-spike/mesh-organ.ts` — ORGANS AS MESH (2026-10-06): the organ mesh's material terms.
-- `webgpu/skeleton-spike/mesh-renderer.ts` — The forward-mode renderer for skeleton segment meshes: one pooled mesh per live bone segment per actor, posed from the bone contract.
 - `webgpu/skeleton-spike/mesh-skull-2.ts` — The second sculpt of the head's bone: the authored bone carved toward a human skull (brow, angular orbits, pear nose, cheek hollows, parted jaws).
 - `webgpu/skeleton-spike/mesh-skull.ts` — The mesh-skull sculpt: meshBoneSource adapts a bone field source into the carved skull and mandible, plus the skull art revision names.
 - `webgpu/skeleton-spike/mesh-split.ts` — THE SKULL MESH UNDER A HEAD SPLIT: the shader side of head-split.ts's skull rule (skullSplitOf, skullPieceAt).

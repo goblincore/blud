@@ -7,7 +7,6 @@ import { planSlice, worldSlice, type SlicePlane } from '../../saw-slice';
 import { squashFactors, type Chunk } from '../../gib-chunks';
 import type { GameContext } from '../game-context';
 import type { ZombieActor } from '../game-actor';
-import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { retireActor } from '../game-gib-spawn';
 import { spawnChunkPiece } from '../game-chunk-pieces';
 import { buildSawAnatomy } from '../skeleton-spike/saw-anatomy';
@@ -93,9 +92,6 @@ export function sliceZombie(ctx: GameContext, actor: ZombieActor, point: Vec3, n
     piece.attachment.update(piece.state, piece.view.object.visible);
     return piece.id;
   });
-  // The pieces own copies of the segment geometry. Return the vacated crowd slot now, since
-  // rebuildCast only visits actors still in the roster. The chunk template retains the look.
-  releaseSkeletonActor(ctx, actor);
   retireActor(ctx, actor);
   // Don't keep the actor or its geometry alive for the debug readback after the pieces recycle.
   const summary = { actorId: actor.id, ...anatomy.stats };

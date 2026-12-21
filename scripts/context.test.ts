@@ -87,6 +87,43 @@ describe('feature and source discovery', () => {
     expect(json('--search', 'zzzzzzzz')).toEqual([]);
   });
 
+  it.each([
+    'change how zombie bones and organs are rendered',
+    'skeleton mesh renderer',
+    'how do organs render',
+  ])('opens the forward skeleton guide for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('skeleton');
+    expect(result.entry).toBe('webgpu/skeleton-spike/mesh-renderer.ts');
+    expect(result.guide).toBe('webgpu/skeleton-spike/renderer/README.md');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/game-render-frame.ts' }));
+    expect(result.tests).toContain(gpu + '/skeleton-spike/mesh-renderer.test.ts');
+    expect(result.checks).toContainEqual(expect.stringContaining('skeleton-compare.mjs'));
+  });
+
+  it.each([
+    ['redo skeletons for different characters', 'skeleton-cast', 'skeleton-spike/skeleton-kit'],
+    ['inconsistent skeletons across characters', 'skeleton-cast', 'skeleton-spike/skull-cast'],
+    ['floating skeleton after gibbing', 'skeleton-retirement', 'game-gib-spawn'],
+    ['characters leave a floating skeleton', 'skeleton-retirement', 'bone-instancer'],
+  ])('routes "%s" to %s', (query, guide, module) => {
+    const result = json(query);
+    expect(result.query).toBe(guide);
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/' + module + '.ts' }));
+  });
+
+  it('selects skeleton integration tests plus the affected rendering topic', () => {
+    const dir = 'webgpu/skeleton-spike/renderer/';
+    const batches = lookup(dir + 'batches.ts');
+    expect(batches.tests).toContain(gpu + '/skeleton-spike/mesh-renderer.test.ts');
+    expect(batches.tests).toContain(gpu + '/skeleton-spike/segment-instance.test.ts');
+    expect(batches.tests).not.toContain(gpu + '/skeleton-spike/sculpt-explode.test.ts');
+    expect(lookup(dir + 'fragments.ts').tests).toContain(gpu + '/skeleton-spike/sculpt-explode.test.ts');
+    expect(lookup('skeleton-materials').tests).toContain(gpu + '/skeleton-spike/sculpt-default-pin.test.ts');
+    expect(lookup('skeleton-visibility').tests).toContain(gpu + '/skeleton-spike/organ-reach.test.ts');
+    expect(lookup('skeleton-modules').modules.every(m => m.path.startsWith(dir))).toBe(true);
+  });
+
   it('points from visual effects to both game entrypoints', () => {
     const result = json('visual effects');
     expect(result.query).toBe('effects');
