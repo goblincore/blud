@@ -180,6 +180,40 @@ Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
+## Trace rigging
+
+Run `npm run context -- rigging` or ask `npm run context -- "how do bones follow rig joints"`.
+The [rig binding guide](../../src/lab/sdf-zombie/rig-bind/README.md) lists the focused tests.
+
+1. [Actor creation](../../src/lab/sdf-zombie/webgpu/actors/body.ts) calls
+   [bindRig](../../src/lab/sdf-zombie/rig-bind/bind.ts) on the rest body.
+   `rig-joints` covers point order, elbow and knee constraints, collision guards
+   and leaf tips. [Severing](../../src/lab/sdf-zombie/webgpu/actors/sever.ts)
+   can replace the rig, so read the live binding after a cut.
+2. [The actor solver](../../src/lab/sdf-zombie/webgpu/actors/rig.ts) advances
+   the points. [applyRig](../../src/lab/sdf-zombie/rig-bind/apply.ts) poses
+   the body using the current yaw and refits bounds. Use `rig-skinning` for
+   drifting ribs or disappearing geometry and `rig-head` for the skull,
+   hinged jaw and kit. For mesh drawing, [trace a skeleton](#trace-a-skeleton).
+
+## Trace locomotion
+
+Run `npm run context -- locomotion` or ask `npm run context -- "why do feet slide when walking"`.
+The [gait guide](../../src/lab/sdf-zombie/gait/README.md) maps walk profiles to pose generators.
+
+1. [Motion profiles](../../src/lab/sdf-zombie/motion-profile.ts) select walk and run.
+   [Movement](../../src/lab/sdf-zombie/motion/locomotion.ts) blends them by speed.
+   Check `gait-profiles` for the selected character. A sampled clip with rest
+   leg vectors drives the knees, feet and hip bob unless the actor is hopping.
+2. [Stride](../../src/lab/sdf-zombie/motion/stride.ts) supplies elapsed time and
+   limb health to [stepGait](../../src/lab/sdf-zombie/gait/step.ts).
+   Use `gait-stride` for phase, leg motion and contact timing, `gait-arms`
+   for reach or front paws, and `gait-joints` for missing bone names.
+3. [Standing targets](../../src/lab/sdf-zombie/motion/standing.ts) apply the
+   body-local offsets. [Plants](../../src/lab/sdf-zombie/motion/plants.ts)
+   use stance flags to lock feet and paws before [rigging](#trace-rigging).
+   For a falling actor, [trace a collapse](#trace-a-collapse).
+
 ## Trace a skeleton
 
 Start with `npm run context -- skeleton`. The historical `skeleton-spike`
@@ -368,6 +402,8 @@ With all effects off, the scene draws straight to the canvas.
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Actor rigging](#trace-rigging) | `rig-bind.ts` | `rig-bind/bind.ts`, `webgpu/actors/rig.ts`, `rig-bind/apply.ts` |
+| [Actor locomotion](#trace-locomotion) | `gait.ts` | `motion/stride.ts`, `gait/step.ts`, `motion/plants.ts` |
 | [Skeleton meshes](#trace-a-skeleton) | `webgpu/skeleton-spike/mesh-renderer.ts` | `webgpu/game-skeleton-actors.ts`, `webgpu/skeleton-spike/renderer/frame.ts`, `webgpu/game-render-frame.ts` |
 | [Gibbing](#trace-gibbing) | `gib-parts.ts` | `gib-tear.ts`, `webgpu/game-gib-actor.ts`, `webgpu/game-gib-step.ts` |
 | [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |

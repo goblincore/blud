@@ -35,6 +35,8 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [rig-bind/](#rig-bind) | 18 | Bind rest geometry to Verlet points, then pose flesh, bones and kit frames. |
+| [gait/](#gait) | 13 | Compute deterministic walking targets and contacts for each character. |
 | [gib-parts/](#gib-parts) | 10 | Partition a posed body, select pieces for the blast budget and release them from the final rupture frame. |
 | [gib-tear/](#gib-tear) | 8 | Animate the actor breaking apart between the blast and the first frame of detached chunks. |
 | [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
@@ -81,13 +83,54 @@ Each line is the first sentence of the module's header comment.
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
-| [Rig, pose and motion](#rig-pose-and-motion) | 24 | Rigs, poses, IK, gait, motion profiles, hands. |
+| [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 12 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## rig-bind/
+
+Bind rest geometry to Verlet points, then pose flesh, bones and kit frames.
+
+- `rig-bind.ts` — Bind a built body to a Verlet rig and apply its pose to flesh, bones and kit frames.
+- `rig-bind/apply.ts` — Pose flesh and bone rows from a bound rig, then refit the cluster bounds.
+- `rig-bind/axial.ts` — Attach torso and head bone primitives to axial segments while excluding rigid skull rows from the second transform.
+- `rig-bind/bends.ts` — Install elbow and knee stops only on intact limb chains.
+- `rig-bind/bind.ts` — Assemble joint constraints, collision guards and primitive bindings once per rest body.
+- `rig-bind/bounds.ts` — Refit posed cluster spheres for culling, including bent primitives, boxes, shells and strands.
+- `rig-bind/contract.ts` — Rest offsets, rigid frames and point indices shared by binding and posing.
+- `rig-bind/endpoints.ts` — Resolve a primitive endpoint to the nearest eligible joint using bone adjacency.
+- `rig-bind/guards.ts` — Build head and torso collision volumes and select arm segments to keep outside them.
+- `rig-bind/head-bind.ts` — Collect rigid skull and hinged jaw primitives and identify which bone rows share their transform.
+- `rig-bind/head-pose.ts` — Solve skull orientation, neck drift and jaw gape for the face, bones and kit.
+- `rig-bind/impulses.ts` — Apply a hit to the closest rig point or directly to loose cloth.
+- `rig-bind/joints.ts` — Build Verlet points in bone order, deduplicate shared joints and set pendulum stiffness.
+- `rig-bind/kit.ts` — Pose skinned kit frames using the same jaw transform as the rigid head.
+- `rig-bind/morphed-rest.ts` — Move rest anchors for morphed and squashed surfaces so skin noise follows the face.
+- `rig-bind/primitives.ts` — Assign rigid, rolling and noise frames to flesh and limb primitives.
+- `rig-bind/rotations.ts` — Compute and cache segment rotations for one pose, including trunk roll during collapse.
+- `rig-bind/tips.ts` — Find leaf hand and foot points and pin them to the wrist or ankle as the rig moves.
+
+## gait/
+
+Compute deterministic walking targets and contacts for each character.
+
+- `gait.ts` — Generate deterministic body-local rest targets and foot contacts for the Verlet rig.
+- `gait/arms.ts` — Generate arm swing, reach rotations and front paw contacts on the stride clock.
+- `gait/contract.ts` — Inputs and outputs for one gait step, including limb damage, reach, contacts and local pose offsets.
+- `gait/heavy.ts` — Stomping, gliding and hovering profiles for heavy or robed characters.
+- `gait/joints.ts` — Map authored bone endpoints to gait joints in rig order and rotate offsets by body yaw.
+- `gait/legs.ts` — Generate knee and foot offsets and contacts from sampled curves or procedural strides.
+- `gait/march.ts` — Soldier patrol and run profiles with sampled leg curves, plus the stalking walk.
+- `gait/phase.ts` — Advance the stride clock and derive seeded asymmetry, damage and stance timing.
+- `gait/profile.ts` — Define the default shamble, tuning units, optional profile fields and blending rules.
+- `gait/prowl.ts` — Goblin walks, runs, prowls and weapon-carrying variants.
+- `gait/quadrupeds.ts` — Four-limb profiles for walking, dragging, stalking and waddling.
+- `gait/root.ts` — Compute pelvis translation, sway and bob for procedural steps, sampled clips and hops.
+- `gait/step.ts` — Compose root, leg and arm targets into the complete pose, including spine roll, tail and hem motion.
 
 ## gib-parts/
 
@@ -1236,7 +1279,6 @@ Rigs, poses, IK, gait, motion profiles, hands.
 - `carry.ts` — ARM CARRIES — how a character holds a long gun, and where the gun is.
 - `charge.ts` — The warbull's BULL CHARGE as plain data (spec 2026-09-27-warbull-design.md, "Melee").
 - `gait-curves.ts` — A stride SHAPE sampled from a reference clip: per-phase sagittal angles and a hip bob, normalised by leg length so proportions cancel.
-- `gait.ts` — Procedural shamble — phase-clocked oscillators producing rest-pose TARGET offsets for the verlet rig (rig.ts), plus a root translation/bob.
 - `glb-clip.ts` — Enough glTF to read ONE skinned clip: GLB chunks, accessors, LINEAR animation channels, and the node hierarchy composed to world positions.
 - `hand-grip-clip.ts` — X1.27 task E1 — the pure grip/toss controller: finger closure over the baked clip (grip01), the camera-local underhand wrist arc, and the authored…
 - `hand-measured.ts` — GENERATED by scripts/pose_measure_hands.py -- do not edit by hand.
@@ -1249,7 +1291,6 @@ Rigs, poses, IK, gait, motion profiles, hands.
 - `motion-profile.ts` — Per-character MOTION PROFILE: which gait(s) a body walks with, how fast it wanders, how it carries a weapon.
 - `pose-library.ts` — Which pose clips each character has, by the name the lab and the game use for it.
 - `pose.ts` — The POSE LAYER's pure half (spec docs/superpowers/specs/2026-10-03-goblin-pose-layer-design.md, plan…
-- `rig-bind.ts` — Binds a built body to a verlet rig and applies the rig pose back onto its primitives, with head, jaw and hem handling.
 - `rig-frames.ts` — One RIGID transform per blob bone, derived from the posed verlet rig.
 - `rig.ts` — The verlet rig solver: points, constraints, bend limits, head and guard keep-outs, and stepRig.
 - `stagger.ts` — Hit-stagger — escalates a fresh wound (profile + shot direction) into a whole-body reaction, per spec §4.

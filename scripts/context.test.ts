@@ -88,6 +88,50 @@ describe('feature and source discovery', () => {
   });
 
   it.each([
+    'how do bones follow rig joints',
+    'change how the jaw attaches to the skull',
+    'where are elbow and knee bend limits',
+  ])('traces rig binding through the live actor for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('rigging');
+    expect(result.guide).toBe('rig-bind/README.md');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'rig-bind/bind.ts', 'rig-bind/bends.ts', 'webgpu/actors/sever.ts', 'webgpu/actors/rig.ts',
+      'rig-bind/apply.ts', 'rig-bind/head-pose.ts', 'rig-bind/bounds.ts',
+    ]));
+    expect(result.tests).toContain(ROOT + '/rig-bind-bones.test.ts');
+  });
+
+  it.each([
+    'change zombie walking gait',
+    'why do feet slide when walking',
+    'make a wounded zombie limp',
+    'adjust the stride speed of a running enemy',
+  ])('traces gait selection through foot planting for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('locomotion');
+    expect(result.guide).toBe('gait/README.md');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'motion-profile.ts', 'motion/stride.ts', 'gait/step.ts', 'gait/phase.ts',
+      'gait/legs.ts', 'motion/plants.ts', 'webgpu/actors/rig.ts',
+    ]));
+    expect(result.tests).toContain(ROOT + '/gait-pins.test.ts');
+  });
+
+  it('routes internal rig and gait edits to the matching topic suites', () => {
+    const jaw = lookup('rig-bind/head-pose.ts');
+    expect(jaw.features).toContain('rigging');
+    expect(jaw.tests).toContain(ROOT + '/jaw.test.ts');
+    expect(jaw.tests).not.toContain(ROOT + '/elbow-bend.test.ts');
+    const legs = lookup('gait/legs.ts');
+    expect(legs.features).toContain('locomotion');
+    expect(legs.tests).toContain(ROOT + '/motion-floor.test.ts');
+    expect(legs.tests).not.toContain(ROOT + '/carry.test.ts');
+    expect(lookup('gait-profiles').tests).toContain(ROOT + '/goblin-gait.test.ts');
+    expect(lookup('rig-joints').tests).toContain(ROOT + '/elbow-bend.test.ts');
+  });
+
+  it.each([
     'change how zombie bones and organs are rendered',
     'skeleton mesh renderer',
     'how do organs render',

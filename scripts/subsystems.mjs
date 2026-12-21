@@ -24,6 +24,65 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'rig-bind',
+    about: 'Bind rest geometry to Verlet points, then pose flesh, bones and kit frames.',
+    start: [
+      'Run `npm run context -- rigging` for the game path. [Actor creation](../webgpu/actors/body.ts) calls [bindRig](bind.ts). [Severing](../webgpu/actors/sever.ts) can replace that binding.',
+      'Keep [joint order](joints.ts) aligned with [gait joint names](../gait/joints.ts). [Motion](../motion/joints.ts) pairs names and rig points by index.',
+      'The [actor solver](../webgpu/actors/rig.ts) advances the points. [applyRig](apply.ts) reads the current binding and yaw each frame. [refitClusters](bounds.ts) keeps posed geometry inside the culling bounds.',
+    ],
+    tests: { 'Binding and posing': ['rig-bind', 'rig-bind-bones'].map(test) },
+    topics: {
+      'rig-joints': {
+        modules: ['bind', 'contract', 'joints', 'bends', 'guards', 'tips', 'impulses'],
+        note: 'Shared endpoints collapse to one point in bone order. Only live limb chains get bend stops. Recheck leaf tips and guards after a sever.',
+        tests: ['rig', 'gait-pins', 'elbow-bend', 'head-keepout', 'cloth-hits', 'sever', 'webgpu/game-actor'].map(test),
+      },
+      'rig-skinning': {
+        modules: ['endpoints', 'primitives', 'axial', 'apply', 'rotations', 'bounds'],
+        note: 'A limb can follow two joints. Ribs move with an axial segment. Cache rotations only for the current pose and refit bounds after all transforms.',
+        tests: ['rig-bind-trunk-roll', 'rig-rotation-cache', 'rig-yaw', 'extent', 'head-split-bounds', 'rest-space'].map(test),
+      },
+      'rig-head': {
+        modules: ['head-bind', 'head-pose', 'kit', 'morphed-rest', 'apply', 'axial'],
+        note: 'Skull membership excludes a second axial transform. Keep the hinged jaw in sync with the kit and use the morphed rest pose for skin noise.',
+        tests: ['rig-frames', 'jaw', 'morph', 'squash', 'rig-yaw', 'rest-space'].map(test),
+      },
+    },
+  },
+  {
+    path: 'gait',
+    about: 'Compute deterministic walking targets and contacts for each character.',
+    start: [
+      'Run `npm run context -- locomotion` for the game path. [Motion profiles](../motion-profile.ts) choose the available gaits. [Movement](../motion/locomotion.ts) blends them and [stride](../motion/stride.ts) supplies elapsed time, injuries and limb lengths.',
+      'Start with [stepGait](step.ts) for pose assembly. [Phase](phase.ts) drives the pelvis and both limb pairs. [Standing targets](../motion/standing.ts) and [plants](../motion/plants.ts) turn the pose into world-space targets.',
+      'For a new bone name, keep [joint mapping](joints.ts) in the same order as [rig binding](../rig-bind/joints.ts). Check [motion joint indexing](../motion/joints.ts) if the character cannot walk.',
+    ],
+    tests: { 'Pose and motion': ['gait', 'motion'].map(test) },
+    topics: {
+      'gait-profiles': {
+        modules: ['profile', 'march', 'heavy', 'prowl', 'quadrupeds'],
+        note: 'Start with SHAMBLE for the default walk. For a sampled walk, tune cadence and check the clip before changing procedural lift or stride length.',
+        tests: ['motion-profile', 'goblin-gait', 'gait-pins'].map(test),
+      },
+      'gait-stride': {
+        modules: ['contract', 'phase', 'root', 'legs', 'step'],
+        note: 'Both sampled legs use the left clock. Exactly one missing leg switches to a procedural hop. Keep the default shamble clock stable when blending other profiles.',
+        tests: ['gait-pins', 'goblin-gait', 'motion-floor', 'pose-motion'].map(test),
+      },
+      'gait-arms': {
+        modules: ['arms', 'step', 'quadrupeds'],
+        note: 'Reach supplies rotations, carry delegates to motion, and foreleg emits front paw contacts. Check the same phase offset for paw stance and torso roll.',
+        tests: ['carry', 'gait-pins', 'motion-profile'].map(test),
+      },
+      'gait-joints': {
+        modules: ['joints'],
+        note: 'Map each shared position once. The first unused name in GAIT_JOINTS wins when endpoints coincide.',
+        tests: ['rig-bind', 'gait-pins', 'facing-chain', 'pose-motion'].map(test),
+      },
+    },
+  },
+  {
     path: 'gib-parts',
     about: 'Partition a posed body, select pieces for the blast budget and release them from the final rupture frame.',
     start: [

@@ -52,12 +52,15 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
 - **Check for drift** with `npm run context -- --audit`. Review new modules
   without guides, test gaps and feature guidance that may need updating.
   Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
-- **Public imports** stay at `motion.ts`, `collapse.ts`, `webgpu/game-actor.ts`,
+- **Public imports** stay at `rig-bind.ts`, `gait.ts`, `motion.ts`, `collapse.ts`,
+  `webgpu/game-actor.ts`,
   `webgpu/game-spawn.ts`, `webgpu/game-chainsaw.ts`,
   `gib-parts.ts`, `gib-tear.ts`, `webgpu/skeleton-spike/mesh-renderer.ts`,
   `webgpu/explosion-vfx.ts`, `webgpu/impact-splash.ts`,
   `webgpu/goo-layer.ts`, `webgpu/post-aa.ts`, `webgpu/zombie-gpu.ts` and
   `webgpu/sdf-layer.ts`. See the
+  [rig binding](src/lab/sdf-zombie/rig-bind/README.md),
+  [gait](src/lab/sdf-zombie/gait/README.md),
   [motion](src/lab/sdf-zombie/motion/README.md),
   [collapse](src/lab/sdf-zombie/collapse/README.md),
   [actor](src/lab/sdf-zombie/webgpu/actors/README.md),
