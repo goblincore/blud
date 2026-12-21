@@ -112,6 +112,14 @@ describe('feature and source discovery', () => {
     expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/' + module + '.ts' }));
   });
 
+  it('routes floating bones after dynamite to the detached piece and its floor contact', () => {
+    const result = json('floating skeleton after gibbing zombie variants with dynamite');
+    expect(result.query).toBe('skeleton-retirement');
+    for (const path of ['extent.ts', 'gib-chunks.ts', 'webgpu/game-gib-pieces.ts']) {
+      expect(result.modules).toContainEqual(expect.objectContaining({ path }));
+    }
+  });
+
   it('selects skeleton integration tests plus the affected rendering topic', () => {
     const dir = 'webgpu/skeleton-spike/renderer/';
     const batches = lookup(dir + 'batches.ts');
