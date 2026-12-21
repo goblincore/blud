@@ -18,6 +18,46 @@ const march = 'node scripts/march-hash.mjs';
 const replay = 'node scripts/sdf-demo-replay-check.mjs 5461 9461 record ring 5';
 
 export const features: Record<string, Feature> = {
+  flail: {
+    prefixes: ['webgpu/flail/', 'webgpu/flail-'],
+    keywords: 'spike flail swing hits enemy combo chain ball links arc reach weapon overhead strike timing impact stop slowdown grip blood blur',
+    steps: {
+      Entry: 'webgpu/game-flail.ts',
+      Setup: 'webgpu/game-weapon-setup.ts',
+      Time: 'webgpu/game-tick.ts',
+      Input: 'webgpu/game-weapon-step.ts',
+      Controller: 'webgpu/flail/controller.ts',
+      Swing: 'webgpu/flail-swing.ts',
+      Targets: 'webgpu/flail-strike.ts',
+      Strike: 'webgpu/flail/strike.ts',
+      Head: 'webgpu/head-damage/melee.ts',
+      Impact: 'webgpu/flail-impact.ts',
+      Chain: 'webgpu/flail/chain-pose.ts',
+      Blur: 'webgpu/flail/blur.ts',
+    },
+    note: 'The aim ray and swing arc decide hits. The simulated chain follows the strike. Apply hit-stop once and use unscaled time for impact recovery.',
+    checks: ['node scripts/flail-gate.mjs 5233 9223'],
+  },
+  'head-damage': {
+    prefixes: ['webgpu/head-damage/', 'head-deform', 'head-eye', 'head-flap', 'head-burst'],
+    keywords: 'melee head damage flail face crater flesh skull exposure eye eyes pop dangling stalk socket brain burst projectile slug scalp flaps',
+    steps: {
+      Entry: 'webgpu/game-head-damage.ts',
+      Setup: 'webgpu/game-weapon-setup.ts',
+      Controller: 'webgpu/head-damage/controller.ts',
+      State: 'webgpu/head-damage/actors.ts',
+      Regions: 'head-damage.ts',
+      Melee: 'webgpu/head-damage/melee.ts',
+      Craters: 'webgpu/head-damage/craters.ts',
+      Eyes: 'webgpu/head-damage/eyes.ts',
+      Shots: 'webgpu/game-head-shot.ts',
+      Burst: 'webgpu/head-damage/burst.ts',
+      Flaps: 'webgpu/head-damage/flaps.ts',
+      Deform: 'head-deform.ts',
+    },
+    note: 'An open split rejects both hit paths. Track craters in the closed head frame and release attached pieces when the actor leaves the cast.',
+    checks: ['node scripts/head-damage-gate.mjs 5241 9241', 'node scripts/head-burst-gate.mjs 5241 9241'],
+  },
   chainsaw: {
     prefixes: ['saw-', 'webgpu/chainsaw/', 'webgpu/skeleton-spike/saw-'],
     keywords: 'saw bite teeth blade grip rev cut through torso split chainsaw bleeding',

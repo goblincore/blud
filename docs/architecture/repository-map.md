@@ -30,6 +30,7 @@ names and module summaries. It runs locally without starting the game.
 | Direct importers | `npm run context -- webgpu/game-chainsaw.ts --callers` |
 | Direct dependencies | `npm run context -- chainsaw --deps` |
 | Related tests | `npm run context -- chainsaw --tests` |
+| Refactoring candidates | `npm run context -- --hotspots` |
 | Advisory guide and test gaps | `npm run context -- --audit` |
 | Branch impact including uncommitted edits | `npm run context -- --changed` |
 | Machine-readable test selection against a different base | `npm run --silent context -- --changed --base HEAD --tests --json` |
@@ -55,6 +56,28 @@ Optional path prefixes associate support files with a feature in branch and
 file reports. Keep directory guides and their shared test routes in
 [subsystems.mjs](../../scripts/subsystems.mjs). The command derives symbols,
 line numbers, importers and test imports from live source on each run.
+
+### Find refactoring candidates
+
+Run `npm run context -- --hotspots` for the first 12 candidates, or
+`npm run --silent context -- --hotspots --limit 5 --json` for the score
+breakdown and related guides. Inspect a candidate with its source path,
+for example `npm run context -- validate.ts`.
+
+The default starts at `webgpu/game-main.ts` and follows the static import
+graph. It skips other entry points, lab and developer panels, the deferred
+experiment and standalone `.wgsl.ts` files. Shared modules can appear through
+type-only imports. Use `--all` to rank the full module index. Both modes are
+read-only. Treat the score as a starting point for review.
+
+| Signal | Points |
+| --- | --- |
+| Source lines, including comments | One per 20 lines, rounded |
+| Most decisions in one function | Up to 25, counting branches, loops, cases, ternaries and catches. Nested callbacks count separately. The line points to the function. |
+| Direct importing modules | Four times log₂(importers + 1), rounded and capped at 20 |
+| Recent changes | Three per commit, capped at 15, over the last 100 non-merge commits touching the SDF tree. Unavailable history contributes zero. |
+| Navigation | Zero for a directory guide, five for a feature route alone, ten for neither |
+| Tests | Five if no suite is routed. The count uses the same direct imports, sibling names and subsystem rules as `test:changed`. It does not measure executed lines. |
 
 ### Audit the guides after a refactor
 
@@ -273,6 +296,39 @@ The order of operations depends on how damage arrived.
 - `actors/sever.ts` handles limb cuts, saw planes and head pops. It
   rebinds the rig before notifying the caller about a detached piece.
 
+## Trace a flail strike
+
+Run `npm run context -- flail` or ask `npm run context -- "adjust the spike flail reach"`.
+The [flail guide](../../src/lab/sdf-zombie/webgpu/flail/README.md) maps the controller to three focused topics.
+
+1. `flail-combat` covers input, swing timing and dispatch. [Target selection](../../src/lab/sdf-zombie/webgpu/flail-strike.ts)
+   uses the aim ray and arc. [Strike dispatch](../../src/lab/sdf-zombie/webgpu/flail/strike.ts)
+   offers each head hit to [head damage](#trace-head-damage). A declined hit
+   follows the ordinary wound path. A swing applies contact feedback once.
+2. `flail-rig` covers the hand, model and chain. The [chain pose](../../src/lab/sdf-zombie/webgpu/flail/chain-pose.ts)
+   pins the visible ball at impact. Adjust reach in target selection.
+3. `flail-rendering` covers blood masks and shutter blur. The camera-relative
+   blur history uses the unscaled step that also advances impact recovery.
+
+## Trace head damage
+
+Run `npm run context -- head-damage` or ask `npm run context -- "change when the eyes pop out"`.
+The [head damage guide](../../src/lab/sdf-zombie/webgpu/head-damage/README.md)
+covers both melee and projectile paths. Use `npm run context -- head-damage.ts`
+for the pure region model.
+
+1. `head-melee` follows [region events](../../src/lab/sdf-zombie/head-damage.ts)
+   into [melee wounds](../../src/lab/sdf-zombie/webgpu/head-damage/melee.ts).
+   [Craters](../../src/lab/sdf-zombie/webgpu/head-damage/craters.ts) use the
+   first hit anchor and the depth of the posed skull.
+2. `head-eyes` follows socket tracking and pooled attachments. The
+   [controller](../../src/lab/sdf-zombie/webgpu/head-damage/controller.ts)
+   releases pieces on head loss and restores eye glow on actor reuse.
+3. `head-burst` starts at the [shot decision](../../src/lab/sdf-zombie/webgpu/game-head-shot.ts).
+   [Burst handling](../../src/lab/sdf-zombie/webgpu/head-damage/burst.ts)
+   deduplicates shots and attaches scalp flaps. Both hit paths decline a head
+   that the separate split system already has open.
+
 ## Trace a chainsaw bite
 
 Start at [game-chainsaw.ts](../../src/lab/sdf-zombie/webgpu/game-chainsaw.ts)
@@ -410,6 +466,8 @@ With all effects off, the scene draws straight to the canvas.
 | [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |
 | [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
+| [Spike flail](#trace-a-flail-strike) | `webgpu/game-flail.ts` | `webgpu/flail/controller.ts`, `webgpu/flail/strike.ts`, `webgpu/flail/chain-pose.ts` |
+| [Head damage](#trace-head-damage) | `webgpu/game-head-damage.ts` | `head-damage.ts`, `webgpu/head-damage/melee.ts`, `webgpu/head-damage/burst.ts` |
 | [Chainsaw](#trace-a-chainsaw-bite) | `webgpu/game-chainsaw.ts` | `webgpu/chainsaw/combat.ts`, `webgpu/chainsaw/bite.ts`, `webgpu/chainsaw/rig.ts` |
 | Dynamite and blast | `dynamite-tuning.ts`, `explosion-tuning.ts` | `dynamite-flight.ts`, `explosion-aoe.ts`, `webgpu/game-dynamite-step.ts` |
 | [Actors and damage](module-index.md#game-actors-and-damage) | `webgpu/game-spawn.ts`, `webgpu/game-actor.ts` | `damage.ts`, `webgpu/skeleton-spike/` for mesh bones and organs |

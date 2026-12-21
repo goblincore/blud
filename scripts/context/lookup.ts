@@ -20,8 +20,10 @@ export interface Graph {
   tests: Map<string, Set<string>>;
 }
 
-export function snapshot(changed = new Set<string>()): Graph {
-  return buildGraph(collect(), changed);
+export interface Measurements { lines: number; branches: number; line: number | null }
+
+export function snapshot(changed = new Set<string>(), measurements?: Map<string, Measurements>): Graph {
+  return buildGraph(collect(), changed, measurements);
 }
 
 export function listTopics() {

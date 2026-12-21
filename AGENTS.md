@@ -49,11 +49,14 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   [source map](docs/architecture/repository-map.md#find-the-code-for-a-task)
   for scope and [feature maps](scripts/context/features.ts) for reading order,
   constraints and manual checks.
+- **Rank refactoring candidates** with `npm run context -- --hotspots`.
+  The [scoring guide](docs/architecture/repository-map.md#find-refactoring-candidates)
+  explains the game scope, `--all`, `--limit` and JSON score details.
 - **Check for drift** with `npm run context -- --audit`. Review new modules
   without guides, test gaps and feature guidance that may need updating.
   Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
 - **Public imports** stay at `rig-bind.ts`, `gait.ts`, `motion.ts`, `collapse.ts`,
-  `webgpu/game-actor.ts`,
+  `webgpu/game-actor.ts`, `webgpu/game-flail.ts`, `webgpu/game-head-damage.ts`,
   `webgpu/game-spawn.ts`, `webgpu/game-chainsaw.ts`,
   `gib-parts.ts`, `gib-tear.ts`, `webgpu/skeleton-spike/mesh-renderer.ts`,
   `webgpu/explosion-vfx.ts`, `webgpu/impact-splash.ts`,
@@ -65,6 +68,8 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
   [collapse](src/lab/sdf-zombie/collapse/README.md),
   [actor](src/lab/sdf-zombie/webgpu/actors/README.md),
   [enemy spawning](src/lab/sdf-zombie/webgpu/spawn/README.md),
+  [flail](src/lab/sdf-zombie/webgpu/flail/README.md),
+  [head damage](src/lab/sdf-zombie/webgpu/head-damage/README.md),
   [chainsaw](src/lab/sdf-zombie/webgpu/chainsaw/README.md),
   [gib planning](src/lab/sdf-zombie/gib-parts/README.md),
   [rupture animation](src/lab/sdf-zombie/gib-tear/README.md),

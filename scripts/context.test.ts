@@ -88,6 +88,52 @@ describe('feature and source discovery', () => {
   });
 
   it.each([
+    'flail swing hits an enemy',
+    'adjust the spike flail reach',
+    'why does the flail chain blur',
+  ])('finds the flail from swing to contact and presentation for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('flail');
+    expect(result.guide).toBe('webgpu/flail/README.md');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'webgpu/flail-swing.ts', 'webgpu/flail-strike.ts', 'webgpu/flail/strike.ts',
+      'webgpu/head-damage/melee.ts', 'webgpu/flail/chain-pose.ts', 'webgpu/flail/blur.ts',
+    ]));
+    expect(result.checks).toContainEqual(expect.stringContaining('flail-gate.mjs'));
+  });
+
+  it.each([
+    'melee head damage',
+    'change when the eyes pop out',
+    'why does a slug burst the head',
+    'flail hits to the face expose the skull',
+  ])('distinguishes the head damage controller from the pure model for "%s"', query => {
+    const result = json(query);
+    expect(result.query).toBe('head-damage');
+    expect(result.guide).toBe('webgpu/head-damage/README.md');
+    expect(result.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'head-damage.ts', 'webgpu/head-damage/melee.ts', 'webgpu/head-damage/eyes.ts',
+      'webgpu/game-head-shot.ts', 'webgpu/head-damage/burst.ts',
+    ]));
+    expect(result.checks).toContainEqual(expect.stringContaining('head-damage-gate.mjs'));
+    expect(result.checks).toContainEqual(expect.stringContaining('head-burst-gate.mjs'));
+  });
+
+  it('selects focused suites for weapon presentation, head hits and projectile damage', () => {
+    expect(lookup('head-damage.ts').entry).toBe('head-damage.ts');
+    const blur = lookup('flail/blur.ts');
+    expect(blur.features).toContain('flail');
+    expect(blur.tests).toContain(gpu + '/flail-blur.test.ts');
+    expect(blur.tests).not.toContain(ROOT + '/head-split-cpu.test.ts');
+    expect(lookup('flail/strike.ts').tests).toContain(ROOT + '/head-split-cpu.test.ts');
+    const eyes = lookup('webgpu/head-damage/eyes.ts');
+    expect(eyes.features).toContain('head-damage');
+    expect(eyes.tests).toContain(ROOT + '/head-eye.test.ts');
+    expect(eyes.tests).not.toContain(ROOT + '/head-flap.test.ts');
+    expect(lookup('head-burst').tests).toContain(gpu + '/game-head-shot.test.ts');
+  });
+
+  it.each([
     'how do bones follow rig joints',
     'change how the jaw attaches to the skull',
     'where are elbow and knee bend limits',

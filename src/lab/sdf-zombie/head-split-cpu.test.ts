@@ -36,7 +36,7 @@ import { createZombieActor, type ZombieActor } from './webgpu/game-actor';
 import { woundFromPellet, woundFromSlug } from './webgpu/game-weapon';
 import { makeWeaponSlotState } from './webgpu/game-weapon-slots';
 import type { GameContext } from './webgpu/game-context';
-import flailSrc from './webgpu/game-flail.ts?raw';
+import flailSrc from './webgpu/flail/strike.ts?raw';
 import seamSrc from './webgpu/game-seams-fx.ts?raw';
 
 const BODY = buildBody(makeZombie(), DEFAULT_BUILD_OPTS, {});

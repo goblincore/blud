@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FLAIL_ARC_DEG, FLAIL_HEAD, FLAIL_STRIKE, flailWound, headNeck, inStrikeArc, isHeadRegion, resolveStrike, snapToSurface, snapToSurfaceResidual, viewToWorld, type StrikeActor } from './flail-strike';
 import type { Primitive, Vec3 } from '../types';
 import { HEAD_LEAF } from './game-head-damage';
-import flailSrc from './game-flail.ts?raw';
+import flailSrc from './flail/strike.ts?raw';
 import { FLESH_BITS, craterFleshBits, fleshRand } from '../flesh-bits';
 
 /** Standard polynomial smooth-min (k = blend radius). */
