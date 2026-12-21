@@ -24,6 +24,56 @@ export const subsystemName = group => group.query ?? basename(group.path);
 /** @type {Subsystem[]} */
 export const subsystems = [
   {
+    path: 'gib-parts',
+    about: 'Partition a posed body, select pieces for the blast budget and release them from the final rupture frame.',
+    start: [
+      'Run `npm run context -- gibbing` for the game path. [scheduleGib](../webgpu/game-gib-spawn.ts) reserves the pieces that [spawnScheduledGibs](../webgpu/game-gib-actor.ts) will release.',
+      'Start with [gibTierPlan](budget.ts) for gameplay. [gibPlan](plan.ts) builds the full partition. [gibBlastPlan](blast.ts) filters and ranks it before the budget is applied.',
+      'For the lifecycle check, start with 12 slots and a 0.25 s rupture so the probe can sample a pending release. The chunk census counts marched pieces. The default renderer also uses mesh assets.',
+      'The [rupture](../gib-tear/README.md) uses the same [plan](contract.ts). Keep piece indices and source rows stable from preview through release.',
+    ],
+    tests: { 'Piece and rupture contracts': ['gib-parts', 'gib-rupture', 'gib-tear'].map(test) },
+    topics: {
+      'gib-anatomy': {
+        modules: ['plan', 'anatomy', 'cuts', 'pieces', 'skeleton'],
+        note: 'Split along the posed body axis. Compute cut links before adding caps. Track flesh and bone source indices separately. Caps have no source row.',
+        tests: ['extent', 'webgpu/gib-asset', 'webgpu/gib-asset-runtime', 'webgpu/gib-library', 'webgpu/gib-asset-deform-regression'].map(test),
+      },
+      'gib-budget': {
+        modules: ['budget', 'blast', 'plan'],
+        note: 'The blast keeps a stable priority order. A tight pool takes a prefix and drops links to missing pieces. Whole clusters are an explicit comparison mode.',
+        tests: ['extent', 'webgpu/game-gib-spawn', 'webgpu/game-state-gibs', 'webgpu/gib-asset-integration'].map(test),
+      },
+      'gib-release': {
+        modules: ['release', 'pieces'],
+        note: 'Retarget sourced geometry, carry the moving pivot, then displace the pieces. The chunk applies the rotation once. Check the asset mesh and marched fallback.',
+        tests: ['gib-switch', 'gib-launch', 'gib-chunks', 'webgpu/gib-asset-integration', 'webgpu/gib-asset-deform-regression'].map(test),
+      },
+    },
+  },
+  {
+    path: 'gib-tear',
+    about: 'Animate the actor breaking apart between the blast and the first frame of detached chunks.',
+    start: [
+      'Run `npm run context -- gibbing` for the whole sequence. [The actor](../webgpu/game-actor.ts) keeps its posed body clean and draws the [rupture frame](frame.ts) from a reserved [piece plan](../gib-parts/README.md).',
+      'At onset the frame returns the unmodified pose. At release [spawnScheduledGibs](../webgpu/game-gib-actor.ts) passes the deformed rows and transforms to [the pieces](../gib-parts/release.ts).',
+      'Check [game settings](../webgpu/game-gib-settings.ts) before tuning duration. The [switch](../gib-switch.ts) shortens the default window. An explicit `?gibtear=0` releases immediately.',
+    ],
+    tests: { 'Frame and release continuity': ['gib-tear', 'gib-rupture', 'gib-switch'].map(test) },
+    topics: {
+      'gib-timing': {
+        modules: ['progress', 'tuning'],
+        note: 'Progress reaches one at release. Keep the gore ramp aligned with the last drawn body and the first detached frame.',
+        tests: ['webgpu/game-state-gibs', 'webgpu/game-gib-spawn', 'webgpu/game-actor'].map(test),
+      },
+      'gib-deformation': {
+        modules: ['frame', 'slough', 'offsets', 'spin', 'tuning'],
+        note: 'Stretch the flesh before rotating and translating each region. Use the same drift and pivot for the actor and the chunk. Keep subtractive cut caps out of the intact body field.',
+        tests: ['webgpu/gib-asset-integration', 'webgpu/gib-asset-deform-regression', 'webgpu/game-actor'].map(test),
+      },
+    },
+  },
+  {
     path: 'webgpu/skeleton-spike/renderer',
     query: 'skeleton-modules',
     entry: 'webgpu/skeleton-spike/mesh-renderer',

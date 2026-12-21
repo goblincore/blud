@@ -81,6 +81,31 @@ export const features: Record<string, Feature> = {
     note: 'Check body kit admission by revision separately from skull choice. The default mix uses sculpted bones, fitted anatomical plates and character-specific assets. Compare ?skull=sculpt and ?skull=anatomical for humanoids.',
     checks: ['node scripts/sculpt-skull-cast-look.mjs 5247 9247 .lab-tmp/skeleton/cast'],
   },
+  gibbing: {
+    prefixes: ['gib-parts/', 'gib-tear.ts', 'gib-tear/', 'gib-switch.ts', 'gib-launch.ts', 'webgpu/game-gib-', 'webgpu/game-chunk-pieces.ts'],
+    keywords: 'gibs dynamite blast explosion body tear rupture pieces chunks release budget split apart slough deformed deformation snap back',
+    steps: {
+      Plan: 'gib-parts.ts',
+      Blast: 'webgpu/game-dynamite-step.ts',
+      Schedule: 'webgpu/game-gib-spawn.ts',
+      Reserve: 'gib-parts/budget.ts',
+      Priority: 'gib-parts/blast.ts',
+      Timing: 'webgpu/game-gib-settings.ts',
+      Preview: 'webgpu/game-actor.ts',
+      Rupture: 'gib-tear/frame.ts',
+      Release: 'webgpu/game-gib-actor.ts',
+      Transform: 'gib-parts/release.ts',
+      Launch: 'gib-launch.ts',
+      Physics: 'webgpu/game-gib-step.ts',
+    },
+    note: 'Reserve one piece plan for the preview and release. Follow gib-timing and gib-deformation for the tear animation. Check the final pose against the first detached frame. Use skeleton-retirement for floating bones and explosion for fire and smoke.',
+    checks: [
+      'node scripts/sdf-gib-assets-look.mjs 5247 9247 .lab-tmp/gibbing/assets',
+      'node scripts/sdf-gib-rupture.mjs 5247 9247 .lab-tmp/gibbing/rupture gibrender=march',
+      // Start with the small pool. Lowering the cap mid-run leaves earlier pieces in the census.
+      "node scripts/sdf-gib-rupture-lifecycle.mjs 5247 9247 'gibrender=march&maxchunks=12&gibtear=0.25'",
+    ],
+  },
   'skeleton-retirement': {
     keywords: 'floating hovering detached ribcage dynamite lingering leftover leave character skeleton bones gibbed gibbing after disappears corpse teardown cleanup detach retire',
     steps: {

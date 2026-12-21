@@ -35,6 +35,8 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [gib-parts/](#gib-parts) | 10 | Partition a posed body, select pieces for the blast budget and release them from the final rupture frame. |
+| [gib-tear/](#gib-tear) | 8 | Animate the actor breaking apart between the blast and the first frame of detached chunks. |
 | [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
 | [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
 | [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
@@ -81,11 +83,39 @@ Each line is the first sentence of the module's header comment.
 | [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 24 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
-| [Gibs and gore (logic)](#gibs-and-gore-logic) | 14 | Gib parts, launch, tearing, entrails, strands. |
+| [Gibs and gore (logic)](#gibs-and-gore-logic) | 12 | Gib parts, launch, tearing, entrails, strands. |
 | [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## gib-parts/
+
+Partition a posed body, select pieces for the blast budget and release them from the final rupture frame.
+
+- `gib-parts.ts` — Public API for splitting a posed body, budgeting blast pieces and releasing the last drawn pose.
+- `gib-parts/anatomy.ts` — Split the torso along its own axis and limbs at their authored joints, linking adjacent pieces.
+- `gib-parts/blast.ts` — Select the bones a blast releases and remap the cut links into stable priority order.
+- `gib-parts/budget.ts` — Choose the pieces and reserve their slots before the actor starts tearing.
+- `gib-parts/contract.ts` — Define the world-space pieces, source indices, cut links and options shared by the gib planners.
+- `gib-parts/cuts.ts` — Find shared cut planes, seal adjacent capsules and carve matching faces for detached pieces.
+- `gib-parts/pieces.ts` — Measure piece origins and radii and build whole flesh pieces with their source indices.
+- `gib-parts/plan.ts` — Build one anatomical partition of the live body for full and blast plans.
+- `gib-parts/release.ts` — Carry the last drawn geometry, moving pivots, offsets and spin into detached chunks.
+- `gib-parts/skeleton.ts` — Group live bone rows into independent rigid pieces and preserve the original bone indices.
+
+## gib-tear/
+
+Animate the actor breaking apart between the blast and the first frame of detached chunks.
+
+- `gib-tear.ts` — Public API for the visible rupture between an intact actor and its detached pieces.
+- `gib-tear/contract.ts` — Describe the blast, the regions and their cut links, and the frame reused at release.
+- `gib-tear/frame.ts` — Combine flesh deformation, pose drift and rigid motion into the displayed body and release transforms.
+- `gib-tear/offsets.ts` — Separate neighbouring regions along their cuts and keep the head attached as the body recoils.
+- `gib-tear/progress.ts` — Advance the rupture and its surface gore to the release pose without relaxing back.
+- `gib-tear/slough.ts` — Stretch and thin flesh near the blast while holding back the head and skeleton.
+- `gib-tear/spin.ts` — Derive repeatable angular velocities and rotate each primitive around its region pivot.
+- `gib-tear/tuning.ts` — Set the rupture timing, separation, deformation, head attachment and spin defaults.
 
 ## webgpu/skeleton-spike/renderer/
 
@@ -1269,9 +1299,7 @@ Gib parts, launch, tearing, entrails, strands.
 - `gib-chunks.ts` — Steps deterministic chunk physics, including gravity, ground contact, restitution and angular drag.
 - `gib-launch.ts` — WHERE A GIB PIECE COMES FROM, PHYSICALLY — the active lab's replacement for the correlated radial concussion shove the owner reported as "pieces…
 - `gib-look-tuning.ts` — ONE constant, shared by the GPU march shader and the CPU bake so the two cannot drift: the fraction of a piece's gore a HEAD's non-face exterior…
-- `gib-parts.ts` — THE PIECE SET — what a body actually becomes when a blast takes it apart.
 - `gib-switch.ts` — THE LIVE-BODY -> GIB SWITCH (owner 2026-10-29: "explosion -> enemy damaged -> gibbed does not read as one sequence", mostly with dynamite that lands…
-- `gib-tear.ts` — THE RUPTURE WINDOW — the body coming apart BEFORE it becomes chunks.
 - `gobs.ts` — Amorphous gib shapes (spec: gobs-and-goo §1).
 - `gore-parts.ts` — PROCEDURAL GORE PARTS: chunky meat and classic bones.
 - `strand.ts` — The `strand=` modifier (hairlock, 2026-09-05): ONE two-ended primitive becomes a bundle of wavy strands — a fringe, or the pointed face-framing locks…

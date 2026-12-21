@@ -258,6 +258,27 @@ for test groups. For the headless GPU check follow the setup in
 [scripts/chainsaw-gate.mjs](../../scripts/chainsaw-gate.mjs) and set
 `OUT=.lab-tmp/chainsaw` to keep captures out of the historical reference folder.
 
+## Trace gibbing
+
+Run `npm run context -- gibbing` or ask `npm run context -- "make dynamite blast tear a body into pieces"`.
+The [piece guide](../../src/lab/sdf-zombie/gib-parts/README.md) and
+[rupture guide](../../src/lab/sdf-zombie/gib-tear/README.md) map the two
+public APIs to focused tests.
+
+1. `webgpu/game-dynamite-step.ts` resolves blast damage. For a scheduled
+   breakup, `scheduleGib` reserves one plan with `gibTierPlan`. Use
+   `gib-anatomy` for cut planes and bones or `gib-budget` for priority.
+2. `webgpu/game-actor.ts` draws `rupturePosed` while the clean pose keeps
+   moving. Use `gib-timing` for the window and `gib-deformation` for
+   stretching, separation and spin. The game applies the timing override
+   from `gib-switch.ts` unless an explicit `?gibtear=` value takes precedence.
+3. `spawnScheduledGibs` in `webgpu/game-gib-actor.ts` reuses the final frame.
+   Use `gib-release` to trace the source rows, pivot drift and rotation.
+   Check `webgpu/game-gib-pieces.ts` for asset meshes and
+   `webgpu/game-chunk-pieces.ts` for the marched fallback.
+4. `webgpu/game-gib-step.ts` advances detached pieces. Use
+   `skeleton-retirement` for floating bones and `explosion` for the visual burst.
+
 ## Trace an explosion
 
 Start with `npm run context -- effects` if a translucent effect disappears
@@ -348,6 +369,7 @@ With all effects off, the scene draws straight to the canvas.
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
 | [Skeleton meshes](#trace-a-skeleton) | `webgpu/skeleton-spike/mesh-renderer.ts` | `webgpu/game-skeleton-actors.ts`, `webgpu/skeleton-spike/renderer/frame.ts`, `webgpu/game-render-frame.ts` |
+| [Gibbing](#trace-gibbing) | `gib-parts.ts` | `gib-tear.ts`, `webgpu/game-gib-actor.ts`, `webgpu/game-gib-step.ts` |
 | [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |
 | [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |

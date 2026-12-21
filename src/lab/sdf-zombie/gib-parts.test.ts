@@ -436,6 +436,25 @@ describe('gibTierPlan — preview and release agree on the shape', () => {
     }
   });
 
+  it('keeps the same neighbours and cut geometry through priority sorting and budget limits', () => {
+    for (const body of [zombie, soldier]) {
+      const full = gibPlan(body);
+      const blast = gibBlastPlan(body);
+      const names = blast.pieces.map(p => p.part);
+      const expected = full.cuts.map(c => {
+        const a = names.indexOf(full.pieces[c.a]!.part);
+        const b = names.indexOf(full.pieces[c.b]!.part);
+        return { ...c, a: Math.min(a, b), b: Math.max(a, b) };
+      }).sort((x, y) => x.a - y.a || x.b - y.b);
+      expect(blast.cuts).toEqual(expected);
+      for (let budget = 1; budget < names.length; budget++) {
+        const { plan } = gibTierPlan(body, budget);
+        expect(plan.pieces.map(p => p.part)).toEqual(names.slice(0, budget));
+        expect(plan.cuts).toEqual(expected.filter(c => c.b < budget));
+      }
+    }
+  });
+
   it('the sliced plan keeps only cuts whose two pieces survived', () => {
     const t = gibTierPlan(zombie, 8, { bones: 'core', at });
     expect(t.tier).toBe('parts-slice');
