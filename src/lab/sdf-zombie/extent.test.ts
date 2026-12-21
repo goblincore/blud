@@ -3,6 +3,13 @@ import { describe, it, expect } from 'vitest';
 import { boxReach, chunkExtent, tornEndRadius, chunkSupportSpheres, supportSpheresFromPoints } from './extent';
 import { qFromAxisAngle, qRotate } from './vec';
 import { buildBody, DEFAULT_BUILD_OPTS } from './build-body';
+import { compileBlob } from './blob-compile';
+import { parseBlob } from './blob-parse';
+import bride from './characters/bride.blob?raw';
+import female from './characters/female.blob?raw';
+import bonewalker from './characters/bonewalker.blob?raw';
+import { gibBlastPlan } from './gib-parts';
+import { chunkSupportOffset, makeChunk } from './gib-chunks';
 import { ZOMBIE } from './body';
 import { severLimb } from './sever';
 import type { Primitive, Vec3 } from './types';
@@ -128,6 +135,20 @@ describe('chunkSupportSpheres (orientation-aware floor support)', () => {
   it('is empty for an empty prim list', () => {
     expect(chunkSupportSpheres([], [0, 0, 0])).toEqual([]);
   });
+
+  it.each([['bride', bride], ['female', female], ['bonewalker', bonewalker]])(
+    'rests the detached %s ribcage on its bones after a blast', (_, src) => {
+      const body = buildBody(compileBlob(parseBlob(src)));
+      const { bones, origin } = gibBlastPlan(body).pieces.find(p => p.part === 'bone.cage')!;
+      const support = chunkSupportSpheres(bones, origin);
+      const chunk = makeChunk('torso', origin, [0, 0, 0], 0.1, [1, 0, 0], () => 0.5, 'bone', undefined, support);
+      // Rotate the released cage onto its side. The lowest capsule must touch the floor.
+      chunk.quat = qFromAxisAngle([0, 0, 1], Math.PI / 2);
+      const lowest = Math.min(...bones.map(b =>
+        Math.min(b.a[0], b.b[0]) - origin[0] - Math.max(b.radius, b.radiusB ?? b.radius) * Math.max(...b.scale)));
+      expect(chunkSupportOffset(chunk) + lowest).toBeCloseTo(0, 5);
+    },
+  );
 
   it('falls back to one conservative extent sphere past the point budget', () => {
     const prims = Array.from({ length: 20 }, () => capsule([0, 0, 0], [0.1, 0, 0], 0.05));

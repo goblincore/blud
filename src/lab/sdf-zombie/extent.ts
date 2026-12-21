@@ -97,12 +97,14 @@ export function shellReach(prim: { shell?: ShellParams }): number {
  *
  * Conservative in the same direction as every other outer bound: the sphere
  * radius is `radius * boxReach * strandReach * maxScale + shellReach`, so a
- * box/stretch/shell never under-covers. Past `maxCount` points it degrades to
- * ONE sphere of the full `chunkExtent`, which is the old (safe but floaty)
- * behaviour rather than an unbounded shape.
+ * box/stretch/shell never under-covers. Flesh keeps the 24-point budget.
+ * A detached ribcage can exceed 12 bones. Keep both ends of every bone so
+ * the cage rests on its ribs in any orientation. A single extent sphere
+ * can stop a sideways cage more than half a metre above the floor.
  */
 export function chunkSupportSpheres(
-  prims: readonly Primitive[], origin: Vec3, maxCount = 24,
+  prims: readonly Primitive[], origin: Vec3,
+  maxCount = prims.every(p => p.op === 'bone') ? 2 * prims.length : 24,
 ): SupportSphere[] {
   const out: SupportSphere[] = [];
   for (const p of prims) {

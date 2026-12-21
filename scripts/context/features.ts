@@ -82,7 +82,7 @@ export const features: Record<string, Feature> = {
     checks: ['node scripts/sculpt-skull-cast-look.mjs 5247 9247 .lab-tmp/skeleton/cast'],
   },
   'skeleton-retirement': {
-    keywords: 'floating lingering leftover leave character skeleton bones gibbed gibbing after disappears corpse teardown cleanup detach retire',
+    keywords: 'floating hovering detached ribcage dynamite lingering leftover leave character skeleton bones gibbed gibbing after disappears corpse teardown cleanup detach retire',
     steps: {
       Gib: 'webgpu/game-gib-actor.ts',
       Retire: 'webgpu/game-gib-spawn.ts',
@@ -92,11 +92,14 @@ export const features: Record<string, Feature> = {
       Frame: 'webgpu/game-render-frame.ts',
       Actors: 'webgpu/skeleton-spike/renderer/frame.ts',
       Batches: 'webgpu/skeleton-spike/renderer/batches.ts',
+      Assets: 'webgpu/game-gib-pieces.ts',
       Pieces: 'webgpu/game-chunk-pieces.ts',
+      Support: 'extent.ts',
+      Contact: 'gib-chunks.ts',
       Tubes: 'webgpu/bone-instancer.ts',
       Chunks: 'webgpu/game-gib-step.ts',
     },
-    note: 'Separate the retired actor from live detached pieces. Check crowd slots and skeleton source ownership, then the next instance update. Detached chunks have a separate bone tube path controlled by ?gibbonemesh=0.',
+    note: 'Check the retired actor’s crowd slot and skeleton sources, then the next instance update. For a floating ribcage after a blast, compare floor contact on asset meshes and fallback bone tubes. Assets use mesh vertices. Detached bones need both endpoints per tube. Try ?gibbonemesh=0 to compare the field.',
     checks: ['node scripts/sdf-gib-rupture-lifecycle.mjs 5247 9247'],
   },
   effects: {
