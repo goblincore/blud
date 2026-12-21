@@ -35,6 +35,9 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
+| [body-field/](#body-field) | 12 | CPU signed distances, shader budgets, body validation and rest-space noise. |
+| [blob-parse/](#blob-parse) | 12 | Read character source into a BlobDoc with original lines, comments and diagnostics. |
+| [blob-compile/](#blob-compile) | 7 | Turn parsed character documents into body definitions, generated faces, sheets and palettes. |
 | [rig-bind/](#rig-bind) | 18 | Bind rest geometry to Verlet points, then pose flesh, bones and kit frames. |
 | [gait/](#gait) | 13 | Compute deterministic walking targets and contacts for each character. |
 | [gib-parts/](#gib-parts) | 10 | Partition a posed body, select pieces for the blast budget and release them from the final rupture frame. |
@@ -84,7 +87,7 @@ Each line is the first sentence of the module's header comment.
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
-| [Character authoring](#character-authoring) | 41 | The `.blob` language, body building, validation, silhouette fitting. |
+| [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 12 | Gib parts, launch, tearing, entrails, strands. |
@@ -92,6 +95,52 @@ Each line is the first sentence of the module's header comment.
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
 | [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+
+## body-field/
+
+CPU signed distances, shader budgets, body validation and rest-space noise.
+
+- `body-field/blend.ts` — Combine distances with smooth or chamfered unions, grooves and subtraction.
+- `body-field/containment.ts` — Sample bone and organ surfaces and report the first breach of the flesh margin.
+- `body-field/contract.ts` — Describe the live geometry consumed by the CPU field and its validation options.
+- `body-field/curves.ts` — Measure tapered capsules and quadratic Bézier sweeps, including the straight and degenerate cases.
+- `body-field/distance.ts` — Evaluate closed or split bodies and identify the nearest additive primitive.
+- `body-field/flesh-index.ts` — Bound flesh queries with nearby solids and fall back to the full field for uncertain samples.
+- `body-field/limits.ts` — Set primitive and cluster ceilings and choose the texture stride for flesh and bone rows.
+- `body-field/noise.ts` — Anchor surface noise in the dominant primitive’s rest frame to mirror the shader.
+- `body-field/primitive.ts` — Evaluate one oriented, scaled primitive and dispatch to the matching shape and shell fields.
+- `body-field/shell.ts` — Thin and clip a capsule field, including the rounded rim, warp and edge ruffle.
+- `body-field/validation.ts` — Check body budgets, fold order, containment, cluster bounds and connectivity.
+- `validate.ts` — Public CPU body field, shader limits, validation and rest-space noise.
+
+## blob-parse/
+
+Read character source into a BlobDoc with original lines, comments and diagnostics.
+
+- `blob-parse.ts` — Public .blob tokenizer and document parser, including numeric argument diagnostics.
+- `blob-parse/appearance.ts` — Collect face parameters, tagged morphs, sheet settings and palette values with source lines.
+- `blob-parse/arguments.ts` — Read numeric, string and vector arguments with source locations for diagnostics.
+- `blob-parse/bones.ts` — Parse bone ratios and route authored bones and organs to their own part list.
+- `blob-parse/document.ts` — Dispatch model sections, maintain shared parser state and check document completion.
+- `blob-parse/modifiers.ts` — Read limb selection, side, life state and warp frequency for a body or bone part.
+- `blob-parse/morphs.ts` — Read part morphs and distinguish signed channels shared by parts and generated faces.
+- `blob-parse/paint.ts` — Convert paint to linear RGB and read gloss, glow, shroud and metal options.
+- `blob-parse/parts.ts` — Parse the shared primitive grammar for flesh, bones and organs and enforce required shape arguments.
+- `blob-parse/skeleton.ts` — Parse root and bone declarations and track mirror blocks and known parent names.
+- `blob-parse/state.ts` — Initialize a fresh document and its bone name and mirror tracking for each parse.
+- `blob-parse/tokens.ts` — Tokenize .blob lines while preserving source columns, comments, blank lines and trailing trivia.
+
+## blob-compile/
+
+Turn parsed character documents into body definitions, generated faces, sheets and palettes.
+
+- `blob-compile.ts` — Public .blob compiler for body definitions, face sheets and flesh palettes.
+- `blob-compile/body.ts` — Assemble skeleton, flesh, generated face and separate bone rows, then apply model scale once.
+- `blob-compile/directions.ts` — Convert skeleton direction words, pitch and tilt into local bone directions.
+- `blob-compile/face.ts` — Validate generated face and sheet parameters and attach face morphs by tag.
+- `blob-compile/palette.ts` — Resolve flesh palette overrides against the shared preset and validate scalar and colour keys.
+- `blob-compile/primitive.ts` — Compile a parsed flesh, bone or organ part to a primitive definition without filling absent options.
+- `blob-compile/shape-checks.ts` — Reject incompatible part shapes and modifiers in source diagnostic order.
 
 ## rig-bind/
 
@@ -1264,10 +1313,8 @@ The `.blob` language, body building, validation, silhouette fitting.
 
 - `blob-ast.ts` — The `.blob` document model: line records with their comments, bones, parts, stance and the BlobError type.
 - `blob-checks.ts` — WAM's `clip`/`noclip` concepts, ported to an SDF body.
-- `blob-compile.ts` — Compiles a parsed `.blob` document into a BodyDef, plus its face, face sheet and flesh palette.
 - `blob-emit.ts` — Writes a `.blob` document back to text, preserving comments and layout, with optional face overrides spliced in.
 - `blob-face-sheet.ts` — A procedurally generated greyscale face sheet.
-- `blob-parse.ts` — The `.blob` text parser: tokenizes source lines and builds the BlobDoc that blob-compile consumes.
 - `body-field.ts` — FAST CPU BODY FIELDS for the shot path (shot frame pass, 2026-10-29).
 - `body-grain.ts` — BODY GRAIN (spec docs/superpowers/specs/2026-10-02-body-grain-design.md; plan docs/superpowers/plans/2026-10-02-body-grain.md).
 - `body-normal-bake/bake.wgsl.ts` — THE BAKE FIELD in WGSL: `sdBodyClosed` (validate.ts) line for line, built from the SAME leaf functions the game marches with…
@@ -1301,7 +1348,6 @@ The `.blob` language, body building, validation, silhouette fitting.
 - `simplify.ts` — Coarse stand-in bodies for distant LOD levels.
 - `translate.ts` — Translating a built body in world space (every primitive, cluster centre and bone joint), so raymarched bodies actually move.
 - `types.ts` — Core SDF body data types: Vec3, primitive and body definitions, shell/box/strand params, limb ids, bones and built bodies.
-- `validate.ts` — Primitive and cluster limits, the CPU signed-distance evaluation of bodies, bone containment checks, noise helpers and body validation.
 - `vec.ts` — Small Vec3 and quaternion math used across the SDF code: add, sub, dot, cross, lerp, normalize and quaternion rotate/multiply.
 
 ## Rig, pose and motion

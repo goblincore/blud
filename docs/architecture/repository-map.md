@@ -203,6 +203,42 @@ Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
+## Trace a body field
+
+Run `npm run context -- body-field` or ask `npm run context -- "check bones sticking out of the skin"`.
+The [body field guide](../../src/lab/sdf-zombie/body-field/README.md) maps the public
+[validate.ts](../../src/lab/sdf-zombie/validate.ts) exports to their implementations.
+
+1. For a character that exceeds a budget, use `field-limits`. [Texture width](../../src/lab/sdf-zombie/body-field/limits.ts)
+   includes flesh and bone rows. The shader also caps primitives per cluster.
+2. For bones visible through intact skin, use `field-containment`. [Body construction](../../src/lab/sdf-zombie/build-body.ts)
+   filters derived bones. [Containment](../../src/lab/sdf-zombie/body-field/containment.ts)
+   samples the bone and organ surfaces against the flesh field.
+3. For a shape discrepancy, use `field-shapes`. Start with [sdBody](../../src/lab/sdf-zombie/body-field/distance.ts)
+   and [sdPrimitive](../../src/lab/sdf-zombie/body-field/primitive.ts). Compare the
+   [shot shortcut](../../src/lab/sdf-zombie/body-field.ts) and [shader fold](../../src/lab/sdf-zombie/webgpu/march/map-body.wgsl.ts)
+   with the reference. Use `npm run test:gpu` for CPU and GPU bake field parity.
+4. For texture movement while posing a character, use `field-noise` to inspect the
+   [rest-space anchor](../../src/lab/sdf-zombie/body-field/noise.ts).
+
+## Trace blob authoring
+
+Run `npm run context -- blob-authoring` or ask `npm run context -- "add a new shape to the blob format"`.
+Inspect a character with `npm run blob:inspect -- bloatmaw` using the filename without its extension.
+
+1. Start with the [parser guide](../../src/lab/sdf-zombie/blob-parse/README.md).
+   `blob-syntax` covers source lines, comments and section dispatch. Preserve these in
+   [BlobDoc](../../src/lab/sdf-zombie/blob-ast.ts) and [emitBlob](../../src/lab/sdf-zombie/blob-emit.ts).
+2. Use `blob-skeleton` for named bones and mirror blocks. Use `blob-parts` for the
+   [part grammar](../../src/lab/sdf-zombie/blob-parse/parts.ts) shared by flesh, bones and organs.
+3. Follow the [compiler guide](../../src/lab/sdf-zombie/blob-compile/README.md).
+   `blob-shapes` covers shape checks and conversion to primitive definitions.
+   `blob-assembly` applies scale after the generated face is present and keeps
+   internal geometry separate. [buildBody](../../src/lab/sdf-zombie/build-body.ts)
+   places the primitives and runs [field validation](#trace-a-body-field).
+4. For face, sheet or palette changes, pair `blob-appearance` for parsing with
+   `blob-materials` for defaults, morph tags and parameter validation.
+
 ## Trace rigging
 
 Run `npm run context -- rigging` or ask `npm run context -- "how do bones follow rig joints"`.
@@ -458,6 +494,8 @@ With all effects off, the scene draws straight to the canvas.
 | --- | --- | --- |
 | [Movement and input](module-index.md#game-loop-and-player) | `webgpu/game-player-input.ts` | `webgpu/game-player.ts`, `bullet-time.ts` |
 | [Weapon firing](module-index.md#game-weapons) | `webgpu/game-weapon-rig.ts` | `muzzle-pos.ts`, `webgpu/game-hit-trace.ts` |
+| [Body field](#trace-a-body-field) | `validate.ts` | `body-field/distance.ts`, `body-field/containment.ts`, `body-field/validation.ts` |
+| [Blob authoring](#trace-blob-authoring) | `blob-parse.ts`, `blob-compile.ts` | `blob-parse/document.ts`, `blob-compile/body.ts`, `build-body.ts` |
 | [Actor rigging](#trace-rigging) | `rig-bind.ts` | `rig-bind/bind.ts`, `webgpu/actors/rig.ts`, `rig-bind/apply.ts` |
 | [Actor locomotion](#trace-locomotion) | `gait.ts` | `motion/stride.ts`, `gait/step.ts`, `motion/plants.ts` |
 | [Skeleton meshes](#trace-a-skeleton) | `webgpu/skeleton-spike/mesh-renderer.ts` | `webgpu/game-skeleton-actors.ts`, `webgpu/skeleton-spike/renderer/frame.ts`, `webgpu/game-render-frame.ts` |

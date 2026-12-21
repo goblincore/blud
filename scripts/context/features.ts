@@ -18,6 +18,44 @@ const march = 'node scripts/march-hash.mjs';
 const replay = 'node scripts/sdf-demo-replay-check.mjs 5461 9461 record ring 5';
 
 export const features: Record<string, Feature> = {
+  'body-field': {
+    prefixes: ['body-field/', 'body-normal-bake/'],
+    keywords: 'CPU signed distance SDF field body primitive shape limit characters capacity cluster shader budget validate validation bones organs sticking poke through intact skin flesh containment breach',
+    steps: {
+      Entry: 'validate.ts',
+      Build: 'build-body.ts',
+      Limits: 'body-field/limits.ts',
+      Validation: 'body-field/validation.ts',
+      Containment: 'body-field/containment.ts',
+      Threshold: 'body-field/flesh-index.ts',
+      Distance: 'body-field/distance.ts',
+      Primitive: 'body-field/primitive.ts',
+      Blend: 'body-field/blend.ts',
+      Shots: 'body-field.ts',
+      March: 'webgpu/march/map-body.wgsl.ts',
+      Bake: 'body-normal-bake/bake.wgsl.ts',
+    },
+    note: 'Use sdBody as the CPU reference. Fold solids before cuts, keeping bone and organ rows separate. Compare the shot shortcut in body-field.ts with the reference and run npm run test:gpu for bake parity.',
+  },
+  'blob-authoring': {
+    prefixes: ['blob-parse/', 'blob-compile/', 'blob-face-sheet.ts', 'blob-checks.ts'],
+    keywords: 'blobforge blob authoring character model format grammar shape modifier part parse compile syntax source skeleton bones organ face sheet palette morph colour paint emit comments round trip',
+    steps: {
+      Entry: 'blob-parse.ts',
+      Tokens: 'blob-parse/tokens.ts',
+      Sections: 'blob-parse/document.ts',
+      Document: 'blob-ast.ts',
+      Skeleton: 'blob-parse/skeleton.ts',
+      Parts: 'blob-parse/parts.ts',
+      Roundtrip: 'blob-emit.ts',
+      Compiler: 'blob-compile.ts',
+      Constraints: 'blob-compile/shape-checks.ts',
+      Primitive: 'blob-compile/primitive.ts',
+      Assembly: 'blob-compile/body.ts',
+      Build: 'build-body.ts',
+    },
+    note: 'Preserve source lines and comments through emitBlob. Body and bones share a grammar but compile into separate arrays. Use blob-shapes, blob-assembly or blob-materials for the compiler. Inspect a built character with npm run blob:inspect -- bloatmaw.',
+  },
   flail: {
     prefixes: ['webgpu/flail/', 'webgpu/flail-'],
     keywords: 'spike flail swing hits enemy combo chain ball links arc reach weapon overhead strike timing impact stop slowdown grip blood blur',

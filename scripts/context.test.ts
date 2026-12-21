@@ -88,6 +88,71 @@ describe('feature and source discovery', () => {
   });
 
   it.each([
+    'where is the CPU signed distance to a body calculated',
+    'change the primitive limit for characters',
+    'check bones sticking out of the skin',
+    'why do organs poke through intact flesh',
+  ])('finds the reference body field and its validation checks for "%s"', query => {
+    const info = json(query);
+    expect(info.query).toBe('body-field');
+    expect(info.entry).toBe('validate.ts');
+    expect(info.guide).toBe('body-field/README.md');
+    expect(info.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'body-field/limits.ts', 'body-field/primitive.ts', 'body-field/distance.ts',
+      'body-field/containment.ts', 'body-field/validation.ts', 'body-field.ts', 'webgpu/march/map-body.wgsl.ts',
+    ]));
+    expect(info.tests).toContain(ROOT + '/body-field.test.ts');
+  });
+
+  it.each([
+    'add a new shape to the blob format',
+    'where is the Blobforge compiler',
+    'where does a .blob become a character body',
+    'parse a new modifier on a blob part',
+    'compile a character face and palette',
+  ])('traces .blob authoring from source to built body for "%s"', query => {
+    const info = json(query);
+    expect(info.query).toBe('blob-authoring');
+    expect(info.entry).toBe('blob-parse.ts');
+    expect(info.guide).toBe('blob-parse/README.md');
+    expect(info.modules.map((m: { path: string }) => m.path)).toEqual(expect.arrayContaining([
+      'blob-ast.ts', 'blob-parse/parts.ts', 'blob-compile.ts', 'blob-compile/shape-checks.ts',
+      'blob-compile/primitive.ts', 'blob-compile/body.ts', 'blob-emit.ts', 'build-body.ts',
+    ]));
+    expect(info.tests).toContain(ROOT + '/blob-emit.test.ts');
+    expect(info.tests).toContain(ROOT + '/blob-compile.test.ts');
+  });
+
+  it('finds the per-cluster shader ceiling from an authoring question', () => {
+    const info = json('change the maximum number of primitives per limb');
+    expect(info.query).toBe('field-limits');
+    expect(info.modules[0].path).toBe('body-field/limits.ts');
+    expect(info.tests).toContain(ROOT + '/pack.test.ts');
+  });
+
+  it('keeps the accelerated shot field addressable separately from the reference guide', () => {
+    const fast = lookup('body-field.ts');
+    expect(fast.modules.map(m => m.path)).toEqual(['body-field.ts']);
+    expect(fast.features).toContain('body-field');
+    expect(lookup('body-field/primitive.ts').entry).toBe('validate.ts');
+  });
+
+  it('routes internal field, parser and compiler edits to focused checks', () => {
+    const bones = lookup('body-field/containment.ts');
+    expect(bones.tests).toContain(ROOT + '/flesh-above.test.ts');
+    expect(bones.tests).not.toContain(ROOT + '/rest-space.test.ts');
+    const parts = lookup('blob-parse/parts.ts');
+    expect(parts.features).toContain('blob-authoring');
+    expect(parts.tests).toContain(ROOT + '/blob-box-e2e.test.ts');
+    expect(parts.tests).not.toContain(ROOT + '/blob-face-sheet.test.ts');
+    const face = lookup('blob-compile/face.ts');
+    expect(face.features).toContain('blob-authoring');
+    expect(face.guide).toBe('blob-compile/README.md');
+    expect(face.tests).toContain(ROOT + '/blob-face-sheet.test.ts');
+    expect(face.tests).not.toContain(ROOT + '/shell-warp.test.ts');
+  });
+
+  it.each([
     'flail swing hits an enemy',
     'adjust the spike flail reach',
     'why does the flail chain blur',

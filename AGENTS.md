@@ -22,6 +22,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
 
 ## Making a character
 
+For the character file format run `npm run context -- blob-authoring`.
+For geometry limits and bone containment run `npm run context -- body-field`.
+
 New enemies and creatures follow ONE default pipeline:
 - **flesh:** SDF prims in a `.blob`, kept few;
 - **flesh detail:** a baked body normal map (`scripts/bake-body-normal.ts`, with limb regions);
@@ -55,13 +58,17 @@ beside it. Existing WAM kits still drive the older cast; do not start new WAM ki
 - **Check for drift** with `npm run context -- --audit`. Review new modules
   without guides, test gaps and feature guidance that may need updating.
   Findings are advisory. Use `--base HEAD` to focus on uncommitted changes.
-- **Public imports** stay at `rig-bind.ts`, `gait.ts`, `motion.ts`, `collapse.ts`,
+- **Public imports** stay at `validate.ts`, `blob-parse.ts`, `blob-compile.ts`,
+  `rig-bind.ts`, `gait.ts`, `motion.ts`, `collapse.ts`,
   `webgpu/game-actor.ts`, `webgpu/game-flail.ts`, `webgpu/game-head-damage.ts`,
   `webgpu/game-spawn.ts`, `webgpu/game-chainsaw.ts`,
   `gib-parts.ts`, `gib-tear.ts`, `webgpu/skeleton-spike/mesh-renderer.ts`,
   `webgpu/explosion-vfx.ts`, `webgpu/impact-splash.ts`,
   `webgpu/goo-layer.ts`, `webgpu/post-aa.ts`, `webgpu/zombie-gpu.ts` and
   `webgpu/sdf-layer.ts`. See the
+  [body field](src/lab/sdf-zombie/body-field/README.md),
+  [blob parser](src/lab/sdf-zombie/blob-parse/README.md),
+  [blob compiler](src/lab/sdf-zombie/blob-compile/README.md),
   [rig binding](src/lab/sdf-zombie/rig-bind/README.md),
   [gait](src/lab/sdf-zombie/gait/README.md),
   [motion](src/lab/sdf-zombie/motion/README.md),
