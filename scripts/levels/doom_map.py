@@ -359,18 +359,18 @@ def _fill_point(segs, box) -> tuple[float, float] | None:
     return best
 
 
-def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], set[int]]:
+def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], list[dict], list[dict]]:
     """Closed sectors nothing opens (ceiling <= floor, no tag a line special targets, not behind a manual door) are
     solid scenery: Freedoom fences off its sky yards and pillars that way. Each line between one and an open sector
     becomes a one-sided wall facing the open side (flipped if the solid side was its front); lines inside solid
-    sectors go. The sectors stay in the list (indices unchanged) with no lines, so they draw nothing. Doom's own maps
-    have none, so their output is unchanged."""
+    sectors go, and so do the sectors (the rest renumbered, sides following). Doom's own maps have none, so their
+    output is unchanged."""
     used_tags = {ln["tag"] for ln in lines if ln["special"] and ln["tag"]}
     behind_door = {sides[ln["left"]]["sector"] for ln in lines if ln["special"] in DOOR_SPECIALS and ln["left"] is not None}
     solid = {i for i, sec in enumerate(sectors)
              if sec["ceil"] <= sec["floor"] and sec["tag"] not in used_tags and i not in behind_door}
     if not solid:
-        return lines, solid
+        return sectors, sides, lines
     out = []
     for ln in lines:
         r = sides[ln["right"]]["sector"]
@@ -382,7 +382,9 @@ def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], set[int]]:
         elif r in solid:
             ln = {**ln, "v1": ln["v2"], "v2": ln["v1"], "right": ln["left"], "left": None}
         out.append(ln)
-    return out, solid
+    renum = {old: new for new, old in enumerate(i for i in range(len(sectors)) if i not in solid)}
+    sides = [{**sd, "sector": renum.get(sd["sector"], -1)} for sd in sides]
+    return [sec for i, sec in enumerate(sectors) if i not in solid], sides, out
 
 
 def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, skill: int = 4, zombieman: str = "mix",
@@ -405,7 +407,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     if imp != "mix" and imp not in IMP_VARIANTS:
         raise ValueError(f"imp must be mix or one of {IMP_VARIANTS}")
     verts, sectors, sides, lines, things = parse_map(map_lumps(read_wad(Path(wad_path).read_bytes()), map_name))
-    lines, solid = _seal_solid_sectors(sectors, sides, lines)
+    sectors, sides, lines = _seal_solid_sectors(sectors, sides, lines)
     start = next((t for t in things if t["type"] == PLAYER1_START), None)
     if start is None:
         raise ValueError(f"{map_name}: no player 1 start")
@@ -495,8 +497,6 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
             floor[t] = min(below)
         else:
             del lift_top[t]                                  # only other lifts beside it: stays static
-    for i in solid:
-        ceil[i] = floor[i] + 1                               # sealed (no lines): a sliver the level parser accepts
     for i in range(len(sectors)):
         if ceil[i] <= floor[i]:
             raise ValueError(f"{map_name}: sector {i} (tag {sectors[i]['tag']}) has ceiling {ceil[i]} <= floor {floor[i]} "
@@ -751,7 +751,8 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     if closets:
         level["closets"] = closets
     if lift_top:
-        level["lifts"] = [{"id": f"lift-{s}", "sector": s, "top": H(top)} for s, top in sorted(lift_top.items())]
+        # A lift that rests flush with its ceiling (a pillar that comes down) rests a unit under it: the game wants a gap.
+        level["lifts"] = [{"id": f"lift-{s}", "sector": s, "top": H(min(top, ceil[s] - 1))} for s, top in sorted(lift_top.items())]
     if barrels:
         level["barrels"] = barrels
 

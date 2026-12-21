@@ -359,9 +359,10 @@ def test_floor_lower_target_is_lowered(tmp_path):
 def test_closed_sector_nothing_opens_is_sealed(tmp_path):
     # Freedoom fences sky yards off with closed sectors nothing opens: they become solid, the shared line a wall.
     out, _ = convert_row(tmp_path, (0, 0, "FLOOR4_8", "CEIL3_5", 160, 0), 0, 0)
-    assert all(1 not in (ln["front"], ln.get("back")) for ln in out["lines"])
-    assert any(ln["front"] == 0 and "back" not in ln for ln in out["lines"])
-    assert out["sectors"][1]["ceil"] > out["sectors"][1]["floor"]
+    assert len(out["sectors"]) == 2                          # A and B; M is gone, B renumbered 2 -> 1
+    assert all("back" not in ln or ln["front"] == ln["back"] for ln in out["lines"])
+    assert {ln["front"] for ln in out["lines"]} == {0, 1}
+    assert out["sectors"][1]["ceil"] - out["sectors"][1]["floor"] == 3.0   # B: 96 units at 32
 
 
 def test_closed_sector_a_line_targets_but_nothing_opens_is_an_error(tmp_path):
