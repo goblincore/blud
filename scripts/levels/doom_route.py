@@ -32,6 +32,15 @@ SECTOR_HEADROOM_M = 1.9
 BODY_WIDTH_M = 0.68
 
 
+PICKUP_RADIUS_M = 0.9  # pickups.ts PICKUP.radius
+
+
+def _seg_dist(p, a, b) -> float:
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz or 1.0)))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
+
+
 def sector_of(p, segs_by_sector) -> int | None:
     for s, segs in enumerate(segs_by_sector):
         odd = False
@@ -76,7 +85,15 @@ def flood(level: dict, locks: bool = True) -> dict:
     gives: dict[int, list[str]] = {}
     for p in level.get("pickups", []):
         if p["item"].startswith("key-"):
-            gives.setdefault(sector_of((p["pos"][0], p["pos"][2]), segs), []).append(p["item"])
+            home = sector_of((p["pos"][0], p["pos"][2]), segs)
+            gives.setdefault(home, []).append(p["item"])
+            # The game's pickup test is horizontal only (pickups.ts PICKUP.radius), as Doom's reach over a ledge is:
+            # a key on a pedestal is taken from the floor beside it when a shared line passes within the radius.
+            for o, i, _ in edges.get(home, []):
+                a, b = vs[lines[i]["v"][0]], vs[lines[i]["v"][1]]
+                near = _seg_dist((p["pos"][0], p["pos"][2]), a, b) <= PICKUP_RADIUS_M
+                if o != home and near and p["item"] not in gives.get(o, []):
+                    gives.setdefault(o, []).append(p["item"])
     for sw in level.get("switches", []):
         gives.setdefault(lines[sw["line"]]["front"], []).append(sw["event"])
     for t in level.get("triggers", []):

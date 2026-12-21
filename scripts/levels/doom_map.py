@@ -49,7 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doom_overrides  # noqa: E402
 from doom_tables import (  # noqa: E402
-    BLAZE_DOOR_SPECIALS, DOOR_KEY_SPECIALS, DOOR_SPECIALS, EMITTER_FAMILIES, EXIT_SPECIALS, FAST_FLOOR_SPECIALS, FLOOR_LOWER_SPECIALS, FLOOR_RAISE_SPECIALS, GLOW_MATERIALS, GUN_DOOR_SPECIALS, MOVING_LIFT_SPECIALS, MULTIPLAYER_ONLY, REMOTE_DOOR_SPECIALS,
+    BLAZE_DOOR_SPECIALS, DOOR_KEY_SPECIALS, DOOR_SPECIALS, EMITTER_FAMILIES, EXIT_SPECIALS, FAST_FLOOR_SPECIALS, FLOOR_LOWER_SPECIALS, FLOOR_RAISE_SPECIALS, GLOW_MATERIALS, GUN_DOOR_SPECIALS, LIFT_SPECIALS, MOVING_LIFT_SPECIALS, MULTIPLAYER_ONLY, REMOTE_DOOR_SPECIALS,
     WALK_DOOR_SPECIALS, WALK_FLOOR_LOWER_SPECIALS,
     IMP, IMP_VARIANTS, SKILL_BITS, THING_BARRELS, THING_PICKUPS, THING_SPAWNS, ZOMBIEMAN, ZOMBIEMAN_VARIANTS,
     MOODS, material_for_flat, material_for_texture, mood_for_texture, sector_special,
@@ -70,6 +70,7 @@ UNITS_PER_M = 35.0
 MAP_UNITS_PER_M = {"MAP28": 33.0}
 REFERENCE_UNITS_PER_M = 32.0      # the scale the *_M2 / spacing constants below were tuned at
 DOOR_OPEN_GAP_UNITS = 4          # Doom: a door opens to 4 units below the lowest neighbouring ceiling
+SECTOR_HEADROOM_M = 1.9          # sector-def.ts: the opening a body needs
 DOOR_SPEED_M_S = 3.0             # leaf travel (game time, not world scale: the leaves are body-sized timing)
 DOOR_BLAZE_SPEED_M_S = 6.0       # Doom's fast doors
 DOOR_WAIT_S = 4.0                # Doom waits 150 tics (4.3 s)
@@ -358,9 +359,35 @@ def _fill_point(segs, box) -> tuple[float, float] | None:
     return best
 
 
+def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], set[int]]:
+    """Closed sectors nothing opens (ceiling <= floor, no tag a line special targets, not behind a manual door) are
+    solid scenery: Freedoom fences off its sky yards and pillars that way. Each line between one and an open sector
+    becomes a one-sided wall facing the open side (flipped if the solid side was its front); lines inside solid
+    sectors go. The sectors stay in the list (indices unchanged) with no lines, so they draw nothing. Doom's own maps
+    have none, so their output is unchanged."""
+    used_tags = {ln["tag"] for ln in lines if ln["special"] and ln["tag"]}
+    behind_door = {sides[ln["left"]]["sector"] for ln in lines if ln["special"] in DOOR_SPECIALS and ln["left"] is not None}
+    solid = {i for i, sec in enumerate(sectors)
+             if sec["ceil"] <= sec["floor"] and sec["tag"] not in used_tags and i not in behind_door}
+    if not solid:
+        return lines, solid
+    out = []
+    for ln in lines:
+        r = sides[ln["right"]]["sector"]
+        l = sides[ln["left"]]["sector"] if ln["left"] is not None else None
+        if r in solid and (l is None or l in solid):
+            continue
+        if l is not None and l in solid:
+            ln = {**ln, "left": None}
+        elif r in solid:
+            ln = {**ln, "v1": ln["v2"], "v2": ln["v1"], "right": ln["left"], "left": None}
+        out.append(ln)
+    return out, solid
+
+
 def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, skill: int = 4, zombieman: str = "mix",
             imp: str = "mix", overrides: dict | None = None,
-            zone_split_m2: float = ZONE_SPLIT_M2) -> tuple[dict, dict]:
+            zone_split_m2: float = ZONE_SPLIT_M2, level_id: str | None = None, level_name: str | None = None, all_lifts: bool = False) -> tuple[dict, dict]:
     """Returns (level, stats): the level is the JSON to write, stats only feed the summary line.
     `skill` is Doom's 1..5 (things without that skill's flag bit are left out); `zombieman` is
     "mix" (a variant per spawn by FNV-1a of its id) or one of ZOMBIEMAN_VARIANTS; `imp` likewise
@@ -378,6 +405,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     if imp != "mix" and imp not in IMP_VARIANTS:
         raise ValueError(f"imp must be mix or one of {IMP_VARIANTS}")
     verts, sectors, sides, lines, things = parse_map(map_lumps(read_wad(Path(wad_path).read_bytes()), map_name))
+    lines, solid = _seal_solid_sectors(sectors, sides, lines)
     start = next((t for t in things if t["type"] == PLAYER1_START), None)
     if start is None:
         raise ValueError(f"{map_name}: no player 1 start")
@@ -448,11 +476,16 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
             floor[i] = min(higher)
     for d in sorted(doors):
         if neighbours[d]:
-            ceil[d] = min(sectors[n]["ceil"] for n in neighbours[d]) - DOOR_OPEN_GAP_UNITS
+            top = min(sectors[n]["ceil"] for n in neighbours[d])
+            ceil[d] = top - DOOR_OPEN_GAP_UNITS
+            # Doom's 4-unit gap under a 64-unit corridor ceiling (Freedoom's doors) leaves 60 units, under the body's
+            # headroom at any scale that keeps 64 over it: such a door opens flush instead. Doom's own maps fit already.
+            if (ceil[d] - floor[d]) / m < SECTOR_HEADROOM_M <= (top - floor[d]) / m:
+                ceil[d] = top
     # Moving lifts: the file's floor is the low position (the lowest neighbour's floor), `top` where it rests.
     lift_top: dict[int, float] = {}
     for ln in lines:
-        if ln["special"] in MOVING_LIFT_SPECIALS and ln["tag"] != 0:
+        if ln["special"] in (LIFT_SPECIALS if all_lifts else MOVING_LIFT_SPECIALS) and ln["tag"] != 0:
             for t in (i for i, s in enumerate(sectors) if s["tag"] == ln["tag"]):
                 if t not in lift_top and neighbours[t] and min(floor[n] for n in neighbours[t]) < floor[t]:
                     lift_top[t] = floor[t]
@@ -462,6 +495,8 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
             floor[t] = min(below)
         else:
             del lift_top[t]                                  # only other lifts beside it: stays static
+    for i in solid:
+        ceil[i] = floor[i] + 1                               # sealed (no lines): a sliver the level parser accepts
     for i in range(len(sectors)):
         if ceil[i] <= floor[i]:
             raise ValueError(f"{map_name}: sector {i} (tag {sectors[i]['tag']}) has ceiling {ceil[i]} <= floor {floor[i]} "
@@ -695,7 +730,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
                          "max": [round(max(ax, bx) + WALK_LINE_PAD_M, 4), round(fl + EXIT_HEIGHT_M, 4), round(max(az, bz) + WALK_LINE_PAD_M, 4)]})
 
     level = {
-        "version": 1, "id": f"doom-{map_name.lower()}", "name": f"Doom {map_name.upper()} (dev placeholder)",
+        "version": 1, "id": level_id or f"doom-{map_name.lower()}", "name": level_name or f"Doom {map_name.upper()} (dev placeholder)",
         "geometry": "sectors", "unitsPerM": m, "ammo": "infinite", "loadout": ["melee", "shotgun", "dynamite", "flare"],
         "vertices": [[X(x), Z(y)] for x, y in verts],
         "sectors": out_sectors, "lines": out_lines,
@@ -1079,6 +1114,9 @@ def main() -> None:
     ap.add_argument("map")
     ap.add_argument("--units-per-m", type=float, default=None,
                     help=f"world scale, Doom units per metre (default {UNITS_PER_M:g}, or the map's own in MAP_UNITS_PER_M; the bodies are not scaled)")
+    ap.add_argument("--id", default=None, help="level id and file name (default doom-<map>; e.g. freedoom1-e1m1 so another WAD's map of the same name does not overwrite it)")
+    ap.add_argument("--name", default=None, help="level display name (default 'Doom <MAP> (dev placeholder)')")
+    ap.add_argument("--all-lifts", action="store_true", help="every Doom lift special moves (the game calls a lift on approach), not only the switch lift (62); Freedoom's maps need it")
     ap.add_argument("--out", type=Path, default=Path("public/assets/levels"))
     ap.add_argument("--svg", type=Path, default=None, help="directory for a <MAP>.svg plan (keep it in .lab-tmp/)")
     ap.add_argument("--skill", type=int, choices=sorted(SKILL_BITS), default=4, help="Doom skill 1..5 (default 4, Ultra-Violence's things)")
@@ -1088,12 +1126,12 @@ def main() -> None:
     ap.add_argument("--no-overrides", action="store_true", help="convert the WAD only")
     ap.add_argument("--zone-split", type=float, default=ZONE_SPLIT_M2, help=f"split a zone over this floor area, m^2 at the reference scale (default {ZONE_SPLIT_M2:g})")
     a = ap.parse_args()
-    ov_path = None if a.no_overrides else a.overrides or doom_overrides.default_path(a.map)
+    ov_path = None if a.no_overrides else a.overrides or doom_overrides.default_path(a.id.removeprefix("doom-") if a.id else a.map)
     if a.overrides and not a.overrides.exists():
         ap.error(f"--overrides {a.overrides}: no such file")
     overrides = doom_overrides.load(ov_path) if ov_path is not None and ov_path.exists() else None
     try:
-        level, stats = convert(a.wad, a.map, a.units_per_m or MAP_UNITS_PER_M.get(a.map.upper(), UNITS_PER_M), skill=a.skill, zombieman=a.zombieman, imp=a.imp, overrides=overrides, zone_split_m2=a.zone_split)
+        level, stats = convert(a.wad, a.map, a.units_per_m or MAP_UNITS_PER_M.get(a.map.upper(), UNITS_PER_M), skill=a.skill, zombieman=a.zombieman, imp=a.imp, overrides=overrides, zone_split_m2=a.zone_split, level_id=a.id, level_name=a.name, all_lifts=a.all_lifts)
     except doom_overrides.OverrideError as e:
         sys.exit(f"{ov_path}: {e}")
     a.out.mkdir(parents=True, exist_ok=True)

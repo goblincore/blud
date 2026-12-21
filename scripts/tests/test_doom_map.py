@@ -356,10 +356,18 @@ def test_floor_lower_target_is_lowered(tmp_path):
     assert stats["floors_lowered"] == [1]
 
 
-def test_closed_sector_nothing_opens_is_an_error(tmp_path):
+def test_closed_sector_nothing_opens_is_sealed(tmp_path):
+    # Freedoom fences sky yards off with closed sectors nothing opens: they become solid, the shared line a wall.
+    out, _ = convert_row(tmp_path, (0, 0, "FLOOR4_8", "CEIL3_5", 160, 0), 0, 0)
+    assert all(1 not in (ln["front"], ln.get("back")) for ln in out["lines"])
+    assert any(ln["front"] == 0 and "back" not in ln for ln in out["lines"])
+    assert out["sectors"][1]["ceil"] > out["sectors"][1]["floor"]
+
+
+def test_closed_sector_a_line_targets_but_nothing_opens_is_an_error(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="sector 1"):
-        convert_row(tmp_path, (0, 0, "FLOOR4_8", "CEIL3_5", 160, 0), 0, 0)
+        convert_row(tmp_path, (0, 0, "FLOOR4_8", "CEIL3_5", 160, 0), 1, 13)   # a W1 light special tags it
 
 
 def test_zero_length_line_is_dropped(tmp_path):
