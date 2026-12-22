@@ -5,12 +5,16 @@
 import { BYTE_LIMIT, trimLooks, type DreamLook } from './dream-looks';
 
 // Archived seed-37 captures are independent of each browser's rolling library.
-export const pairIds = ['pair-2', 'pair-1', 'pair-mask'];
+export const archiveNames: Record<string, string> = {
+  'hollow': 'Hollow · first pass', 'hollow-teeth': 'Hollow · teeth',
+  'pair-2': 'Pale · #2', 'pair-1': 'Ember · #1', 'pair-mask': 'Ember · black mask',
+};
+export const pairIds = Object.keys(archiveNames);
 async function archivedLook(id: string): Promise<DreamLook> {
   const response = await fetch('/assets/character-skin-lab/' + id + '.json');
   if (!response.ok) throw new Error('Missing archived look ' + id);
   const look = await response.json();
-  return { ...look, samples: new Uint32Array(look.samples) };
+  return { ...look, portrait: look.portrait && new Uint32Array(look.portrait), samples: new Uint32Array(look.samples) };
 }
 
 let database: Promise<IDBDatabase> | undefined;

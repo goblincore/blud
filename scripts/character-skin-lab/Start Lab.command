@@ -9,12 +9,14 @@ models="${BLUD_DREAM_STUDY:-$primary/.lab-tmp/character-skin-lab}"
 if [ -z "${BLUD_DREAM_STUDY:-}" ] && [ ! -x "$models/.venv/bin/python" ]; then
   models="$primary/.lab-tmp/dream-look-20261221"
 fi
-url='http://127.0.0.1:5581/dream-looks.html#archive'
+export BLUD_SKIN_PORT="${BLUD_SKIN_PORT:-5581}"
+worker_port=$((BLUD_SKIN_PORT+1))
+url="http://127.0.0.1:$BLUD_SKIN_PORT/dream-looks.html#archive"
 if [ ! -x "$models/.venv/bin/python" ] || [ ! -x node_modules/.bin/vite ]; then
   echo "Install the lab dependencies first. See scripts/character-skin-lab/README.md"
   exit 1
 fi
-for port in 5581 5582; do
+for port in "$BLUD_SKIN_PORT" "$worker_port"; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null; then
     echo "Port $port is already occupied. If this is your existing session, open $url"
     exit 1
@@ -27,11 +29,11 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM
-node_modules/.bin/vite --host 127.0.0.1 --port 5581 --strictPort &
+node_modules/.bin/vite --host 127.0.0.1 --port "$BLUD_SKIN_PORT" --strictPort &
 vite=$!
 (cd "$models" && exec .venv/bin/python -u "$here/worker.py") &
 worker=$!
-until curl -fsS "$url" >/dev/null 2>&1 && lsof -nP -a -p "$worker" -iTCP:5582 -sTCP:LISTEN >/dev/null; do
+until curl -fsS "$url" >/dev/null 2>&1 && lsof -nP -a -p "$worker" -iTCP:"$worker_port" -sTCP:LISTEN >/dev/null; do
   kill -0 "$vite" "$worker" || exit 1
   sleep 1
 done

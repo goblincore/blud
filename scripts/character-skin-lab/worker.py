@@ -1,5 +1,6 @@
 """Local SD1.5 world renderer. Only one in-flight render across all tabs."""
 import os
+import random
 os.environ.update(HF_HUB_OFFLINE='1', HF_HUB_DISABLE_PROGRESS_BARS='1')
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,8 @@ from diffusers import AutoencoderTiny, ControlNetModel, StableDiffusionControlNe
 from diffusers.models.attention_processor import AttnProcessor2_0
 
 W, H = 448, 336
+SIZES = {str(w*h*8): (w,h) for w,h in [(W,H), (640,480), (448,640), (320,320)]}
+port = int(os.getenv('BLUD_SKIN_PORT', '5581'))
 PROMPT = ('close up of a mob of decaying zombies, rotting latex prosthetic makeup, torn skin, blood and sweat, '
           'dim underexposed 1990s horror film still, grain, dread, live action, practical special effects, '
           'damp surfaces catching the light, dirty red light, deep black shadows, grimy 35mm film photograph')
@@ -45,6 +48,37 @@ for model in (pipe.unet, control):
     model.set_attn_processor(AttnProcessor2_0())
 scheduler = pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
 positive, negative = pipe.encode_prompt(PROMPT, 'mps', 1, True, negative_prompt=NEG)
+# One design suggestion per close-up. The open take stays closest to the
+# first pass. Eye/feature takes push harder but share the same film treatment.
+FACE_CUES = {
+    'Open': ('a decaying zombie, distinctive facial features', 3.5),
+    'Red eyes': ('glowing red eyes, bright red pupils staring from a decaying zombie face', 6.5),
+    'Clouded eyes': ('milky white eyes, blind stare, cloudy corneas on a zombie face', 6.0),
+    'One eye': ('one staring human eye, other eye scarred shut, asymmetric zombie face', 5.5),
+    'Snarl': ('snarling zombie face, curled lip, exposed jagged fangs', 5.5),
+    'Stitches': ('zombie face with thick black sutures across the mouth, stitched lips', 5.5),
+}
+FACE_PROMPT = ('close up of {}, rotting latex prosthetic makeup, torn skin, blood and sweat, '
+               'underexposed horror film still, live action, practical effects, deep shadows, grimy 35mm photograph')
+portraits = {
+    label: (pipe.encode_prompt(FACE_PROMPT.format(cue), 'mps', 1, False)[0], scale)
+    for label, (cue, scale) in FACE_CUES.items()
+}
+
+
+def shuffled_cues():
+    # Requests are serialized by gate. Avoid repeating the last take on reshuffle.
+    last = None
+    labels = list(FACE_CUES)
+    while True:
+        random.shuffle(labels)
+        if labels[0] == last:
+            labels[0], labels[1] = labels[1], labels[0]
+        yield from labels
+        last = labels[-1]
+
+
+face_cues = shuffled_cues()
 original = pipe.get_timesteps
 
 
@@ -67,36 +101,67 @@ pipe.get_timesteps = two_steps
 
 
 @torch.inference_mode()
-def render(rgb, depth):
-    gen = torch.Generator('cpu').manual_seed(37)
+def render(rgb, depth, cue=None):
+    embedding, guidance = portraits[cue] if cue else (positive, 7.)
+    gen = torch.Generator('cpu').manual_seed(random.randrange(2**31) if cue else 37)
     # Same noise as the reference experiment, including its discarded posterior sample.
-    torch.randn((1, 4, H // 8, W // 8), dtype=torch.float16, generator=gen)
-    return pipe(prompt_embeds=positive, negative_prompt_embeds=negative, image=rgb, control_image=depth,
+    torch.randn((1, 4, rgb.height // 8, rgb.width // 8), dtype=torch.float16, generator=gen)
+    return pipe(prompt_embeds=embedding, negative_prompt_embeds=negative,
+                image=rgb, control_image=depth,
                 strength=0.55, controlnet_conditioning_scale=0.9, num_inference_steps=24,
-                guidance_scale=7., generator=gen).images[0]
+                guidance_scale=guidance, generator=gen).images[0]
 
 
-def from_game(body):
+def studio_eyes(rgb, offset, cue):
+    # The two-step model tends to keep black sockets even on eye prompts.
+    # Only the fixed frontal studio crop has a predictable eye line. Seed
+    # soft highlights there before diffusion, never on the final texture.
+    if offset is None or cue not in ('Red eyes', 'Clouded eyes', 'One eye'):
+        return rgb
+    y, x = np.ogrid[:320, :320]
+    red = cue == 'Red eyes'
+    color = (255, 32, 12) if red else (215, 221, 193)
+    image = rgb.copy()
+    for side in (-1, 1) if cue != 'One eye' else (random.choice((-1, 1)),):
+        cx = 160 + offset + side * 18
+        # Find the darkest part of each socket. Skip already lit features.
+        window = rgb[126:154, cx-10:cx+10].mean(axis=2)
+        weights = np.maximum(0, 85 - window)
+        if weights.mean() < 12:
+            continue
+        dx = x - (cx - 10 + np.average(np.arange(20), weights=weights.sum(axis=0)))
+        dy = y - (126 + np.average(np.arange(28), weights=weights.sum(axis=1)))
+        radius = (dx / 10)**2 + (dy / 8)**2
+        strength = np.exp(-radius * (1.25 if red else 0.85))
+        tint = np.minimum(255, color + 150 * np.exp(-radius[..., None] * 8))
+        image[:] = image + (tint - image) * strength[..., None]
+    return image
+
+
+def from_game(body, width, height, cue=None, offset=None):
     # Each pixel carries sRGB and a float inverse view distance, in metres^-1.
-    rows = np.frombuffer(body, dtype=[('rgba','u1',4), ('inv','<f4')]).reshape(H,W)
+    rows = np.frombuffer(body, dtype=[('rgba','u1',4), ('inv','<f4')]).reshape(height,width)
     z = rows['inv']
     near = max(float(np.percentile(z, 99.5)), .12)
     depth = Image.fromarray(np.clip(z * (245 / near), 0, 255).astype('uint8')).convert('RGB')
-    rgb = Image.fromarray(rows['rgba'][:, :, :3])
-    result = render(rgb, depth)
+    rgb = Image.fromarray(studio_eyes(rows['rgba'][:, :, :3], offset, cue))
+    result = render(rgb, depth, cue)
     return result.convert('RGBA').tobytes()
 
 
 gate = Lock()
-origin = 'http://127.0.0.1:5581'
+origin = f'http://127.0.0.1:{port}'
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, status, body=b''):
+    def reply(self, status, body=b'', cue=None):
         self.send_response(status)
         self.send_header('Access-Control-Allow-Origin', origin)
         self.send_header('Access-Control-Allow-Methods', 'POST')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Studio-Offset')
+        if cue:
+            self.send_header('Access-Control-Expose-Headers', 'X-Face-Cue')
+            self.send_header('X-Face-Cue', cue)
         self.send_header('Content-Type', 'application/octet-stream')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -107,19 +172,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.path != '/world' or self.headers.get('Origin') != origin or
-                self.headers.get('Host') != '127.0.0.1:5582' or
+                self.headers.get('Host') != f'127.0.0.1:{port+1}' or
                 self.headers.get('Content-Type') != 'application/octet-stream' or
-                self.headers.get('Content-Length') != str(W * H * 8)):
+                self.headers.get('Content-Length') not in SIZES):
             return self.reply(403)
         if not gate.acquire(False):
             return self.reply(429)
         try:
             self.connection.settimeout(5)
-            data = self.rfile.read(W * H * 8)
+            width, height = SIZES[self.headers['Content-Length']]
+            data = self.rfile.read(width * height * 8)
             start = perf_counter()
-            pixels = from_game(data)
+            cue = next(face_cues) if (width, height) == (320, 320) else None
+            shift = self.headers.get('X-Studio-Offset')
+            offset = int(shift) if cue and shift in {str(i) for i in range(-32, 33, 8)} else None
+            pixels = from_game(data, width, height, cue, offset)
             print('render ms', round(1000 * (perf_counter() - start)), flush=True)
-            self.reply(200, pixels)
+            self.reply(200, pixels, cue)
         except Exception:
             traceback.print_exc()
             self.reply(500)
@@ -140,6 +209,6 @@ if __name__ == '__main__':
     else:
         blank = Image.new('RGB', (W, H), (96, 96, 96))
         render(blank, blank)
-    server = ThreadingHTTPServer(('127.0.0.1', 5582), Handler)
-    print('Ready at 127.0.0.1:5582', flush=True)
+    server = ThreadingHTTPServer(('127.0.0.1', port+1), Handler)
+    print(f'Ready at 127.0.0.1:{port+1}', flush=True)
     server.serve_forever()

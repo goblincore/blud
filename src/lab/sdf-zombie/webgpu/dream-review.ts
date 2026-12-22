@@ -2,7 +2,7 @@
 //
 // Review, pin, export and replay locally captured zombie projections.
 
-import { getLook, listLooks, pairIds, updateLook } from './dream-library';
+import { archiveNames, getLook, listLooks, pairIds, updateLook } from './dream-library';
 import { restoreLook, type DreamLook } from './dream-looks';
 import { DREAM_W, DREAM_H } from './dream.wgsl';
 
@@ -21,7 +21,8 @@ function report() {
 
 function exportLook(look: DreamLook) {
   const blob = new Blob([JSON.stringify({
-    version: 1, width: DREAM_W, height: DREAM_H, ...look, samples: Array.from(look.samples),
+    version: look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
+    portrait: look.portrait && Array.from(look.portrait), samples: Array.from(look.samples),
   })], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -34,14 +35,15 @@ function exportLook(look: DreamLook) {
 async function preview(canvas: HTMLCanvasElement, id: string) {
   const look = await getLook(id);
   if (!look || !canvas.isConnected) return;
-  const { rgba } = restoreLook(look);
+  const { rgba, width, height, head } = restoreLook(look);
+  if (look.portrait) head.forEach((i, k) => { rgba[i] = look.portrait![4*k]!; });
   const src = document.createElement('canvas');
-  src.width = DREAM_W;
-  src.height = DREAM_H;
-  src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), DREAM_W), 0, 0);
-  let left = DREAM_W, top = DREAM_H, right = 0, bottom = 0;
+  src.width = width;
+  src.height = height;
+  src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), width), 0, 0);
+  let left = width, top = height, right = 0, bottom = 0;
   for (let k = 0; k < look.samples.length; k += 3) {
-    const i = look.samples[k]!, x = i % DREAM_W, y = Math.floor(i / DREAM_W);
+    const i = look.samples[k]!, x = i % width, y = Math.floor(i / width);
     left = Math.min(left, x); right = Math.max(right, x);
     top = Math.min(top, y); bottom = Math.max(bottom, y);
   }
@@ -83,7 +85,7 @@ async function render() {
       '<footer><a>Try in motion</a><a>+ Room</a><button>Export</button><button class="remove">Delete</button></footer>';
     const canvas = card.querySelector('canvas')!;
     canvas.dataset.id = row.id;
-    card.querySelector('small')!.textContent = archived ? (row.id === 'pair-2' ? 'Pale · #2' : row.id === 'pair-1' ? 'Ember · #1' : 'Ember · black mask') : new Date(row.time).toLocaleTimeString() +
+    card.querySelector('small')!.textContent = archived ? archiveNames[row.id]! : new Date(row.time).toLocaleTimeString() +
       ' · #' + row.id.split('-')[1] + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
     const pin = card.querySelector('button')!;
     if (archived) {

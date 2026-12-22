@@ -5,14 +5,19 @@
 import type { Object3D, Light, RenderTarget } from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { headQuatOf } from '../rig-bind';
-import { snapshotActor, MAX_ACTORS } from './dream-motion';
+import { rebuildCast } from './game-spawn';
+import { poseWounds, poseZombieLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
+import { releasePointerForTuning } from './game-menu-dom';
+import { createLitPanel } from './dream-lit-panel';
 import { DreamState } from './dream-state';
 import { saveReference, type DreamReference } from './dream-reference';
-import { dreamSkins, photoSkin } from './dream-skin.wgsl';
+import { dreamSkins, photoSkin, grinSkin, teethPair, teethSkin } from './dream-skin.wgsl';
 import { createDreamRoom } from './dream-room';
 import { extractLooks } from './dream-looks';
 import { getLook, saveLooks } from './dream-library';
-import { createDreamGpu } from './dream-gpu';
+import { createStudioCamera, STUDIO_WIDTH, STUDIO_HEIGHT } from './dream-studio';
+import { portraitCrop } from './dream-portrait';
+import { createDreamGpu, requestPainting } from './dream-gpu';
 
 export function createDreamDraw(ctx: GameContext) {
   const { scene, camera, renderer } = ctx.boot.handle;
@@ -28,11 +33,32 @@ export function createDreamDraw(ctx: GameContext) {
   hud.style.cssText = 'position:fixed;bottom:56px;right:12px;background:#100a0bce;color:#ffe9c4;font:12px monospace;z-index:99;padding:5px 9px;pointer-events:none';
   document.body.appendChild(hud);
   const manual = !replay && params.get('dreamRoom') !== '1' && params.get('dreamManual') === '1';
+  const solo = manual && params.get('dreamSolo') === '1' && params.get('room') === '1'
+    && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
+  let articulated = solo;
+  const previews = ['scene', 'sprite', 'lit'] as const;
+  let preview = 0;
+  let contrast = true;
+  const litPanel = solo && trackActors ? createLitPanel(() => {
+    contrast = true;
+    stats.enabled = true;
+    notice.hidden = true;
+  }) : undefined;
+  const litLabel = () => contrast ? 'Lit · Contrast' : 'Lit · Soft';
   const stats = Object.assign(new DreamState(manual), { photo: photoSkin, room: params.get('dreamRoom') === '1' });
   stats.select(params.get('dreamMode'));
   const sharp = params.get('dreamSharp') !== '0' && !ctx.boot.deferredMode;
   if (sharp) ctx.render.postAa.setSharpUpscale(true);
   Object.assign(window, { __dream: stats });
+  // Solo studio uses the game camera and the original 448×336 worker frame.
+  // The screen resolution (res) is independent of the diffusion input.
+  const highRes = manual && (params.get('dreamRes') === '640' || params.get('dreamStudio') === 'portrait');
+  const portraitMode = highRes && sharp && frameSubject && trackActors;
+  const studio = portraitMode && params.get('dreamStudio') === 'portrait';
+  const size = studio ? { width: STUDIO_WIDTH, height: STUDIO_HEIGHT } : highRes ? { width: 640, height: 480 } : undefined;
+  let studioShot: ReturnType<typeof createStudioCamera> | undefined;
+  let face: { label: string; head: number[]; detail: Uint32Array; original: Uint32Array } | undefined;
+  let refining = false, pass = 0;
   let since = performance.now(), count = 0;
   let fullGpu: ReturnType<typeof createDreamGpu> | undefined;
   let roomGpu: ReturnType<typeof createDreamGpu> | undefined;
@@ -46,8 +72,10 @@ export function createDreamDraw(ctx: GameContext) {
   if (replay) {
     void getLook(replay).then(look => {
       if (!look) { library = 'look unavailable'; return; }
+      // Older saves have one projection per limb. Preserve their region tags.
+      articulated = !!look.actor.articulated;
       overlay = createDreamGpu(renderer, false, false, undefined, look);
-      library = 'saved look';
+      library = teethPair ? 'Original left · Cleanup right' : grinSkin ? 'Pale projection' : 'saved look';
     }).catch(() => { library = 'look unavailable'; });
   }
   const notice = document.createElement('output');
@@ -66,13 +94,17 @@ export function createDreamDraw(ctx: GameContext) {
     notice.hidden = false;
     hideNotice = window.setTimeout(() => { notice.hidden = true; }, 3200);
   }
-  let kept = false;
+  let kept = false, originalKept = false, portraitKept = false;
   const completed = (ref: DreamReference) => {
     reference = ref;
     if (manual) {
+      pass = 0;
+      face = undefined;
+      originalKept = portraitKept = false;
       kept = false;
       library = 'Unsaved';
       notice.hidden = true;
+      if (studio) void refine();
     }
     if (!collecting) return;
     const looks = extractLooks(ref);
@@ -82,7 +114,35 @@ export function createDreamDraw(ctx: GameContext) {
     }).catch(() => { library = 'storage unavailable'; });
   };
   let saving = false;
+  async function refine() {
+    if (!reference || !fullGpu) return notify('Press I for a full-body look first.');
+    if (stats.canSend(performance.now()) || refining) return;
+    const crop = portraitCrop(reference);
+    if (!crop) return notify(studio ? 'No clear head for the face pass. Try a different pose.'
+      : 'Frame one zombie with its whole head visible and press I again.');
+    refining = true;
+    notice.hidden = true;
+    try {
+      const { pixels, cue } = await requestPainting(crop.body, 320, pass, studio);
+      const label = 'Face ' + (++pass) + (cue ? ' · ' + cue : '');
+      const detail = crop.project(pixels);
+      const original = new Uint32Array(detail.length);
+      const rgb = new Uint32Array(reference.result);
+      crop.head.forEach((i,k) => original.fill(rgb[i]!, k*4, k*4+4));
+      face = { label, head: crop.head, detail, original };
+      fullGpu.paintHead(crop.head, detail);
+      reference.portrait = detail;
+      portraitKept = kept = false;
+      library = label + ' · Unsaved';
+      notify(label + ' · O save', true);
+    } catch {
+      notify('Face pass failed. Your last look is still available.');
+    } finally {
+      refining = false;
+    }
+  }
   async function keep() {
+    if (refining) return notify('Refining face…');
     if (saving) return notify('Saving…');
     if (stats.busy || stats.canSend(performance.now())) return notify('Generating… Press O when the look appears.');
     if (!reference) return notify('Press I to generate a look first.');
@@ -100,6 +160,8 @@ export function createDreamDraw(ctx: GameContext) {
       const saved = await saveLooks(looks);
       if (reference !== source) return;
       kept = saved > 0;
+      if (source.portrait) portraitKept = kept;
+      else originalKept = kept;
       library = kept ? '★ Saved to Kept' : 'Library full';
       if (kept) notify('★ Saved to Kept · ' + label, true);
       else notify('Library full. Free space in Kept and press O again.');
@@ -114,11 +176,59 @@ export function createDreamDraw(ctx: GameContext) {
   }
   window.addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey) return;
-    if (manual && !e.shiftKey && !e.altKey && !(e.target instanceof HTMLElement &&
-        (e.target.isContentEditable || e.target.matches('input,select,textarea')))) {
-      if (e.code === 'KeyI' && !saving && !stats.busy) {
+    if (litPanel && e.altKey && e.code === 'KeyL' && !e.shiftKey) {
+      e.preventDefault();
+      const { shell } = litPanel;
+      if (shell.visible && !shell.collapsed && !document.pointerLockElement) {
+        shell.setVisible(false);
+      } else {
+        releasePointerForTuning(ctx.boot.canvas);
+        preview = previews.indexOf('lit');
+        stats.enabled = contrast = true;
+        notice.hidden = true;
+        litPanel.sync(contrast);
+        shell.setVisible(true);
+        shell.setCollapsed(false);
+      }
+      return;
+    }
+    const editing = e.target instanceof HTMLElement &&
+      (e.target.isContentEditable || e.target.matches('input,select,textarea') && !litPanel?.shell.el.contains(e.target));
+    if (editing) return;
+    if (face && reference && fullGpu && e.shiftKey && !e.altKey && e.code === 'KeyM' && !refining && !saving && !stats.busy) {
+      reference.portrait = reference.portrait ? undefined : face.detail;
+      fullGpu.paintHead(face.head, reference.portrait ?? face.original);
+      kept = reference.portrait ? portraitKept : originalKept;
+      stats.enabled = true;
+      library = (reference.portrait ? face.label : 'Original face') + (kept ? ' · ★ Saved' : ' · Unsaved');
+      notice.hidden = true;
+      return;
+    }
+    if (portraitMode && e.shiftKey && !e.altKey && e.code === 'KeyI' && !saving && !stats.busy) {
+      void refine();
+      return;
+    }
+    if (manual && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
+      if (e.code === 'KeyI' && !saving && !stats.busy && !refining) {
         notice.hidden = true;
         stats.requestOnce();
+      }
+      if (litPanel && e.code === 'KeyL') {
+        stats.enabled = true;
+        if (e.shiftKey && previews[preview] === 'lit') {
+          contrast = !contrast;
+          notice.hidden = true; // Keep the subject clear during a same-roll comparison.
+        } else {
+          preview = e.shiftKey ? previews.indexOf('lit') : (preview + 1) % previews.length;
+          notify(['Painted scene', 'Baked skin · Live room', litLabel() + ' · Shift+L curve · Alt+L tune · F flashlight'][preview]!);
+        }
+        litPanel.sync(contrast);
+        litPanel.shell.setVisible(previews[preview] === 'lit');
+      }
+      if (solo && e.code === 'Backquote' && ctx.demo.frameCount > 0) {
+        ctx.demo.wanderFrozen = true;
+        rebuildCast(ctx);
+        notify('Zombie respawned · Frozen', true);
       }
       if (e.code === 'KeyO') void keep();
       if (e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
@@ -127,7 +237,8 @@ export function createDreamDraw(ctx: GameContext) {
       if (reference) saveReference(reference);
       return;
     }
-    if (e.code === 'KeyY' && e.altKey && dreamSkins) stats.photo = !stats.photo;
+    if (teethPair && e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
+    if (e.code === 'KeyY' && e.altKey && dreamSkins && !grinSkin && !teethSkin) stats.photo = !stats.photo;
     if (e.code === 'KeyY' && !e.altKey && !e.shiftKey) stats.cycle();
     if (e.code === 'Backslash') stats.toggle();
   });
@@ -158,13 +269,20 @@ export function createDreamDraw(ctx: GameContext) {
       const state = !stats.enabled ? 'off' : stats.retry > now ? 'worker unavailable' :
         stats.received ? stats.ms + ' ms · #' + stats.received : 'warming';
       if (manual) {
-        const current = stats.busy ? 'Generating…' : stats.retry ? 'Failed · I retry' :
+        const current = refining ? 'Refining face…' : stats.busy ? 'Generating…' : stats.retry ? 'Failed · I retry' :
           !stats.enabled ? 'Base' : stats.received ? '#' + stats.received : 'Ready';
-        hud.value = [current, stats.busy || !stats.enabled ? '' : library, 'I generate',
-          reference && stats.enabled && !stats.busy && !kept ? 'O save' : '', ctx.demo.wanderFrozen ? 'M move' : 'M freeze',
+        hud.value = [current, stats.busy || refining || !stats.enabled ? '' : library, studio ? 'I body + face' : highRes ? 'I 640×480' : 'I generate',
+          face && !refining && !stats.busy ? 'Shift+M swap' : '',
+          portraitMode && reference && !refining && !stats.busy ? 'Shift+I face' : '',
+          reference && stats.enabled && !stats.busy && !refining && !kept ? 'O save' : '', ctx.demo.wanderFrozen ? 'M move' : 'M freeze',
+          solo ? '` respawn' : '', solo && trackActors ? 'L ' + previews[preview] : '',
+          solo && previews[preview] === 'lit' ? (contrast ? 'Contrast' : 'Soft') + ' (⇧L) · Alt+L tune' : '',
           '\\ compare'].filter(Boolean).join('  ·  ');
+      } else if (teethPair && !stats.room) {
+        hud.value = (stats.enabled ? library : 'Studio left · Cleanup right') +
+          (ctx.demo.wanderFrozen ? '  ·  M move' : '  ·  M freeze') + '  ·  \\ compare';
       } else if (replay && !stats.room) {
-        hud.value = (stats.enabled ? library : 'studio') + '  ·  ' + stats.fps + ' fps  ·  \\ compare';
+        hud.value = (stats.enabled ? library : teethSkin ? 'Hollow cleanup' : grinSkin ? 'Pale skin' : 'studio') + '  ·  ' + stats.fps + ' fps  ·  \\ compare';
       } else hud.value = (stats.room ? 'SD Room ' : 'SD ') + state + '  ·  game ' + stats.fps + ' fps  ·  Y ' + stats.label +
         (dreamSkins ? (stats.photo ? ' · ⌥Y screenshot' : ' · ⌥Y studio') : '') + (sharp ? ' + 2×' : '') + '  ·  Q ' + (ctx.player.bulletTime.on ? 'slow' : 'normal') + '  ·  \\ SD' + (library ? ' · ' + library : '');
     }
@@ -192,10 +310,16 @@ export function createDreamDraw(ctx: GameContext) {
     const oldTarget = renderer.getRenderTarget(), auto = renderer.autoClear;
     const background = scene.background, original = camera.layers.mask;
     try {
-      const actors = overlay || (!stats.room && trackActors) ? ctx.render.drawnActors.slice(0, MAX_ACTORS).map(a => {
+      const actors = overlay || (!stats.room && trackActors) ? (studio ? ctx.world.actors : ctx.render.drawnActors).slice(0, MAX_ACTORS).map(a => {
         const { yaw } = a.pose();
-        const actor = snapshotActor(a.id, a.drawnBody().clusters, yaw, headQuatOf(a.boundRig(), yaw));
-        actor.zombie = a.characterName() === 'zombie';
+        // The studio slot owns the projection even when rebuildCast replaces
+        // its occupant. Gameplay actors still have independent, monotonic IDs.
+        const subject = solo && a === ctx.world.actors[0];
+        const actor = snapshotActor(subject ? 0 : a.id, a.drawnBody().clusters, yaw, headQuatOf(a.boundRig(), yaw));
+        actor.zombie = a.characterName() === 'zombie' && (!teethPair || a === ctx.world.actors[0]);
+        const wounds = a.visualWounds();
+        if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw);
+        if (articulated && actor.zombie) poseZombieLimbs(actor, a.body.bones, a.rigJoints(), yaw);
         return actor;
       }) : [];
       // The raw march contains intentional checkerboard holes. Match the resolved
@@ -204,9 +328,18 @@ export function createDreamDraw(ctx: GameContext) {
       const flesh = layerOutput.upscaleStage?.output.texture ?? layerOutput.marchTarget.texture;
       if (!replay || stats.room) {
         const gpu = stats.room ? (roomGpu ??= createDreamGpu(renderer, sharp, true, completed))
-                               : (fullGpu ??= createDreamGpu(renderer, sharp, false, completed));
-        const job = gpu(target, camera, amount, send, flesh, stats.room ? [] : actors,
-                        stats.transition(now), stats.feedback(now), room, manual ? stats.received : 0);
+                               : (fullGpu ??= createDreamGpu(renderer, sharp, false, completed, undefined, size));
+        if (studio && send) {
+          studioShot ??= createStudioCamera(ctx);
+          const shot = actors[0] && studioShot(actors[0]);
+          const task = shot && gpu(shot.target, shot.camera, 0, true, shot.march, actors,
+                                  1, 0, undefined, stats.received);
+          if (task) void stats.track(task, now, () => performance.now());
+          else { stats.toggle(); notify('No subject. Reload Solo studio to reset.'); }
+        }
+        const job = gpu(target, camera, amount, send && !studio, flesh, stats.room ? [] : actors,
+                        stats.transition(now), stats.feedback(now), room, manual ? stats.received : 0, previews[preview],
+                        litPanel && previews[preview] === 'lit' ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, curve: litPanel.curve } : undefined);
         if (job) void stats.track(job, now, () => performance.now());
       }
       overlay?.(target, camera, 1, false, flesh, actors);

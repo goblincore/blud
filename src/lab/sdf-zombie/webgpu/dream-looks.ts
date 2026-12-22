@@ -13,6 +13,9 @@ export interface DreamLook {
   time: number;
   kept: number;
   bytes: number;
+  width?: number;
+  height?: number;
+  portrait?: Uint32Array;
   actor: DreamActor;
   vp: number[];
   // Triples of source pixel index, RGB plus local region, and float inverse depth bits.
@@ -40,25 +43,30 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
       samples[k++] = (result[i / 2]! & 0xffffff) | ((tag & 240) << 24);
       samples[k++] = input[i + 1]!;
     }
-    looks.push({ id: time + '-' + actor.id, time, kept: 0, bytes: samples.byteLength,
+    const { width = DREAM_W, height = DREAM_H, portrait } = ref;
+    looks.push({ width, height, portrait, id: time + '-' + actor.id, time, kept: 0, bytes: samples.byteLength + (portrait?.byteLength ?? 0),
       actor, vp: ref.vp, samples });
   });
   return looks;
 }
 
 export function restoreLook(look: DreamLook) {
-  const rgba = new Uint32Array(DREAM_W * DREAM_H);
+  const { width = DREAM_W, height = DREAM_H } = look;
+  const head: number[] = [];
+  const tag = 1 + look.actor.regions.findIndex(r => r.limb === 'head');
+  const rgba = new Uint32Array(width * height);
   const depth = new Uint32Array(rgba.length * 2);
   // Unpainted pixels must match neither background (0) nor a live actor.
   for (let i = 0; i < depth.length; i += 2) depth[i] = 0xff000000;
   const s = look.samples;
   for (let k = 0; k < s.length; k += 3) {
     const i = s[k]!, color = s[k + 1]!;
+    if (look.portrait && color >>> 28 === tag) head.push(i);
     rgba[i] = color | 0xff000000;
     depth[2 * i] = (color & 0xf0000000) | 0x01000000;
     depth[2 * i + 1] = s[k + 2]!;
   }
-  return { rgba, depth };
+  return { rgba, depth, width, height, head };
 }
 
 // Metadata is oldest first. Never discard a keeper to admit a new candidate.

@@ -86,3 +86,34 @@ Local IndexedDB holds at most 24 MiB of sample arrays and 48 unstarred looks. Me
 The live worker uses seed 37. To vary a frozen subject the client cycles through nine horizontal offsets, shifts color and depth together and reverses the shift before display and storage. Keep the subject away from the far edges where the input wraps. Move the camera after nine tries. Dynamically changing light and motion also change the results.
 
 [Archive](http://127.0.0.1:5581/dream-looks.html#archive) contains Pale, Ember and the black mask variation of Ember. The original temporary Chrome profiles were cleared. These are fresh projections from repeating the same staged test with the same model and seed. The archive is independent of browser storage. Each projection covers only the surfaces visible from its original camera. The transition to Studio on the sides, waist and limbs still needs cleanup.
+
+## Update 2026-12-22 — What survived the skin experiments
+
+**Start with the live room.** The original 448 × 336 roll from the game camera is still the default. The degraded photographic quality is part of the design. At full-body distance the few marks describing a face sometimes suggest a mask or a single eye. Closer framing tends to resolve into the familiar hollow sockets. Even then the live rolls gave us more interesting variation across the head, shoulders and torso.
+
+| Experiment | What we saw and kept |
+| --- | --- |
+| From view 640 | More source pixels from the same camera. A close-up still crops the body. Keep this for a deliberate detail pass. |
+| Offscreen portrait | A 448 × 640 body and 320 × 320 face made framing independent of the player. The separate face often normalized the features we liked. Looser wording and varying eye prompts did not reliably restore the variety. Both high-resolution modes keep the optional face controls. |
+| Back to the live view | We preferred the results when camera distance, room and flashlight could influence the roll. These changed together. We have not isolated lighting from size, context or framing. |
+| Hollow cleanup | A broad repaint lost contrast, pale flesh and cheek highlights. Smoothing the collar removed distinctive red striations. Keep the original front and blend in generated material around the neck, sides and back. Let the cheek extend slightly around the head. Suppress the buried intact skull in this comparison to stop the temple interference during rotation. |
+
+The archive now has five takes. Pale, Ember, Ember · black mask, Hollow · first pass and Hollow · teeth can all replay without SD. The Hollow comparison puts the projected take on the left and the cleaned material on the right. Its atlas is specific to that take. A single capture still cannot supply a true back view.
+
+### Moving and shooting the subject
+
+The new solo capture tracks upper and lower limb segments separately. This improves registration during motion, but extreme bends and newly exposed sides can reveal the fallback skin. Older captures still use their original regions. Press **M** for motion and the **backtick** key after a kill to restore a frozen subject with the current roll and camera.
+
+A crowned belly wound looked like raised red petals because the original skin could still cover the opening. The projection now checks live visual wounds as well as depth. Inspect the dark center and exposed rim after a hit, then turn the light away. Preserve that live material path in any future relighting experiment.
+
+### Relighting the same take
+
+**L** cycles the painted Scene, the baked Sprite over a live room, and Lit. The first brightness floor left pale paint glowing with the flashlight off. Lit now uses the real cone, range, intensity and color, estimates the posed surface normal from depth, and uses live shading for room tint and wet highlights. This keeps light moving across the body while preserving the baked photograph. Some source shadows remain.
+
+Soft lifted too much shadow detail. Contrast uses luminance and peak channel together to keep saturated reds legible. Pale ridges catch the edge of the beam before darker tissue. **Option+L** (Alt+L) opens the [seven controls](../../../scripts/character-skin-lab/README.md#tune-lit-on-one-roll). Try **F** off to tune room fill, sweep across the chest to judge edge contrast, then **Shift+L** to compare Soft. The curve belongs to the browser preview. Saving and exporting retain the original samples.
+
+### Next experiment, untested
+
+Try a small network that predicts a bounded correction to the existing shader. Start with paired renders of the same cleaned skin, pose and camera, moving only the light from frontal to side, overhead and off. Independent SD rerolls change identity and cannot serve as paired targets. Use a richer normal-mapped reference for the targets. Training against the current curve alone would just teach it that curve.
+
+One option is to predict a local normal offset and wetness mask once per captured look from neighboring colors and depth. Let WGSL apply the moving light and keep the live wound mask. Compare with tuned Contrast on held-out skins and moving poses. Reject the experiment if it flattens the frontal image, shimmers, or glows in darkness. Voxelizing the same lit samples would still carry their baked shadows.

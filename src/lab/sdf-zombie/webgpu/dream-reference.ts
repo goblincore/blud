@@ -4,7 +4,7 @@
 
 import type { DreamActor } from './dream-motion';
 import { Euler, type PerspectiveCamera } from 'three/webgpu';
-import { DREAM_H as h, DREAM_W as w } from './dream.wgsl';
+import { DREAM_H, DREAM_W } from './dream.wgsl';
 
 export function referencePose(camera: PerspectiveCamera) {
   const angles = new Euler().setFromRotationMatrix(camera.matrixWorld, 'YXZ');
@@ -14,6 +14,9 @@ export function referencePose(camera: PerspectiveCamera) {
 }
 
 export interface DreamReference {
+  width?: number;
+  height?: number;
+  portrait?: Uint32Array;
   roomOnly: boolean;
   actors: DreamActor[];
   vp: number[];
@@ -23,6 +26,7 @@ export interface DreamReference {
 }
 
 export function referenceSheet(ref: DreamReference) {
+  const { width: w = DREAM_W, height: h = DREAM_H } = ref;
   const canvas = document.createElement('canvas');
   canvas.width = w * 2 + 36;
   canvas.height = h + 78;

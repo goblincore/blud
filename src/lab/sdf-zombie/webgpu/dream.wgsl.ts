@@ -2,7 +2,7 @@
 //
 // Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 
-import { MAX_REGIONS } from './dream-motion';
+import { MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
 export const DREAM_W = 448;
 export const DREAM_H = 336;
@@ -29,10 +29,14 @@ fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
   let at = min(vec2u(st * vec2f(size)), size - 1u);
   let saved = ${pixels}[at.y * size.x + at.x];
   let tag = saved.rgba >> 24u;
-  // Live history matches the actor. Reusable paint requires the same limb too.
+  // Articulated limbs and reusable paint also require a matching region.
   if (select(tag & 15u, tag, slot > 15u) != slot) { return vec4f(0); }
   let mismatch = abs(old.w * saved.inverseDistance - 1.0);
-  let visibility = (1.0 - smoothstep(0.035, 0.12, mismatch)) *
+  // Relative depth tolerance alone lets a distant actor's front leak
+  // through its back. Fade to the rest-space skin over a few centimetres.
+  let onBody = region >= 0 && ${pose}.regions[region].axis.w > 0.0;
+  let gap = abs(old.w - 1.0 / max(saved.inverseDistance, 1e-6));
+  let visibility = (1.0 - select(smoothstep(0.035, 0.12, mismatch), smoothstep(0.018, 0.065, gap), onBody)) *
                    smoothstep(0.0, 0.018, min(edge.x,edge.y));
   let c = textureSampleLevel(${image}, linearFilter, st, 0.0);
   if (slot > 15u) {
@@ -44,15 +48,21 @@ fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
 
 }
 
-const shared = /* wgsl */ `
+const shared = (width: number, height: number) => /* wgsl */ `
 struct Pixel { rgba: u32, inverseDistance: f32 }
-struct Region { current: vec4f, saved: vec4f, rotation: vec4f }
+struct Region { current: vec4f, saved: vec4f, rotation: vec4f, axis: vec4f }
+struct DreamWound { centerRadius: vec4f, halfAxis: vec4f }
 struct Frame {
   worldFromClip: mat4x4f, savedVP: mat4x4f,
   amount: f32, count: f32, clip: vec2f,
-  regions: array<Region, ${MAX_REGIONS}>
+  regions: array<Region, ${MAX_REGIONS}>,
+  woundRanges: array<vec4f, ${MAX_REGIONS}>,
+  wounds: array<DreamWound, ${MAX_DREAM_WOUNDS}>,
+  spotPos: vec4f, spotAxis: vec4f, spotColor: vec3f, contrast: f32, spotCfg: vec4f,
+  curve: vec4f, // shadow gain, midpoint, highlight gain, edge contrast
+  trim: vec4f   // direct multiplier, room fill, wet shine, unused
 }
-const size = vec2u(${DREAM_W}, ${DREAM_H});
+const size = vec2u(${width}, ${height});
 @group(0) @binding(0) var depth: texture_depth_2d;
 @group(0) @binding(3) var<uniform> frame: Frame;
 @group(0) @binding(5) var flesh: texture_2d<f32>;
@@ -70,24 +80,33 @@ fn positionAt(uv: vec2f, z: f32) -> vec3f {
 
 // Only the SDF surface can borrow an actor's motion. The proximity test alone
 // would move nearby walls, and the march can be lower resolution than the world.
-fn regionAt(uv: vec2f, z: f32, worldPoint: vec3f) -> i32 {
-  if (frame.count == 0.0) { return -1; }
+fn visibleBody(uv: vec2f, z: f32) -> bool {
   let at = vec2i(uv * vec2f(textureDimensions(flesh)));
   let hit = textureLoad(flesh, at, 0).a;
-  if (hit >= 1.0 || abs(hit-z) > abs(z+frame.clip.x)*0.10) { return -1; }
+  return hit < 1.0 && abs(hit-z) <= abs(z+frame.clip.x)*0.10;
+}
+
+fn nearestRegion(worldPoint: vec3f) -> i32 {
   var best = 1.0;
   var chosen = -1;
   for (var i = 0; i < i32(frame.count); i++) {
     let sphere = frame.regions[i].current;
-    let d = worldPoint - sphere.xyz;
+    let axis = frame.regions[i].axis.xyz;
+    let offset = worldPoint - sphere.xyz;
+    let d = offset - axis * clamp(dot(offset,axis) / max(dot(axis,axis),1e-8), -1.0, 1.0);
     let cost = dot(d,d) / (sphere.w * sphere.w);
     if (cost < best) { best = cost; chosen = i; }
   }
   return chosen;
 }
+
+fn regionAt(uv: vec2f, z: f32, worldPoint: vec3f) -> i32 {
+  if (frame.count == 0.0 || !visibleBody(uv, z)) { return -1; }
+  return nearestRegion(worldPoint);
+}
 `;
 
-export const DREAM_CAPTURE = shared + /* wgsl */ `
+export const dreamCapture = (w: number, h: number) => shared(w, h) + /* wgsl */ `
 @group(0) @binding(1) var world: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> pixels: array<Pixel>;
 
@@ -115,7 +134,7 @@ fn capture(@builtin(global_invocation_id) id: vec3u) {
   pixels[id.y * size.x + id.x] = Pixel(tagged, inverseDistance);
 }`;
 
-export const DREAM_WARP = shared + /* wgsl */ `
+export const dreamWarp = (w: number, h: number, subjectOnly: boolean) => shared(w, h) + /* wgsl */ `
 @group(0) @binding(1) var olderPaint: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read> olderSource: array<Pixel>;
 
@@ -125,30 +144,137 @@ ${lookup('older', 'frame', 'olderSource', 'olderPaint')}
   return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1);
 }
 
-fn reproject(p: vec4f) -> vec4f {
-  let uv = p.xy / vec2f(textureDimensions(depth));
-  let z = textureLoad(depth, vec2i(p.xy), 0);
-  let point = positionAt(uv, z);
-  let region = regionAt(uv, z, point);
+// Depth rejection misses shallow craters and the roots of raised lips.
+// Reveal the live material there, feathering into paint on intact skin.
+fn skinCoverage(point: vec3f, region: i32) -> f32 {
+  if (region < 0) { return 1.0; }
+  let span = vec2u(frame.woundRanges[region].xy);
+  var weight = 1.0;
+  for (var i = span.x; i < span.y; i++) {
+    let wound = frame.wounds[i];
+    let axis = wound.halfAxis.xyz;
+    let delta = point - wound.centerRadius.xyz;
+    let d = delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), 1e-8), -1.0, 1.0);
+    let r = wound.centerRadius.w;
+    let d2 = dot(d, d);
+    if (d2 <= r*r) { return 0.0; }
+    weight = min(weight, smoothstep(r*r, 1.96*r*r, d2));
+  }
+  return weight;
+}
+
+fn surfacePaint(point: vec3f, region: i32) -> vec4f {
+  let amount = skinCoverage(point, region);
+  if (amount <= 0.0) { return vec4f(0); }
   let b = newest(point, region);
   let t = latest.amount;
-  if (t >= 1.0) { return vec4f(b.rgb, b.a * frame.amount); }
+  if (t >= 1.0) { return vec4f(b.rgb, b.a * amount); }
   let a = older(point, region);
   // Premultiply by confidence before interpolating. A missing projection
   // contributes native shading, never a stale face or an opaque black pixel.
   let weights = vec2f((1.0-t) * a.a, t * b.a);
   let coverage = weights.x + weights.y;
   let c = (weights.x * a.rgb + weights.y * b.rgb) / max(coverage, 0.00001);
-  return vec4f(c, coverage * frame.amount);
+  return vec4f(c, coverage * amount);
+}
+
+fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
+  let uv = p.xy / vec2f(textureDimensions(depth));
+  let z = textureLoad(depth, vec2i(p.xy), 0);
+  let point = positionAt(uv, z);
+  let region = regionAt(uv, z, point);
+  ${subjectOnly ? 'if (region < 0) { return vec4f(0); }' : ''}
+  if (skinOnly && region < 0) { return vec4f(0); }
+  let paint = surfacePaint(point, region);
+  return vec4f(paint.rgb, paint.a * frame.amount);
 }
 
 @fragment fn warp(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  return reproject(p);
+  return reproject(p, false);
 }
 
-@group(0) @binding(9) var liveDepth: texture_depth_2d;
-@group(0) @binding(10) var empty: texture_2d<f32>;
-@group(0) @binding(11) var live: texture_2d<f32>;
+@group(0) @binding(9) var live: texture_2d<f32>;
+@group(0) @binding(10) var liveDepth: texture_depth_2d;
+@group(0) @binding(11) var empty: texture_2d<f32>;
+
+@fragment fn spriteWarp(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  return reproject(p, true);
+}
+
+// Pick the shorter depth difference on each axis. A silhouette must not
+// borrow a tangent from the wall behind it. Two pixels span the upscale grid.
+fn lightPoint(pixel: vec2i) -> vec3f {
+  let dims = textureDimensions(depth);
+  let at = clamp(pixel, vec2i(0), vec2i(dims)-1);
+  return positionAt((vec2f(at)+0.5)/vec2f(dims), textureLoad(depth, at, 0));
+}
+fn tangentAt(at: vec2i, step: vec2i, point: vec3f) -> vec3f {
+  let a = point - lightPoint(at-step);
+  let b = lightPoint(at+step) - point;
+  return select(b, a, dot(a,a) < dot(b,b));
+}
+
+@fragment fn litWarp(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let at = vec2i(p.xy);
+  let uv = p.xy / vec2f(textureDimensions(depth));
+  let z = textureLoad(depth, at, 0);
+  if (frame.count == 0.0 || !visibleBody(uv, z)) { return vec4f(0); }
+  let point = positionAt(uv, z);
+  let cfg = frame.spotCfg;
+  let ray = point - frame.spotPos.xyz;
+  let dist = max(length(ray), 1e-4);
+  let incoming = ray / dist;
+  // Same inner/outer cosines and squared falloff as the forward body pass.
+  // The 1e-4 dungeon sentinel means the flashlight is actually switched off.
+  let cone = saturate((dot(incoming, frame.spotAxis.xyz) - cfg.z) / max(cfg.y-cfg.z, 1e-4));
+  let reach = saturate(1.0 - dist / max(cfg.w, 1e-4));
+  let beam = cone*cone * reach*reach * max(cfg.x - 1e-4, 0.0);
+  let luma = vec3f(0.2126,0.7152,0.0722);
+  let native = max(textureLoad(live, at, 0).rgb, vec3f(0));
+  let energy = dot(native, luma);
+  // Keep a dim, tinted bounce from the room. Avoid copying the base
+  // zombie's face into the roll or giving white paint a self-lit floor.
+  let ambient = select(1.0, frame.trim.y, frame.contrast > 0.5);
+  let fill = ambient * (energy * vec3f(0.085,0.095,0.115) + 0.065*native) / (1.0 + 1.5*energy);
+  // Exposed sides and wound interiors use the live material. Match its
+  // exposure to the darkened paint without overwriting its color or detail.
+  let fallback = native * mix(0.092 * ambient, 1.0, smoothstep(0.0, 0.52, beam));
+  // Toes can extend past the shin region and still be visible SDF flesh.
+  let region = nearestRegion(point);
+  if (region < 0) { return vec4f(fallback, frame.amount); }
+  let paint = surfacePaint(point, region);
+  if (paint.a <= 0.0) { return vec4f(fallback, frame.amount); }
+  let dx = tangentAt(at, vec2i(2,0), point);
+  let dy = tangentAt(at, vec2i(0,2), point);
+  let n = cross(dy, dx);
+  let facing = saturate(abs(dot(n, incoming)) / max(length(n), 1e-10));
+  // Broad diffuse shape from the posed surface, with the game's own
+  // normal-mapped shading breaking up a tighter wet highlight.
+  let detail = smoothstep(0.025, 0.65, energy);
+  let diffuse = (0.36 + 0.64*facing) * (0.85 + 0.48*detail);
+  let brightness = dot(paint.rgb, luma);
+  var gain = 0.91 + 0.19 / (0.19 + brightness);
+  var gloss = smoothstep(0.02, 0.42, brightness);
+  if (frame.contrast > 0.5) {
+    // Shape one luminance gain, keeping the hue of the original roll.
+    // In the penumbra pale ridges catch light before the darker tissue.
+    // A saturated red cheek reads darker than neutral skin at equal peak
+    // intensity. Include the strongest channel so reds keep their texture.
+    let peak = max(paint.r, max(paint.g, paint.b));
+    let tone = sqrt(saturate(mix(brightness, peak, 0.40)));
+    let pale = smoothstep(frame.curve.y - 0.245, frame.curve.y + 0.245, tone);
+    let shoulder = smoothstep(0.79, 1.0, tone);
+    let fringe = 1.0 - smoothstep(0.0, 0.72, beam);
+    gain = (mix(frame.curve.x, frame.curve.z, pale) - 0.22*shoulder)
+         * mix(1.0, mix(0.72, 1.16, pale), fringe * frame.curve.w);
+    gloss = frame.trim.z * smoothstep(0.12, 0.54, brightness) * (1.0 - 0.75*shoulder);
+  }
+  let wet = pow(facing, 18.0) * detail * gloss;
+  let exposure = select(1.0, frame.trim.x, frame.contrast > 0.5);
+  let direct = exposure * frame.spotColor * min(beam, 1.6) * (paint.rgb * gain * diffuse + 0.075*wet);
+  let relit = paint.rgb * fill + direct;
+  return vec4f(mix(fallback, relit, paint.a), frame.amount);
+}
 
 @fragment fn roomWarp(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let at = vec2i(p.xy);
@@ -158,7 +284,7 @@ fn reproject(p: vec4f) -> vec4f {
   if (front < wall - max(0.000001, abs(wall + frame.clip.x) * 0.001)) {
     return vec4f(0);
   }
-  let paint = reproject(p);
+  let paint = reproject(p, false);
   // Compare identical wall pixels in linear light. Transfer current shadow
   // attenuation to the painting only. Native fallback already has the shadow.
   let luma = vec3f(0.2126, 0.7152, 0.0722);

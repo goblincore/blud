@@ -67,7 +67,7 @@ Each line is the first sentence of the module's header comment.
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
-| [Dev panels](#dev-panels) | 13 | Tuning panels for the labs and the game. |
+| [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 88 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 91 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -736,6 +736,7 @@ Tuning panels for the labs and the game.
 
 - `panel.ts` — Dev panel helpers for the lab: per-character override storage and slider, select and button widgets.
 - `webgpu/bullet-time-panel.ts` — The BULLET TIME tuning panel: one slider per bullet-time.ts knob, live.
+- `webgpu/dream-lit-panel.ts` — Live Solo studio controls for the Lit preview, stored independently of captured looks.
 - `webgpu/dynamite-panel.ts` — The DYNAMITE / GIB tuning panel.
 - `webgpu/flame-panel.ts` — The flame lab's tuning panel.
 - `webgpu/game-panel-setup.ts` — Wire the live tuning panels and start loading the selected gib assets.
@@ -1251,13 +1252,16 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
 - `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
 - `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated zombie projections.
+- `webgpu/dream-lit.ts` — Contrast curve controls for the Solo studio lighting preview.
 - `webgpu/dream-looks.ts` — Extract only visible generated zombie samples and rebuild a depth-checked projection for playback.
 - `webgpu/dream-motion.ts` — Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
+- `webgpu/dream-portrait.ts` — Repaint a single visible head from the last generation's color, depth and limb mask.
 - `webgpu/dream-reference.ts` — Save the matched diffusion input, generated painting and capture camera for level art.
 - `webgpu/dream-review.ts` — Review, pin, export and replay locally captured zombie projections.
 - `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
-- `webgpu/dream-skin.wgsl.ts` — Project a two-character painting onto posed skulls and rest-space zombie skin.
+- `webgpu/dream-skin.wgsl.ts` — Map studio and archived zombie skins onto posed skulls and rest-space bodies.
 - `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
+- `webgpu/dream-studio.ts` — Render a portrait of the selected zombie at native resolution only when Solo studio requests a take.
 - `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 - `webgpu/emergence-camera.ts` — THE EMERGENCE'S CAMERAS IN THE FLAT, and the view the player takes over at the end (plan 2026-10-16-emergence-in-the-flat Task 7; spec…
 - `webgpu/emergence-expressions.ts` — THE GOBLIN'S FACE through the emergence (spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): which of the goblin's expression…

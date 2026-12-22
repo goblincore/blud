@@ -1,10 +1,14 @@
 // src/lab/sdf-zombie/webgpu/dream-skin.wgsl.ts
 //
-// Project a two-character painting onto posed skulls and rest-space zombie skin.
+// Map studio and archived zombie skins onto posed skulls and rest-space bodies.
 
 const query = new URLSearchParams(import.meta.env?.DEV ? globalThis.location?.search : '');
 const look = query.get('dreamSkins');
-export const dreamSkins = look === '1' || look === 'photo';
+export const grinSkin = look === 'grin';
+export const teethSkin = look === 'teeth';
+export const teethPair = teethSkin && query.get('dreamPair') === '1' && query.get('dreamLook') === 'hollow-teeth'
+  && query.get('room') === '1' && query.get('dreamSolo') !== '1';
+export const dreamSkins = teethSkin || grinSkin || look === '1' || look === 'photo';
 export const photoSkin = look === 'photo';
 const variant = query.get('dreamVariant');
 
@@ -13,10 +17,111 @@ const variant = query.get('dreamVariant');
 const column = variant === 'pale' ? '0.0' : variant === 'red' ? '1.0'
   : 'f32(i32(round(dot(gInstNmapOrigin.xz, vec2f(1.0, 3.0)))) & 1)';
 
+// Pale's four material tiles share one rest-space field across joints. Fade
+// the chest marking into the sides and rotate the grin with the skull.
+const pale = /* wgsl */ `
+  if (faceCfg.x == 4.0 && hitBest >= 0 && bodyNormCfg.x > 0.0 && !isBone && !isOrgan) {
+    let rest = anchor - gInstNmapOrigin;
+    let skinWeight = (1.0 - painted) * (1.0 - cutFace) * (1.0 - clamp(wm, 0.0, 1.0));
+    let across = vec2f(rest.x + 0.55*rest.z, rest.y + 0.23*rest.z);
+    let along = vec2f(rest.z - 0.64*rest.x, rest.y - 0.33*rest.x);
+    let a = 0.01 + 0.48 * abs(fract(across * 1.05 + 0.24)*2.0 - 1.0);
+    let b = 0.01 + 0.48 * abs(fract(along * 1.48 + 0.16)*2.0 - 1.0);
+    let ivory = texel(faceTex, vec2f(0.5, 0.5) + a).rgb;
+    let mottled = texel(faceTex, vec2f(0.5, 0.0) + b).rgb;
+    var dye = mix(ivory, mottled, 0.37 + 0.22*smoothstep(0.98, 1.44, rest.y));
+    let chestUV = clamp(vec2f(0.5+rest.x/0.36, (1.47-rest.y)/0.59), vec2f(0.01), vec2f(0.99));
+    let chest = texel(faceTex, 0.5 * vec2f(chestUV.x, 1.0-chestUV.y)).rgb;
+    let front = smoothstep(0.0, 0.085, rest.z-0.02) * (1.0-smoothstep(0.12, 0.181, abs(rest.x)));
+    dye = mix(dye, chest, front*smoothstep(0.90,1.01,rest.y));
+    let d = p - faceCentre;
+    let q = -faceQuat.xyz;
+    let head = (d + 2.0 * cross(q, cross(q,d) + faceQuat.w*d)) / max(faceAxes, vec3f(0.0001));
+    let hood = smoothstep(1.355,1.485,rest.y) * (1.0-smoothstep(0.112,0.161,abs(rest.x)));
+    if (hood > 0.0) {
+      let local = vec2f(head.x*faceCfg.z, -head.y);
+      let uv = clamp(vec2f(0.49,0.48) + local * vec2f(0.35,0.34), vec2f(0.01), vec2f(0.99));
+      let smile = texel(faceTex, vec2f(0.0,1.0) + uv*vec2f(0.5,-0.5)).rgb;
+      let scalp = texel(faceTex, vec2f(0.5*uv.x, 0.98-0.12*uv.y)).rgb;
+      dye = mix(dye, mix(scalp, smile, smoothstep(0.08,0.46,head.z*faceCfg.z)), hood);
+      faceCover = skinWeight * hood;
+      faceSheetCover = faceCover;
+    }
+    albedo = mix(albedo, pow(dye,vec3f(2.2)) * mix(0.76,1.65,hood), skinWeight);
+  }`;
+
+// Hollow · teeth. Four 627px material tiles followed by the losslessly
+// packed 264×628 capture. Depth and angle data sit below the capture.
+const hollow = /* wgsl */ `
+  if (faceCfg.x == 4.0 && hitBest >= 0 && bodyNormCfg.x > 0.0 && !isBone && !isOrgan) {
+    let rest = anchor - gInstNmapOrigin;
+    let skinWeight = (1.0 - painted) * (1.0 - cutFace) * (1.0 - clamp(wm, 0.0, 1.0));
+    let pixel = vec2f(1.0,-1.0) / vec2f(textureDimensions(faceTex, 0));
+    let tile = pixel * 627.0;
+    let top = vec2f(0.0, 1.0);
+    let across = vec2f(rest.x + 0.55*rest.z, rest.y + 0.23*rest.z);
+    let along = vec2f(rest.z - 0.64*rest.x, rest.y - 0.33*rest.x);
+    let a = 0.01 + 0.98 * abs(fract(across * 1.05 + 0.24)*2.0 - 1.0);
+    let b = 0.01 + 0.98 * abs(fract(along * 1.48 + 0.16)*2.0 - 1.0);
+    let limbUV = top + tile * vec2f(1.0,0.0);
+    var dye = mix(texel(faceTex, limbUV + tile*a).rgb, texel(faceTex, limbUV + tile*b).rgb, 0.32);
+    let chestUV = clamp(vec2f(0.5+rest.x/0.36, (1.47-rest.y)/0.59), vec2f(0.01), vec2f(0.99));
+    let chest = texel(faceTex, top + tile * (vec2f(0.0,1.0) + chestUV)).rgb;
+    let back = texel(faceTex, top + tile * (vec2f(1.0,1.0) + chestUV)).rgb;
+    let torso = smoothstep(0.87,1.04,rest.y) * (1.0-smoothstep(0.117,0.184,abs(rest.x)));
+    dye = mix(dye, mix(back, chest, smoothstep(-0.056,0.084,rest.z)), torso);
+    // Project the continuous bind-pose surface into the original camera.
+    // Blend into skull coordinates through the neck so a head turn doesn't
+    // drag the painted collar. The capture and material atlas share a sampler.
+    let hood = smoothstep(1.355,1.485,rest.y) * (1.0-smoothstep(0.112,0.161,abs(rest.x)));
+    var source = rest;
+    var cheek = 0.0;
+    if (hood > 0.0) {
+      let d = p - faceCentre;
+      let q = -faceQuat.xyz;
+      let local = (d + 2.0 * cross(q,cross(q,d) + faceQuat.w*d)) * vec3f(faceCfg.z,1.0,faceCfg.z);
+      let head = local / max(faceAxes,vec3f(0.0001));
+      // Extend just the zygomatic ridge around the cheek. Keep the eye
+      // sockets and mouth in their original positions.
+      let ridge = vec2f((abs(head.x)-0.71)/0.39,(head.y+0.19+0.38*(0.70-abs(head.x)))/0.24);
+      cheek = (1.0-smoothstep(0.32,1.05,length(ridge))) * smoothstep(0.06,0.37,head.z) * hood;
+      let scalpUV = clamp(vec2f(0.5+0.38*head.x+0.1*head.z,0.50-0.38*head.y),vec2f(0.01),vec2f(0.99));
+      dye = mix(dye,texel(faceTex,top + tile*scalpUV).rgb,hood);
+      source = mix(rest,local+vec3f(0.0,1.61945666,0.10612046),hood*smoothstep(1.425,1.515,rest.y));
+      faceCover = skinWeight * hood;
+      faceSheetCover = faceCover;
+    }
+    // Hollow's saved VP rebased at the spawn. Crop origin (254,84) in 640×480.
+    let w = 2.80228197 - dot(source.yz,vec2f(0.27635565,0.96105544));
+    let clip = vec2f(1.35303582*source.x,-1.58727062+dot(source.yz,vec2f(1.73378991,-0.49855879)));
+    let photo = vec2f(66.0,156.0) + vec2f(320.0,-240.0)*clip/w;
+    let uv = clamp(vec2f(mix(photo.x,66.0,0.10*cheek),photo.y),vec2f(0.0),vec2f(131.99,313.99));
+    let capture = texel(faceTex,top + pixel*(vec2f(1254.0,0.0)+2.0*uv));
+    let info = texel(faceTex,top + pixel*(vec2f(1254.5,628.5)+floor(uv)));
+    let savedW = dot(info.rg,vec2f(0.255,65.28));
+    // Fade out grazing samples before they smear, and reject points behind
+    // the recorded surface (including the back of the head and crossed limbs).
+    let coverage = capture.a * max(cheek,smoothstep(0.20,0.63,info.b)) *
+                   (1.0 - smoothstep(0.012,0.048,abs(w-savedW)-0.035*cheek));
+    let fill = pow(dye*vec3f(1.0,1.07,1.105),vec3f(2.2));
+    // Keep the photographed tendon ridges. Use more of the chest tile
+    // only where they break off at the shoulder caps and under the jaw.
+    let collarY = source.y - 0.13*abs(source.x);
+    let collar = smoothstep(1.275,1.372,collarY) * (1.0-smoothstep(1.45,1.522,collarY))
+               * (1.0-smoothstep(0.174,0.250,abs(source.x)));
+    let clavicleUV = clamp(vec2f(0.5+source.x/0.51,(1.515-collarY)/0.67),vec2f(0.015),vec2f(0.985));
+    let clavicle = texel(faceTex,top + tile*(vec2f(0.0,1.0)+clavicleUV)).rgb;
+    let join = max(smoothstep(0.104,0.19,abs(source.x)),smoothstep(1.41,1.48,collarY));
+    let photoSkin = capture.rgb + cheek*vec3f(0.125,0.093,0.074);
+    let sinew = mix(photoSkin,clavicle,mix(0.16,0.67,join)) * vec3f(1.16,0.74,0.78);
+    let pigment = mix(fill,mix(photoSkin,sinew,collar),coverage);
+    bakedSkin = vec4f(pigment,mix(0.47,1.0,coverage)*skinWeight);
+    albedo = mix(albedo,pigment*0.56,skinWeight);
+  }`;
+
 // The source is a 1536 x 1024 pair of front elevations, sampled in top-down
 // pixel coordinates. Wrap the sides onto featureless fabric and scalp.
-export const DREAM_SKIN = !dreamSkins ? '' : /* wgsl */ `
-  var bakedSkin = vec4f(0.0);
+const studio = /* wgsl */ `
   if (faceCfg.x == 4.0 && hitBest >= 0 && bodyNormCfg.x > 0.0 && !isBone && !isOrgan) {
     let skinRest = anchor - gInstNmapOrigin;
     let skinTorso = hitBest >= i32(bodyNormAxis.z) && hitBest < i32(bodyNormAxis.w);
@@ -84,16 +189,22 @@ export const DREAM_SKIN = !dreamSkins ? '' : /* wgsl */ `
       bakedSkin = vec4f(photo * photo, skinWeight * photoWeight);
     }
     let skinUv = vec2f((384.0 + 768.0 * skinIndex + skinPixel.x) / 1536.0, 1.0 - skinPixel.y / 2176.0);
-    let dye = texel(faceTex, skinUv).rgb;
+    let dye = texel(faceTex, skinUv${teethPair ? ' * vec2f(1.0, 2176.0/3430.0)' : ''}).rgb;
     let skinPaint = pow(dye, vec3f(2.2)) * skinGain;
     albedo = mix(albedo, mix(skinPaint, bakedSkin.rgb, bakedSkin.a), skinWeight);
   }`;
 
+// The Ring pair spawns on opposite sides of x = -4.8. Match the first
+// spawn's archived projection even if the actors subsequently cross paths.
+const pair = teethPair ? `if (gInstNmapOrigin.x < -4.8) {${studio}} else {${hollow}}` : '';
+export const DREAM_SKIN = !dreamSkins ? '' : grinSkin ? pale
+  : 'var bakedSkin = vec4f(0.0);' + (pair || (teethSkin ? hollow : studio));
+
 // Limit double lighting while letting a baked highlight recede in darkness.
-export const DREAM_SKIN_LIGHT = !dreamSkins ? '' : /* wgsl */ `
+export const DREAM_SKIN_LIGHT = !dreamSkins || grinSkin ? '' : /* wgsl */ `
   if (bakedSkin.a > 0.0) {
     let keyPower = dot(amb + flashDirect + listDiff + lvl * keyI * keyC, vec3f(0.2126, 0.7152, 0.0722));
-    let response = 0.19 + 0.81 * smoothstep(0.0, 0.68, keyPower);
-    let preserve = bakedSkin.a * 0.90 * (1.0 - clamp(gore + gInstMelt.x, 0.0, 1.0));
+    let response = ${teethSkin ? '0.42 + 0.58 * smoothstep(0.0, 0.25, keyPower)' : '0.19 + 0.81 * smoothstep(0.0, 0.68, keyPower)'};
+    let preserve = bakedSkin.a * ${teethSkin ? '0.98' : '0.90'} * (1.0 - clamp(gore + gInstMelt.x, 0.0, 1.0));
     fleshLit = mix(fleshLit, bakedSkin.rgb * response, preserve);
   }`;

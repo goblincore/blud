@@ -4,7 +4,7 @@ Design a zombie under the game's lights, hold a generated look on the moving cha
 
 ## Review without a model
 
-Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The three archived looks and the Studio atlas live in `public/assets/character-skin-lab/`, outside the production asset list.
+Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The five archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
 ## Generate on Apple Silicon
 
@@ -35,11 +35,38 @@ Run `bash "scripts/character-skin-lab/Start Lab.command"` from the repository ro
 
 ## Capture and refine
 
-1. Select **Solo studio** for one frozen zombie. Move the camera to frame the surfaces you want to keep.
-2. Press **I** once and wait for the numbered result. Press **M** to animate or freeze the subject. Backslash compares with the base skin.
+1. Select **Solo studio** for one frozen zombie. Walk closer or back away to frame the shot. The game renders at 640 × 480 and sends the current view and depth to the original 448 × 336 generation pass.
+2. Press **I** to roll once and hold the result. The room, lighting and visible part of the zombie are painted together. Move around to inspect it. Press **M** to animate or freeze the subject. Backslash compares with the base skin. Press the **backtick** key (below Esc on a US keyboard) to replace a moving or dead zombie with a fresh frozen one. Your camera and current roll stay in place. The preview is still temporary until you save it.
 3. Press **O** to save the visible generation. Look for the green confirmation. Pressing **I** again replaces the preview. Unsaved takes disappear on reload.
 4. Open [Kept](http://127.0.0.1:5581/dream-looks.html#kept) in the same browser profile. **Export** downloads a JSON file with the visible samples, depth, camera and pose. Playback uses the browser collection or the bundled archive. **+ Room** adds live background diffusion.
 
+Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. At the default settings both curves use the same room light with the flashlight off. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
+
+### Tune Lit on one roll
+
+Press **Option+L** (Alt+L) to switch to Lit Contrast and free the cursor. Adjust the sliders while the zombie moves or hold it still with **M**. Click back into the game to aim again. Use **Shift+L** for the fixed Soft comparison. Moving a slider returns to Contrast.
+
+| Control | What to look for |
+| --- | --- |
+| Beam EV | Raise or lower direct light by stops. Start here if the whole chest blows out. |
+| Shadows and Highlights | Set separate gains for dark creases and pale flesh within the beam. |
+| Midpoint | Move the transition between those gains. Higher values keep more skin in shadow. |
+| Beam edge | Set how strongly pale features stand out as the light passes across one shoulder. |
+| Wet shine | Set the strength of the small highlights on surfaces facing the light. |
+| Room fill | Press **F** to turn off the beam and set how much ambient light remains. |
+
+The browser remembers the curve for this site when local storage is available. **Reset contrast** restores the original settings. This preview leaves saved looks and exported pixels unchanged.
+
+### Capture and material comparisons
+
+**From view 640** opts into a 640 × 480 capture from the game camera. **Offscreen portrait** opts into a 448 × 640 body and a separate 320 × 320 face pass. In those two experiments **Shift+I** repaints the face and **Shift+M** swaps it with the first face. Save a favorite before iterating.
+
+**Hollow comparison** stages the archived Hollow · teeth projection on the left and its cleaned skin on the right. Press M to move or freeze them. Backslash toggles the projection on the left. The cleaned material works independently with `?dreamSkins=teeth`. Its atlas packs four 627 px ImageGen tiles (scalp, limbs, chest, back) beside the original 2× cropped capture. The original pixels cover the front in the resting pose and move with the character. The cheek highlight wraps partway toward the temples and the chest tile blends across the collarbones. The lab skips the buried skull mesh while the zombie is intact to keep bone from showing through the temples. Eyes still draw separately. A depth check rejects hidden surfaces and an angle check fades steep sides into the fill materials. The lower right strip under the capture stores depth and angle data.
+
+To rebuild the atlas from the existing fill tiles and the archived JSON, run `node scripts/character-skin-lab/pack-hollow.mjs > /tmp/hollow-teeth.png` with FFmpeg installed. The crop and projection are specific to this take.
+
+**Pale comparison** opens the original projection over a new material based on Pale. Press backslash for the material alone. **Hollow** and **Hollow · teeth** preserve both stages of one in-game generation.
+
 **Play & capture** enables the separate automatic collection mode. Recent and Kept share a 24 MiB sample budget. At most 48 unstarred looks survive. Starred looks survive automatic pruning. Export favorites before clearing site data.
 
-Each take is a single-view projection with baked lighting. Unseen areas fall back to the base material. Fast limb motion and changes of angle can expose seams. The fixed-seed worker uses nine input offsets for manual iteration. Change the pose or the camera for more variation. See the [rendering notes](../../docs/dev-notes/2026-12-21-dream-live/README.md) for technical details and additional experiments.
+Each take is a single-view projection with baked lighting. Unseen areas fall back to the base material. Fast limb motion and changes of angle can expose seams. Body generation keeps seed 37 and cycles through nine input offsets. The prompted close-up uses a fresh seed. Change the pose or the camera for more variation. See the [rendering notes](../../docs/dev-notes/2026-12-21-dream-live/README.md) for technical details and additional experiments.

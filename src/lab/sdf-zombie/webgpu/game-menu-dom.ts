@@ -26,6 +26,17 @@ const CSS = `
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
 `;
 
+// A tuning shortcut can free the cursor for a single interaction. The next
+// ordinary Escape after clicking back into the canvas still opens the menu.
+let tuningCanvas: HTMLElement | undefined;
+export function releasePointerForTuning(canvas: HTMLElement) {
+  document.getElementById('menu')?.classList.remove('menu-open');
+  if (document.pointerLockElement === canvas) {
+    tuningCanvas = canvas;
+    document.exitPointerLock();
+  }
+}
+
 /** Mounts the menu; `currentLevel` is `ctx.world.level.id` ('ring' for the testbed). */
 export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls): void {
   const style = document.createElement('style');
@@ -156,7 +167,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     everLocked ||= locked;
-    const open = shouldShowMenu({ locked, everLocked });
+    const open = tuningCanvas !== canvas && shouldShowMenu({ locked, everLocked });
+    if (tuningCanvas === canvas) tuningCanvas = undefined;
     if (open && !root.classList.contains('menu-open')) showMain();
     root.classList.toggle('menu-open', open);
   });
