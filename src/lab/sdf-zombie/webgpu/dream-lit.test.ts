@@ -11,7 +11,16 @@ it('reproduces the original Contrast grade without touching the flashlight unifo
   packLitCurve(frame, CURVE_DATA, litCurve({ blood: 0 }));
   expect(frame.slice(LIGHT_DATA, CURVE_DATA)).toEqual(new Float32Array(16).fill(-1));
   expect(frame.slice(SOURCE_EYE)).toEqual(new Float32Array(4).fill(-1));
-  expect(frame.slice(CURVE_DATA, SOURCE_EYE)).toEqual(new Float32Array([.88, .545, 1.33, 1, 1, 1, 1, 0, 1, -1, -1, -1]));
+  expect(frame.slice(CURVE_DATA, SOURCE_EYE)).toEqual(new Float32Array([.88, .545, 1.33, 1, 1, 1, 1, 0, 1, 0, -1, -1]));
+});
+
+it('switches hybrid off on the next upload without changing the grade', () => {
+  const frame = new Float32Array(FRAME_FLOATS);
+  const curve = litCurve({ redEV: 1 });
+  packLitCurve(frame, CURVE_DATA, curve, true);
+  expect([...frame.slice(CURVE_DATA + 8, CURVE_DATA + 10)]).toEqual([2, 1]);
+  packLitCurve(frame, CURVE_DATA, curve);
+  expect([...frame.slice(CURVE_DATA + 8, CURVE_DATA + 10)]).toEqual([2, 0]);
 });
 
 it('migrates the previous single strength without losing zero or overriding a split setting', () => {
@@ -47,9 +56,9 @@ it('bounds stored settings, replaces malformed values and ignores unrelated keys
 
 it('round trips a custom curve and converts stops to direct light only', () => {
   const tuned = litCurve({ exposure: -2, ambient: .4, gloss: 1.5, blood: 1.25 });
-  const frame = new Float32Array(9);
+  const frame = new Float32Array(10);
   packLitCurve(frame, 0, litCurve(JSON.parse(JSON.stringify(tuned))));
-  expect(frame.slice(4)).toEqual(new Float32Array([.25, .4, 1.5, 1.25, 1]));
+  expect(frame.slice(4)).toEqual(new Float32Array([.25, .4, 1.5, 1.25, 1, 0]));
   expect(litCurve().exposure).toBe(0);
   expect(litCurve({ exposure: 0 }).blood).toBe(.85);
   expect(litCurve({ blood: -1 }).blood).toBe(0);

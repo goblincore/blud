@@ -44,13 +44,19 @@ Press **L** in Solo studio to cycle through three previews of the same roll. **S
 
 ### Compare live resolutions
 
-| Regular Solo key | Model input and output | Saved projection |
+| Regular Solo key | Model input and output | Default projection |
 | --- | --- | --- |
 | I | 640 × 480 | 448 × 336 |
 | Option+I (Alt+I) | 896 × 672 | 448 × 336 |
 | Shift+I | 1024 × 768 | 448 × 336 |
 
-Each key generates a fresh roll. Save first with **O**. For all three sizes a second GPU dispatch reads the same game frame with the same camera. Each higher resolution samples the 640 × 480 scene more densely for diffusion. The game itself still renders at its normal resolution. The lab undoes the variation offset and downsamples only the painted color. Surface IDs, depth and pose stay at the original resolution. Expect different designs across resolutions, even from one camera position.
+Each key generates a fresh roll. Save first with **O**. For all three sizes a second GPU dispatch reads the same game frame with the same camera. Each higher resolution samples the 640 × 480 scene more densely for diffusion. The game itself still renders at its normal resolution. By default the lab undoes the variation offset and downsamples the painted color to 448 × 336 for the established sharpened preview. Expect different designs across resolutions, even from one camera position.
+
+Press **V** to switch between the original model output and the 448 × 336 preview. Move closer to inspect the face. Both views use the same pose and depth checks. **O** saves the selected resolution with matching surface IDs and depth. You can save both versions of one roll. Native saves use more of the 24 MiB library. **Shift+Y** exports the selected input and painting.
+
+### Compare baked and live lighting
+
+[Start with native texture and Hybrid](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamNative=1&dreamHybrid=1). Roll under the flashlight, then sweep it across the face. Press **B** to toggle Hybrid in Lit or Neural. The strong part of the beam preserves the baked image and adds moving reflections on saturated red pigment. The beam edge fades into live shading. **F** turns off the flashlight for a darkness check. **N** changes the underlying shading. **Option+L** opens Wet blood and Blood EV in Contrast. Only paint is saved, so changing the light never burns extra reflections into a look.
 
 All three December 4 reference screenshots match 640 × 480 originals in the local dream archive. The first is `20-zombie-wounded-2-flesh`. The close face and standing zombie are `00-train-room1-0-eyes` and `02-train-room2-0-eyes`. The [earlier study](../../docs/dev-notes/2026-11-30-dream-look-test/look_tables.py) used different prompts, denoising strengths and depth conditioning. Matching the frame size alone will not reproduce those designs.
 

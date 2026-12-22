@@ -85,3 +85,25 @@ it('restores unversioned browser looks at the original resolution', () => {
   const legacy = { id: 'old', kept: 0, time: 0, bytes: 0, samples: new Uint32Array(), vp: [], actor: { id: 2, regions: [] } };
   expect(restoreLook(legacy).rgba.length).toBe(448*336);
 });
+
+it.each([640, 896, 1024])('keeps far-edge samples at native width %i with their own depth', width => {
+  const height = width * 3 / 4;
+  const count = width * height;
+  const input = new Uint32Array(count * 2);
+  const result = new Uint32Array(count);
+  for (let i = count - 1024; i < count; i++) {
+    input[2*i] = 0x21000000;
+    input[2*i + 1] = 0x3f000000;
+    result[i] = 0xff000000 | i;
+  }
+  const [saved] = extractLooks({
+    width, height, input: input.buffer, result: result.buffer,
+    actors: [{ id: 0, zombie: true, regions: [] }], roomOnly: false, vp: [], pose: '',
+  });
+  expect(saved!.bytes).toBe(1024 * 12);
+  const restored = restoreLook(saved!);
+  expect([restored.width, restored.height]).toEqual([width, height]);
+  expect(restored.rgba.at(-1)).toBe(result.at(-1));
+  expect(restored.depth.at(-2)).toBe(0x21000000);
+  expect(restored.depth.at(-1)).toBe(0x3f000000);
+});

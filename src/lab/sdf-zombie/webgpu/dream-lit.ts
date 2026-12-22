@@ -38,7 +38,7 @@ export function packNeuralStrengths(out: Float32Array, offset: number, curve: Li
 }
 
 // Matches Frame.curve, trim and bloodGain. Both EV controls affect direct light.
-export function packLitCurve(out: Float32Array, offset: number, curve: LitCurve) {
+export function packLitCurve(out: Float32Array, offset: number, curve: LitCurve, hybrid = false) {
   out[offset] = curve.shadows;
   out[offset + 1] = curve.pivot;
   out[offset + 2] = curve.highlights;
@@ -48,4 +48,5 @@ export function packLitCurve(out: Float32Array, offset: number, curve: LitCurve)
   out[offset + 6] = curve.gloss;
   out[offset + 7] = curve.blood;
   out[offset + 8] = 2 ** curve.redEV;
+  out[offset + 9] = Number(hybrid);
 }

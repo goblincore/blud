@@ -64,6 +64,7 @@ struct Frame {
   curve: vec4f, // shadow gain, midpoint, highlight gain, edge contrast
   trim: vec4f,  // direct multiplier, room fill, wet shine, blood
   bloodGain: f32, // red response, independent of wet highlights
+  hybrid: f32, // preserve the capture in the bright part of the live beam
   sourceEye: vec4f // camera at generation, neural enabled
 }
 const size = vec2u(${width}, ${height});
@@ -335,16 +336,20 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     let response = mix(paint.rgb * gain, adapted, min(strength, 1.0));
     base = mix(base, response, latest.amount);
   }
+  var baked = paint.rgb;
   if (frame.contrast > 0.5 && frame.bloodGain != 1.0) {
     // Select pigment before relighting. Use a lower floor than the bump mask
     // so dark dried blood responds too. Roll off smoothly toward peak red.
     let saturation = (paint.r - max(paint.g, paint.b)) / max(paint.r, 0.001);
     let red = smoothstep(0.46, 0.84, saturation) * smoothstep(0.004, 0.05, paint.r);
-    let r = saturate(base.r);
+    let r = saturate(vec2f(base.r, baked.r));
     let lifted = r * frame.bloodGain / (1.0 + r * (frame.bloodGain - 1.0));
-    base.r += (lifted - r) * red * latest.amount;
+    let adjustment = (lifted - r) * red * latest.amount;
+    base.r += adjustment.x;
+    baked.r += adjustment.y;
   }
   var material = base + 0.075*wet;
+  var reflection = vec3f(0);
   let blood = frame.trim.w * bloodMask(paint.rgb) * latest.amount;
   if (frame.contrast > 0.5 && beam > 0.0 && blood > 0.001 && dot(n,n) > 1e-18) {
     // Derive a shallow bump in the posed tangent plane from the baked red
@@ -366,10 +371,18 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     let glint = 0.075*pow(nh, 16.0) + 0.45*pow(nh, 76.0);
     let film = min(blood, 1.0);
     material *= 1.0 + film*(0.52*(facingWet-facing) - 0.10);
-    material += vec3f(1.0,0.88,0.83) * (blood * glint * facingWet);
+    reflection = vec3f(1.0,0.88,0.83) * (blood * glint * facingWet);
+    material += reflection;
   }
-  let direct = exposure * frame.spotColor * min(beam, 1.6) * material;
-  let relit = paint.rgb * fill + direct;
+  let light = exposure * frame.spotColor * min(beam, 1.6);
+  var relit = paint.rgb * fill + light * material;
+  if (frame.hybrid > 0.5) {
+    // A front-lit roll already contains diffuse light. Keep that photograph
+    // in the beam core and add only the moving reflection on wet pigment.
+    // Screen the glint into available headroom to preserve bright detail.
+    let highlight = saturate(light * reflection) * (1.0 - baked);
+    relit = mix(relit, baked + highlight, smoothstep(0.12, 0.64, beam));
+  }
   return vec4f(mix(fallback, relit, paint.a), frame.amount);
 }
 

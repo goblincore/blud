@@ -45,7 +45,7 @@ function reducePainting(pixels: ArrayBuffer, hiWidth: number, hiHeight: number, 
   return output.getImageData(0, 0, width, height).data.buffer;
 }
 
-export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly = false, ready?: (ref: DreamReference) => void, look?: DreamLook, size?: { width: number; height: number }) {
+export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly = false, ready?: (ref: DreamReference, native?: DreamReference) => void, look?: DreamLook, size?: { width: number; height: number }) {
   const width = look?.width ?? size?.width ?? DREAM_W;
   const height = look?.height ?? size?.height ?? DREAM_H;
   const bytes = width * height * 8;
@@ -112,6 +112,9 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   }
   const pending = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const read = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  // Manual Solo cuts directly between rolls. Keep only its latest native color.
+  // Both previews sample normalized UVs against identical live visibility data.
+  let nativePaint: GPUTexture | undefined;
   let hiPending: GPUBuffer | undefined, hiRead: GPUBuffer | undefined;
   const uniform = () => device.createBuffer({ size: FRAME_FLOATS * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.UNIFORM });
   const frame = uniform(), latestFrame = uniform();
@@ -126,11 +129,11 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   }
 
   function bind(pipeline: GPUComputePipeline | GPURenderPipeline, depth: GPUTexture, image: GPUTexture,
-                pixels: GPUBuffer, flesh: GPUTexture, extra: GPUTextureView[] = []) {
+                pixels: GPUBuffer, flesh: GPUTexture, extra: GPUTextureView[] = [], paint = latest.painted) {
     return device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
       entries: [depth.createView(), pipeline === capture ? image.createView() : sampleView(image), { buffer: pixels }, { buffer: frame }, sampler,
-        flesh.createView(), sampleView(latest.painted), { buffer: latest.saved }, { buffer: latestFrame }, ...extra]
+        flesh.createView(), sampleView(paint), { buffer: latest.saved }, { buffer: latestFrame }, ...extra]
         .map((resource, binding) => ({ resource, binding })),
     });
   }
@@ -170,6 +173,17 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     const input = hiWidth ? await readFrame(hiRead!, hiWidth * hiHeight * 8) : body;
     const result = await requestPainting(input, hiWidth || width, variation);
     const pixels = hiWidth ? reducePainting(result.pixels, hiWidth, hiHeight, width, height) : result.pixels;
+    if (nativePaint && nativePaint.width !== hiWidth) {
+      nativePaint.destroy();
+      nativePaint = undefined;
+    }
+    if (hiWidth) {
+      nativePaint ??= device.createTexture({
+        size: [hiWidth, hiHeight], format: 'rgba8unorm', viewFormats: ['rgba8unorm-srgb'],
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      device.queue.writeTexture({ texture: nativePaint }, result.pixels, { bytesPerRow: hiWidth * 4 }, [hiWidth, hiHeight]);
+    }
     // Publish color, matching reference depth and the original pose in one JS turn.
     [latest, older] = [older, latest];
     const copy = device.createCommandEncoder();
@@ -191,13 +205,15 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     // Hit masks belong to the live draw only, never to a kept skin.
     actors = actors.map(({ wounds, ...pose }) => pose);
     latest.actors = actors;
-    ready?.({ width, height, roomOnly, actors, vp: cameraAtCapture.toArray(), input: body, result: pixels, pose });
+    const ref = { width, height, roomOnly, actors, vp: cameraAtCapture.toArray(), input: body, result: pixels, pose };
+    // Saved native looks need their own matching depth and region samples for playback.
+    ready?.(ref, hiWidth ? { ...ref, width: hiWidth, height: hiHeight, input, result: result.pixels } : undefined);
   }
 
   let snapshot: GPUTexture | undefined;
   function draw(target: RenderTarget, camera: PerspectiveCamera, amount: number, send: boolean,
                        march: Texture, actors: DreamActor[], transition = 1, feedback = 0, room?: RenderTarget, variation = 0,
-                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; curve: LitCurve }, rollWidth = 0) {
+                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; hybrid: boolean; curve: LitCurve }, rollWidth = 0, native = false) {
     const color = backend.get(target.texture).texture;
     if (roomOnly !== !!room) return;
     const source = room ?? target;
@@ -219,7 +235,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
         light.spotColor.value.toArray(values, LIGHT_DATA + 8);
         values[LIGHT_DATA + 11] = lighting.contrast ? 1 : 0;
         light.spotCfg.value.toArray(values, LIGHT_DATA + 12);
-        packLitCurve(values, CURVE_DATA, lighting.curve);
+        packLitCurve(values, CURVE_DATA, lighting.curve, lighting.hybrid);
         latest.eye.toArray(values, SOURCE_EYE);
         packNeuralStrengths(values, LIGHT_DATA, lighting.curve);
         values[SOURCE_EYE + 3] = lighting.neural ? 1 : 0;
@@ -257,7 +273,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
         colorAttachments: [{ view: color.createView(), loadOp: 'load', storeOp: 'store' }],
       });
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bind(pipeline, depth, older.painted, older.saved, flesh, extra));
+      pass.setBindGroup(0, bind(pipeline, depth, older.painted, older.saved, flesh, extra, native ? nativePaint : undefined));
       pass.draw(3);
       pass.end();
       device.queue.submit([encoder.finish()]);

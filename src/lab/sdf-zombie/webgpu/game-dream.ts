@@ -37,19 +37,21 @@ export function createDreamDraw(ctx: GameContext) {
     && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
   const canSupersample = solo && params.get('dreamRes') !== '640' && params.get('dreamStudio') !== 'portrait';
   let rollWidth = 0, heldWidth = 0;
+  let native = canSupersample && params.get('dreamNative') === '1';
+  let hybrid = solo && trackActors && params.get('dreamHybrid') === '1';
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
   let neural = solo && trackActors && params.get('dreamNeural') === '1';
-  let preview = neural ? previews.indexOf('lit') : 0;
+  let preview = neural || hybrid ? previews.indexOf('lit') : 0;
   let contrast = true;
   const litPanel = solo && trackActors ? createLitPanel(() => {
     contrast = true;
     stats.enabled = true;
     notice.hidden = true;
   }, toggleNeural) : undefined;
-  const litLabel = () => (neural ? 'Neural' : 'Lit') + (contrast ? ' · Contrast' : ' · Soft');
+  const litLabel = () => (hybrid ? 'Hybrid · ' : '') + (neural ? 'Neural' : 'Lit') + (contrast ? ' · Contrast' : ' · Soft');
   litPanel?.sync(contrast, neural);
-  litPanel?.shell.setVisible(neural);
+  litPanel?.shell.setVisible(neural || hybrid);
 
   function toggleNeural(): void {
     if (!litPanel) return;
@@ -84,7 +86,8 @@ export function createDreamDraw(ctx: GameContext) {
   let fullGpu: ReturnType<typeof createDreamGpu> | undefined;
   let roomGpu: ReturnType<typeof createDreamGpu> | undefined;
   let drawRoom: ReturnType<typeof createDreamRoom> | undefined;
-  let reference: DreamReference | undefined;
+  let reference: DreamReference | undefined, nativeRef: DreamReference | undefined;
+  const selectedReference = () => native && nativeRef ? nativeRef : reference;
   let overlay: ReturnType<typeof createDreamGpu> | undefined;
   let library = replay ? 'loading look' : '';
   const collecting = !manual && !replay && !stats.room && trackActors && params.get('dreamCollect') === '1';
@@ -115,14 +118,15 @@ export function createDreamDraw(ctx: GameContext) {
     notice.hidden = false;
     hideNotice = window.setTimeout(() => { notice.hidden = true; }, 3200);
   }
-  let kept = false, originalKept = false, portraitKept = false;
-  const completed = (ref: DreamReference) => {
+  let kept = false, originalKept = false, nativeKept = false, portraitKept = false;
+  const completed = (ref: DreamReference, full?: DreamReference) => {
+    nativeRef = full;
     reference = ref;
     heldWidth = rollWidth;
     if (manual) {
       pass = 0;
       face = undefined;
-      originalKept = portraitKept = false;
+      originalKept = portraitKept = nativeKept = false;
       kept = false;
       library = 'Unsaved';
       notice.hidden = true;
@@ -167,11 +171,11 @@ export function createDreamDraw(ctx: GameContext) {
     if (refining) return notify('Refining face…');
     if (saving) return notify('Saving…');
     if (stats.busy || stats.canSend(performance.now())) return notify('Generating… Press O when the look appears.');
-    if (!reference) return notify('Press I to generate a look first.');
+    const source = selectedReference();
+    if (!source) return notify('Press I to generate a look first.');
     if (!stats.enabled) return notify('Press \\ to show the generated look before saving.');
     const label = 'Look #' + stats.received;
     if (kept) return notify('★ Already saved to Kept · ' + label, true);
-    const source = reference;
     const looks = extractLooks(source);
     if (!looks.length) return notify('No zombie in view. Move closer and press I again.');
     for (const look of looks) look.kept = 1;
@@ -180,15 +184,16 @@ export function createDreamDraw(ctx: GameContext) {
     notify(library);
     try {
       const saved = await saveLooks(looks);
-      if (reference !== source) return;
+      if (selectedReference() !== source) return;
       kept = saved > 0;
-      if (source.portrait) portraitKept = kept;
+      if (source === nativeRef) nativeKept = kept;
+      else if (source.portrait) portraitKept = kept;
       else originalKept = kept;
       library = kept ? '★ Saved to Kept' : 'Library full';
       if (kept) notify('★ Saved to Kept · ' + label, true);
       else notify('Library full. Free space in Kept and press O again.');
     } catch {
-      if (reference === source) {
+      if (selectedReference() === source) {
         library = 'Save failed';
         notify('Save failed. Check browser storage and press O again.');
       }
@@ -242,6 +247,25 @@ export function createDreamDraw(ctx: GameContext) {
       return;
     }
     if (manual && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
+      if (canSupersample && !stats.room && e.code === 'KeyV' && !saving) {
+        native = !native;
+        if (nativeRef) {
+          kept = native ? nativeKept : originalKept;
+          library = kept ? '★ Saved to Kept' : 'Unsaved';
+          stats.enabled = true;
+        }
+        notice.hidden = true;
+        return;
+      }
+      if (litPanel && e.code === 'KeyB') {
+        hybrid = previews[preview] !== 'lit' || !hybrid;
+        preview = previews.indexOf('lit');
+        stats.enabled = true;
+        notice.hidden = true;
+        litPanel.sync(contrast, neural);
+        litPanel.shell.setVisible(true);
+        return;
+      }
       if (litPanel && e.code === 'KeyN' && !params.has('normal-playtest')) {
         toggleNeural();
         return;
@@ -255,7 +279,7 @@ export function createDreamDraw(ctx: GameContext) {
           preview = e.shiftKey ? previews.indexOf('lit') : (preview + 1) % previews.length;
           notify(['Painted scene', 'Baked skin · Live room', litLabel() + ' · Shift+L curve · Alt+L tune · F flashlight'][preview]!);
         }
-        if (previews[preview] !== 'lit') neural = false;
+        if (previews[preview] !== 'lit') neural = hybrid = false;
         litPanel.sync(contrast, neural);
         litPanel.shell.setVisible(previews[preview] === 'lit');
       }
@@ -268,7 +292,8 @@ export function createDreamDraw(ctx: GameContext) {
       if (e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
     }
     if (e.code === 'KeyY' && e.shiftKey) {
-      if (reference) saveReference(reference);
+      const source = selectedReference();
+      if (source) saveReference(source);
       return;
     }
     if (teethPair && e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
@@ -306,11 +331,13 @@ export function createDreamDraw(ctx: GameContext) {
         const current = refining ? 'Refining face…' : stats.busy ? (rollWidth ? 'Generating ' + rollWidth + '×' + rollWidth * 3 / 4 + '…' : 'Generating…') : stats.retry ? 'Failed · I retry' :
           !stats.enabled ? 'Base' : stats.received ? '#' + stats.received + (heldWidth ? ' (' + heldWidth + ')' : '') : 'Ready';
         hud.value = [current, stats.busy || refining || !stats.enabled ? '' : library, studio ? 'I body + face' : highRes ? 'I 640×480' : canSupersample && !stats.room ? 'I 640 · Alt+I 896 · ⇧I 1024' : 'I generate',
+          canSupersample && !stats.room ? (native ? 'V native' : 'V 448') : '',
           face && !refining && !stats.busy ? 'Shift+M swap' : '',
           portraitMode && reference && !refining && !stats.busy ? 'Shift+I face' : '',
           reference && stats.enabled && !stats.busy && !refining && !kept ? 'O save' : '', ctx.demo.wanderFrozen ? 'M move' : 'M freeze',
           solo ? '` respawn' : '', litPanel ? (previews[preview] === 'lit'
             ? (neural ? 'Neural ↓' + litPanel.curve.darkening.toFixed(1) + ' ↑' + litPanel.curve.brightening.toFixed(1) + ' · N Lit' : 'Lit · N Neural') : 'L ' + previews[preview] + ' · N Neural') : '',
+          litPanel ? (hybrid ? 'B Hybrid on' : 'B Hybrid') : '',
           solo && previews[preview] === 'lit' ? (contrast ? 'Contrast' : 'Soft') + ' ⇧L · Alt+L' : '',
           '\\ compare'].filter(Boolean).join('  ·  ');
       } else if (teethPair && !stats.room) {
@@ -374,7 +401,7 @@ export function createDreamDraw(ctx: GameContext) {
         }
         const job = gpu(target, camera, amount, send && !studio, flesh, stats.room ? [] : actors,
                         stats.transition(now), stats.feedback(now), room, manual ? stats.received : 0, previews[preview],
-                        litPanel && previews[preview] === 'lit' ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, neural, curve: litPanel.curve } : undefined, stats.room ? 0 : rollWidth);
+                        litPanel && previews[preview] === 'lit' ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, neural, hybrid, curve: litPanel.curve } : undefined, stats.room ? 0 : rollWidth, native);
         if (job) void stats.track(job, now, () => performance.now());
       }
       overlay?.(target, camera, 1, false, flesh, actors);
