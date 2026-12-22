@@ -15,7 +15,7 @@ from diffusers import AutoencoderTiny, ControlNetModel, StableDiffusionControlNe
 from diffusers.models.attention_processor import AttnProcessor2_0
 
 W, H = 448, 336
-SIZES = {str(w*h*8): (w,h) for w,h in [(W,H), (640,480), (448,640), (320,320)]}
+SIZES = {str(w*h*8): (w,h) for w,h in [(W,H), (640,480), (896,672), (1024,768), (448,640), (320,320)]}
 port = int(os.getenv('BLUD_SKIN_PORT', '5581'))
 PROMPT = ('close up of a mob of decaying zombies, rotting latex prosthetic makeup, torn skin, blood and sweat, '
           'dim underexposed 1990s horror film still, grain, dread, live action, practical special effects, '

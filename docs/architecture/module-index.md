@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 91 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 93 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1257,6 +1257,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/dream-motion.ts` — Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
 - `webgpu/dream-portrait.ts` — Repaint a single visible head from the last generation's color, depth and limb mask.
 - `webgpu/dream-reference.ts` — Save the matched diffusion input, generated painting and capture camera for level art.
+- `webgpu/dream-relight-capture.ts` — Capture a matched set of raw zombie renders under independent lamps in Solo Studio.
+- `webgpu/dream-relight.wgsl.ts` — Evaluate the trained 10 → 24 → 16 → 1 exposure network over visible painted skin.
 - `webgpu/dream-review.ts` — Review, pin, export and replay locally captured zombie projections.
 - `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
 - `webgpu/dream-skin.wgsl.ts` — Map studio and archived zombie skins onto posed skulls and rest-space bodies.

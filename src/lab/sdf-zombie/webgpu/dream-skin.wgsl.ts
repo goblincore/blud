@@ -201,7 +201,9 @@ export const DREAM_SKIN = !dreamSkins ? '' : grinSkin ? pale
   : 'var bakedSkin = vec4f(0.0);' + (pair || (teethSkin ? hollow : studio));
 
 // Limit double lighting while letting a baked highlight recede in darkness.
-export const DREAM_SKIN_LIGHT = !dreamSkins || grinSkin ? '' : /* wgsl */ `
+// For paired relighting targets keep the material but skip the final photo
+// overlay. Otherwise Hollow restores up to 98% of the front light in every view.
+export const DREAM_SKIN_LIGHT = !dreamSkins || grinSkin || query.get('dreamRelightData') === '1' ? '' : /* wgsl */ `
   if (bakedSkin.a > 0.0) {
     let keyPower = dot(amb + flashDirect + listDiff + lvl * keyI * keyC, vec3f(0.2126, 0.7152, 0.0722));
     let response = ${teethSkin ? '0.42 + 0.58 * smoothstep(0.0, 0.25, keyPower)' : '0.19 + 0.81 * smoothstep(0.0, 0.68, keyPower)'};

@@ -1,5 +1,15 @@
 import { expect, it, vi } from 'vitest';
-import { DreamState, shiftRows, variationOffset } from './dream-state';
+import { DreamState, liveRollWidth, shiftRows, variationOffset } from './dream-state';
+
+it('reserves larger live rolls for Solo and leaves portrait shortcuts alone', () => {
+  expect(liveRollWidth(false, false, false)).toBe(0);
+  expect(liveRollWidth(true, false, false)).toBe(640);
+  expect(liveRollWidth(true, true, false)).toBe(1024);
+  expect(liveRollWidth(true, false, true)).toBe(896);
+  expect(liveRollWidth(true, true, true)).toBeUndefined();
+  expect(liveRollWidth(false, true, false)).toBeUndefined();
+  expect(liveRollWidth(false, false, true)).toBeUndefined();
+});
 
 it('never queues a second request before the first is published', async () => {
   const state = new DreamState();

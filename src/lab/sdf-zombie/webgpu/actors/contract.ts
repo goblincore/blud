@@ -209,7 +209,8 @@ export interface ZombieActor {
   engagedForCrowd(): boolean;
   /** True while the ring may not revoke this body's token (mid-swing). */
   committed(): boolean;
-  step(dt: number): void;
+  /** Dev capture can settle the standing rig at spawn without walking forward. */
+  step(dt: number, pose?: 'settle'): void;
   /** UPDATE LOD (actor-lod.ts): true when nothing transient is under way — no damage pending or in the last
    *  2 s of its own sim time, no knock, not dying, doomed, burning, tearing, popping or collapsed — so a body
    *  out of sight may step less often. Optional: a fake without it is treated as restless (always stepped). */

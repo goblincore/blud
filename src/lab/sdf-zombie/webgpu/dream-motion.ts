@@ -19,7 +19,8 @@ export const WOUND_DATA = WOUND_RANGES + MAX_REGIONS * 4;
 export const MAX_DREAM_WOUNDS = MAX_ACTORS * MAX_WOUNDS;
 export const LIGHT_DATA = WOUND_DATA + MAX_DREAM_WOUNDS * 8;
 export const CURVE_DATA = LIGHT_DATA + 16; // spot position, axis, color, gate/cone/range
-export const FRAME_FLOATS = CURVE_DATA + 8;
+export const SOURCE_EYE = CURVE_DATA + 12; // curve, trim, blood gain + vec4 alignment
+export const FRAME_FLOATS = SOURCE_EYE + 4;
 
 interface DreamWound { center: Vec3; halfAxis?: Vec3; radius: number }
 

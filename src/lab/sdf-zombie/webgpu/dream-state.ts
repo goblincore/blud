@@ -2,6 +2,14 @@
 //
 // Select the latest usable dream image and limit the local worker to one request.
 
+// A zero override uses the current capture unchanged. Only regular Solo
+// offers larger live rolls. Portrait mode owns Shift+I for face refinement.
+export function liveRollWidth(canSupersample: boolean, shift: boolean, alt: boolean) {
+  if (!shift && !alt) return canSupersample ? 640 : 0;
+  if (!canSupersample || (shift && alt)) return undefined;
+  return shift ? 1024 : 896;
+}
+
 export class DreamState {
   enabled = true;
   frames = 0;

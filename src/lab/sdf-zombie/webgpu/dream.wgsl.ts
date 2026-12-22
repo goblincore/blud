@@ -2,6 +2,7 @@
 //
 // Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 
+import { RELIGHT_NETWORK } from './dream-relight.wgsl';
 import { MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
 export const DREAM_W = 448;
@@ -58,9 +59,12 @@ struct Frame {
   regions: array<Region, ${MAX_REGIONS}>,
   woundRanges: array<vec4f, ${MAX_REGIONS}>,
   wounds: array<DreamWound, ${MAX_DREAM_WOUNDS}>,
-  spotPos: vec4f, spotAxis: vec4f, spotColor: vec3f, contrast: f32, spotCfg: vec4f,
+  spotPos: vec3f, darkening: f32, spotAxis: vec3f, brightening: f32,
+  spotColor: vec3f, contrast: f32, spotCfg: vec4f,
   curve: vec4f, // shadow gain, midpoint, highlight gain, edge contrast
-  trim: vec4f   // direct multiplier, room fill, wet shine, unused
+  trim: vec4f,  // direct multiplier, room fill, wet shine, blood
+  bloodGain: f32, // red response, independent of wet highlights
+  sourceEye: vec4f // camera at generation, neural enabled
 }
 const size = vec2u(${width}, ${height});
 @group(0) @binding(0) var depth: texture_depth_2d;
@@ -111,9 +115,11 @@ export const dreamCapture = (w: number, h: number) => shared(w, h) + /* wgsl */ 
 @group(0) @binding(2) var<storage, read_write> pixels: array<Pixel>;
 
 @compute @workgroup_size(8,8)
-fn capture(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= size)) { return; }
-  let uv = (vec2f(id.xy) + 0.5) / vec2f(size);
+fn capture(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) groups: vec3u) {
+  // All live capture sizes are multiples of eight. An extra dispatch can
+  // sample more of this same frame without changing the history lookup.
+  let captureSize = groups.xy * 8u;
+  let uv = (vec2f(id.xy) + 0.5) / vec2f(captureSize);
   let at = vec2i(uv * vec2f(textureDimensions(world)));
   var c = clamp(textureLoad(world, at, 0).rgb, vec3f(0), vec3f(1));
   let z = textureLoad(depth, at, 0);
@@ -131,7 +137,7 @@ fn capture(@builtin(global_invocation_id) id: vec3u) {
   if (region >= 0) { slot = u32(frame.regions[region].saved.w); }
   // The worker consumes only RGB. Use the remaining byte for a capture-local actor ID.
   let tagged = pack4x8unorm(vec4f(srgb,0)) | (slot << 24u);
-  pixels[id.y * size.x + id.x] = Pixel(tagged, inverseDistance);
+  pixels[id.y * captureSize.x + id.x] = Pixel(tagged, inverseDistance);
 }`;
 
 export const dreamWarp = (w: number, h: number, subjectOnly: boolean) => shared(w, h) + /* wgsl */ `
@@ -214,6 +220,35 @@ fn tangentAt(at: vec2i, step: vec2i, point: vec3f) -> vec3f {
   return select(b, a, dot(a,a) < dot(b,b));
 }
 
+// Estimate blood from the captured pigment, before the beam or room tint.
+// Require both saturation and enough red signal to reject dark socket noise.
+fn bloodMask(rgb: vec3f) -> f32 {
+  let other = max(rgb.g, rgb.b);
+  return smoothstep(0.025, 0.125, rgb.r) * smoothstep(0.46, 0.84, (rgb.r-other)/max(rgb.r, 0.001));
+}
+
+fn bloodHeight(rgb: vec3f) -> f32 {
+  return bloodMask(rgb) * (0.42 + 0.58*sqrt(rgb.r));
+}
+
+fn nearbyHeight(point: vec3f, region: i32, center: f32) -> f32 {
+  // Reproject in the same body segment. Do not make a ridge where a
+  // neighboring sample belongs to another limb or is outside the take.
+  let tap = newest(point, region);
+  return mix(center, bloodHeight(tap.rgb), tap.a);
+}
+
+${RELIGHT_NETWORK}
+
+// Rotate the original camera back into the current pose with the inverse
+// of the paint lookup. Do this per limb so the source light travels with it.
+fn sourceRay(point: vec3f, region: i32) -> vec3f {
+  let part = latest.regions[region];
+  let d = frame.sourceEye.xyz - part.saved.xyz;
+  let q = vec4f(-part.rotation.xyz, part.rotation.w);
+  return part.current.xyz - point + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w*d);
+}
+
 @fragment fn litWarp(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let at = vec2i(p.xy);
   let uv = p.xy / vec2f(textureDimensions(depth));
@@ -271,7 +306,69 @@ fn tangentAt(at: vec2i, step: vec2i, point: vec3f) -> vec3f {
   }
   let wet = pow(facing, 18.0) * detail * gloss;
   let exposure = select(1.0, frame.trim.x, frame.contrast > 0.5);
-  let direct = exposure * frame.spotColor * min(beam, 1.6) * (paint.rgb * gain * diffuse + 0.075*wet);
+  var base = paint.rgb * gain * diffuse;
+  let neural = frame.sourceEye.w > 0.5;
+  let activeGain = max(frame.darkening, frame.brightening);
+  if (neural && activeGain == 0.0) {
+    // Neutral paint keeps the flashlight, grade and wet reflections.
+    base = mix(base, paint.rgb * gain, latest.amount);
+  }
+  if (neural && activeGain > 0.0 && beam > 0.001 && dot(n,n) > 1e-18 && latest.regions[region].saved.w > 0.0) {
+    let original = sourceRay(point, region);
+    let distance = max(length(original), 1e-4);
+    let view = positionAt(uv, 0.0) - point;
+    let outward = normalize(select(-n, n, dot(n, view) > 0.0));
+    let front = saturate(1.0 - distance / max(cfg.w, 1e-4));
+    let power = min(beam / max(front*front, 0.001), 1.5);
+    let predicted = relightGain(paint.rgb, outward, original/distance, -incoming, power);
+    // The prediction includes relative beam power. Exaggerate only its
+    // residual in stops, so the shared flashlight falloff is applied once.
+    let reference = max(power, 0.12);
+    // Split by direction of the learned change, independent of skin tone.
+    let strength = select(frame.darkening, frame.brightening, predicted >= reference);
+    var boosted = predicted;
+    if (strength > 1.0) {
+      let stops = log2(predicted / reference) * (strength - 1.0);
+      boosted *= exp2(clamp(stops, -3.0, 2.0));
+    }
+    let adapted = saturate(paint.rgb * boosted) * (gain / reference);
+    let response = mix(paint.rgb * gain, adapted, min(strength, 1.0));
+    base = mix(base, response, latest.amount);
+  }
+  if (frame.contrast > 0.5 && frame.bloodGain != 1.0) {
+    // Select pigment before relighting. Use a lower floor than the bump mask
+    // so dark dried blood responds too. Roll off smoothly toward peak red.
+    let saturation = (paint.r - max(paint.g, paint.b)) / max(paint.r, 0.001);
+    let red = smoothstep(0.46, 0.84, saturation) * smoothstep(0.004, 0.05, paint.r);
+    let r = saturate(base.r);
+    let lifted = r * frame.bloodGain / (1.0 + r * (frame.bloodGain - 1.0));
+    base.r += (lifted - r) * red * latest.amount;
+  }
+  var material = base + 0.075*wet;
+  let blood = frame.trim.w * bloodMask(paint.rgb) * latest.amount;
+  if (frame.contrast > 0.5 && beam > 0.0 && blood > 0.001 && dot(n,n) > 1e-18) {
+    // Derive a shallow bump in the posed tangent plane from the baked red
+    // pattern. Sample a fixed distance on the surface, independent of zoom.
+    let tx = normalize(dx);
+    let normal = normalize(n);
+    let ty = normalize(cross(tx, normal));
+    let center = bloodHeight(paint.rgb);
+    let stepX = tx * 0.008;
+    let stepY = ty * 0.008;
+    let dhx = nearbyHeight(point+stepX, region, center) - nearbyHeight(point-stepX, region, center);
+    let dhy = nearbyHeight(point+stepY, region, center) - nearbyHeight(point-stepY, region, center);
+    let view = normalize(positionAt(uv, 0.0) - point);
+    let outward = select(-normal, normal, dot(normal, view) > 0.0);
+    let bumped = normalize(outward - 0.38*(tx*dhx + ty*dhy));
+    let facingWet = saturate(dot(bumped, -incoming));
+    let halfDir = normalize(view - incoming);
+    let nh = saturate(dot(bumped, halfDir));
+    let glint = 0.075*pow(nh, 16.0) + 0.45*pow(nh, 76.0);
+    let film = min(blood, 1.0);
+    material *= 1.0 + film*(0.52*(facingWet-facing) - 0.10);
+    material += vec3f(1.0,0.88,0.83) * (blood * glint * facingWet);
+  }
+  let direct = exposure * frame.spotColor * min(beam, 1.6) * material;
   let relit = paint.rgb * fill + direct;
   return vec4f(mix(fallback, relit, paint.a), frame.amount);
 }

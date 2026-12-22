@@ -259,7 +259,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
 
   /** UPDATE LOD: the damage revision step() last saw, and its own sim seconds since it changed. */
   let lodRevision = 0, sinceDamage = Infinity;
-  function step(dt: number) {
+  function step(dt: number, pose?: 'settle') {
+    const settle = import.meta.env.DEV && pose === 'settle';
     if (live.bakePaused) return;
     // A MELTING BODY KEEPS MOVING UNTIL ITS LEGS GO (owner, 2026-11-14: melting while the animation plays out,
     // not a statue). It is doomed, so it keeps no agenda: it finishes the motion it was in and comes to a stand
@@ -286,9 +287,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     // pose without the attack, and the photographed frame would not show it.)
     const swingPin = forcedSwing;
     forcedSwing = null;
-    const pinRoot = stationaryCapture;
+    const pinRoot = stationaryCapture || settle;
     stationaryCapture = false;
-    if (pinRoot) wounds.clearPendingWounds();
+    if (pinRoot && !settle) wounds.clearPendingWounds();
     const steps = corpse.subSteps(dt, !!live.lastFrame?.collapsed);
     for (const sdt of steps) {
       if (live.lastFrame?.collapsed) corpse.rememberPose(live.bound);
@@ -411,10 +412,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       // LIFE-STATE PRIMS: the first collapsed sub-step swaps the body to its
       // dead look (the cultist's hood drops off his head; death-state.ts).
       death.step(f, sdt, burn.fell);
-      live.bound = rig.solve(live.bound, f, sdt, {
+      const rigStep = {
         state: live.state, damageRevision: live.damageRevision, propReleaseRequested: live.propReleaseRequested,
         softKilled: death.killed, slumping: death.slumping, blownAway: death.blownAway, blownT: death.blownT,
-      });
+      };
+      // At frozen spawn give the arms time to reach their targets. Hold
+      // the same frame so the mind, gait and root only advance once.
+      const passes = settle ? 20 : 1;
+      for (let i = 0; i < passes; i++) live.bound = rig.solve(live.bound, f, sdt, rigStep);
       // A two-gun body (the tallow) tags each round with its muzzle; the left one is profile.spitL.
       const spit = think.fireSide === 'L' && opts.profile?.spitL ? opts.profile.spitL : opts.profile?.spit;
       const spitFrom = spit ? joints.index[spit.from] : undefined;

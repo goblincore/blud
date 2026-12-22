@@ -3,7 +3,7 @@
 // Keep capture and completed color/depth pairs separate while the local worker is drawing.
 
 import type {} from 'webgpu';
-import { Matrix4, type PerspectiveCamera, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { Matrix4, Vector3, type PerspectiveCamera, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
 import { dreamCapture, dreamWarp, DREAM_UPSCALE, DREAM_W, DREAM_H } from './dream.wgsl';
 
 import { portraitRows } from './dream-portrait';
@@ -11,8 +11,8 @@ import { shiftRows, variationOffset } from './dream-state';
 import { restoreLook, type DreamLook } from './dream-looks';
 import { referencePose, type DreamReference } from './dream-reference';
 import type { ZombieActor } from './game-actor';
-import { packLitCurve, type LitCurve } from './dream-lit';
-import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, packMotion, type DreamActor } from './dream-motion';
+import { packLitCurve, packNeuralStrengths, type LitCurve } from './dream-lit';
+import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion, type DreamActor } from './dream-motion';
 
 type DreamLight = Pick<ZombieActor['view']['uniforms'], 'spotPos' | 'spotAxis' | 'spotColor' | 'spotCfg'>;
 type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
@@ -28,6 +28,21 @@ export async function requestPainting(body: ArrayBuffer, width: number, variatio
   const result = await response.arrayBuffer();
   if (result.byteLength !== body.byteLength / 2) throw Error('Wrong SD frame size');
   return { pixels: shiftRows(result, width, 1, -offset), cue: response.headers.get('X-Face-Cue') };
+}
+
+const hiBytes = 1024 * 768 * 8; // Reuse the largest staging buffers across Solo sizes.
+
+// Resample only the finished opaque painting, after undoing the variation
+// offset. Never filter region IDs or depth across the silhouette.
+function reducePainting(pixels: ArrayBuffer, hiWidth: number, hiHeight: number, width: number, height: number) {
+  const source = new OffscreenCanvas(hiWidth, hiHeight);
+  const target = new OffscreenCanvas(width, height);
+  const input = source.getContext('2d')!;
+  const output = target.getContext('2d', { willReadFrequently: true })!;
+  input.putImageData(new ImageData(new Uint8ClampedArray(pixels), hiWidth, hiHeight), 0, 0);
+  output.imageSmoothingQuality = 'high';
+  output.drawImage(source, 0, 0, width, height);
+  return output.getImageData(0, 0, width, height).data.buffer;
 }
 
 export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly = false, ready?: (ref: DreamReference) => void, look?: DreamLook, size?: { width: number; height: number }) {
@@ -68,7 +83,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | (upscale ? GPUTextureUsage.STORAGE_BINDING : 0),
     }),
     saved: device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
-    vp: new Matrix4(),
+    vp: new Matrix4(), eye: new Vector3(),
     actors: [] as DreamActor[],
   });
   const sampleView = (image: GPUTexture) => image.createView({
@@ -97,6 +112,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   }
   const pending = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const read = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let hiPending: GPUBuffer | undefined, hiRead: GPUBuffer | undefined;
   const uniform = () => device.createBuffer({ size: FRAME_FLOATS * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.UNIFORM });
   const frame = uniform(), latestFrame = uniform();
   const values = new Float32Array(FRAME_FLOATS);
@@ -119,24 +135,41 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     });
   }
 
-  async function request(color: GPUTexture, depth: GPUTexture, flesh: GPUTexture, current: Matrix4, actors: DreamActor[], feedback: number, camera: PerspectiveCamera, variation: number) {
+  async function request(color: GPUTexture, depth: GPUTexture, flesh: GPUTexture, current: Matrix4, actors: DreamActor[], feedback: number, camera: PerspectiveCamera, variation: number, hiWidth: number) {
+    const hiHeight = hiWidth * 3 / 4;
     const pose = ready ? referencePose(camera) : "";
     const cameraAtCapture = current.clone();
+    const eyeAtCapture = new Vector3().setFromMatrixPosition(camera.matrixWorld);
     upload(latestFrame, actors, latest, feedback);
     packMotion(values, actors, actors, true);
     device.queue.writeBuffer(frame, 0, values);
     const encoder = device.createCommandEncoder();
-    const pass = encoder.beginComputePass();
-    pass.setPipeline(capture);
-    pass.setBindGroup(0, bind(capture, depth, color, pending, flesh));
-    pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
-    pass.end();
-    encoder.copyBufferToBuffer(pending, 0, read, 0, bytes);
+    // Both passes use the same color, depth, camera and actor pose, even
+    // if the player moves as soon as the request starts.
+    function captureFrame(w: number, h: number, pixels: GPUBuffer, staging: GPUBuffer) {
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(capture);
+      pass.setBindGroup(0, bind(capture, depth, color, pixels, flesh));
+      pass.dispatchWorkgroups(w / 8, h / 8);
+      pass.end();
+      encoder.copyBufferToBuffer(pixels, 0, staging, 0, w * h * 8);
+    }
+    captureFrame(width, height, pending, read);
+    if (hiWidth) {
+      hiPending ??= device.createBuffer({ size: hiBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      hiRead ??= device.createBuffer({ size: hiBytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      captureFrame(hiWidth, hiHeight, hiPending, hiRead);
+    }
     device.queue.submit([encoder.finish()]);
-    await read.mapAsync(GPUMapMode.READ);
-    const body = read.getMappedRange().slice(0);
-    read.unmap();
-    const { pixels } = await requestPainting(body, width, variation);
+    async function readFrame(staging: GPUBuffer, length: number) {
+      await staging.mapAsync(GPUMapMode.READ);
+      try { return staging.getMappedRange(0, length).slice(0); }
+      finally { staging.unmap(); }
+    }
+    const body = await readFrame(read, bytes);
+    const input = hiWidth ? await readFrame(hiRead!, hiWidth * hiHeight * 8) : body;
+    const result = await requestPainting(input, hiWidth || width, variation);
+    const pixels = hiWidth ? reducePainting(result.pixels, hiWidth, hiHeight, width, height) : result.pixels;
     // Publish color, matching reference depth and the original pose in one JS turn.
     [latest, older] = [older, latest];
     const copy = device.createCommandEncoder();
@@ -154,6 +187,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     }
     device.queue.submit([copy.finish()]);
     latest.vp.copy(cameraAtCapture);
+    latest.eye.copy(eyeAtCapture);
     // Hit masks belong to the live draw only, never to a kept skin.
     actors = actors.map(({ wounds, ...pose }) => pose);
     latest.actors = actors;
@@ -163,7 +197,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   let snapshot: GPUTexture | undefined;
   function draw(target: RenderTarget, camera: PerspectiveCamera, amount: number, send: boolean,
                        march: Texture, actors: DreamActor[], transition = 1, feedback = 0, room?: RenderTarget, variation = 0,
-                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: { uniforms: DreamLight | undefined; contrast: boolean; curve: LitCurve }) {
+                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; curve: LitCurve }, rollWidth = 0) {
     const color = backend.get(target.texture).texture;
     if (roomOnly !== !!room) return;
     const source = room ?? target;
@@ -186,10 +220,13 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
         values[LIGHT_DATA + 11] = lighting.contrast ? 1 : 0;
         light.spotCfg.value.toArray(values, LIGHT_DATA + 12);
         packLitCurve(values, CURVE_DATA, lighting.curve);
+        latest.eye.toArray(values, SOURCE_EYE);
+        packNeuralStrengths(values, LIGHT_DATA, lighting.curve);
+        values[SOURCE_EYE + 3] = lighting.neural ? 1 : 0;
       } else values.fill(0, LIGHT_DATA);
     }
     // Always capture before painting. Only the explicit echo mode mixes in history.
-    const job = send && !look ? request(input, depth, flesh, vp, actors, feedback, camera, variation) : undefined;
+    const job = send && !look ? request(input, depth, flesh, vp, actors, feedback, camera, variation, rollWidth) : undefined;
     if (look) {
       // Keep non-zombie regions in the proximity test so they reject the paint.
       actors = actors.map(a => ({ ...a, id: a.zombie ? look.actor.id : -1 }));

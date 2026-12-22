@@ -35,27 +35,50 @@ Run `bash "scripts/character-skin-lab/Start Lab.command"` from the repository ro
 
 ## Capture and refine
 
-1. Select **Solo studio** for one frozen zombie. Walk closer or back away to frame the shot. The game renders at 640 × 480 and sends the current view and depth to the original 448 × 336 generation pass.
+1. Select **Solo studio** for one frozen zombie reaching forward. This pose helps the collarbone texture stay connected when the arms move. Append `&dreamPose=rest` for the old arms-down comparison. Walk closer or back away to frame the shot. The game renders at 640 × 480. Each roll uses the current view and depth, including the room and flashlight.
 2. Press **I** to roll once and hold the result. The room, lighting and visible part of the zombie are painted together. Move around to inspect it. Press **M** to animate or freeze the subject. Backslash compares with the base skin. Press the **backtick** key (below Esc on a US keyboard) to replace a moving or dead zombie with a fresh frozen one. Your camera and current roll stay in place. The preview is still temporary until you save it.
 3. Press **O** to save the visible generation. Look for the green confirmation. Pressing **I** again replaces the preview. Unsaved takes disappear on reload.
 4. Open [Kept](http://127.0.0.1:5581/dream-looks.html#kept) in the same browser profile. **Export** downloads a JSON file with the visible samples, depth, camera and pose. Playback uses the browser collection or the bundled archive. **+ Room** adds live background diffusion.
 
 Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. At the default settings both curves use the same room light with the flashlight off. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
 
+### Compare live resolutions
+
+| Regular Solo key | Model input and output | Saved projection |
+| --- | --- | --- |
+| I | 640 × 480 | 448 × 336 |
+| Option+I (Alt+I) | 896 × 672 | 448 × 336 |
+| Shift+I | 1024 × 768 | 448 × 336 |
+
+Each key generates a fresh roll. Save first with **O**. For all three sizes a second GPU dispatch reads the same game frame with the same camera. Each higher resolution samples the 640 × 480 scene more densely for diffusion. The game itself still renders at its normal resolution. The lab undoes the variation offset and downsamples only the painted color. Surface IDs, depth and pose stay at the original resolution. Expect different designs across resolutions, even from one camera position.
+
+All three December 4 reference screenshots match 640 × 480 originals in the local dream archive. The first is `20-zombie-wounded-2-flesh`. The close face and standing zombie are `00-train-room1-0-eyes` and `02-train-room2-0-eyes`. The [earlier study](../../docs/dev-notes/2026-11-30-dream-look-test/look_tables.py) used different prompts, denoising strengths and depth conditioning. Matching the frame size alone will not reproduce those designs.
+
 ### Tune Lit on one roll
 
-Press **Option+L** (Alt+L) to switch to Lit Contrast and free the cursor. Adjust the sliders while the zombie moves or hold it still with **M**. Click back into the game to aim again. Use **Shift+L** for the fixed Soft comparison. Moving a slider returns to Contrast.
+Press **Option+L** (Alt+L) to switch to Lit Contrast and free the cursor. Adjust the sliders while the zombie moves or hold it still with **M**. Click back into the game to aim again. Use **Shift+L** for the fixed Soft comparison. Moving a grade slider returns to Contrast. Neural darkening and brightening work with either curve.
 
 | Control | What to look for |
 | --- | --- |
+| Darkening and Brightening | Independently adjust the two directions of the network’s correction. **Deep shadows** sets 3× darkening and 0.5× brightening. **Trained** restores both to 1×. Either slider selects Neural. Press N for Lit. |
 | Beam EV | Raise or lower direct light by stops. Start here if the whole chest blows out. |
 | Shadows and Highlights | Set separate gains for dark creases and pale flesh within the beam. |
 | Midpoint | Move the transition between those gains. Higher values keep more skin in shadow. |
 | Beam edge | Set how strongly pale features stand out as the light passes across one shoulder. |
 | Wet shine | Set the strength of the small highlights on surfaces facing the light. |
+| Blood EV | Lift or lower the red channel on dark, saturated reds. Try +1 to +1.5 to bring out blood in shadow. Zero preserves the original response. |
+| Wet blood | Give saturated reds local relief and a tighter reflection. Start at 0.85. Set it to 0 for the previous Contrast look. |
 | Room fill | Press **F** to turn off the beam and set how much ambient light remains. |
 
-The browser remembers the curve for this site when local storage is available. **Reset contrast** restores the original settings. This preview leaves saved looks and exported pixels unchanged.
+The browser remembers the curve for this site when local storage is available. **Reset all** restores the original settings. This preview leaves saved looks and exported pixels unchanged.
+
+Blood EV and Wet blood use captured red pigment as a mask and can mistake red skin for blood. Both affect direct light in Lit and Neural with Contrast enabled. Live wound openings continue to use the native material.
+
+### Compare Neural with Lit
+
+[Start in Neural](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamNeural=1) or press **N** in Solo Studio. Press **I** for a single roll, **M** to let it walk and **N** to switch between Neural and Lit. For an easier comparison, freeze it and strafe while aiming at the same shoulder. **N** keeps the same roll, pose, light, curve and Wet blood setting. The Lit Curve panel also has a switch. **L** returns from either Lit variant to Scene.
+
+The [paired relighting study](relighting.md) provides the trained model. The experiment changes the broad shading of visible paint. Wet blood is shared by both Contrast previews. Generation, saved pixels and gallery playback are unchanged.
 
 ### Capture and material comparisons
 

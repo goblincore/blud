@@ -10,6 +10,7 @@ import { shellAmpOf } from '../game-hit-trace';
 import { clearSawSlices } from '../game-chunk-pieces';
 import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
+import { headShape } from '../game-zombie-face';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
@@ -22,7 +23,18 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
       const x = (room.minX + room.maxX) / 2;
       const z = (room.minZ + room.maxZ) / 2 - 2.45;
       for (const offset of solo ? [0] : [-0.46, 0.46]) {
-        ctx.world.actors.push(spawnEnemy(ctx, 'zombie', room, [x + offset, 0, z], errs));
+        const actor = spawnEnemy(ctx, 'zombie', room, [x + offset, 0, z], errs);
+        ctx.world.actors.push(actor);
+        // Frozen Solo skips simulation, leaving the arms in the bind pose.
+        // Solve the usual starting reach once before capturing the shoulders.
+        if (solo && stage?.get('dreamManual') === '1' && stage.get('room') === '1'
+          && !stage.has('dreamLook') && !stage.has('dreamRelightData') && !stage.has('dreamStudio')
+          && stage.get('dreamRoom') !== '1' && stage.get('dreamPose') !== 'rest') {
+          actor.step(1 / 60, 'settle');
+          // The frozen frame also skips the usual face projection update.
+          const skull = headShape(actor.drawnBody());
+          if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+        }
       }
       return;
     }

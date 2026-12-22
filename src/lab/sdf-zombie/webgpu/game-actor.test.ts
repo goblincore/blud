@@ -893,6 +893,22 @@ describe('createZombieActor — burning panic and burn death', () => {
 // live in brain.test.ts.
 // ---------------------------------------------------------------------------
 describe('createZombieActor — the brain and the crowd', () => {
+  it('settles both hands forward for a frozen capture and releases the root on the next step', () => {
+    const a = makeTestActor();
+    const start = a.pose().pos;
+    a.step(1 / 60, 'settle');
+    expect(a.pose().pos).toEqual(start);
+    const { names, points } = a.rigJoints();
+    for (const side of ['L', 'R']) {
+      const hand = points[names.indexOf('hand' + side)]!;
+      const shoulder = points[names.indexOf('shoulder' + side)]!;
+      expect(hand[2] - shoulder[2]).toBeGreaterThan(0.35);
+    }
+    a.nudge(0.1, 0);
+    a.step(1 / 60);
+    expect(a.pose().pos[0]).toBeGreaterThan(start[0] + 0.08);
+  });
+
   it('the stationary benchmark swing holds the root only until the next step', () => {
     const a = makeTestActor();
     const start = a.pose().pos;

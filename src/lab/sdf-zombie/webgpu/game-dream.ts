@@ -9,7 +9,7 @@ import { rebuildCast } from './game-spawn';
 import { poseWounds, poseZombieLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
 import { releasePointerForTuning } from './game-menu-dom';
 import { createLitPanel } from './dream-lit-panel';
-import { DreamState } from './dream-state';
+import { DreamState, liveRollWidth } from './dream-state';
 import { saveReference, type DreamReference } from './dream-reference';
 import { dreamSkins, photoSkin, grinSkin, teethPair, teethSkin } from './dream-skin.wgsl';
 import { createDreamRoom } from './dream-room';
@@ -30,27 +30,48 @@ export function createDreamDraw(ctx: GameContext) {
   if (!ctx.boot.deferredMode && params.get('dreamSlow') !== '0') ctx.player.bulletTime.on = true;
   const hud = document.createElement('output');
   hud.id = 'dream-status';
-  hud.style.cssText = 'position:fixed;bottom:56px;right:12px;background:#100a0bce;color:#ffe9c4;font:12px monospace;z-index:99;padding:5px 9px;pointer-events:none';
+  hud.style.cssText = 'position:fixed;bottom:56px;right:12px;max-width:calc(100vw - 244px);text-align:right;background:#100a0bce;color:#ffe9c4;font:12px monospace;z-index:99;padding:5px 9px;pointer-events:none';
   document.body.appendChild(hud);
   const manual = !replay && params.get('dreamRoom') !== '1' && params.get('dreamManual') === '1';
   const solo = manual && params.get('dreamSolo') === '1' && params.get('room') === '1'
     && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
+  const canSupersample = solo && params.get('dreamRes') !== '640' && params.get('dreamStudio') !== 'portrait';
+  let rollWidth = 0, heldWidth = 0;
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
-  let preview = 0;
+  let neural = solo && trackActors && params.get('dreamNeural') === '1';
+  let preview = neural ? previews.indexOf('lit') : 0;
   let contrast = true;
   const litPanel = solo && trackActors ? createLitPanel(() => {
     contrast = true;
     stats.enabled = true;
     notice.hidden = true;
-  }) : undefined;
-  const litLabel = () => contrast ? 'Lit · Contrast' : 'Lit · Soft';
+  }, toggleNeural) : undefined;
+  const litLabel = () => (neural ? 'Neural' : 'Lit') + (contrast ? ' · Contrast' : ' · Soft');
+  litPanel?.sync(contrast, neural);
+  litPanel?.shell.setVisible(neural);
+
+  function toggleNeural(): void {
+    if (!litPanel) return;
+    neural = !neural;
+    preview = previews.indexOf('lit');
+    stats.enabled = true;
+    notice.hidden = true;
+    litPanel.sync(contrast, neural);
+    litPanel.shell.setVisible(true);
+  }
+
   const stats = Object.assign(new DreamState(manual), { photo: photoSkin, room: params.get('dreamRoom') === '1' });
   stats.select(params.get('dreamMode'));
   const sharp = params.get('dreamSharp') !== '0' && !ctx.boot.deferredMode;
   if (sharp) ctx.render.postAa.setSharpUpscale(true);
   Object.assign(window, { __dream: stats });
-  // Solo studio uses the game camera and the original 448×336 worker frame.
+  if (import.meta.env.DEV && solo && params.get('dreamRelightData') === '1') {
+    void import('./dream-relight-capture').then(({ createRelightCapture }) => {
+      Object.assign(stats, { captureLights: createRelightCapture(ctx) });
+    });
+  }
+  // Solo studio uses the game camera and the original 448×336 projection.
   // The screen resolution (res) is independent of the diffusion input.
   const highRes = manual && (params.get('dreamRes') === '640' || params.get('dreamStudio') === 'portrait');
   const portraitMode = highRes && sharp && frameSubject && trackActors;
@@ -97,6 +118,7 @@ export function createDreamDraw(ctx: GameContext) {
   let kept = false, originalKept = false, portraitKept = false;
   const completed = (ref: DreamReference) => {
     reference = ref;
+    heldWidth = rollWidth;
     if (manual) {
       pass = 0;
       face = undefined;
@@ -186,7 +208,7 @@ export function createDreamDraw(ctx: GameContext) {
         preview = previews.indexOf('lit');
         stats.enabled = contrast = true;
         notice.hidden = true;
-        litPanel.sync(contrast);
+        litPanel.sync(contrast, neural);
         shell.setVisible(true);
         shell.setCollapsed(false);
       }
@@ -208,10 +230,21 @@ export function createDreamDraw(ctx: GameContext) {
       void refine();
       return;
     }
-    if (manual && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
-      if (e.code === 'KeyI' && !saving && !stats.busy && !refining) {
+    if (manual && e.code === 'KeyI') {
+      const width = liveRollWidth(canSupersample && !stats.room, e.shiftKey, e.altKey);
+      if (width === undefined) return;
+      e.preventDefault();
+      if (!saving && !stats.busy && !refining) {
         notice.hidden = true;
+        rollWidth = width;
         stats.requestOnce();
+      }
+      return;
+    }
+    if (manual && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
+      if (litPanel && e.code === 'KeyN' && !params.has('normal-playtest')) {
+        toggleNeural();
+        return;
       }
       if (litPanel && e.code === 'KeyL') {
         stats.enabled = true;
@@ -222,7 +255,8 @@ export function createDreamDraw(ctx: GameContext) {
           preview = e.shiftKey ? previews.indexOf('lit') : (preview + 1) % previews.length;
           notify(['Painted scene', 'Baked skin · Live room', litLabel() + ' · Shift+L curve · Alt+L tune · F flashlight'][preview]!);
         }
-        litPanel.sync(contrast);
+        if (previews[preview] !== 'lit') neural = false;
+        litPanel.sync(contrast, neural);
         litPanel.shell.setVisible(previews[preview] === 'lit');
       }
       if (solo && e.code === 'Backquote' && ctx.demo.frameCount > 0) {
@@ -269,14 +303,15 @@ export function createDreamDraw(ctx: GameContext) {
       const state = !stats.enabled ? 'off' : stats.retry > now ? 'worker unavailable' :
         stats.received ? stats.ms + ' ms · #' + stats.received : 'warming';
       if (manual) {
-        const current = refining ? 'Refining face…' : stats.busy ? 'Generating…' : stats.retry ? 'Failed · I retry' :
-          !stats.enabled ? 'Base' : stats.received ? '#' + stats.received : 'Ready';
-        hud.value = [current, stats.busy || refining || !stats.enabled ? '' : library, studio ? 'I body + face' : highRes ? 'I 640×480' : 'I generate',
+        const current = refining ? 'Refining face…' : stats.busy ? (rollWidth ? 'Generating ' + rollWidth + '×' + rollWidth * 3 / 4 + '…' : 'Generating…') : stats.retry ? 'Failed · I retry' :
+          !stats.enabled ? 'Base' : stats.received ? '#' + stats.received + (heldWidth ? ' (' + heldWidth + ')' : '') : 'Ready';
+        hud.value = [current, stats.busy || refining || !stats.enabled ? '' : library, studio ? 'I body + face' : highRes ? 'I 640×480' : canSupersample && !stats.room ? 'I 640 · Alt+I 896 · ⇧I 1024' : 'I generate',
           face && !refining && !stats.busy ? 'Shift+M swap' : '',
           portraitMode && reference && !refining && !stats.busy ? 'Shift+I face' : '',
           reference && stats.enabled && !stats.busy && !refining && !kept ? 'O save' : '', ctx.demo.wanderFrozen ? 'M move' : 'M freeze',
-          solo ? '` respawn' : '', solo && trackActors ? 'L ' + previews[preview] : '',
-          solo && previews[preview] === 'lit' ? (contrast ? 'Contrast' : 'Soft') + ' (⇧L) · Alt+L tune' : '',
+          solo ? '` respawn' : '', litPanel ? (previews[preview] === 'lit'
+            ? (neural ? 'Neural ↓' + litPanel.curve.darkening.toFixed(1) + ' ↑' + litPanel.curve.brightening.toFixed(1) + ' · N Lit' : 'Lit · N Neural') : 'L ' + previews[preview] + ' · N Neural') : '',
+          solo && previews[preview] === 'lit' ? (contrast ? 'Contrast' : 'Soft') + ' ⇧L · Alt+L' : '',
           '\\ compare'].filter(Boolean).join('  ·  ');
       } else if (teethPair && !stats.room) {
         hud.value = (stats.enabled ? library : 'Studio left · Cleanup right') +
@@ -339,7 +374,7 @@ export function createDreamDraw(ctx: GameContext) {
         }
         const job = gpu(target, camera, amount, send && !studio, flesh, stats.room ? [] : actors,
                         stats.transition(now), stats.feedback(now), room, manual ? stats.received : 0, previews[preview],
-                        litPanel && previews[preview] === 'lit' ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, curve: litPanel.curve } : undefined);
+                        litPanel && previews[preview] === 'lit' ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, neural, curve: litPanel.curve } : undefined, stats.room ? 0 : rollWidth);
         if (job) void stats.track(job, now, () => performance.now());
       }
       overlay?.(target, camera, 1, false, flesh, actors);

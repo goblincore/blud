@@ -23,7 +23,8 @@ export function createStudioCamera(ctx: GameContext) {
   layer.setSize(STUDIO_WIDTH, STUDIO_HEIGHT);
   layer.setConeGeometry(eye.fov, STUDIO_HEIGHT);
   const offset = new Vector3();
-  return (actor: DreamActor) => {
+  return (actor: DreamActor, framing?: { yaw: number; distance: number; height: number },
+          beforeRender?: (camera: PerspectiveCamera) => void) => {
     const torso = actor.regions.find(r => r.limb === 'torso');
     if (!torso) return;
     const [x,y,z] = torso.center;
@@ -38,9 +39,10 @@ export function createStudioCamera(ctx: GameContext) {
     const pos = spotPos.value.clone(), axis = spotAxis.value.clone();
     const bounce = bounceSpotCfg.value.x, visible = view.object.visible;
     // Follow the torso, independent of the inspection camera.
-    offset.set(0,0,2.4).applyQuaternion(new Quaternion(...torso.orientation));
+    const yaw = framing?.yaw ?? 0, radius = framing?.distance ?? 2.4;
+    offset.set(radius*Math.sin(yaw), 0, radius*Math.cos(yaw)).applyQuaternion(new Quaternion(...torso.orientation));
     eye.position.set(x,y+.28,z).add(offset);
-    eye.lookAt(x,y-.27,z);
+    eye.lookAt(x,y+(framing?.height ?? -.27),z);
     eye.updateMatrixWorld();
     const previous = renderer.getRenderTarget(), auto = renderer.autoClear;
     try {
@@ -52,8 +54,9 @@ export function createStudioCamera(ctx: GameContext) {
       spotPos.value.copy(light.spot.position);
       eye.getWorldDirection(spotAxis.value);
       bounceSpotCfg.value.x = 0;
+      beforeRender?.(eye);
       layer.render(scene, eye);
-      return { camera: eye, target, march: layer.marchTarget.texture };
+      return { camera: eye, target, march: layer.marchTarget.texture, raw: layer.marchTarget };
     } finally {
       view.uniforms.tileCfg.value.x = tiles;
       live.setShellEnabled(shell);
