@@ -1,0 +1,78 @@
+// src/lab/sdf-zombie/webgpu/dream-crowd-gpu.ts
+//
+// Draw all saved skins in one pass with resident color layers and a shared depth/tag buffer.
+
+import type {} from 'webgpu';
+import { Matrix4, type PerspectiveCamera, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { crowdLayout, crowdPixels } from './dream-crowd';
+import { type Backend, type DreamLighting, makeDreamWarp, packDreamLight } from './dream-gpu';
+import type { DreamLook } from './dream-looks';
+import { FRAME_FLOATS, packMotion, type DreamActor } from './dream-motion';
+import { dreamWarp } from './dream.wgsl';
+
+export function createCrowdGpu(renderer: WebGPURenderer, looks: DreamLook[]) {
+  const backend = renderer.backend as unknown as Backend;
+  const { device } = backend;
+  const { width, height, pixels, cameras, layers } = crowdLayout(looks);
+  const captured = layers.map(l => l.actor);
+  const color = device.createTexture({
+    size: [width, height, looks.length], format: 'rgba8unorm-srgb',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  const source = device.createBuffer({ size: pixels * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const views = device.createBuffer({ size: cameras.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(views, 0, cameras);
+  looks.forEach((look, i) => {
+    const data = crowdPixels(look);
+    device.queue.writeTexture({ texture: color, origin: [0, 0, i] }, data.rgba,
+      { bytesPerRow: data.width * 4 }, [data.width, data.height]);
+    device.queue.writeBuffer(source, layers[i]!.start * 8, data.depth);
+  });
+  const painted = color.createView({ dimension: '2d-array' });
+  const shader = device.createShaderModule({ code: dreamWarp(width, height, true, true) });
+  const lit = makeDreamWarp(device, shader, 'litWarp');
+  const sprite = makeDreamWarp(device, shader, 'spriteWarp');
+  const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' });
+  const values = new Float32Array(FRAME_FLOATS);
+  const frame = device.createBuffer({ size: values.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const inverse = new Matrix4();
+  let snapshot: GPUTexture | undefined;
+  return (target: RenderTarget, camera: PerspectiveCamera, march: Texture, actors: DreamActor[], lighting?: DreamLighting) => {
+    const output = backend.get(target.texture).texture;
+    const depth = target.depthTexture && backend.get(target.depthTexture).texture;
+    const flesh = backend.get(march).texture;
+    if (!actors.length || !depth || !flesh || output?.format !== 'rgba16float') return;
+    inverse.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert().toArray(values);
+    values[32] = 1;
+    values[34] = camera.projectionMatrix.elements[10];
+    values[35] = camera.projectionMatrix.elements[14];
+    packMotion(values, actors, captured, true);
+    if (lighting) packDreamLight(values, lighting);
+    device.queue.writeBuffer(frame, 0, values);
+    const encoder = device.createCommandEncoder();
+    const pipeline = lighting ? lit : sprite;
+    const entries: GPUBindGroupEntry[] = [
+      { binding: 0, resource: depth.createView() }, { binding: 3, resource: { buffer: frame } },
+      { binding: 4, resource: sampler }, { binding: 5, resource: flesh.createView() },
+      { binding: 6, resource: painted }, { binding: 7, resource: { buffer: source } },
+      { binding: 8, resource: { buffer: frame } }, { binding: 12, resource: { buffer: views } },
+    ];
+    if (lighting) {
+      if (!snapshot || snapshot.width !== output.width || snapshot.height !== output.height) {
+        snapshot?.destroy();
+        snapshot = device.createTexture({ size: [output.width, output.height], format: output.format,
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      }
+      encoder.copyTextureToTexture({ texture: output }, { texture: snapshot }, [output.width, output.height]);
+      entries.push({ binding: 9, resource: snapshot.createView() });
+    }
+    const pass = encoder.beginRenderPass({
+      label: 'Dream crowd', colorAttachments: [{ view: output.createView(), loadOp: 'load', storeOp: 'store' }],
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+    pass.draw(3);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+  };
+}

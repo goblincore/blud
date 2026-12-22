@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 93 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 96 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1250,6 +1250,9 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
+- `webgpu/dream-crowd-gpu.ts` — Draw all saved skins in one pass with resident color layers and a shared depth/tag buffer.
+- `webgpu/dream-crowd-stage.ts` — Select and place the saved-look crowd in room one of the Ring.
+- `webgpu/dream-crowd.ts` — Prepare native color, depth and camera data for saved skin playback.
 - `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
 - `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated zombie projections.
 - `webgpu/dream-lit.ts` — Contrast curve controls for the Solo studio lighting preview.

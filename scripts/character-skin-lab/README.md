@@ -6,6 +6,12 @@ Design a zombie under the game's lights, hold a generated look on the moving cha
 
 Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The five archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
+### Try several looks together
+
+[Kept crowd](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamCrowd=8&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamSlow=0) loads eight frozen zombies. Open it in the same Chrome profile and on the same origin where you saved your rolls. It reads the newest Kept entries first, fills gaps with archived takes and repeats only when there are too few looks. The HUD shows the mix. Reload after keeping more looks. Change `dreamCrowd` to stage 2–10 zombies.
+
+Press **M** to let them approach or freeze them. **N** switches Neural and Lit, **L** switches between relit and baked Sprite, and **backslash** shows the underlying game materials. **Option+L** opens the same controls as Solo. **Backtick** resets the cast with the same assignments. Playback works without a worker.
+
 ## Generate on Apple Silicon
 
 Live generation needs a separate SD 1.5 worker on port 5582. It runs locally with PyTorch MPS. If the review server is running, stop it before launching both services together. The following commands use Python 3.12 from the primary checkout.
@@ -40,17 +46,19 @@ Run `bash "scripts/character-skin-lab/Start Lab.command"` from the repository ro
 3. Press **O** to save the visible generation. Look for the green confirmation. Pressing **I** again replaces the preview. Unsaved takes disappear on reload.
 4. Open [Kept](http://127.0.0.1:5581/dream-looks.html#kept) in the same browser profile. **Export** downloads a JSON file with the visible samples, depth, camera and pose. Playback uses the browser collection or the bundled archive. **+ Room** adds live background diffusion.
 
-Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. At the default settings both curves use the same room light with the flashlight off. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
+Regular Solo starts with native color and Neural lighting on the Contrast curve. Append `&dreamNative=0` to start at 448 or `&dreamNeural=0` to start in Scene.
+
+Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. Contrast starts with twice the room fill of Soft. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
 
 ### Compare live resolutions
 
 | Regular Solo key | Model input and output | Default projection |
 | --- | --- | --- |
-| I | 640 × 480 | 448 × 336 |
-| Option+I (Alt+I) | 896 × 672 | 448 × 336 |
-| Shift+I | 1024 × 768 | 448 × 336 |
+| I | 640 × 480 | 640 × 480 |
+| Option+I (Alt+I) | 896 × 672 | 896 × 672 |
+| Shift+I | 1024 × 768 | 1024 × 768 |
 
-Each key generates a fresh roll. Save first with **O**. For all three sizes a second GPU dispatch reads the same game frame with the same camera. Each higher resolution samples the 640 × 480 scene more densely for diffusion. The game itself still renders at its normal resolution. By default the lab undoes the variation offset and downsamples the painted color to 448 × 336 for the established sharpened preview. Expect different designs across resolutions, even from one camera position.
+Each key generates a fresh roll. Save first with **O**. For all three sizes a second GPU dispatch reads the same game frame with the same camera. Each higher resolution samples the 640 × 480 scene more densely for diffusion. The game itself still renders at its normal resolution. The lab undoes the variation offset and uses the full painted color by default. Live depth and surface checks still use 448 × 336. Expect different designs across resolutions, even from one camera position.
 
 Press **V** to switch between the original model output and the 448 × 336 preview. Move closer to inspect the face. Both views use the same pose and depth checks. **O** saves the selected resolution with matching surface IDs and depth. You can save both versions of one roll. Native saves use more of the 24 MiB library. **Shift+Y** exports the selected input and painting.
 
@@ -73,10 +81,10 @@ Press **Option+L** (Alt+L) to switch to Lit Contrast and free the cursor. Adjust
 | Beam edge | Set how strongly pale features stand out as the light passes across one shoulder. |
 | Wet shine | Set the strength of the small highlights on surfaces facing the light. |
 | Blood EV | Lift or lower the red channel on dark, saturated reds. Try +1 to +1.5 to bring out blood in shadow. Zero preserves the original response. |
-| Wet blood | Give saturated reds local relief and a tighter reflection. Start at 0.85. Set it to 0 for the previous Contrast look. |
+| Wet blood | Give saturated reds local relief and a tighter reflection. The default is 0.70. Set it to 0 for the previous Contrast look. |
 | Room fill | Press **F** to turn off the beam and set how much ambient light remains. |
 
-The browser remembers the curve for this site when local storage is available. **Reset all** restores the original settings. This preview leaves saved looks and exported pixels unchanged.
+The browser remembers the curve for this site when local storage is available. **Reset all** restores the Solo sliders and Contrast curve. Neural starts at 2.1× darkening and 4.0× brightening. The grade starts at −0.38 Beam EV, 0.58 Shadows, 0.400 Midpoint, 1.33 Highlights, 0.46 Beam edge, 0.69 Wet shine, +0.85 Blood EV, 0.70 Wet blood and 2.00 Room fill. This preview leaves saved looks and exported pixels unchanged.
 
 Blood EV and Wet blood use captured red pigment as a mask and can mistake red skin for blood. Both affect direct light in Lit and Neural with Contrast enabled. Live wound openings continue to use the native material.
 

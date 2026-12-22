@@ -89,7 +89,7 @@ The live worker uses seed 37. To vary a frozen subject the client cycles through
 
 ## Update 2026-12-22 — What survived the skin experiments
 
-**Start with the live room.** The original 448 × 336 roll from the game camera is still the default. The degraded photographic quality is part of the design. At full-body distance the few marks describing a face sometimes suggest a mask or a single eye. Closer framing tends to resolve into the familiar hollow sockets. Even then the live rolls gave us more interesting variation across the head, shoulders and torso.
+**Start with the live room.** Regular Solo now starts at 640 × 480 and keeps the native painting. The original 448 × 336 projection remains available with **V**. The degraded photographic quality is part of the design. At full-body distance the few marks describing a face sometimes suggest a mask or a single eye. Closer framing tends to resolve into the familiar hollow sockets. Even then the live rolls gave us more interesting variation across the head, shoulders and torso.
 
 | Experiment | What we saw and kept |
 | --- | --- |
@@ -110,10 +110,30 @@ A crowned belly wound looked like raised red petals because the original skin co
 
 **L** cycles the painted Scene, the baked Sprite over a live room, and Lit. The first brightness floor left pale paint glowing with the flashlight off. Lit now uses the real cone, range, intensity and color, estimates the posed surface normal from depth, and uses live shading for room tint and wet highlights. This keeps light moving across the body while preserving the baked photograph. Some source shadows remain.
 
-Soft lifted too much shadow detail. Contrast uses luminance and peak channel together to keep saturated reds legible. Pale ridges catch the edge of the beam before darker tissue. **Option+L** (Alt+L) opens the [seven controls](../../../scripts/character-skin-lab/README.md#tune-lit-on-one-roll). Try **F** off to tune room fill, sweep across the chest to judge edge contrast, then **Shift+L** to compare Soft. The curve belongs to the browser preview. Saving and exporting retain the original samples.
+Soft lifted too much shadow detail. Contrast uses luminance and peak channel together to keep saturated reds legible. Pale ridges catch the edge of the beam before darker tissue. **Option+L** (Alt+L) opens the [lighting controls](../../../scripts/character-skin-lab/README.md#tune-lit-on-one-roll). Try **F** off to tune room fill, sweep across the chest to judge edge contrast, then **Shift+L** to compare Soft. The curve belongs to the browser preview. Saving and exporting retain the original samples.
 
-### Next experiment, untested
+### What changed after the paired lighting study
 
-Try a small network that predicts a bounded correction to the existing shader. Start with paired renders of the same cleaned skin, pose and camera, moving only the light from frontal to side, overhead and off. Independent SD rerolls change identity and cannot serve as paired targets. Use a richer normal-mapped reference for the targets. Training against the current curve alone would just teach it that curve.
+The [681-parameter network](../../../scripts/character-skin-lab/relighting.md) learned from matching renders of a fixed subject and camera with different lamp positions. It adjusts the beam response in WGSL. Aiming straight at the original pose can make the change subtle because the source already contains frontal light. Sweep the beam sideways and compare with **N**. **B** enables Hybrid to preserve the original photograph in the beam center while adding moving highlights. The blood mask uses red pigment as a proxy and can catch red skin too. The live wound mask still wins.
 
-One option is to predict a local normal offset and wetness mask once per captured look from neighboring colors and depth. Let WGSL apply the moving light and keep the live wound mask. Compare with tuned Contrast on held-out skins and moving poses. Reject the experiment if it flattens the frontal image, shimmers, or glows in darkness. Voxelizing the same lit samples would still carry their baked shadows.
+The chosen starting point is Neural with Contrast, 2.1× darkening and 4× brightening. [The full slider settings](../../../scripts/character-skin-lab/README.md#tune-lit-on-one-roll) include a separate +0.85 EV lift for blood. Bright areas can clip at 4×. The Trained preset returns both strengths to 1×. Reset all restores the chosen slider defaults. Browser overrides survive an update.
+
+### Framing, resolution and the shoulders
+
+The 640 × 480 rolls were a clear improvement over 448 × 336. 896 × 672 and 1024 × 768 give the model more pixels for distant subjects, but individual designs vary. A higher input size keeps the game camera and framing. Compare native and reduced color on **one roll** with **V** before judging changes in sampling. Switching resolution keys makes a new design.
+
+In one close-up, a Lanczos 3 reduction reduced reconstruction RMSE from 17.55 to 16.32 on 2,984 interior face pixels on a 0–255 scale. This modest improvement still left visible detail missing. We kept native color as the default and preserved the existing reduced preview for comparison. Live Solo uses the same 448 × 336 visibility checks for both views. Saving a native take retains matching native depth and region tags.
+
+A hanging-arm capture exposed a gap by the collarbone when the zombie reached forward. Starting in the reaching pose showed more of that area in the source view. **M** tests the result through the walk and arm swing. This choice depends on the character and its intended movement.
+
+### Kept crowd
+
+[Open the crowd](../../../scripts/character-skin-lab/README.md#try-several-looks-together) in the browser profile that holds the saves. Each zombie gets a stable layer on spawn. The renderer uploads color once per look into a texture array, retains each source camera and depth grid, and draws the cast in one pass. It recovers the source lamp position from each perspective matrix. Legacy captures use the original limb regions. Articulated captures keep the separate forearm and shin mappings. The largest color layer determines allocation for every layer, including doubled portrait colors.
+
+Chrome WebGPU smoke testing used four saved test rolls and four archived takes in a separate profile. We checked Neural, Lit, Sprite, motion and frozen reset. The earlier texture sampling microbenchmark excluded the complete game shader. The full moving-crowd performance comparison is deferred. Texture-only timings cannot establish the frame cost of Neural.
+
+### Soldier body study to try next
+
+Keep the soldier's mesh kit and shotgun unchanged. For the SDF texture capture only, hide both so plate edges and the weapon cannot become baked into exposed skin. Start with an upright, relaxed A-pose, upper arms about 30–35° away from the sides, slightly bent elbows, hands clear of the hips and feet shoulder-width apart. The current rest upper arms sit only 8° out. A wider gap should expose the inner arms and trouser sides without stretching the shoulders as far as a T-pose.
+
+Check a front view first. Restore the kit and test the carry and aim poses before refining. Look for gaps under the pauldrons, around the elbows and wrists, and above the knees. Add side and rear views if needed. One front projection cannot cover the back. This is a proposed capture test. Soldier assets and the existing skin-detail setting are unchanged.

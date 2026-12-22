@@ -3,17 +3,17 @@
 // Contrast curve controls for the Solo studio lighting preview.
 
 export const litControls = [
-  ['darkening', 'Darkening', 0, 4, 1],
-  ['brightening', 'Brightening', 0, 4, 1],
-  ['exposure', 'Beam EV', -2, 1.5, 0],
-  ['shadows', 'Shadows', .25, 1.10, .88],
-  ['pivot', 'Midpoint', .30, .75, .545],
+  ['darkening', 'Darkening', 0, 4, 2.1],
+  ['brightening', 'Brightening', 0, 4, 4],
+  ['exposure', 'Beam EV', -2, 1.5, -.38],
+  ['shadows', 'Shadows', .25, 1.10, .58],
+  ['pivot', 'Midpoint', .30, .75, .400],
   ['highlights', 'Highlights', 1.10, 1.80, 1.33],
-  ['edge', 'Beam edge', 0, 1.75, 1],
-  ['gloss', 'Wet shine', 0, 2, 1],
-  ['redEV', 'Blood EV', -2, 3, 0],
-  ['blood', 'Wet blood', 0, 2, .85],
-  ['ambient', 'Room fill', 0, 2, 1],
+  ['edge', 'Beam edge', 0, 1.75, .46],
+  ['gloss', 'Wet shine', 0, 2, .69],
+  ['redEV', 'Blood EV', -2, 3, .85],
+  ['blood', 'Wet blood', 0, 2, .70],
+  ['ambient', 'Room fill', 0, 2, 2],
 ] as const;
 
 export type LitCurve = Record<typeof litControls[number][0], number>;

@@ -1,5 +1,18 @@
 import { expect, it, vi } from 'vitest';
-import { DreamState, liveRollWidth, shiftRows, variationOffset } from './dream-state';
+import { DreamState, liveRollWidth, soloPreview, shiftRows, variationOffset } from './dream-state';
+
+it('previews native color and Neural by default only in regular Solo', () => {
+  const preview = (query = '', solo = true, motion = true) => soloPreview(new URLSearchParams(query), solo, motion);
+  expect(preview()).toEqual({ canSupersample: true, native: true, neural: true });
+  expect(preview('dreamNative=0')).toMatchObject({ native: false, neural: true });
+  expect(preview('dreamNeural=0')).toMatchObject({ native: true, neural: false });
+  expect(preview('', true, false)).toMatchObject({ native: true, neural: false });
+  expect(preview('dreamNative=1&dreamNeural=1', false)).toMatchObject({ native: false, neural: false });
+  for (const query of ['dreamRes=640', 'dreamStudio=portrait', 'dreamRelightData=1']) {
+    expect(preview(query)).toMatchObject({ native: false, neural: false });
+  }
+  expect(preview('dreamStudio=portrait&dreamNeural=1')).toMatchObject({ native: false, neural: true });
+});
 
 it('reserves larger live rolls for Solo and leaves portrait shortcuts alone', () => {
   expect(liveRollWidth(false, false, false)).toBe(0);

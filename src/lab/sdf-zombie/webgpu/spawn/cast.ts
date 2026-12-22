@@ -11,25 +11,29 @@ import { clearSawSlices } from '../game-chunk-pieces';
 import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { headShape } from '../game-zombie-face';
+import { crowdCount, crowdPositions } from '../dream-crowd-stage';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
   // Development staging in the Ring. ?room=1 faces the subject.
   const stage = import.meta.env?.DEV ? new URLSearchParams(location.search) : undefined;
   const solo = stage?.get('dreamSolo') === '1';
-  if (solo || stage?.get('dreamPair') === '1') {
+  const count = crowdCount(stage);
+  if (count || solo || stage?.get('dreamPair') === '1') {
     const room = ctx.world.level.rooms.find(r => r.id === 1);
     if (room && !ctx.world.level.def?.sectors) {
       const x = (room.minX + room.maxX) / 2;
       const z = (room.minZ + room.maxZ) / 2 - 2.45;
-      for (const offset of solo ? [0] : [-0.46, 0.46]) {
-        const actor = spawnEnemy(ctx, 'zombie', room, [x + offset, 0, z], errs);
+      const positions = count ? crowdPositions(count, x, (room.minZ + room.maxZ) / 2)
+        : (solo ? [0] : [-0.46, 0.46]).map((offset): [number, number, number] => [x + offset, 0, z]);
+      for (const pos of positions) {
+        const actor = spawnEnemy(ctx, 'zombie', room, pos, errs);
         ctx.world.actors.push(actor);
-        // Frozen Solo skips simulation, leaving the arms in the bind pose.
+        // Frozen previews skip simulation, leaving the arms in the bind pose.
         // Solve the usual starting reach once before capturing the shoulders.
-        if (solo && stage?.get('dreamManual') === '1' && stage.get('room') === '1'
+        if (count || (solo && stage?.get('dreamManual') === '1' && stage.get('room') === '1'
           && !stage.has('dreamLook') && !stage.has('dreamRelightData') && !stage.has('dreamStudio')
-          && stage.get('dreamRoom') !== '1' && stage.get('dreamPose') !== 'rest') {
+          && stage.get('dreamRoom') !== '1' && stage.get('dreamPose') !== 'rest')) {
           actor.step(1 / 60, 'settle');
           // The frozen frame also skips the usual face projection update.
           const skull = headShape(actor.drawnBody());

@@ -2,6 +2,18 @@
 //
 // Select the latest usable dream image and limit the local worker to one request.
 
+// Keep the portrait, fixed-size and training tools on their existing previews.
+export function soloPreview(params: URLSearchParams, solo: boolean, trackActors: boolean) {
+  const canSupersample = solo && params.get('dreamRes') !== '640' && params.get('dreamStudio') !== 'portrait';
+  const regular = canSupersample && params.get('dreamRelightData') !== '1';
+  const enabled = (key: string) => params.has(key) ? params.get(key) === '1' : regular;
+  return {
+    canSupersample,
+    native: canSupersample && enabled('dreamNative'),
+    neural: solo && trackActors && enabled('dreamNeural'),
+  };
+}
+
 // A zero override uses the current capture unchanged. Only regular Solo
 // offers larger live rolls. Portrait mode owns Shift+I for face refinement.
 export function liveRollWidth(canSupersample: boolean, shift: boolean, alt: boolean) {

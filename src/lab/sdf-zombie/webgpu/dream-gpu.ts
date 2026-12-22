@@ -8,14 +8,15 @@ import { dreamCapture, dreamWarp, DREAM_UPSCALE, DREAM_W, DREAM_H } from './drea
 
 import { portraitRows } from './dream-portrait';
 import { shiftRows, variationOffset } from './dream-state';
-import { restoreLook, type DreamLook } from './dream-looks';
+import type { DreamLook } from './dream-looks';
+import { crowdPixels } from './dream-crowd';
 import { referencePose, type DreamReference } from './dream-reference';
 import type { ZombieActor } from './game-actor';
 import { packLitCurve, packNeuralStrengths, type LitCurve } from './dream-lit';
 import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion, type DreamActor } from './dream-motion';
 
 type DreamLight = Pick<ZombieActor['view']['uniforms'], 'spotPos' | 'spotAxis' | 'spotColor' | 'spotCfg'>;
-type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
+export type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
 export async function requestPainting(body: ArrayBuffer, width: number, variation: number, studioFace = false) {
   const offset = variationOffset(variation);
   const port = location.hostname === '127.0.0.1' && location.port ? Number(location.port) + 1 : 5582;
@@ -45,6 +46,36 @@ function reducePainting(pixels: ArrayBuffer, hiWidth: number, hiHeight: number, 
   return output.getImageData(0, 0, width, height).data.buffer;
 }
 
+export function makeDreamWarp(device: GPUDevice, shader: GPUShaderModule, entryPoint: string) {
+  return device.createRenderPipeline({
+    layout: 'auto', vertex: { module: shader, entryPoint: 'triangle' },
+    fragment: { module: shader, entryPoint, targets: [{
+      format: 'rgba16float', writeMask: GPUColorWrite.RED | GPUColorWrite.GREEN | GPUColorWrite.BLUE,
+      blend: {
+        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+        alpha: { srcFactor: 'zero', dstFactor: 'one' },
+      },
+    }] },
+  });
+}
+
+export type DreamLighting = { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; hybrid: boolean; curve: LitCurve };
+
+export function packDreamLight(values: Float32Array, lighting?: DreamLighting, eye?: Vector3) {
+  const light = lighting?.uniforms;
+  if (lighting && light) {
+    light.spotPos.value.toArray(values, LIGHT_DATA);
+    light.spotAxis.value.toArray(values, LIGHT_DATA + 4);
+    light.spotColor.value.toArray(values, LIGHT_DATA + 8);
+    values[LIGHT_DATA + 11] = lighting.contrast ? 1 : 0;
+    light.spotCfg.value.toArray(values, LIGHT_DATA + 12);
+    packLitCurve(values, CURVE_DATA, lighting.curve, lighting.hybrid);
+    eye?.toArray(values, SOURCE_EYE);
+    packNeuralStrengths(values, LIGHT_DATA, lighting.curve);
+    values[SOURCE_EYE + 3] = lighting.neural ? 1 : 0;
+  } else values.fill(0, LIGHT_DATA);
+}
+
 export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly = false, ready?: (ref: DreamReference, native?: DreamReference) => void, look?: DreamLook, size?: { width: number; height: number }) {
   const width = look?.width ?? size?.width ?? DREAM_W;
   const height = look?.height ?? size?.height ?? DREAM_H;
@@ -55,16 +86,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     layout: 'auto', compute: { module: device.createShaderModule({ code: dreamCapture(width, height) }), entryPoint: 'capture' },
   });
   const shader = device.createShaderModule({ code: dreamWarp(width, height, height > width) });
-  const makeWarp = (entryPoint: string) => device.createRenderPipeline({
-    layout: 'auto', vertex: { module: shader, entryPoint: 'triangle' },
-    fragment: { module: shader, entryPoint, targets: [{
-      format: 'rgba16float', writeMask: GPUColorWrite.RED | GPUColorWrite.GREEN | GPUColorWrite.BLUE,
-      blend: {
-        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-        alpha: { srcFactor: 'zero', dstFactor: 'one' },
-      },
-    }] },
-  });
+  const makeWarp = (entryPoint: string) => makeDreamWarp(device, shader, entryPoint);
   const warp = makeWarp(roomOnly ? 'roomWarp' : 'warp');
   let sprite: GPURenderPipeline | undefined, lit: GPURenderPipeline | undefined;
   const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' });
@@ -96,19 +118,12 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     });
   }
   if (look) {
-    const { rgba, depth, head } = restoreLook(look);
+    const restored = crowdPixels(look);
     latest.actors = [look.actor];
     latest.vp.fromArray(look.vp);
-    device.queue.writeBuffer(latest.saved, 0, depth);
-    if (look.portrait) {
-      const enlarged = new Uint32Array(4*rgba.length);
-      for (let i = 0; i < rgba.length; i++) {
-        const j = 2*i + 2*width*Math.floor(i/width);
-        enlarged[j] = enlarged[j+1] = enlarged[j+2*width] = enlarged[j+2*width+1] = rgba[i]!;
-      }
-      device.queue.writeTexture({ texture: latest.painted }, enlarged, { bytesPerRow: width*8 }, [width*2, height*2]);
-      paintHead(head, look.portrait);
-    } else device.queue.writeTexture({ texture: latest.painted }, rgba, { bytesPerRow: width * 4 }, [width, height]);
+    device.queue.writeBuffer(latest.saved, 0, restored.depth);
+    device.queue.writeTexture({ texture: latest.painted }, restored.rgba, { bytesPerRow: restored.width * 4 },
+      [restored.width, restored.height]);
   }
   const pending = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const read = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -213,7 +228,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   let snapshot: GPUTexture | undefined;
   function draw(target: RenderTarget, camera: PerspectiveCamera, amount: number, send: boolean,
                        march: Texture, actors: DreamActor[], transition = 1, feedback = 0, room?: RenderTarget, variation = 0,
-                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; hybrid: boolean; curve: LitCurve }, rollWidth = 0, native = false) {
+                       preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: DreamLighting, rollWidth = 0, native = false) {
     const color = backend.get(target.texture).texture;
     if (roomOnly !== !!room) return;
     const source = room ?? target;
@@ -226,21 +241,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     transform.copy(vp).invert().toArray(values);
     values[34] = camera.projectionMatrix.elements[10];
     values[35] = camera.projectionMatrix.elements[14];
-    // Use the same live beam as the SDF body, including flicker and muzzle flash.
-    if (preview === 'lit') {
-      const light = lighting?.uniforms;
-      if (lighting && light) {
-        light.spotPos.value.toArray(values, LIGHT_DATA);
-        light.spotAxis.value.toArray(values, LIGHT_DATA + 4);
-        light.spotColor.value.toArray(values, LIGHT_DATA + 8);
-        values[LIGHT_DATA + 11] = lighting.contrast ? 1 : 0;
-        light.spotCfg.value.toArray(values, LIGHT_DATA + 12);
-        packLitCurve(values, CURVE_DATA, lighting.curve, lighting.hybrid);
-        latest.eye.toArray(values, SOURCE_EYE);
-        packNeuralStrengths(values, LIGHT_DATA, lighting.curve);
-        values[SOURCE_EYE + 3] = lighting.neural ? 1 : 0;
-      } else values.fill(0, LIGHT_DATA);
-    }
+    if (preview === 'lit') packDreamLight(values, lighting, latest.eye);
     // Always capture before painting. Only the explicit echo mode mixes in history.
     const job = send && !look ? request(input, depth, flesh, vp, actors, feedback, camera, variation, rollWidth) : undefined;
     if (look) {

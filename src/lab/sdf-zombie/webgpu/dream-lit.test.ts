@@ -6,12 +6,14 @@ import { expect, it } from 'vitest';
 import { litCurve, packLitCurve, packNeuralStrengths } from './dream-lit';
 import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE } from './dream-motion';
 
-it('reproduces the original Contrast grade without touching the flashlight uniforms', () => {
+it('packs the Solo Contrast defaults without touching the flashlight uniforms', () => {
   const frame = new Float32Array(FRAME_FLOATS).fill(-1);
-  packLitCurve(frame, CURVE_DATA, litCurve({ blood: 0 }));
+  packLitCurve(frame, CURVE_DATA, litCurve());
   expect(frame.slice(LIGHT_DATA, CURVE_DATA)).toEqual(new Float32Array(16).fill(-1));
   expect(frame.slice(SOURCE_EYE)).toEqual(new Float32Array(4).fill(-1));
-  expect(frame.slice(CURVE_DATA, SOURCE_EYE)).toEqual(new Float32Array([.88, .545, 1.33, 1, 1, 1, 1, 0, 1, 0, -1, -1]));
+  expect(frame.slice(CURVE_DATA, SOURCE_EYE)).toEqual(new Float32Array([
+    .58, .400, 1.33, .46, 2 ** -.38, 2, .69, .70, 2 ** .85, 0, -1, -1,
+  ]));
 });
 
 it('switches hybrid off on the next upload without changing the grade', () => {
@@ -26,7 +28,7 @@ it('switches hybrid off on the next upload without changing the grade', () => {
 it('migrates the previous single strength without losing zero or overriding a split setting', () => {
   expect(litCurve({ strength: 0 })).toMatchObject({ darkening: 0, brightening: 0 });
   expect(litCurve({ strength: 2.5, brightening: 0 })).toMatchObject({ darkening: 2.5, brightening: 0 });
-  expect(litCurve({ strength: NaN })).toMatchObject({ darkening: 1, brightening: 1 });
+  expect(litCurve({ strength: NaN })).toMatchObject({ darkening: 2.1, brightening: 4 });
   expect(litCurve({ darkening: 9, brightening: -1 })).toMatchObject({ darkening: 4, brightening: 0 });
 });
 
@@ -39,11 +41,11 @@ it('packs each correction independently without changing light vectors', () => {
   expect([...frame]).toEqual(Array.from(frame, (_, i) => i === 5 ? 3 : i === 9 ? .5 : -1));
 });
 
-it('lifts red independently of wet shine and leaves saved curves neutral by default', () => {
+it('lifts red independently of wet shine and preserves saved neutral settings', () => {
   const frame = new Float32Array(FRAME_FLOATS);
-  packLitCurve(frame, CURVE_DATA, litCurve({ redEV: 1, blood: 0 }));
+  packLitCurve(frame, CURVE_DATA, litCurve({ redEV: 1, blood: 0, gloss: 1 }));
   expect([...frame.slice(CURVE_DATA + 6, CURVE_DATA + 9)]).toEqual([1, 0, 2]);
-  expect(litCurve({ strength: 2 }).redEV).toBe(0);
+  expect(litCurve({ strength: 2, redEV: 0 }).redEV).toBe(0);
   expect(litCurve({ redEV: -4 }).redEV).toBe(-2);
   expect(litCurve({ redEV: 9 }).redEV).toBe(3);
 });
@@ -55,11 +57,11 @@ it('bounds stored settings, replaces malformed values and ignores unrelated keys
 });
 
 it('round trips a custom curve and converts stops to direct light only', () => {
-  const tuned = litCurve({ exposure: -2, ambient: .4, gloss: 1.5, blood: 1.25 });
+  const tuned = litCurve({ exposure: -2, ambient: .4, gloss: 1.5, blood: 1.25, redEV: 0 });
   const frame = new Float32Array(10);
   packLitCurve(frame, 0, litCurve(JSON.parse(JSON.stringify(tuned))));
   expect(frame.slice(4)).toEqual(new Float32Array([.25, .4, 1.5, 1.25, 1, 0]));
-  expect(litCurve().exposure).toBe(0);
-  expect(litCurve({ exposure: 0 }).blood).toBe(.85);
+  expect(litCurve({ exposure: 0 }).exposure).toBe(0);
+  expect(litCurve({ exposure: 0 }).blood).toBe(.70);
   expect(litCurve({ blood: -1 }).blood).toBe(0);
 });

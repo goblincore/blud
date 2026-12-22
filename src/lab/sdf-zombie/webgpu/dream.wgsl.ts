@@ -3,13 +3,13 @@
 // Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 
 import { RELIGHT_NETWORK } from './dream-relight.wgsl';
-import { MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
+import { MAX_ACTORS, MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
 export const DREAM_W = 448;
 export const DREAM_H = 336;
 
 // Instantiate the same visibility test for each independently posed camera.
-function lookup(name: string, pose: string, pixels: string, image: string) {
+function lookup(name: string, pose: string, pixels: string, image: string, crowd = false) {
   return /* wgsl */ `
 fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
   var point = worldPoint;
@@ -22,13 +22,22 @@ fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
     let q = part.rotation;
     point = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w * d);
   }
-  let old = ${pose}.savedVP * vec4f(point, 1);
+  ${crowd ? `
+  if (slot == 0u) { return vec4f(0); }
+  let layer = (slot & 15u) - 1u;
+  let capture = projections[layer];
+  let grid = vec2u(capture.grid.xy);
+  let old = capture.vp * vec4f(point, 1);
+  // Each restored look has local actor 1, regardless of array layer.
+  slot = (slot & 240u) | 1u;` : `
+  let grid = size;
+  let old = ${pose}.savedVP * vec4f(point, 1);`}
   if (old.w <= 0.0 || old.z < 0.0 || old.z > old.w) { return vec4f(0); }
   let st = old.xy / old.w * vec2f(0.5,-0.5) + 0.5;
   let edge = min(st, 1.0-st);
   if (min(edge.x,edge.y) <= 0.0) { return vec4f(0); }
-  let at = min(vec2u(st * vec2f(size)), size - 1u);
-  let saved = ${pixels}[at.y * size.x + at.x];
+  let at = min(vec2u(st * vec2f(grid)), grid - 1u);
+  let saved = ${pixels}[${crowd ? 'u32(capture.grid.z) + ' : ''}at.y * grid.x + at.x];
   let tag = saved.rgba >> 24u;
   // Articulated limbs and reusable paint also require a matching region.
   if (select(tag & 15u, tag, slot > 15u) != slot) { return vec4f(0); }
@@ -39,7 +48,10 @@ fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
   let gap = abs(old.w - 1.0 / max(saved.inverseDistance, 1e-6));
   let visibility = (1.0 - select(smoothstep(0.035, 0.12, mismatch), smoothstep(0.018, 0.065, gap), onBody)) *
                    smoothstep(0.0, 0.018, min(edge.x,edge.y));
-  let c = textureSampleLevel(${image}, linearFilter, st, 0.0);
+  ${crowd ? `
+  let uv = st * capture.grid.xy * capture.grid.w / vec2f(textureDimensions(painted));
+  let c = textureSampleLevel(painted, linearFilter, uv, layer, 0.0);` : `
+  let c = textureSampleLevel(${image}, linearFilter, st, 0.0);`}
   if (slot > 15u) {
     // Undo filtering against transparent padding at the cutout edge.
     return vec4f(c.rgb / max(c.a, 0.001), visibility * c.a);
@@ -49,7 +61,7 @@ fn ${name}(worldPoint: vec3f, region: i32) -> vec4f {
 
 }
 
-const shared = (width: number, height: number) => /* wgsl */ `
+const shared = (width: number, height: number, crowd = false) => /* wgsl */ `
 struct Pixel { rgba: u32, inverseDistance: f32 }
 struct Region { current: vec4f, saved: vec4f, rotation: vec4f, axis: vec4f }
 struct DreamWound { centerRadius: vec4f, halfAxis: vec4f }
@@ -71,12 +83,16 @@ const size = vec2u(${width}, ${height});
 @group(0) @binding(0) var depth: texture_depth_2d;
 @group(0) @binding(3) var<uniform> frame: Frame;
 @group(0) @binding(5) var flesh: texture_2d<f32>;
-@group(0) @binding(6) var painted: texture_2d<f32>;
+@group(0) @binding(6) var painted: ${crowd ? 'texture_2d_array' : 'texture_2d'}<f32>;
+${crowd ? `
+struct Projection { vp: mat4x4f, eye: vec4f, grid: vec4f }
+@group(0) @binding(12) var<uniform> projections: array<Projection, ${MAX_ACTORS}>;
+` : ''}
 @group(0) @binding(7) var<storage, read> source: array<Pixel>;
 @group(0) @binding(8) var<uniform> latest: Frame;
 @group(0) @binding(4) var linearFilter: sampler;
 
-${lookup('newest', 'latest', 'source', 'painted')}
+${lookup('newest', 'latest', 'source', 'painted', crowd)}
 
 fn positionAt(uv: vec2f, z: f32) -> vec3f {
   let h = frame.worldFromClip * vec4f(uv * vec2f(2,-2) + vec2f(-1,1), z, 1);
@@ -141,7 +157,7 @@ fn capture(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) gr
   pixels[id.y * captureSize.x + id.x] = Pixel(tagged, inverseDistance);
 }`;
 
-export const dreamWarp = (w: number, h: number, subjectOnly: boolean) => shared(w, h) + /* wgsl */ `
+export const dreamWarp = (w: number, h: number, subjectOnly: boolean, crowd = false) => shared(w, h, crowd) + /* wgsl */ `
 @group(0) @binding(1) var olderPaint: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read> olderSource: array<Pixel>;
 
@@ -174,6 +190,7 @@ fn surfacePaint(point: vec3f, region: i32) -> vec4f {
   let amount = skinCoverage(point, region);
   if (amount <= 0.0) { return vec4f(0); }
   let b = newest(point, region);
+  ${crowd ? 'return vec4f(b.rgb, b.a * amount);' : `
   let t = latest.amount;
   if (t >= 1.0) { return vec4f(b.rgb, b.a * amount); }
   let a = older(point, region);
@@ -182,7 +199,7 @@ fn surfacePaint(point: vec3f, region: i32) -> vec4f {
   let weights = vec2f((1.0-t) * a.a, t * b.a);
   let coverage = weights.x + weights.y;
   let c = (weights.x * a.rgb + weights.y * b.rgb) / max(coverage, 0.00001);
-  return vec4f(c, coverage * amount);
+  return vec4f(c, coverage * amount);`}
 }
 
 fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
@@ -245,7 +262,7 @@ ${RELIGHT_NETWORK}
 // of the paint lookup. Do this per limb so the source light travels with it.
 fn sourceRay(point: vec3f, region: i32) -> vec3f {
   let part = latest.regions[region];
-  let d = frame.sourceEye.xyz - part.saved.xyz;
+  let d = ${crowd ? 'projections[(u32(part.saved.w) & 15u) - 1u].eye' : 'frame.sourceEye'}.xyz - part.saved.xyz;
   let q = vec4f(-part.rotation.xyz, part.rotation.w);
   return part.current.xyz - point + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w*d);
 }
