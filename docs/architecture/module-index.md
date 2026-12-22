@@ -11,6 +11,7 @@ Each line is the first sentence of the module's header comment.
 
 | Page | Module |
 | --- | --- |
+| `/dream-looks.html` | `webgpu/dream-review.ts` |
 | `/explosion-vfx-spike.html` | `webgpu/explosion-vfx-spike-main.ts` |
 | `/humanoid-sdf-spike.html` | `webgpu/humanoid-spike-main.ts` |
 | `/normal-gradient-check.html` | `webgpu/normal-gradient-probe.ts` |
@@ -77,6 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
+| [Game: feature modules](#game-feature-modules) | 1 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -86,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 88 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -994,6 +996,12 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 - `webgpu/game-telemetry-setup.ts` — Connect frame timings, GPU counters and development telemetry controls.
 - `webgpu/game-telemetry.ts` — Opt-in, bounded live-play recorder (GameTelemetry): frame timings, phase spans, events and snapshots, with no GPU waits.
 
+## Game: feature modules
+
+Other gameplay features wired into the game loop.
+
+- `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
+
 ## Weapons and viewmodel (render)
 
 Weapon strikes, muzzle flash, held props, first-person view.
@@ -1241,6 +1249,16 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
+- `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
+- `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated zombie projections.
+- `webgpu/dream-looks.ts` — Extract only visible generated zombie samples and rebuild a depth-checked projection for playback.
+- `webgpu/dream-motion.ts` — Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
+- `webgpu/dream-reference.ts` — Save the matched diffusion input, generated painting and capture camera for level art.
+- `webgpu/dream-review.ts` — Review, pin, export and replay locally captured zombie projections.
+- `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
+- `webgpu/dream-skin.wgsl.ts` — Project a two-character painting onto posed skulls and rest-space zombie skin.
+- `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
+- `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 - `webgpu/emergence-camera.ts` — THE EMERGENCE'S CAMERAS IN THE FLAT, and the view the player takes over at the end (plan 2026-10-16-emergence-in-the-flat Task 7; spec…
 - `webgpu/emergence-expressions.ts` — THE GOBLIN'S FACE through the emergence (spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): which of the goblin's expression…
 - `webgpu/emergence-field.ts` — THE SCREEN EMERGENCE's field, CPU twin (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4).

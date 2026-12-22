@@ -17,6 +17,7 @@ import { bindSkeletonVolume, buildSkeletonSources } from './game-skeleton-actors
 import { boneExposedActors } from './game-crowd-queries';
 import { createForwardLighting } from './game-render-forward-lights';
 import { drawForward } from './game-render-forward';
+import { createDreamDraw } from './game-dream';
 
 export function installGameDraw(
   ctx: GameContext,
@@ -26,6 +27,7 @@ export function installGameDraw(
 ): void {
   const { camera } = ctx.boot.handle;
   const updateForwardLighting = createForwardLighting(ctx);
+  const dream = import.meta.env.DEV && new URLSearchParams(location.search).get('dream') === '1' ? createDreamDraw(ctx) : null;
 
   ctx.boot.handle.setDrawFn(() => {
     if (!ctx.boot.drawReady) return;
@@ -208,7 +210,8 @@ export function installGameDraw(
       }
 
       updateForwardLighting();
-      drawForward(ctx, chunkObjects);
+      if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw));
+      else drawForward(ctx, chunkObjects);
     });
   });
 }

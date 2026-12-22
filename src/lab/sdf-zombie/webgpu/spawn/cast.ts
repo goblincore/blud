@@ -13,6 +13,20 @@ import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
+  // Development staging in the Ring. ?room=1 faces the subject.
+  const stage = import.meta.env?.DEV ? new URLSearchParams(location.search) : undefined;
+  const solo = stage?.get('dreamSolo') === '1';
+  if (solo || stage?.get('dreamPair') === '1') {
+    const room = ctx.world.level.rooms.find(r => r.id === 1);
+    if (room && !ctx.world.level.def?.sectors) {
+      const x = (room.minX + room.maxX) / 2;
+      const z = (room.minZ + room.maxZ) / 2 - 2.45;
+      for (const offset of solo ? [0] : [-0.46, 0.46]) {
+        ctx.world.actors.push(spawnEnemy(ctx, 'zombie', room, [x + offset, 0, z], errs));
+      }
+      return;
+    }
+  }
   // ?spawn=<character> (playtest): every ZOMBIE slot spawns that registry
   // character instead, e.g. ?spawn=cultist, ?spawn=warbull. Soldier,
   // cultist, juggernaut and warbull slots keep their kind (level-def

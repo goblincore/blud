@@ -3,6 +3,7 @@
 // Prepare character textures, shared face data and wound settings before the first spawn.
 
 import * as THREE from 'three/webgpu';
+import { dreamSkins } from '../dream-skin.wgsl';
 import { parseBlob } from '../../blob-parse';
 import { characterEntry } from '../../character-registry';
 import { compileFace, compilePalette } from '../../blob-compile';
@@ -24,7 +25,7 @@ export function setupActorDefaults(ctx: GameContext, probeWeight: number): void 
   ctx.vfx.fleshLook = fleshLookFromQuery(location.search);
   // The zombie's own face, from its registry entry (its generated skull face since 2026-12-01; game-zombie-face.ts's
   // ZOMBIE_FLAT is the old shared sheet every no-sheet character still wears through the registry).
-  ctx.vfx.faceTex = new THREE.TextureLoader().load(characterEntry('zombie').face.url);
+  ctx.vfx.faceTex = new THREE.TextureLoader().load(dreamSkins ? '/assets/character-skin-lab/dream-zombies.png' : characterEntry('zombie').face.url);
   ctx.vfx.faceTex.magFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.minFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.generateMipmaps = false;

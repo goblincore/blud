@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blud · Character Skin Generator Lab</title>
+<style>
+:root{color-scheme:dark;background:#111210;color:#efece4;font:15px system-ui,sans-serif;--line:#363833;--gold:#f1c17d}
+body{max-width:1320px;margin:auto;padding:32px 5vw}
+header,nav,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+h1{font-size:clamp(22px,3vw,32px);margin:0 auto 0 0;letter-spacing:-.04em;font-weight:600}
+small,#usage{font:12px ui-monospace,monospace;color:#b4b8ac}
+b{color:var(--gold);letter-spacing:.12em;font:700 13px ui-monospace,monospace;margin-right:14px}
+p{color:#bfc2b9;line-height:1.6;max-width:74ch}
+a,button{display:inline-block;color:inherit;text-decoration:none;font:500 14px system-ui,sans-serif;border:1px solid #45483f;background:#20211f;border-radius:5px;padding:8px 12px;cursor:pointer}
+button:hover,a:hover{border-color:var(--gold)}
+.primary,button[aria-pressed=true]{color:#181308;background:var(--gold);border-color:var(--gold)}
+kbd{padding:1px 5px;border-radius:4px;background:#272821;color:var(--gold);border:1px solid var(--line)}
+nav{margin:24px 0 16px}
+#usage{margin-left:auto}
+#grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+article{background:#1b1c19;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+canvas{display:block;width:100%;height:284px;background:radial-gradient(#37332d,#0b0b0a);object-fit:contain}
+.row,footer{padding:12px;justify-content:space-between}
+footer{border-top:1px solid var(--line);gap:6px}
+footer a,footer button{padding:7px 9px;font-size:13px}
+.remove{color:#eea49a;background:transparent}
+#message{color:var(--gold)}
+</style>
+<header><h1><b>BLUD /</b>Character Skin Generator Lab</h1>
+<a class="primary" href="/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on">Solo studio</a>
+<a href="/sdf-game.html?dream=1&dreamCollect=1&dreamSkins=1&res=640&god=1&vhs=on">Play &amp; capture</a></header>
+<p>Start with a zombie in <strong>Solo studio</strong>. Press <kbd>I</kbd> to generate, <kbd>O</kbd> to save to Kept and <kbd>M</kbd> to toggle movement. Press backslash to compare with the base skin.</p>
+<p>Try an archived look in motion without the model. Generation and + Room require the local SD worker.</p>
+<nav><button id="all" aria-pressed="true">Recent</button><button id="stars" aria-pressed="false">★ Kept</button><button id="pair" aria-pressed="false">Archive</button><button id="reload">Refresh</button><span id="usage"></span></nav>
+<p id="message" role="status"></p>
+<main id="grid"></main>
+<p>Recent and Kept are stored in this browser. The oldest unstarred looks expire first, with room for 48 unstarred looks and 24 MiB of pixels in total. Export your favorites before clearing site data.</p>
+<script type="module" src="/src/lab/sdf-zombie/webgpu/dream-review.ts"></script>
+</html>

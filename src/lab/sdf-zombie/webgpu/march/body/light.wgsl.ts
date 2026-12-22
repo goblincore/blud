@@ -3,6 +3,7 @@
 // Phase-1 split of march.wgsl.ts (2026-09-18): march lighting tail.
 // MOVE-ONLY: the WGSL text below is byte-identical to the original
 // file; see docs/dev-notes/2026-09-18-march-split/.
+import { DREAM_SKIN_LIGHT } from '../../dream-skin.wgsl';
 import { FLASHLIGHT_BLOCK } from './blocks/light/flashlight.wgsl';
 import { LIGHT_LIST_BLOCK } from './blocks/light/light-list.wgsl';
 import { OCCLUSION_BLOCK } from './blocks/light/occlusion.wgsl';
@@ -74,7 +75,7 @@ ${LIGHT_LIST_BLOCK}
 ${OCCLUSION_BLOCK}${afterHitStop(36, '(albedo * diff * keyC * keyI + listDiff + listSpec + listRim + vec3<f32>(shine * wet + fres + glow.x)) * ao * wShadow * lvl + scatter')}
 
 ${AMBIENT_BLOCK}
-${COMPOSE_BLOCK}
+${COMPOSE_BLOCK}${DREAM_SKIN_LIGHT}
 
   // Each emission source fades the lit term by its own amount, mirroring the
   // face path's fleshLit * (1 - faceGlow): a surface that IS the light

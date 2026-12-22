@@ -30,6 +30,7 @@ Use the dev server for lab reference images and palette grading.
 | --- | --- |
 | `npm run dev` or `npm run dev:fps` | Night Train |
 | `/` or `/index.html` | Night Train unless a `level` is supplied. Other parameters and the fragment are preserved. |
+| `npm run dev:skins` | [Character Skin Generator Lab](scripts/character-skin-lab/README.md) for zombie design and playback. Live generation uses an optional local SD worker. |
 | `npm run dev:arena` | Single-enemy test arena |
 | `npm run dev:doom` | E1M1, with a locally converted map |
 | `npx vite` | Development server without opening a browser |

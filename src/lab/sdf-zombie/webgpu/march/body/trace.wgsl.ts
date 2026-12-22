@@ -8,6 +8,7 @@ import { LEAN_WALK as LEAN } from '../lean-walk-flag';
 import { LEAN_TEST_BLOCK } from '../lean-walk.wgsl';
 import { ROW_PRIM_SHAPE, WOUND_STEP_MUL } from '../layout';
 import { SPLIT_SHADE } from '../../../head-split';
+import { DREAM_SKIN } from '../../dream-skin.wgsl';
 import { FACE_LAYER_WGSL } from './face.wgsl';
 import { TILE_PRELOAD_BLOCK } from './blocks/setup/tile-preload.wgsl';
 import { WOUND_LIST_BLOCK } from './blocks/setup/wound-list.wgsl';
@@ -450,7 +451,7 @@ ${ORGAN_BLOCK}${afterHitStop(33, 'albedo + n * (wmRim + cm + hitMat)')}
 
 ${MOTTLE_BLOCK}${FLESH_NET_FACE_PRE}
 
-${FACE_LAYER_WGSL}${FLESH_NET_FACE_POST}
+${FACE_LAYER_WGSL}${DREAM_SKIN}${FLESH_NET_FACE_POST}
 
 ${BODY_GRAIN_BLOCK}
 
