@@ -4,11 +4,11 @@ Design a zombie or a corrupted soldier under the game's lights, hold a generated
 
 ## Review without a model
 
-Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The eight archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
+Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The nine archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
 ### Rooms playtest
 
-[Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. The three soldier looks ship with this lab. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
+[Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. [Deadpan in Room 1](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-deadpan&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) swaps Grim for a pale, wounded soldier with a long face and a narrow mouth. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
 
 The soldiers retain the original tapered head and flat-top. Under damage, the exposed jaw shows a pale arch under the teeth, with muscle connecting it to the collar. Seated eyes retain the portrait's red glow. The baked portrait and the exposed skull are separate surfaces, so the portrait expression doesn't animate the bone.
 

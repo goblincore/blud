@@ -7,6 +7,7 @@ import { BYTE_LIMIT, trimLooks, type DreamLook } from './dream-looks';
 // Archived zombie and soldier captures are independent of each browser's rolling library.
 export const archiveNames: Record<string, string> = {
   'soldier-grim': 'Soldier · Grim', 'soldier-four': 'Soldier · Face 4', 'soldier-decayed': 'Soldier · Decayed',
+  'soldier-deadpan': 'Soldier · Deadpan',
   'hollow': 'Hollow · first pass', 'hollow-teeth': 'Hollow · teeth',
   'pair-2': 'Pale · #2', 'pair-1': 'Ember · #1', 'pair-mask': 'Ember · black mask',
 };
