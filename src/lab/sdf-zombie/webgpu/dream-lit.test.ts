@@ -6,11 +6,11 @@ import { expect, it } from 'vitest';
 import { litCurve, packLitCurve, packNeuralStrengths } from './dream-lit';
 import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE } from './dream-motion';
 
-it('packs the Solo Contrast defaults without touching the flashlight uniforms', () => {
+it('packs the Solo Contrast defaults without touching the flashlight, eye or face uniforms', () => {
   const frame = new Float32Array(FRAME_FLOATS).fill(-1);
   packLitCurve(frame, CURVE_DATA, litCurve());
   expect(frame.slice(LIGHT_DATA, CURVE_DATA)).toEqual(new Float32Array(16).fill(-1));
-  expect(frame.slice(SOURCE_EYE)).toEqual(new Float32Array(4).fill(-1));
+  expect(frame.slice(SOURCE_EYE)).toEqual(new Float32Array(FRAME_FLOATS-SOURCE_EYE).fill(-1));
   expect(frame.slice(CURVE_DATA, SOURCE_EYE)).toEqual(new Float32Array([
     .58, .400, 1.33, .46, 2 ** -.38, 2, .69, .70, 2 ** .85, 0, -1, -1,
   ]));

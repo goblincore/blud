@@ -18,6 +18,10 @@ const ensureInstanced = (geometry: THREE.BufferGeometry, name: string, itemSize:
   geometry.setAttribute(name, next);
   return next;
 };
+/** One flag per seated eye, including each split copy. Debris defaults to unlit. */
+export const eyeGlowRows = (geometry: THREE.BufferGeometry, cap: number) =>
+  ensureInstanced(geometry, 'iEyeGlow', 1, 0, cap);
+
 /** A split geometry's records (mesh-split.ts packSplitInstance): ONE interleaved instance buffer of
  *  SPLIT_INSTANCE_FLOATS a row, read as the four vec4 attributes SPLIT_INSTANCE_ATTRS. One buffer, not four: the
  *  pipeline may bind 8 vertex buffers, and position, normal, meshFeature (an anatomical plate: uv in its place),

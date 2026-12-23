@@ -6,6 +6,8 @@ import type {} from 'webgpu';
 import { Matrix4, Vector3, type PerspectiveCamera, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
 import { dreamCapture, dreamWarp, DREAM_UPSCALE, DREAM_W, DREAM_H } from './dream.wgsl';
 
+import { FACE_LEVELS, faceLevels, FACE_SIZE, headFrame, type FaceDetail } from './dream-face';
+import { soldierBodyMouth, tintSoldierSkin } from './dream-soldier';
 import { portraitRows } from './dream-portrait';
 import { shiftRows, variationOffset } from './dream-state';
 import type { DreamLook } from './dream-looks';
@@ -13,16 +15,16 @@ import { crowdPixels } from './dream-crowd';
 import { referencePose, type DreamReference } from './dream-reference';
 import type { ZombieActor } from './game-actor';
 import { packLitCurve, packNeuralStrengths, type LitCurve } from './dream-lit';
-import { CURVE_DATA, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion, type DreamActor } from './dream-motion';
+import { CURVE_DATA, FACE_RECT, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion, type DreamActor } from './dream-motion';
 
 type DreamLight = Pick<ZombieActor['view']['uniforms'], 'spotPos' | 'spotAxis' | 'spotColor' | 'spotCfg'>;
 export type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
-export async function requestPainting(body: ArrayBuffer, width: number, variation: number, studioFace = false) {
+export async function requestPainting(body: ArrayBuffer, width: number, variation: number, mode: 'world' | 'studioFace' | 'soldier' = 'world') {
   const offset = variationOffset(variation);
   const port = location.hostname === '127.0.0.1' && location.port ? Number(location.port) + 1 : 5582;
-  const response = await fetch('http://127.0.0.1:' + port + '/world', {
+  const response = await fetch('http://127.0.0.1:' + port + (mode === 'soldier' ? '/soldier' : '/world'), {
     method: 'POST', body: shiftRows(body, width, 2, offset),
-    headers: { 'Content-Type': 'application/octet-stream', ...(studioFace ? { 'X-Studio-Offset': String(offset) } : {}) },
+    headers: { 'Content-Type': 'application/octet-stream', ...(mode === 'studioFace' ? { 'X-Studio-Offset': String(offset) } : {}) },
     signal: AbortSignal.timeout(45000),
   });
   if (!response.ok) throw Error('SD worker ' + response.status);
@@ -59,6 +61,39 @@ export function makeDreamWarp(device: GPUDevice, shader: GPUShaderModule, entryP
   });
 }
 
+// Reuse the same scratch image before relighting and after compositing.
+// Only the soldier studio has armor and a held weapon crossing bare skin.
+export function dreamComposite(device: GPUDevice, shader: GPUShaderModule) {
+  let snapshot: GPUTexture | undefined;
+  let edge: GPURenderPipeline | undefined;
+  function copy(encoder: GPUCommandEncoder, color: GPUTexture) {
+    if (!snapshot || snapshot.width !== color.width || snapshot.height !== color.height) {
+      snapshot?.destroy();
+      snapshot = device.createTexture({
+        size: [color.width, color.height], format: color.format,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+    }
+    encoder.copyTextureToTexture({ texture: color }, { texture: snapshot }, [color.width, color.height]);
+    return snapshot.createView();
+  }
+  function smoothEdges(encoder: GPUCommandEncoder, color: GPUTexture, depth: GPUTexture, flesh: GPUTexture) {
+    edge ??= makeDreamWarp(device, shader, 'soldierEdge');
+    const live = copy(encoder, color);
+    const pass = encoder.beginRenderPass({
+      label: 'Soldier edges', colorAttachments: [{ view: color.createView(), loadOp: 'load', storeOp: 'store' }],
+    });
+    pass.setPipeline(edge);
+    pass.setBindGroup(0, device.createBindGroup({ layout: edge.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: depth.createView() },
+      { binding: 5, resource: flesh.createView() }, { binding: 9, resource: live },
+    ] }));
+    pass.draw(3);
+    pass.end();
+  }
+  return { copy, smoothEdges };
+}
+
 export type DreamLighting = { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; hybrid: boolean; curve: LitCurve };
 
 export function packDreamLight(values: Float32Array, lighting?: DreamLighting, eye?: Vector3) {
@@ -76,6 +111,32 @@ export function packDreamLight(values: Float32Array, lighting?: DreamLighting, e
   } else values.fill(0, LIGHT_DATA);
 }
 
+// No extra full-frame texture. Allocate a small tile only after a successful face pass.
+export function createFaceLayer(device: GPUDevice, fallback: GPUTextureView) {
+  let tile: GPUTexture | undefined;
+  let current: FaceDetail | undefined;
+  return {
+    set(face?: FaceDetail) {
+      current = face;
+      if (!face) return;
+      tile ??= device.createTexture({
+        mipLevelCount: FACE_LEVELS, size: [FACE_SIZE, FACE_SIZE], format: 'rgba8unorm-srgb',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      for (const { level, size, pixels } of faceLevels(face.pixels)) {
+        device.queue.writeTexture({ texture: tile, mipLevel: level }, pixels, { bytesPerRow: size*4 }, [size, size]);
+      }
+    },
+    pack(values: Float32Array) {
+      if (current) values.set(current.rect, FACE_RECT);
+      else values.fill(0, FACE_RECT, FACE_RECT + 4);
+    },
+    binding(): GPUBindGroupEntry {
+      return { binding: 13, resource: tile?.createView() ?? fallback };
+    },
+  };
+}
+
 export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly = false, ready?: (ref: DreamReference, native?: DreamReference) => void, look?: DreamLook, size?: { width: number; height: number }) {
   const width = look?.width ?? size?.width ?? DREAM_W;
   const height = look?.height ?? size?.height ?? DREAM_H;
@@ -89,7 +150,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
   const makeWarp = (entryPoint: string) => makeDreamWarp(device, shader, entryPoint);
   const warp = makeWarp(roomOnly ? 'roomWarp' : 'warp');
   let sprite: GPURenderPipeline | undefined, lit: GPURenderPipeline | undefined;
-  const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' });
+  const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' });
   const upscale = sharp && !look ? device.createComputePipeline({
     layout: 'auto', compute: { module: device.createShaderModule({ code: DREAM_UPSCALE }), entryPoint: 'upscale' },
   }) : null;
@@ -112,14 +173,16 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     format: 'rgba8unorm-srgb', usage: GPUTextureUsage.TEXTURE_BINDING,
   });
   let latest = history(), older = history();
+  const faceLayer = createFaceLayer(device, sampleView(latest.painted));
   function paintHead(head: number[], detail: Uint32Array) {
     portraitRows(width, head, detail, (x, y, row) => {
       device.queue.writeTexture({ texture: latest.painted, origin: [x,y] }, row, {}, [row.length,1]);
     });
   }
   if (look) {
+    faceLayer.set(look.faceDetail);
     const restored = crowdPixels(look);
-    latest.actors = [look.actor];
+    latest.actors = [{ ...look.actor, eyeRect: restored.eyeRect }];
     latest.vp.fromArray(look.vp);
     device.queue.writeBuffer(latest.saved, 0, restored.depth);
     device.queue.writeTexture({ texture: latest.painted }, restored.rgba, { bytesPerRow: restored.width * 4 },
@@ -140,6 +203,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     reference.vp.toArray(values, 16);
     packMotion(values, actors, reference.actors, !!look);
     values[32] = amount;
+    faceLayer.pack(values);
     device.queue.writeBuffer(buffer, 0, values);
   }
 
@@ -149,7 +213,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
       layout: pipeline.getBindGroupLayout(0),
       entries: [depth.createView(), pipeline === capture ? image.createView() : sampleView(image), { buffer: pixels }, { buffer: frame }, sampler,
         flesh.createView(), sampleView(paint), { buffer: latest.saved }, { buffer: latestFrame }, ...extra]
-        .map((resource, binding) => ({ resource, binding })),
+        .map((resource, binding): GPUBindGroupEntry => ({ resource, binding })).concat(faceLayer.binding()),
     });
   }
 
@@ -186,7 +250,9 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     }
     const body = await readFrame(read, bytes);
     const input = hiWidth ? await readFrame(hiRead!, hiWidth * hiHeight * 8) : body;
-    const result = await requestPainting(input, hiWidth || width, variation);
+    const soldier = actors[0]?.soldier ? actors[0] : undefined;
+    const result = await requestPainting(input, hiWidth || width, variation, soldier ? 'soldier' : 'world');
+    if (soldier) tintSoldierSkin(input, result.pixels, hiWidth || width, soldier.regions, variation);
     const pixels = hiWidth ? reducePainting(result.pixels, hiWidth, hiHeight, width, height) : result.pixels;
     if (nativePaint && nativePaint.width !== hiWidth) {
       nativePaint.destroy();
@@ -200,6 +266,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
       device.queue.writeTexture({ texture: nativePaint }, result.pixels, { bytesPerRow: hiWidth * 4 }, [hiWidth, hiHeight]);
     }
     // Publish color, matching reference depth and the original pose in one JS turn.
+    faceLayer.set();
     [latest, older] = [older, latest];
     const copy = device.createCommandEncoder();
     copy.copyBufferToBuffer(pending, 0, latest.saved, 0, bytes);
@@ -218,14 +285,22 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     latest.vp.copy(cameraAtCapture);
     latest.eye.copy(eyeAtCapture);
     // Hit masks belong to the live draw only, never to a kept skin.
-    actors = actors.map(({ wounds, ...pose }) => pose);
-    latest.actors = actors;
+    actors = actors.map(({ wounds, expression, mouth, jaw, ...pose }) => pose);
+    if (actors[0]?.soldier) actors[0].armSeed = 1 + variation % 1024;
+    if (actors.length === 1 && (actors[0]?.soldier || actors[0]?.zombie && actors[0].articulated)) {
+      actors[0].eyeRect = headFrame(hiWidth || width, hiHeight || height, actors, new Uint32Array(input))?.rect;
+    }
+    // Keep fitted landmarks out of the original saved pose.
+    const subject = actors[0];
+    latest.actors = subject?.soldier && subject.eyeRect ? [{ ...subject,
+      mouth: soldierBodyMouth(subject.eyeRect, new Uint8Array(result.pixels), hiWidth || width, hiHeight || height),
+    }] : actors;
     const ref = { width, height, roomOnly, actors, vp: cameraAtCapture.toArray(), input: body, result: pixels, pose };
     // Saved native looks need their own matching depth and region samples for playback.
     ready?.(ref, hiWidth ? { ...ref, width: hiWidth, height: hiHeight, input, result: result.pixels } : undefined);
   }
 
-  let snapshot: GPUTexture | undefined;
+  const composite = dreamComposite(device, shader);
   function draw(target: RenderTarget, camera: PerspectiveCamera, amount: number, send: boolean,
                        march: Texture, actors: DreamActor[], transition = 1, feedback = 0, room?: RenderTarget, variation = 0,
                        preview: 'scene' | 'sprite' | 'lit' = 'scene', lighting?: DreamLighting, rollWidth = 0, native = false) {
@@ -259,15 +334,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
         : preview === 'sprite' ? (sprite ??= makeWarp('spriteWarp')) : warp;
       if (room || preview === 'lit') {
         // A color attachment cannot be sampled during its own render pass.
-        if (!snapshot || snapshot.width !== color.width || snapshot.height !== color.height) {
-          snapshot?.destroy();
-          snapshot = device.createTexture({
-            size: [color.width, color.height], format: color.format,
-            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-          });
-        }
-        encoder.copyTextureToTexture({ texture: color }, { texture: snapshot }, [color.width, color.height]);
-        extra.push(snapshot.createView());
+        extra.push(composite.copy(encoder, color));
         if (room) extra.push(liveDepth.createView(), input.createView());
       }
       const pass = encoder.beginRenderPass({
@@ -277,9 +344,10 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
       pass.setBindGroup(0, bind(pipeline, depth, older.painted, older.saved, flesh, extra, native ? nativePaint : undefined));
       pass.draw(3);
       pass.end();
+      if (actors[0]?.soldier && !room) composite.smoothEdges(encoder, color, depth, flesh);
       device.queue.submit([encoder.finish()]);
     }
     return job;
   }
-  return Object.assign(draw, { paintHead });
+  return Object.assign(draw, { paintHead, setFaceDetail: faceLayer.set });
 }

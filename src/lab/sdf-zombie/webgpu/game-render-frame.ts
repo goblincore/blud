@@ -109,11 +109,6 @@ export function installGameDraw(
             : []),
         ]);
       }
-      // THE HEAD SPLIT AT RANGE: each split actor's view measures its split's draw distance from the eye this frame is
-      // drawn with (game-head-split.ts drawEye). Here, not in the tick: the render camera is final, also after a
-      // teleport and while the sim is paused. Before the skull meshes are posed (they follow each view's splitDrawn)
-      // and before the crowd's record flush (its sync, below).
-      ctx.weapon.headSplit?.drawEye(camera.position.toArray());
       // skeleton=mesh: re-pose this frame's segment meshes + crater exposure.
       // Sever re-derive: the actor's posed body reference changes — rebuild
       // the sources (revision changes, the cache extracts fresh geometry).

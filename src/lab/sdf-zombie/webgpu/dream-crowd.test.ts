@@ -4,7 +4,7 @@
 
 import { expect, it } from 'vitest';
 import { Matrix4 } from 'three/webgpu';
-import { crowdCount, crowdPositions } from './dream-crowd-stage';
+import { crowdCount, crowdPositions, patrolLooks, patrolSlots } from './dream-crowd-stage';
 import { crowdIds, crowdLayout, crowdPixels, PROJECTION_FLOATS } from './dream-crowd';
 import type { DreamLook } from './dream-looks';
 import { FRAME_FLOATS, MAX_ACTORS, packMotion } from './dream-motion';
@@ -30,7 +30,7 @@ it('only stages a bounded cast in the requested Ring room', () => {
 
 it('prefers newest keepers over archive and skips unstarred captures', () => {
   const rows = [{ id: 'a', kept: 1 }, { id: 'b', kept: 0 }, { id: 'c', kept: 1 }];
-  expect(crowdIds(rows, ['hollow', 'pair-2'], 3)).toEqual(['a', 'c', 'hollow']);
+  expect(crowdIds(rows, ['soldier-grim', 'hollow', 'pair-2'], 3)).toEqual(['a', 'c', 'hollow']);
 });
 
 function example(width: number, x: number): DreamLook {
@@ -64,4 +64,48 @@ it('applies the portrait at double color density and retains native depth coordi
   const { rgba, depth } = crowdPixels(look);
   expect([rgba[2], rgba[3], rgba[10], rgba[11]]).toEqual([11, 12, 13, 14]);
   expect(depth[2]).toBe(0x11000000);
+});
+
+it('packs a distinct face crop per layer, with no detail for the adjacent archive look', () => {
+  const a = example(4, 5), b = example(6, -4), c = example(10, 3);
+  a.faceDetail = { rect: [.25, 0, .5, 1], pixels: new Uint8ClampedArray(0) };
+  c.faceDetail = { rect: [.125, .25, .25, .5], pixels: new Uint8ClampedArray(0) };
+  expect(crowdPixels(a).eyeRect).toEqual(a.faceDetail.rect);
+  expect(crowdPixels(b).eyeRect).toBeUndefined();
+  const { cameras } = crowdLayout([a,b,c]);
+  const rect = (i: number) => [...cameras.slice(i*PROJECTION_FLOATS + 24, (i+1)*PROJECTION_FLOATS)];
+  expect(rect(0)).toEqual(a.faceDetail.rect);
+  expect(rect(1)).toEqual([0,0,0,0]);
+  expect(rect(2)).toEqual(c.faceDetail.rect);
+});
+
+it('recovers an older zombie head from depth at the native scale without changing the save', () => {
+  const look = example(32, 1);
+  look.actor.zombie = true;
+  look.height = 32;
+  const samples = [];
+  for (let y=8; y<24; y++) for (let x=8; x<24; x++) samples.push(y*32+x, 0x10123456, 0x3f800000);
+  look.samples = new Uint32Array(samples);
+  expect(crowdPixels(look).eyeRect).toEqual([3/32, 3/32, 26/32, 26/32]);
+  expect(look.actor.eyeRect).toBeUndefined();
+});
+
+it('reserves the mixed patrol for three distinct looks in the full Ring', () => {
+  const ids = ['soldier-grim', 'soldier-four', 'soldier-decayed'];
+  const params = new URLSearchParams('dream=1&room=1');
+  for (const id of ids) params.append('dreamPatrol', id);
+  expect(patrolLooks(params, 'ring')).toEqual(ids);
+  expect(patrolLooks(params, 'arena')).toBeUndefined();
+  expect(patrolSlots.length).toBeLessThanOrEqual(MAX_ACTORS);
+  expect(patrolSlots.map(s => s.room)).toEqual([1, 2, 4, 1, 2, 3, 4]);
+  for (const key of ['dreamSolo', 'dreamPair', 'dreamCrowd', 'dreamLook', 'dreamRoom']) {
+    const other = new URLSearchParams(params);
+    other.set(key, '1');
+    expect(patrolLooks(other, 'ring')).toBeUndefined();
+  }
+  params.set('dreamPatrol', ids[0]!);
+  expect(patrolLooks(params, 'ring')).toBeUndefined();
+  params.append('dreamPatrol', ids[0]!);
+  params.append('dreamPatrol', ids[2]!);
+  expect(patrolLooks(params, 'ring')).toBeUndefined();
 });

@@ -1,7 +1,9 @@
 // src/lab/sdf-zombie/webgpu/dream-review.ts
 //
-// Review, pin, export and replay locally captured zombie projections.
+// Review, pin, export and replay locally captured character projections.
 
+import { drawFaceDetail } from './dream-face';
+import { isSoldierLook } from './dream-soldier';
 import { archiveNames, getLook, listLooks, pairIds, updateLook } from './dream-library';
 import { restoreLook, type DreamLook } from './dream-looks';
 import { DREAM_W, DREAM_H } from './dream.wgsl';
@@ -21,7 +23,8 @@ function report() {
 
 function exportLook(look: DreamLook) {
   const blob = new Blob([JSON.stringify({
-    version: look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
+    version: look.faceDetail ? 3 : look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
+    faceDetail: look.faceDetail && { rect: look.faceDetail.rect, pixels: Array.from(look.faceDetail.pixels) },
     portrait: look.portrait && Array.from(look.portrait), samples: Array.from(look.samples),
   })], { type: 'application/json' });
   const link = document.createElement('a');
@@ -41,6 +44,7 @@ async function preview(canvas: HTMLCanvasElement, id: string) {
   src.width = width;
   src.height = height;
   src.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), width), 0, 0);
+  if (look.faceDetail) drawFaceDetail(src.getContext('2d')!, look.faceDetail, 0, 0, width, height);
   let left = width, top = height, right = 0, bottom = 0;
   for (let k = 0; k < look.samples.length; k += 3) {
     const i = look.samples[k]!, x = i % width, y = Math.floor(i / width);
@@ -78,15 +82,16 @@ async function render() {
   document.querySelector('#usage')!.textContent = archived ? pairIds.length + ' archived looks · stored with the game' :
     rows.length + ' looks · ' + kept.length + ' kept · ' + mb.toFixed(1) + ' / 24 MiB';
   message.textContent = items.length ? '' : keptOnly ? 'Star a look to keep it here.' :
-    'No captures yet. Play until a zombie gets close, then come back and refresh.';
+    'No captures yet. Save a roll in either studio, then refresh.';
   for (const row of items) {
+    const soldier = isSoldierLook(row.id);
     const card = document.createElement('article');
     card.innerHTML = '<div class="row"><small></small><button></button></div><canvas></canvas>' +
       '<footer><a>Try in motion</a><a>+ Room</a><button>Export</button><button class="remove">Delete</button></footer>';
     const canvas = card.querySelector('canvas')!;
     canvas.dataset.id = row.id;
     card.querySelector('small')!.textContent = archived ? archiveNames[row.id]! : new Date(row.time).toLocaleTimeString() +
-      ' · #' + row.id.split('-')[1] + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
+      (soldier ? ' · Soldier' : ' · #' + row.id.split('-')[1]) + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
     const pin = card.querySelector('button')!;
     if (archived) {
       pin.remove();
@@ -96,11 +101,13 @@ async function render() {
       pin.setAttribute('aria-pressed', String(!!row.kept));
       pin.onclick = () => void updateLook(row.id, row.kept ? 'release' : 'keep').then(render).catch(report);
     }
-    const url = '/sdf-game.html?dream=1&dreamPair=1&room=1&dreamSkins=1&god=1&vhs=on&dreamLook=' +
+    const url = (soldier ? '/sdf-game.html?dream=1&dreamSolo=1&dreamSoldier=1&room=1&god=1&vhs=on&res=640&dreamSlow=0&dreamLook='
+      : '/sdf-game.html?dream=1&dreamPair=1&room=1&dreamSkins=1&god=1&vhs=on&dreamLook=') +
       encodeURIComponent(row.id);
     const links = card.querySelectorAll('a');
     links[0]!.href = url;
-    links[1]!.href = url + '&dreamRoom=1';
+    if (soldier) links[1]!.textContent = 'Body only';
+    links[1]!.href = url + (soldier ? '&frozen=1' : '&dreamRoom=1');
     card.querySelector('footer button')!.addEventListener('click', () => {
       void getLook(row.id).then(look => look ? exportLook(look) : render()).catch(report);
     });

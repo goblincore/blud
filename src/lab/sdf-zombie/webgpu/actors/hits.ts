@@ -50,6 +50,7 @@ interface HitHandlers {
   reactions: ActorReactions;
   sever: ActorSever;
   showPose: () => void;
+  onImpact: () => void;
 }
 
 export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: HitHandlers) {
@@ -155,6 +156,7 @@ export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: H
   }
 
   function applyProjectileHit(wound: Wound, hitWorld: Vec3, dirWorld: Vec3): Wound | null {
+    handlers.onImpact();
     // An intact plate stops the round before anything is stamped.
     if (wounds.armorAbsorbed(wound, hitWorld)) {
       reactions.absorbed(wound, hitWorld, dirWorld);
@@ -207,6 +209,7 @@ export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: H
   function stampBlast(blastWounds: readonly Wound[]): void {
     if (live.melt) return;
     live.markDamage();
+    if (blastWounds.length) handlers.onImpact();
     wounds.stampBundle(blastWounds, 'fresh');
     if (blastWounds.length) showPose();
   }
@@ -217,6 +220,7 @@ export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: H
     if (live.melt) return;
     live.markDamage();
     const { wounds: blastWounds, meterCredit, impulse } = effect;
+    if (blastWounds.length || meterCredit > 0 || impulse?.vel.some(v => v !== 0)) handlers.onImpact();
     const reaction = effect.reaction ?? 'blast';
     if (effect.forceCollapse) live.forceCollapseNext = true;
     const dir: Vec3 = impulse ? unitOrZero(impulse.vel) : [0, 0, 0];

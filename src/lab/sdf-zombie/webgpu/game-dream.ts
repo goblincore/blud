@@ -5,8 +5,9 @@
 import type { Object3D, Light, RenderTarget } from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { headQuatOf } from '../rig-bind';
+import { simTimeMs } from './sim-clock';
 import { rebuildCast } from './game-spawn';
-import { poseWounds, poseZombieLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
+import { zombieJaw, poseWounds, poseDreamLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
 import { releasePointerForTuning } from './game-menu-dom';
 import { createLitPanel } from './dream-lit-panel';
 import { DreamState, liveRollWidth, soloPreview } from './dream-state';
@@ -14,7 +15,10 @@ import { saveReference, type DreamReference } from './dream-reference';
 import { dreamSkins, photoSkin, grinSkin, teethPair, teethSkin } from './dream-skin.wgsl';
 import { createDreamRoom } from './dream-room';
 import { extractLooks } from './dream-looks';
-import { crowdCount } from './dream-crowd-stage';
+import { FACE_SIZE, detailCrop, type FaceDetail } from './dream-face';
+import { updateGrip } from './dream-grip';
+import { showSoldierCollar, soldierStudio, soldierExpression, soldierMouth } from './dream-soldier';
+import { crowdCount, patrolLooks, patrolSlots } from './dream-crowd-stage';
 import { crowdIds } from './dream-crowd';
 import { createCrowdGpu } from './dream-crowd-gpu';
 import { getLook, listLooks, pairIds, saveLooks } from './dream-library';
@@ -25,12 +29,15 @@ import { createDreamGpu, requestPainting } from './dream-gpu';
 export function createDreamDraw(ctx: GameContext) {
   const { scene, camera, renderer } = ctx.boot.handle;
   const params = new URLSearchParams(location.search);
-  const crowd = ctx.world.level.def?.sectors ? 0 : crowdCount(params);
+  const patrol = patrolLooks(params, ctx.world.level.id);
+  const crowd = patrol ? patrolSlots.length : ctx.world.level.def?.sectors ? 0 : crowdCount(params);
   const replay = params.get('dreamLook');
+  const soldier = soldierStudio(params) && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
+  const staged = crowd > 0 || (soldier && !!replay);
   const playback = !!replay || crowd > 0;
   let frameSubject = params.get('room') === '1' && (crowd > 0 || params.get('dreamSolo') === '1' ||
     (!!replay && params.get('dreamPair') === '1'));
-  const trackActors = crowd > 0 || params.get('dreamMotion') !== '0';
+  const trackActors = soldier || crowd > 0 || params.get('dreamMotion') !== '0';
   // Start in the normal Q mode. Q remains independent of the visual A/B switch.
   if (!ctx.boot.deferredMode && params.get('dreamSlow') !== '0') ctx.player.bulletTime.on = true;
   const hud = document.createElement('output');
@@ -43,12 +50,14 @@ export function createDreamDraw(ctx: GameContext) {
   const { canSupersample, ...initial } = soloPreview(params, solo, trackActors);
   let rollWidth = 0, heldWidth = 0;
   let native = initial.native;
-  const relight = (solo || crowd > 0) && trackActors;
-  let hybrid = relight && params.get('dreamHybrid') === '1';
+  const relight = (solo || staged) && trackActors;
+  let hybrid = relight && (params.get('dreamHybrid') === '1' || (soldier && !params.has('dreamHybrid')));
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
-  let neural = crowd ? params.get('dreamNeural') !== '0' : initial.neural;
-  let preview = crowd || neural || hybrid ? previews.indexOf('lit') : 0;
+  let neural = staged ? params.get('dreamNeural') !== '0' : initial.neural;
+  // Keep Hybrid Neural ready for Lit while starting live soldier rolls in Scene.
+  const startScene = soldier && solo && !params.has('dreamNeural') && !params.has('dreamHybrid');
+  let preview = !startScene && (staged || neural || hybrid) ? previews.indexOf('lit') : 0;
   let contrast = true;
   const litPanel = relight ? createLitPanel(() => {
     contrast = true;
@@ -57,11 +66,11 @@ export function createDreamDraw(ctx: GameContext) {
   }, toggleNeural) : undefined;
   const litLabel = () => (hybrid ? 'Hybrid · ' : '') + (neural ? 'Neural' : 'Lit') + (contrast ? ' · Contrast' : ' · Soft');
   litPanel?.sync(contrast, neural);
-  litPanel?.shell.setVisible(neural || hybrid);
+  litPanel?.shell.setVisible(previews[preview] === 'lit');
 
   function toggleNeural(): void {
     if (!litPanel) return;
-    neural = !neural;
+    neural = (soldier && previews[preview] !== 'lit') || !neural;
     preview = previews.indexOf('lit');
     stats.enabled = true;
     notice.hidden = true;
@@ -82,11 +91,20 @@ export function createDreamDraw(ctx: GameContext) {
   // Solo studio uses the game camera and the original 448×336 projection.
   // The screen resolution (res) is independent of the diffusion input.
   const highRes = manual && (params.get('dreamRes') === '640' || params.get('dreamStudio') === 'portrait');
-  const portraitMode = highRes && sharp && frameSubject && trackActors;
+  const portraitMode = !soldier && highRes && sharp && frameSubject && trackActors;
+  const separateFace = solo && trackActors && !highRes && !params.has('dreamRelightData');
+  const salvage = soldier && params.get('dreamKit') !== 'stock';
+  const animateZombie = !soldier && (solo || staged || !!replay) && trackActors;
+  const expressions = soldier ? ['Live','Fire','Hit','Original'] : ['Live','Walk','Attack','Original'];
+  let expression = 0;
+  let replayFaces: (FaceDetail | undefined)[] = [];
+  let collar = params.get('dreamCollar') === '1';
+  let redEyes = true, gloves = true, armDetail = true, staples = false;
   const studio = portraitMode && params.get('dreamStudio') === 'portrait';
   const size = studio ? { width: STUDIO_WIDTH, height: STUDIO_HEIGHT } : highRes ? { width: 640, height: 480 } : undefined;
   let studioShot: ReturnType<typeof createStudioCamera> | undefined;
   let face: { label: string; head: number[]; detail: Uint32Array; original: Uint32Array } | undefined;
+  let detailTake: { label: string; detail: FaceDetail; nativeSaved: boolean; smallSaved: boolean } | undefined;
   let refining = false, pass = 0;
   let since = performance.now(), count = 0;
   let fullGpu: ReturnType<typeof createDreamGpu> | undefined;
@@ -102,22 +120,27 @@ export function createDreamDraw(ctx: GameContext) {
   let drawCrowd: ReturnType<typeof createCrowdGpu> | undefined;
   let articulatedLayers: boolean[] = [];
   const assignments = new WeakMap<GameContext['world']['actors'][number], number>();
-  if (crowd) {
+  if (staged) {
     void (async () => {
-      const rows = await listLooks().catch(() => []);
-      const ids = crowdIds(rows, pairIds, crowd);
-      const looks = (await Promise.all(ids.map(id => getLook(id).catch(() => undefined))))
+      const soldiers = patrol ?? (soldier && replay ? [replay] : []);
+      const zombies = soldier ? [] : crowdIds(await listLooks().catch(() => []),
+        pairIds.filter(id => !soldiers.includes(id)), crowd - soldiers.length);
+      const ids = [...soldiers, ...zombies];
+      const loaded = await Promise.all(ids.map(id => getLook(id).catch(() => undefined)));
+      // Never shift a missing fighter's projection onto the next body type.
+      const looks = loaded.filter((look, i) => look && !!look.actor.soldier === (i < soldiers.length))
         .filter(look => look !== undefined);
-      if (!looks.length) throw new Error('No saved or archive looks available');
+      if (!looks.length || (patrol && looks.length !== crowd)) throw new Error('Missing saved or archive looks');
+      replayFaces = looks.map(l => l.faceDetail);
       drawCrowd = createCrowdGpu(renderer, looks);
       articulatedLayers = looks.map(l => !!l.actor.articulated);
       const kept = looks.filter(l => !pairIds.includes(l.id)).length;
-      library = kept + ' kept · ' + (looks.length - kept) + ' archive' + (looks.length < crowd ? ' · repeated' : '');
+      library = patrol ? soldiers.length + ' soldiers · ' + zombies.length + ' zombies' : soldier ? 'Saved look' : kept + ' kept · ' + (looks.length - kept) + ' archive' + (looks.length < crowd ? ' · repeated' : '');
       Object.assign(stats, { crowdLooks: looks.map(l => l.id) });
     })().catch(error => { library = 'Looks unavailable'; console.error(error); });
   } else if (replay) {
     void getLook(replay).then(look => {
-      if (!look) { library = 'look unavailable'; return; }
+      if (!look || look.actor.soldier) { library = 'look unavailable'; return; }
       // Older saves have one projection per limb. Preserve their region tags.
       articulated = !!look.actor.articulated;
       overlay = createDreamGpu(renderer, false, false, undefined, look);
@@ -148,6 +171,7 @@ export function createDreamDraw(ctx: GameContext) {
     if (manual) {
       pass = 0;
       face = undefined;
+      detailTake = undefined;
       originalKept = portraitKept = nativeKept = false;
       kept = false;
       library = 'Unsaved';
@@ -162,6 +186,39 @@ export function createDreamDraw(ctx: GameContext) {
     }).catch(() => { library = 'storage unavailable'; });
   };
   let saving = false;
+  function showFaceDetail(on: boolean) {
+    if (!reference || !fullGpu || !detailTake) return;
+    // Both size previews get the same crop in original camera coordinates.
+    const layer = on ? detailTake.detail : undefined;
+    reference.faceDetail = layer;
+    if (nativeRef) nativeRef.faceDetail = layer;
+    fullGpu.setFaceDetail(layer);
+    stats.enabled = true;
+    kept = on ? (native && nativeRef ? detailTake.nativeSaved : detailTake.smallSaved)
+              : (native && nativeRef ? nativeKept : originalKept);
+    library = (on ? detailTake.label : 'Original face') + (kept ? ' · ★ Saved' : ' · Unsaved');
+    notice.hidden = true;
+  }
+  async function refineDetail() {
+    const body = nativeRef ?? reference;
+    if (!body || !fullGpu) return notify('Press I to roll a body first.');
+    const crop = detailCrop(body);
+    if (!crop) return notify('The body roll needs the whole head in frame. Reframe and press I.');
+    refining = true;
+    notice.hidden = true;
+    try {
+      const { pixels, cue } = await requestPainting(crop.body, FACE_SIZE, 0, soldier ? 'soldier' : 'world');
+      const label = 'Face ' + (++pass) + (cue ? ' · ' + cue : '');
+      detailTake = { label, detail: crop.project(pixels), nativeSaved: false, smallSaved: false };
+      showFaceDetail(true);
+      notify(label + ' · Shift+M compare · O save', true);
+    } catch (error) {
+      console.warn('[dream] character portrait', error);
+      notify('Face pass failed. Press Z to retry. Current look preserved.');
+    } finally {
+      refining = false;
+    }
+  }
   async function refine() {
     if (!reference || !fullGpu) return notify('Press I for a full-body look first.');
     if (stats.canSend(performance.now()) || refining) return;
@@ -171,7 +228,7 @@ export function createDreamDraw(ctx: GameContext) {
     refining = true;
     notice.hidden = true;
     try {
-      const { pixels, cue } = await requestPainting(crop.body, 320, pass, studio);
+      const { pixels, cue } = await requestPainting(crop.body, 320, pass, studio ? 'studioFace' : 'world');
       const label = 'Face ' + (++pass) + (cue ? ' · ' + cue : '');
       const detail = crop.project(pixels);
       const original = new Uint32Array(detail.length);
@@ -199,7 +256,7 @@ export function createDreamDraw(ctx: GameContext) {
     const label = 'Look #' + stats.received;
     if (kept) return notify('★ Already saved to Kept · ' + label, true);
     const looks = extractLooks(source);
-    if (!looks.length) return notify('No zombie in view. Move closer and press I again.');
+    if (!looks.length) return notify('Move closer to the ' + (soldier ? 'soldier' : 'zombie') + ' and press I again.');
     for (const look of looks) look.kept = 1;
     saving = true;
     library = 'Saving…';
@@ -208,7 +265,10 @@ export function createDreamDraw(ctx: GameContext) {
       const saved = await saveLooks(looks);
       if (selectedReference() !== source) return;
       kept = saved > 0;
-      if (source === nativeRef) nativeKept = kept;
+      if (source.faceDetail && detailTake) {
+        if (source === nativeRef) detailTake.nativeSaved = kept;
+        else detailTake.smallSaved = kept;
+      } else if (source === nativeRef) nativeKept = kept;
       else if (source.portrait) portraitKept = kept;
       else originalKept = kept;
       library = kept ? '★ Saved to Kept' : 'Library full';
@@ -244,6 +304,54 @@ export function createDreamDraw(ctx: GameContext) {
     const editing = e.target instanceof HTMLElement &&
       (e.target.isContentEditable || e.target.matches('input,select,textarea') && !litPanel?.shell.el.contains(e.target));
     if (editing) return;
+    if ((soldier || animateZombie) && e.code === 'KeyN' && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      expression = (expression+1) % expressions.length;
+      notify('Expression · ' + expressions[expression]);
+      return;
+    }
+    if (salvage && e.code === 'KeyB' && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      collar = !collar;
+      notify(collar ? 'Neck guard on' : 'Neck guard off');
+      return;
+    }
+    if (soldier && e.code === 'KeyX' && e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      staples = !staples;
+      if (staples) armDetail = true;
+      notify(staples ? 'Steel staples on' : 'Steel staples off');
+      return;
+    }
+    if (soldier && e.code === 'KeyX' && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      armDetail = !armDetail;
+      notify(armDetail ? 'Arm detail on' : 'Arm detail off');
+      return;
+    }
+    if (soldier && e.code === 'KeyV' && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      gloves = !gloves;
+      notify(gloves ? 'Mesh gloves' : 'Original hands');
+      return;
+    }
+    if (soldier && e.code === 'KeyZ' && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      redEyes = !redEyes;
+      notify(redEyes ? 'Red eyes on' : 'Red eyes off');
+      return;
+    }
+    if (separateFace && !stats.room && !e.altKey && !refining && !saving && !stats.busy && !stats.canSend(performance.now())) {
+      if (e.code === 'KeyZ' && !e.shiftKey) {
+        e.preventDefault();
+        void refineDetail();
+        return;
+      }
+      if (e.code === 'KeyM' && e.shiftKey && detailTake) {
+        showFaceDetail(!reference?.faceDetail);
+        return;
+      }
+    }
     if (face && reference && fullGpu && e.shiftKey && !e.altKey && e.code === 'KeyM' && !refining && !saving && !stats.busy) {
       reference.portrait = reference.portrait ? undefined : face.detail;
       fullGpu.paintHead(face.head, reference.portrait ?? face.original);
@@ -258,6 +366,8 @@ export function createDreamDraw(ctx: GameContext) {
       return;
     }
     if (manual && e.code === 'KeyI') {
+      if (soldier && !ctx.demo.wanderFrozen) return notify('Press M to remove the kit before generating.');
+      if (soldier && !ctx.render.drawnActors.length) return notify('Frame the soldier before generating.');
       const width = liveRollWidth(canSupersample && !stats.room, e.shiftKey, e.altKey);
       if (width === undefined) return;
       e.preventDefault();
@@ -268,10 +378,11 @@ export function createDreamDraw(ctx: GameContext) {
       }
       return;
     }
-    if ((manual || crowd) && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
+    if ((manual || staged) && (!e.shiftKey || e.code === 'KeyL') && !e.altKey) {
       if (canSupersample && !stats.room && e.code === 'KeyV' && !saving) {
         native = !native;
-        if (nativeRef) {
+        if (detailTake) showFaceDetail(!!reference?.faceDetail);
+        else if (nativeRef) {
           kept = native ? nativeKept : originalKept;
           library = kept ? '★ Saved to Kept' : 'Unsaved';
           stats.enabled = true;
@@ -294,7 +405,7 @@ export function createDreamDraw(ctx: GameContext) {
       }
       if (litPanel && e.code === 'KeyL') {
         stats.enabled = true;
-        if (crowd && !e.shiftKey) {
+        if (staged && !e.shiftKey) {
           preview = previews[preview] === 'lit' ? previews.indexOf('sprite') : previews.indexOf('lit');
           notice.hidden = true;
         } else if (e.shiftKey && previews[preview] === 'lit') {
@@ -304,14 +415,17 @@ export function createDreamDraw(ctx: GameContext) {
           preview = e.shiftKey ? previews.indexOf('lit') : (preview + 1) % previews.length;
           notify(['Painted scene', 'Baked skin · Live room', litLabel() + ' · Shift+L curve · Alt+L tune · F flashlight'][preview]!);
         }
-        if (!crowd && previews[preview] !== 'lit') neural = hybrid = false;
+        if (!staged && !soldier && previews[preview] !== 'lit') neural = hybrid = false;
         litPanel.sync(contrast, neural);
         litPanel.shell.setVisible(previews[preview] === 'lit');
       }
-      if ((solo || crowd) && e.code === 'Backquote' && ctx.demo.frameCount > 0) {
+      if (soldier && stats.busy && (e.code === 'KeyM' || e.code === 'Backquote')) return;
+      const returnToPose = soldier && e.code === 'KeyM' && !ctx.demo.wanderFrozen;
+      if ((solo || staged) && (e.code === 'Backquote' || returnToPose) && ctx.demo.frameCount > 0) {
         ctx.demo.wanderFrozen = true;
         rebuildCast(ctx);
-        notify(crowd ? 'Crowd reset · Frozen' : 'Zombie respawned · Frozen', true);
+        notify(patrol ? 'Rooms reset · M to move' : soldier ? 'Soldier · Capture pose' : crowd ? 'Crowd reset · Frozen' : 'Zombie respawned · Frozen', true);
+        return;
       }
       if (manual && e.code === 'KeyO') void keep();
       if (e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
@@ -321,22 +435,46 @@ export function createDreamDraw(ctx: GameContext) {
       if (source) saveReference(source);
       return;
     }
-    if (teethPair && e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
+    if ((teethPair || (replay && !staged && animateZombie)) && !e.shiftKey && !e.altKey && e.code === 'KeyM') ctx.demo.wanderFrozen = !ctx.demo.wanderFrozen;
     if (e.code === 'KeyY' && e.altKey && dreamSkins && !grinSkin && !teethSkin) stats.photo = !stats.photo;
     if (e.code === 'KeyY' && !e.altKey && !e.shiftKey) stats.cycle();
     if (e.code === 'Backslash') stats.toggle();
   });
   const masks = new Map<Object3D, number>();
+  const baseModes = new WeakMap<GameContext['world']['actors'][number], number>();
   const lights = new Map<Object3D, number>();
   return (world: (beforeDraw?: () => void) => void) => {
     // The player and rig are initialized after the renderer is installed.
     // Frame the whole body once, then leave the camera under player control.
     if (frameSubject && ctx.demo.frameCount > 0 && ctx.weapon.viewModelAnchor) {
       if (crowd) ctx.player.player.pos = [-4.8, 0, -2.26];
-      ctx.player.player.pitch = crowd ? -0.15 : -0.28;
-      ctx.player.reticleHidden = true;
-      ctx.weapon.viewModelAnchor.visible = false;
+      if (soldier) ctx.player.player.pos = [-4.8, 0, -4.50];
+      ctx.player.player.pitch = crowd ? -0.15 : soldier ? -0.20 : -0.28;
+      if (!patrol) {
+        ctx.player.reticleHidden = true;
+        ctx.weapon.viewModelAnchor.visible = false;
+      }
       frameSubject = false;
+    }
+    if (soldier || patrol) for (const actor of ctx.world.actors) {
+      if (actor.characterName() !== 'soldier') continue;
+      const glowing = ctx.render.segMeshRenderer?.redEyes;
+      if (redEyes && stats.enabled) glowing?.add(actor);
+      else glowing?.delete(actor);
+      // The generated portrait replaces the original decal. Its cutouts
+      // and detached chunks must expose real flesh without a second face.
+      const cfg = actor.view.uniforms.faceCfg.value;
+      if (!baseModes.has(actor)) baseModes.set(actor, cfg.x);
+      cfg.x = stats.enabled && (drawCrowd || reference) ? 0 : baseModes.get(actor)!;
+      const ch = actor.character;
+      if (ch?.kit) {
+        if (!patrol) ch.kit.object.visible = !ctx.demo.wanderFrozen;
+        if (salvage || patrol) showSoldierCollar(ch.kit.object, collar);
+      }
+      if (ch?.prop) {
+        if (!patrol) ch.prop.object.visible = !ctx.demo.wanderFrozen && ch.prop.posed;
+        updateGrip(actor, gloves);
+      }
     }
     if (dreamSkins) {
       for (const a of ctx.world.actors) {
@@ -353,33 +491,46 @@ export function createDreamDraw(ctx: GameContext) {
       count = 0;
       const state = !stats.enabled ? 'off' : stats.retry > now ? 'worker unavailable' :
         stats.received ? stats.ms + ' ms · #' + stats.received : 'warming';
-      if (crowd) {
+      const movement = soldier ? (ctx.demo.wanderFrozen ? 'M equip + move' : 'M body only · ⇧V hands')
+        + (salvage && !ctx.demo.wanderFrozen ? ' · ⇧B collar' : '')
+        + ' · ⇧N ' + expressions[expression]
+        + ' · ⇧X arms · Alt+X steel'
+        + (redEyes ? ' · ⇧Z eyes off' : ' · ⇧Z eyes on')
+        : (ctx.demo.wanderFrozen ? 'M move' : 'M freeze') + (animateZombie ? ' · ⇧N ' + expressions[expression] : '');
+      if (staged) {
         const mode = previews[preview] === 'lit' ? litLabel() : 'Sprite';
-        hud.value = [crowd + ' zombies', library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
-          ctx.demo.wanderFrozen ? 'M move' : 'M freeze', '` reset', 'N Neural/Lit', previews[preview] === 'lit' ? 'L sprite' : 'L relight', 'Alt+L tune', '\\ base'].join(' · ');
+        hud.value = patrol ? [library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
+          ctx.demo.wanderFrozen ? 'M move' : 'M freeze', 'N Neural/Lit', 'L skin', '` reset'].join(' · ')
+          : [soldier ? 'Soldier' : crowd + ' zombies', library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
+          movement, '` reset', 'N Neural/Lit', previews[preview] === 'lit' ? 'L sprite' : 'L relight', 'Alt+L tune', '\\ base'].join(' · ');
       } else if (manual) {
         const current = refining ? 'Refining face…' : stats.busy ? (rollWidth ? 'Generating ' + rollWidth + '×' + rollWidth * 3 / 4 + '…' : 'Generating…') : stats.retry ? 'Failed · I retry' :
           !stats.enabled ? 'Base' : stats.received ? '#' + stats.received + (heldWidth ? ' (' + heldWidth + ')' : '') : 'Ready';
-        hud.value = [current, stats.busy || refining || !stats.enabled ? '' : library, studio ? 'I body + face' : highRes ? 'I 640×480' : canSupersample && !stats.room ? 'I 640 · Alt+I 896 · ⇧I 1024' : 'I generate',
+        const generate = studio ? 'I body + face' : highRes ? 'I 640×480'
+          : canSupersample && !stats.room ? 'I 640 · Alt+I 896 · ⇧I 1024' : 'I generate';
+        hud.value = [soldier ? 'Soldier' : '', current, stats.busy || refining || !stats.enabled ? '' : library,
+          soldier && !ctx.demo.wanderFrozen ? '' : generate,
           canSupersample && !stats.room ? (native ? 'V native' : 'V 448') : '',
-          face && !refining && !stats.busy ? 'Shift+M swap' : '',
+          separateFace && !stats.room && reference && !refining && !stats.busy ? 'Z face 512' : '',
+          (face || detailTake) && !refining && !stats.busy ? 'Shift+M swap' : '',
           portraitMode && reference && !refining && !stats.busy ? 'Shift+I face' : '',
-          reference && stats.enabled && !stats.busy && !refining && !kept ? 'O save' : '', ctx.demo.wanderFrozen ? 'M move' : 'M freeze',
+          reference && stats.enabled && !stats.busy && !refining && !kept ? 'O save' : '', movement,
           solo ? '` respawn' : '', litPanel ? (previews[preview] === 'lit'
-            ? (neural ? 'Neural ↓' + litPanel.curve.darkening.toFixed(1) + ' ↑' + litPanel.curve.brightening.toFixed(1) + ' · N Lit' : 'Lit · N Neural') : 'L ' + previews[preview] + ' · N Neural') : '',
-          litPanel ? (hybrid ? 'B Hybrid on' : 'B Hybrid') : '',
+            ? (neural ? 'Neural ↓' + litPanel.curve.darkening.toFixed(1) + ' ↑' + litPanel.curve.brightening.toFixed(1) + ' · N Lit' : 'Lit · N Neural') : (preview === 0 ? 'Scene · L sprite' : 'Sprite · L lit') + ' · N Neural') : '',
+          litPanel && previews[preview] === 'lit' ? (hybrid ? 'B Hybrid on' : 'B Hybrid') : '',
           solo && previews[preview] === 'lit' ? (contrast ? 'Contrast' : 'Soft') + ' ⇧L · Alt+L' : '',
           '\\ compare'].filter(Boolean).join('  ·  ');
       } else if (teethPair && !stats.room) {
         hud.value = (stats.enabled ? library : 'Studio left · Cleanup right') +
-          (ctx.demo.wanderFrozen ? '  ·  M move' : '  ·  M freeze') + '  ·  \\ compare';
+          '  ·  ' + movement + '  ·  \\ compare';
       } else if (replay && !stats.room) {
-        hud.value = (stats.enabled ? library : teethSkin ? 'Hollow cleanup' : grinSkin ? 'Pale skin' : 'studio') + '  ·  ' + stats.fps + ' fps  ·  \\ compare';
+        hud.value = (stats.enabled ? library : teethSkin ? 'Hollow cleanup' : grinSkin ? 'Pale skin' : 'studio') + '  ·  ' + stats.fps + ' fps' +
+          (animateZombie ? '  ·  ' + movement : '') + '  ·  \\ compare';
       } else hud.value = (stats.room ? 'SD Room ' : 'SD ') + state + '  ·  game ' + stats.fps + ' fps  ·  Y ' + stats.label +
         (dreamSkins ? (stats.photo ? ' · ⌥Y screenshot' : ' · ⌥Y studio') : '') + (sharp ? ' + 2×' : '') + '  ·  Q ' + (ctx.player.bulletTime.on ? 'slow' : 'normal') + '  ·  \\ SD' + (library ? ' · ' + library : '');
     }
     const post = ctx.render.postAa;
-    if (!stats.enabled || (crowd && !drawCrowd) || document.hidden || !ctx.weapon.viewModelAnchor || !post.fxaa) return world();
+    if (!stats.enabled || (staged && !drawCrowd) || document.hidden || !ctx.weapon.viewModelAnchor || !post.fxaa) return world();
     const target = post.captureTarget;
     // Leave lights under the rig in the original light list, including muzzle flash.
     const rig = ctx.weapon.viewModelAnchor;
@@ -389,7 +540,8 @@ export function createDreamDraw(ctx: GameContext) {
       o.layers.mask = 0;
     });
     // Warm-up draws use the loader camera before the first player tick.
-    const send = (!playback || stats.room) && ctx.demo.frameCount > 0 && stats.canSend(now), amount = stats.amount(now);
+    const send = (!soldier || (ctx.demo.wanderFrozen && ctx.render.drawnActors.length > 0)) &&
+      (!playback || stats.room) && ctx.demo.frameCount > 0 && stats.canSend(now), amount = stats.amount(now);
     let room: RenderTarget | undefined;
     try {
       world(stats.room && (send || amount > 0) ? () => {
@@ -414,10 +566,37 @@ export function createDreamDraw(ctx: GameContext) {
         const layer = assignments.get(a);
         const actor = snapshotActor(layer ?? (subject ? 0 : a.id), a.drawnBody().clusters, yaw, headQuatOf(a.boundRig(), yaw));
         actor.zombie = a.characterName() === 'zombie' && (!teethPair || a === ctx.world.actors[0]);
+        if (animateZombie && actor.zombie) {
+          const mode = expressions[expression];
+          const frame = a.motionFrame();
+          if (mode === 'Walk') actor.jaw = zombieJaw(.21, 1, null);
+          else if (mode === 'Attack') actor.jaw = zombieJaw(0, 0, .4);
+          else if (mode === 'Live' && !ctx.demo.wanderFrozen && frame && !frame.collapsed) {
+            actor.jaw = zombieJaw(frame.stridePhase, frame.blend, frame.swingPhase);
+          }
+        }
+        if ((soldier || patrol) && a.characterName() === 'soldier') {
+          actor.soldier = true;
+          actor.redEyes = redEyes;
+          const mode = patrol ? 'Live' : expressions[expression];
+          if (mode !== 'Original') {
+            const frame = a.motionFrame();
+            const active = !ctx.demo.wanderFrozen && frame && !frame.collapsed;
+            const armed = mode === 'Live' && active && frame.gun && !a.disarmed();
+            const shot = mode === 'Fire' ? .06 : armed ? a.sinceFire() : Infinity;
+            const aim = armed ? a.mind().debug().aimT : 0;
+            const damage = mode === 'Hit' ? .08 : mode === 'Live' && active ? a.sinceImpact() : Infinity;
+            actor.expression = soldierExpression(shot, damage, mode === 'Live' && active ? simTimeMs()/1000 : 0, aim);
+            const portrait = replayFaces[layer ?? 0] ?? reference?.faceDetail;
+            if (portrait) actor.mouth = soldierMouth(portrait);
+          }
+          actor.armDetail = armDetail;
+          actor.staples = staples;
+        }
         const wounds = a.visualWounds();
         if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw);
-        if (actor.zombie && (layer === undefined ? articulated : articulatedLayers[layer])) {
-          poseZombieLimbs(actor, a.body.bones, a.rigJoints(), yaw);
+        if ((actor.zombie || actor.soldier) && (layer === undefined ? articulated : articulatedLayers[layer])) {
+          poseDreamLimbs(actor, a.body.bones, a.rigJoints(), yaw);
         }
         return actor;
       }) : [];

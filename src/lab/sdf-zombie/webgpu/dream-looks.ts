@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/dream-looks.ts
 //
-// Extract only visible generated zombie samples and rebuild a depth-checked projection for playback.
+// Extract only visible generated character samples and rebuild a depth-checked projection for playback.
 
 import type { DreamActor } from './dream-motion';
 import type { DreamReference } from './dream-reference';
@@ -16,6 +16,7 @@ export interface DreamLook {
   width?: number;
   height?: number;
   portrait?: Uint32Array;
+  faceDetail?: DreamReference['faceDetail'];
   actor: DreamActor;
   vp: number[];
   // Triples of source pixel index, RGB plus local region, and float inverse depth bits.
@@ -33,7 +34,7 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
   const looks: DreamLook[] = [];
   ref.actors.forEach((actor, index) => {
     const slot = index + 1, count = counts[slot]!;
-    if (!actor.zombie || count < 1024) return;
+    if ((!actor.zombie && !actor.soldier) || count < 1024) return;
     const samples = new Uint32Array(count * 3);
     let k = 0;
     for (let i = 0; i < input.length; i += 2) {
@@ -44,8 +45,10 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
       samples[k++] = input[i + 1]!;
     }
     const { width = DREAM_W, height = DREAM_H, portrait } = ref;
-    looks.push({ width, height, portrait, id: time + '-' + actor.id, time, kept: 0, bytes: samples.byteLength + (portrait?.byteLength ?? 0),
-      actor, vp: ref.vp, samples });
+    const faceDetail = ref.actors.length === 1 ? ref.faceDetail : undefined;
+    const bytes = samples.byteLength + (portrait?.byteLength ?? 0) + (faceDetail?.pixels.byteLength ?? 0);
+    looks.push({ width, height, portrait, faceDetail, bytes, time, kept: 0,
+      id: (actor.soldier ? 'soldier-' : '') + time + '-' + actor.id, actor, vp: ref.vp, samples });
   });
   return looks;
 }

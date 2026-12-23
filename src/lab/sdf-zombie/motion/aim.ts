@@ -12,6 +12,7 @@ import { type GaitJointName, rotateYaw } from '../gait';
 import type { Vec3 } from '../types';
 import { add, sub, normalize, scale } from '../vec';
 import { MOTION_TUNING } from './tuning';
+import { isSoldierFamily } from '../motion-profile';
 import { headingDir } from '../wander';
 import { stepAim, IK_TUNING, clampDir } from '../ik';
 import { isSwordVariant, jawGapeAt } from '../sword-swing';
@@ -77,9 +78,15 @@ export function poseAim(
     const pinned = wander.target ?? ahead;
     const t = add(scale(pinned, 1 - gazeFollow), scale(ahead, gazeFollow));
     const look: Vec3 = [t[0], joints.base[idx.head!]![1] + shift[1], t[2]];
+    // The shotgun soldier's neck-to-skull axis is almost vertical. A
+    // horizontal gaze otherwise drives it to the full downward stop and
+    // buries the chin in the stock. Ease to a smaller tuck in combat,
+    // leaving the physical rig cone and the recoil impulse independent.
+    const braced = isSoldierFamily(profile) && profile.gunner?.weapon === 'shotgun' && stride.canHold
+      && (cfg.faceHeading !== undefined || arms.carryUsed === profile.carries?.fire);
     const stepped = stepAim(aim, targets[idx.neck!]!, restDir, look, [joints.neck[1]], {
       maxYaw: IK_TUNING.headMaxYaw,
-      maxPitch: IK_TUNING.headMaxPitch,
+      maxPitch: braced ? .14 : IK_TUNING.headMaxPitch,
       turnRate: IK_TUNING.headTurnRate,
     }, dt);
     aim = stepped.state;

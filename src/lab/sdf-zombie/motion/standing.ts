@@ -8,7 +8,7 @@ import type { Reaction } from './reaction';
 import type { Movement } from './locomotion';
 import type { Stride } from './stride';
 import type { Vec3 } from '../types';
-import { MOTION_TUNING, Z } from './tuning';
+import { MOTION_TUNING, smooth01, Z } from './tuning';
 import { scale, add, qFromAxisAngle, qMul, qRotate, sub, len } from '../vec';
 import { isSoldierFamily } from '../motion-profile';
 import { joystickOffset } from '../joystick';
@@ -122,32 +122,51 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
   // The whole upper body pitches forward about the hips joint: a ROTATION of
   // targets, so no segment length changes. Zero for the shamble — the branch
   // is skipped entirely so the zombie's arithmetic is untouched.
-  // A burning body's trunk pitches and sways with the flail (burn-flail.ts); null on every unburnt frame,
-  // so torsoLean and qLean below are the old expressions exactly.
+  // A burning body pitches and sways with the flail (burn-flail.ts).
   // A body without the humanoid arm joints takes no overlay at all, trunk and head included (the spec).
   const burnArms = idx.shoulderL !== undefined && idx.shoulderR !== undefined && idx.elbowL !== undefined
     && idx.elbowR !== undefined && idx.handL !== undefined && idx.handR !== undefined;
   const burnPose = cfg.burnFlail && cfg.burnFlail.amp > 0 && !collapsed && burnArms
     ? burnFlailPose(cfg.burnFlail.t, cfg.burnFlail.seed, cfg.burnFlail.amp, cfg.burnFlail.fold) : null;
   const torsoLeanBase = gait.pose.lean * blend * (1 - walkPosture) + .24 * walkPosture + .30 * crouchPosture;
-  const torsoLean = burnPose ? torsoLeanBase + burnPose.pitch : torsoLeanBase;
-  /** The flail's side sway: a roll about the body's forward axis, applied after the pitch. Shared with the
-   *  shoulder socket clamp below so its authored chest->shoulder vector follows the same rotation. */
-  const swayLean = (qPitch: ReturnType<typeof qFromAxisAngle>) => (burnPose && burnPose.sway !== 0
-    ? qMul(qFromAxisAngle(rotateYaw([0, 0, 1], bodyYaw), burnPose.sway), qPitch) : qPitch);
-  if (torsoLean !== 0 && !collapsed && idx.hips !== undefined) {
-    const pivotP = targets[idx.hips]!;
-    const right = rotateYaw([1, 0, 0], bodyYaw);
-    // Forward lean = POSITIVE rotation about +right for the up-pointing
-    // spine (right-hand rule takes +y toward +z) — the reach pivot's negated
-    // convention applies to the DOWN-pointing hang, not to this chain.
-    const qLean = swayLean(qFromAxisAngle(right, torsoLean));
-    const hipsY = joints.base[idx.hips]![1];
+  // The hands take the first kick. Follow through at the hips before
+  // solving the grip so the stock, shoulders and head ride back together.
+  // Start at zero on the firing tick to preserve the projectile origin.
+  const t = stride.sinceFire;
+  let kick = 0, roll = 0, headLag = 0;
+  if (t > 0 && t < .42 && stride.canHold && idx.shoulderR !== undefined && !collapsed && !burnPose &&
+      !reaction.soldierStagger.active && isSoldierFamily(profile) && profile.gunner?.weapon === 'shotgun') {
+    const shove = smooth01(t/.073) * (1-smooth01((t-.073)/.2));
+    const settle = smooth01((t-.17)/.11) * (1-smooth01((t-.28)/.14));
+    // The stock lifts the firing shoulder, rolling the trunk toward the
+    // support side. The head lags the initial shove and catches up later.
+    const side = Math.sign(joints.base[idx.shoulderR]![0] - joints.pelvis[0]);
+    const follow = smooth01((t-.042)/.092) * (1-smooth01((t-.134)/.166));
+    kick = .195*shove - .028*settle;
+    roll = side*(.105*shove - .019*settle);
+    headLag = .112*follow - .064*shove - .024*settle;
+  }
+  const torsoLean = burnPose ? torsoLeanBase + burnPose.pitch : torsoLeanBase - kick;
+  // Use the same rotation for the upper body and the socket clamp.
+  const sway = burnPose?.sway ?? roll;
+  const leanRan = (torsoLean !== 0 || sway !== 0) && !collapsed && idx.hips !== undefined;
+  const right = rotateYaw([1, 0, 0], bodyYaw);
+  const pitch = qFromAxisAngle(right, torsoLean);
+  const qLean = sway !== 0 ? qMul(qFromAxisAngle(rotateYaw([0, 0, 1], bodyYaw), sway), pitch) : pitch;
+  if (leanRan) {
+    const pivotP = targets[idx.hips!]!;
+    const hipsY = joints.base[idx.hips!]![1];
     joints.names.forEach((name, i) => {
       if (name === 'pelvis' || name === 'hips') return;
       if (joints.base[i]![1] <= hipsY) return; // legs stay under the body
       targets[i] = add(pivotP, qRotate(qLean, sub(targets[i]!, pivotP)));
     });
+  }
+
+  if (headLag !== 0 && idx.head !== undefined && idx.neck !== undefined) {
+    const neck = targets[idx.neck]!;
+    const relative = sub(targets[idx.head]!, neck);
+    targets[idx.head] = add(neck, qRotate(qFromAxisAngle(right, -headLag), relative));
   }
 
   // --- shoulder socket clamp (2026-09-09 shadow continuity) ----------------
@@ -159,15 +178,10 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
   // displacement RELATIVE TO its authored offset from the chest, after every
   // layer that moves the shoulder and before the reach/carry pivots, so the
   // arms stay rigid about a socketed ball. Below the cap this is an exact
-  // no-op. Recoil lands after this on purpose: a shot impulse may briefly
+  // no-op. Hit reactions land after this on purpose: a shot impulse may briefly
   // stretch the socket and the verlet pass reads that as impact.
   if (!collapsed && idx.chest !== undefined && MOTION_TUNING.shoulderSocket > 0) {
     const cap = MOTION_TUNING.shoulderSocket;
-    // The lean block's own rotation, recomputed so the authored relative
-    // vector follows it: a pivot rotation maps a relative vector by the
-    // rotation alone, and both anchor points sit above the hips pivot.
-    const leanRan = torsoLean !== 0 && idx.hips !== undefined;
-    const qLean = swayLean(qFromAxisAngle(rotateYaw([1, 0, 0], bodyYaw), torsoLean));
     for (const side of ['L', 'R'] as const) {
       const iS = idx[`shoulder${side}`]!;
       const relLocal = sub(joints.base[iS]!, joints.base[idx.chest]!);

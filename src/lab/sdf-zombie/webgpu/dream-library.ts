@@ -1,11 +1,12 @@
 // src/lab/sdf-zombie/webgpu/dream-library.ts
 //
-// Keep a bounded local IndexedDB collection of generated zombie projections.
+// Keep a bounded local IndexedDB collection of generated character projections.
 
 import { BYTE_LIMIT, trimLooks, type DreamLook } from './dream-looks';
 
-// Archived seed-37 captures are independent of each browser's rolling library.
+// Archived zombie and soldier captures are independent of each browser's rolling library.
 export const archiveNames: Record<string, string> = {
+  'soldier-grim': 'Soldier · Grim', 'soldier-four': 'Soldier · Face 4', 'soldier-decayed': 'Soldier · Decayed',
   'hollow': 'Hollow · first pass', 'hollow-teeth': 'Hollow · teeth',
   'pair-2': 'Pale · #2', 'pair-1': 'Ember · #1', 'pair-mask': 'Ember · black mask',
 };
@@ -39,12 +40,20 @@ function complete(s: IDBObjectStore) {
   });
 }
 
+// Early local soldier takes used the original name for the separate tile.
+function restoreDetail(look: DreamLook & { soldierFace?: DreamLook['faceDetail'] }) {
+  const detail = look.faceDetail ?? look.soldierFace;
+  if (detail) look.faceDetail = { rect: detail.rect, pixels: detail.pixels instanceof Uint8ClampedArray
+    ? detail.pixels : new Uint8ClampedArray(detail.pixels) };
+  return look;
+}
+
 export async function getLook(id: string) {
-  if (pairIds.includes(id)) return archivedLook(id);
+  if (pairIds.includes(id)) return restoreDetail(await archivedLook(id));
   const s = await store('readonly');
   const request = s.get(id);
   await complete(s);
-  return request.result as DreamLook | undefined;
+  return request.result && restoreDetail(request.result);
 }
 
 function summary(s: IDBObjectStore, finished?: () => void) {

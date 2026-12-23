@@ -175,6 +175,8 @@ export interface ZombieActor {
   motionFrame: () => MotionFrame | null;
   /** Seconds since this body last fired. Feeds the held prop's muzzle rise. */
   sinceFire: () => number;
+  /** Seconds since a projectile or blast struck this body, including absorbed rounds. */
+  sinceImpact(): number;
   /** The chaingun's barrel angle, or the launcher's tube index (rad;
    *  barrel-spin.ts), 0 for every other weapon. Feeds the held prop's
    *  `Barrels` node. */

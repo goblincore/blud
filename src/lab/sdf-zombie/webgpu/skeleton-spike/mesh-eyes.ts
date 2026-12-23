@@ -100,7 +100,7 @@ export interface EyeShading {
  * emission WGSL: fleshy rose sclera with limbal volume shading, dark red
  * branching vessels, a deep-red iris and a darker pupil that carries the
  * restrained emissive glow. */
-export function meshEyeShading(p: Vec3): EyeShading {
+export function meshEyeShading(p: Vec3, redEye = false): EyeShading {
   const radial = Math.hypot(p[0], p[1]);
   const front = smoothstep(0.55, 0.82, p[2]);
   const iris = (1 - smoothstep(0.39, 0.46, radial)) * front;
@@ -116,11 +116,19 @@ export function meshEyeShading(p: Vec3): EyeShading {
   r = lerp(r, 0.14, iris); g = lerp(g, 0.010, iris); b = lerp(b, 0.020, iris);
   r = lerp(r, 0.035, pupil); g = lerp(g, 0.003, pupil); b = lerp(b, 0.005, pupil);
   const glow = pupil * MESH_EYE_GLOW_PUPIL + (iris - pupil) * MESH_EYE_GLOW_IRIS;
-  const emission: Vec3 = [
+  const emission: [number, number, number] = [
     MESH_EYE_GLOW_TINT[0] * glow,
     MESH_EYE_GLOW_TINT[1] * glow,
     MESH_EYE_GLOW_TINT[2] * glow,
   ];
+  if (redEye) {
+    // Darken the exposed sclera so the lit core tapers into the socket.
+    const core = front * (1 - smoothstep(0.08, 0.54, radial));
+    r *= 0.32; g *= 0.06; b *= 0.08;
+    emission[0] += 0.19 * front + 3.0 * core;
+    emission[1] += 0.21 * core;
+    emission[2] += 0.045 * core;
+  }
   return { front, iris, pupil, vessel, albedo: [r, g, b], emission };
 }
 
@@ -145,7 +153,7 @@ export const MESH_EYE_VESSEL_WGSL = /* wgsl */ `fn meshEyeVessels(p: vec3<f32>) 
 /** Fleshy, volume-shaded eyeball: rose sclera, branching red vessels, deep
  * red iris and darker pupil. Returns vec4(albedo, exposure) for the shared
  * boneShade compose, so the eye keeps the wet specular/Fresnel highlight. */
-export const MESH_EYE_SURFACE_WGSL = /* wgsl */ `fn meshEyeSurface(p: vec3<f32>) -> vec4<f32> {
+export const MESH_EYE_SURFACE_WGSL = /* wgsl */ `fn meshEyeSurface(p: vec3<f32>, redEye: f32) -> vec4<f32> {
   let radial = length(p.xy);
   let front = smoothstep(0.55, 0.82, p.z);
   let iris = (1.0 - smoothstep(0.39, 0.46, radial)) * front;
@@ -156,19 +164,22 @@ export const MESH_EYE_SURFACE_WGSL = /* wgsl */ `fn meshEyeSurface(p: vec3<f32>)
   color = mix(color, vec3<f32>(0.30, 0.02, 0.03), vessel * 0.85);
   color = mix(color, vec3<f32>(0.14, 0.010, 0.020), iris);
   color = mix(color, vec3<f32>(0.035, 0.003, 0.005), pupil);
+  color *= mix(vec3<f32>(1.0), vec3<f32>(0.32, 0.06, 0.08), redEye);
   return vec4<f32>(color, 0.8);
 }`;
 
-/** Restrained, light-independent red glow on the iris/pupil only. Added to the
+/** Red iris/pupil glow with an optional broader glow for the soldier portrait. Added to the
  * shaded eye colour in the eye material; it is not a scene light and never
  * touches the bone material. */
-export const MESH_EYE_EMISSION_WGSL = /* wgsl */ `fn meshEyeEmission(p: vec3<f32>) -> vec3<f32> {
+export const MESH_EYE_EMISSION_WGSL = /* wgsl */ `fn meshEyeEmission(p: vec3<f32>, redEye: f32) -> vec3<f32> {
   let radial = length(p.xy);
   let front = smoothstep(0.55, 0.82, p.z);
   let iris = (1.0 - smoothstep(0.39, 0.46, radial)) * front;
   let pupil = (1.0 - smoothstep(0.18, 0.25, radial)) * front;
   let glow = pupil * 0.38 + (iris - pupil) * 0.075;
-  return vec3<f32>(0.95, 0.05, 0.07) * glow;
+  let core = front * (1.0 - smoothstep(0.08, 0.54, radial));
+  return vec3<f32>(0.95, 0.05, 0.07) * glow
+    + redEye * vec3<f32>(0.19 * front + 3.0 * core, 0.21 * core, 0.045 * core);
 }`;
 
 /** How far from an eye's surface a round must land to knock it out of its socket, metres. The first reach was 0.135

@@ -20,9 +20,37 @@ export const MAX_DREAM_WOUNDS = MAX_ACTORS * MAX_WOUNDS;
 export const LIGHT_DATA = WOUND_DATA + MAX_DREAM_WOUNDS * 8;
 export const CURVE_DATA = LIGHT_DATA + 16; // spot position, axis, color, gate/cone/range
 export const SOURCE_EYE = CURVE_DATA + 12; // curve, trim, blood gain + vec4 alignment
-export const FRAME_FLOATS = SOURCE_EYE + 4;
+export const FACE_RECT = SOURCE_EYE + 4;
+export const EYE_RECT = FACE_RECT + 4;
+export const EXPRESSION = EYE_RECT + 4;
+export const MOUTH = EXPRESSION + 4;
+export const EYE_CENTERS = MOUTH + 4;
+export const SOLDIER_SKIN = EYE_CENTERS + 4;
+export const PORTRAIT_FLOATS = SOLDIER_SKIN + 4 - EYE_RECT;
+export const JAWS = EYE_RECT + MAX_ACTORS * PORTRAIT_FLOATS;
+export const FRAME_FLOATS = JAWS + 8 * MAX_ACTORS;
 
-interface DreamWound { center: Vec3; halfAxis?: Vec3; radius: number }
+// Loose jaw on the shamble, stretch on the lunge, snap at contact.
+// All offsets are fractions of a head crop and leave the original gape intact at rest.
+export function zombieJaw(phase: number, blend: number, swing: number | null) {
+  const stride = phase * 2*Math.PI;
+  const pulse = (peak: number, width: number) => {
+    if (swing === null) return 0;
+    const x = Math.max(0,1-Math.abs(swing-peak)/width);
+    return x*x*(3-2*x);
+  };
+  const lunge = pulse(.40,.39);
+  const snap = pulse(.61,.18);
+  const sway = Math.sin(stride-.45);
+  const walk = blend * (1-lunge);
+  return {
+    drop: walk * (.006+.013*Math.sin(2*stride-.9)+.004*sway) + .047*lunge-.021*snap,
+    drift: .012*walk*sway + .009*lunge,
+    curl: lunge,
+  };
+}
+
+interface DreamWound { center: Vec3; halfAxis?: Vec3; radius: number; crater?: number }
 
 export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: number): DreamWound[] {
   const masks: DreamWound[] = [];
@@ -36,7 +64,7 @@ export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: nu
       masks.push({ center, halfAxis, radius: (wound.kerf ?? 0) + 0.012 });
     } else {
       // Leave room for the splash round's flared lip and the wet edge.
-      masks.push({ center, radius: wound.radius * (wound.crown ? 1.4 : 1.08) + 0.005 });
+      masks.push({ center, crater: wound.radius, radius: wound.radius * (wound.crown ? 1.4 : 1.08) + 0.005 });
     }
   }
   return masks;
@@ -45,6 +73,24 @@ export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: nu
 export interface DreamActor {
   id: number;
   zombie?: boolean;
+  soldier?: boolean;
+  redEyes?: boolean;
+  jaw?: ReturnType<typeof zombieJaw>;
+  expression?: { fire: number; hit: number; squint: number };
+  mouth?: [number, number, number, number];
+  /** Hand-fitted landmarks in portrait UVs. Eyes are image left then right. */
+  landmarks?: {
+    eyes: [number, number, number, number];
+    mouth?: [number, number, number, number];
+  };
+  /** Saved portrait material. The exposed jaw keeps its own teeth at rest. */
+  decayed?: boolean;
+  exposedTeeth?: boolean;
+  armDetail?: boolean;
+  staples?: boolean;
+  armSeed?: number;
+  /** Normalized head crop for both soldier expressions and zombie jaws. */
+  eyeRect?: [number, number, number, number];
   wounds?: DreamWound[];
   articulated?: boolean;
   regions: { bone?: string; halfAxis?: Vec3; limb: ClusterInfo['limb']; center: Vec3; radius: number; orientation: Quat }[];
@@ -66,22 +112,35 @@ const chains = {
   legL: ['thigh.l', 'shin.l'], legR: ['thigh.r', 'shin.r'],
 };
 
-export function poseZombieLimbs(actor: DreamActor, bones: ReadonlyMap<string, ResolvedBone>,
+export function poseDreamLimbs(actor: DreamActor, bones: ReadonlyMap<string, ResolvedBone>,
                                 joints: { names: readonly string[]; points: Vec3[] }, yaw: number) {
   const regions: DreamActor['regions'] = [];
   for (const part of actor.regions) {
     const limb = part.limb;
-    if (limb === 'head' || limb === 'torso') { regions.push(part); continue; }
+    if (limb === 'head' || limb === 'torso') {
+      // Broad culling spheres swallow the soldier's shoulders. Tighten the
+      // projection around the skull and use a vertical capsule for the trunk.
+      if (!actor.soldier) regions.push(part);
+      else if (limb === 'head') regions.push({ ...part, radius: .17 });
+      else regions.push({ ...part, radius: .225, halfAxis: [0, .245, 0] });
+      continue;
+    }
     const start = regions.length;
-    for (const bone of chains[limb]) {
+    for (const name of chains[limb]) {
+      // The soldier blob uses upperarm/forearm, the zombie uses camel case.
+      const bone = bones.has(name) ? name : name.toLowerCase();
       const rest = bones.get(bone);
       const from = joints.points[joints.names.indexOf(jointForBoneEnd(bone, 'head')!)];
       const to = joints.points[joints.names.indexOf(jointForBoneEnd(bone, 'tail')!)];
       if (!rest || !from || !to) continue;
+      // Carry the fingers with the forearm instead of clipping the hand at the wrist.
+      const tip = actor.soldier && bone.startsWith('forearm')
+        ? joints.points[joints.names.indexOf(limb === 'armL' ? 'handTipL' : 'handTipR')] : undefined;
       const axis = sub(to, from);
+      const extent = tip ? sub(tip, from) : axis;
       if (len(axis) < 0.001) continue;
-      regions.push({ limb, bone, center: scale(add(from, to), 0.5), halfAxis: scale(axis, 0.5),
-        radius: limb.startsWith('arm') ? 0.105 : bone.startsWith('shin') ? 0.19 : 0.115,
+      regions.push({ limb, bone, center: scale(add(from, tip ?? to), 0.5), halfAxis: scale(extent, 0.5),
+        radius: limb.startsWith('arm') ? (actor.soldier ? 0.135 : 0.105) : bone.startsWith('shin') ? 0.19 : 0.115,
         orientation: segmentQuat(sub(rest.tail, rest.head), axis, yaw) });
     }
     if (regions.length === start) regions.push(part);
@@ -91,7 +150,8 @@ export function poseZombieLimbs(actor: DreamActor, bones: ReadonlyMap<string, Re
 }
 
 export function packMotion(out: Float32Array, current: DreamActor[], captured: DreamActor[], tagParts = false) {
-  let count = 0, woundCount = 0;
+  out.fill(0, EYE_RECT, FRAME_FLOATS);
+  let count = 0, woundCount = 0, jaws = 0;
   for (const actor of current.slice(0, MAX_ACTORS)) {
     const first = woundCount;
     for (const wound of actor.wounds ?? []) {
@@ -100,17 +160,56 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
       out.set(wound.center, base);
       out[base + 3] = wound.radius;
       out.set(wound.halfAxis ?? [0, 0, 0], base + 4);
+      // The wide splash edge can reach intact portrait pixels above a chest hit.
+      // Keep the actual crater radius separate. Zero preserves the blade mask.
+      out[base + 7] = wound.crater ?? 0;
     }
     const slot = captured.findIndex(a => a.id === actor.id);
     const previous = captured[slot];
+    const head = actor.soldier ? actor.regions.findIndex(p => p.limb === 'head') : -1;
+    const throat = head < 0 ? 0 : -(count + head + 1);
+    // Index by captured portrait, independent of draw order or culling.
+    const offset = slot * PORTRAIT_FLOATS;
+    if (actor.soldier && previous?.soldier) {
+      out[offset + SOLDIER_SKIN] = Number(!!previous.decayed);
+      out[offset + SOLDIER_SKIN + 1] = Number(!!previous.exposedTeeth);
+    }
+    if (head >= 0 && previous?.eyeRect && (actor.redEyes || actor.expression)) {
+      out.set(previous.eyeRect, offset + EYE_RECT);
+      out.set(previous.landmarks?.eyes ?? [.417, .462, .583, .462], offset + EYE_CENTERS);
+      out[offset + EXPRESSION + 3] = Number(!!actor.redEyes);
+      if (actor.expression) {
+        const { fire, hit, squint } = actor.expression;
+        out.set([fire, hit, squint], offset + EXPRESSION);
+        out.set(previous.landmarks?.mouth ?? actor.mouth ?? previous.mouth ?? [.5, .65, .012, .06], offset + MOUTH);
+      }
+    }
     for (const part of actor.regions) {
       const before = previous?.regions.find(p => p.limb === part.limb && p.bone === part.bone);
       const range = WOUND_RANGES + count * 4;
       out[range] = first;
       out[range + 1] = woundCount;
+      // Positive selects portrait detail. A negative torso entry points
+      // to its own soldier's head (one-based), even after dismemberment.
+      out[range + 2] = part.limb === 'torso' ? throat : Number(part.limb === 'head');
+      // 1 is a static portrait. Values from 2 index live zombie jaws by
+      // instance, since multiple actors may share a captured skin.
+      if (part.limb === 'head' && actor.zombie && actor.jaw && before && previous?.eyeRect) {
+        const at = JAWS + jaws*8;
+        out.set(previous.eyeRect, at);
+        out.set([actor.jaw.drop, actor.jaw.drift, actor.jaw.curl], at+4);
+        out[range+2] = 2 + jaws++;
+      }
+      // The last component is zero for unpainted limbs, including a reused
+      // uniform slot after changing characters. Pre-detail rolls use seed 1.
+      // Negative seeds add metal to the forearm without changing its tissue pattern.
+      const sign = actor.staples && part.bone?.startsWith('forearm.') ? -1 : 1;
+      out[range + 3] = actor.soldier && actor.armDetail && previous?.soldier && before &&
+        (part.limb === 'armL' || part.limb === 'armR') ? sign * (previous.armSeed ?? 1) : 0;
       const at = 36 + count++ * 16;
       out.set(part.halfAxis ?? [0, 0, 0], at + 12);
-      out[at + 15] = actor.articulated ? 1 : 0;
+      // axis.w marks rigid (0), articulated (1), soldier body (2) or soldier head (3).
+      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.articulated ? 1 : 0;
       out.set(part.center, at);
       out[at + 3] = part.radius;
       // Zero belongs to static geometry. A new limb has no valid source pixel.

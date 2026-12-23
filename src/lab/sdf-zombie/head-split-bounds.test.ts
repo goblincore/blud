@@ -450,8 +450,8 @@ describe('the hulls follow the open head', () => {
 
 // THE REGION SHELL AT RANGE (head-split.ts splitDrawDistance). The shell bound C is never under REGION_MARGIN, so it
 // is drawn as a surface only by a march whose accept reach is over that: the hit epsilon (the pixel footprint,
-// t x coneK x strength) times the last-step secant's factor. The view closes the split in its record before then.
-describe('the region shell at range: the distance the split is drawn to', () => {
+// t x coneK x strength) times the last-step secant's factor. The shader now caps both direct and secant acceptance.
+describe('the region shell at range: the uncapped reach threshold', () => {
   const w = splitWarpOf(forcedSplit('middle', 0, 0, 1)!, FRAME)!;
   // The game at its defaults (probed 2026-10-04): aaCfg.x 0.000924 (one pixel of the 600-row grid at 58 degrees),
   // far strength aaCfg.y 1, last-step secant perfCfg.w 4.
@@ -462,8 +462,9 @@ describe('the region shell at range: the distance the split is drawn to', () => 
     expect(MARCH_BODY).toContain('let aaKt = select(aaK, aaCfg.x * mix(aaCfg.z, aaCfg.y, smoothstep(aaCfg.w * 0.5, aaCfg.w, t)), aaCfg.z > 0.0);');
     expect(MARCH_BODY).toContain('let hitEps = max(hitEpsBase, t * aaKt / distort);');
     expect(MARCH_BODY).toContain('let root = radius * stepLen / (prevRadius - radius);');
-    expect(MARCH_BODY).toContain('if (root < hitEps * perfCfg.w) {');
-    expect(MARCH_BODY).toContain('if (d < hitEps) {');
+    expect(MARCH_BODY).toContain(`let splitLimit = ${REGION_MARGIN * SHELL_ACCEPT_FRAC};`);
+    expect(MARCH_BODY).toContain('if (root < hitEps * perfCfg.w && (!gInstSplitOpen || root < splitLimit)) {');
+    expect(MARCH_BODY).toContain('if (d < hitEps && (!gInstSplitOpen || d < splitLimit)) {');
   });
   it('a secant root on the shell is over REGION_MARGIN: an accept reach at or under it cannot take the shell', () => {
     // root = radius x step / (prev - radius) with step <= prev (a sphere-traced step) and radius = C >= REGION_MARGIN.
@@ -477,12 +478,12 @@ describe('the region shell at range: the distance the split is drawn to', () => 
     const d = splitDrawDistance(w, GAME);
     expect((d + w.r) * GAME.coneK * GAME.strength * GAME.secant).toBeCloseTo(SHELL_ACCEPT_FRAC * REGION_MARGIN, 12);
     expect(SHELL_ACCEPT_FRAC).toBeLessThan(1);
-    // The game's numbers: the reach is REGION_MARGIN at 16.2 m, and the split is drawn to 12.7 m.
+    // The game's numbers: the reach is REGION_MARGIN at 16.2 m, and the safety cap starts at 12.7 m.
     expect(REGION_MARGIN / (GAME.coneK * GAME.strength * GAME.secant)).toBeCloseTo(16.24, 1);
     expect(d).toBeGreaterThan(12.6);
     expect(d).toBeLessThan(12.7);
   });
-  it('a coarser pixel or a larger secant factor closes it nearer; no secant is one epsilon; no footprint accept never closes it', () => {
+  it('coarser pixels and larger secants reach the safety cap earlier', () => {
     const d = splitDrawDistance(w, GAME);
     expect(splitDrawDistance(w, { ...GAME, coneK: GAME.coneK * 2 })).toBeCloseTo((d + w.r) / 2 - w.r, 9);
     expect(splitDrawDistance(w, { ...GAME, secant: 8 })).toBeLessThan(d);
@@ -495,7 +496,7 @@ describe('the region shell at range: the distance the split is drawn to', () => 
 
 // THE ACCEPT REACH UP CLOSE (head-split.ts splitNearReach). The near accept boost is strongest at arm's length, where
 // the split cannot be closed for it: the game's shipped numbers must keep the reach under REGION_MARGIN, and the
-// helper must say when a live configuration does not (the view warns with it).
+// helper must say when a live configuration does not (the shader caps both laws).
 describe('the region shell up close: the near accept reach', () => {
   /** One pixel's footprint per metre at an SDF pass `rows` high (sdf-layer.ts coneKFor) under the shipped lens. */
   const coneK = (rows: number) => Math.tan(FISHEYE_DEFAULTS.renderFovDeg * Math.PI / 360) / rows;

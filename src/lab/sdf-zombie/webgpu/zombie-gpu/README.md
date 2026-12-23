@@ -24,7 +24,7 @@ Check [march-material.ts](march-material.ts) against the [WGSL](../march/) when 
 - [march-entries.ts](march-entries.ts) — Build shared WGSL entry nodes and lazily compile original, split and mesh compute variants.
 - [march-material.ts](march-material.ts) — Bind raymarch inputs by WGSL parameter name and route the resulting surface to the requested outputs.
 - [material-contract.ts](material-contract.ts) — Describe march result swizzles, surface classes, shadow and segment-volume bindings.
-- [tiles.ts](tiles.ts) — Attach view bounds to the tile grid and diagnose near-plane reach.
+- [tiles.ts](tiles.ts) — Attach view bounds to the tile grid.
 - [uniforms.ts](uniforms.ts) — Create the default march uniforms, blank maps and refine-tail bindings.
 - [wound-packing.ts](wound-packing.ts) — Allocate march data textures and pack wound rows, flags and conservative culling bounds.
 

@@ -6,9 +6,9 @@ import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import {
   attribute, wgslFn, mul, add,
-  float, texture, uniform, vec4,
+  float, texture, sampler, uniform, vec4,
   vec2, uv, positionGeometry, positionWorld,
-  normalWorld, cameraPosition,
+  normalGeometry, normalWorld, cameraPosition,
 } from 'three/tsl';
 import { BONE_HASH_WGSL, BONE_NOISE_WGSL, BONE_SHADE_WGSL, boneInstancerUniforms } from '../../bone-instancer';
 import { BODY_LIGHTS } from '../../march/body-lights.wgsl';
@@ -20,7 +20,7 @@ import {
 } from '../mesh-appearance';
 import { MESH_EYE_EMISSION_WGSL, MESH_EYE_SURFACE_WGSL, MESH_EYE_VESSEL_WGSL } from '../mesh-eyes';
 import { ANATOMICAL_SKULL_NORMAL_WGSL, ANATOMICAL_SKULL_SURFACE_WGSL } from '../anatomical-skull.wgsl';
-import { SCULPT_PAINT_SHAPE1, SCULPT_PAINT_SHAPE2, sculptPaintSources } from '../sculpt-paint';
+import { SCULPT_PAINT_SHAPE1, SCULPT_PAINT_SHAPE2, SOLDIER_BONE, sculptPaintSources } from '../sculpt-paint';
 import {
   MESH_ORGAN_DETAIL_WGSL, MESH_ORGAN_HEIGHT_WGSL, MESH_ORGAN_SHADE_WGSL, MESH_ORGAN_SURFACE_WGSL,
   MESH_ORGAN_WET_WGSL, ORGAN_LOOKS, ORGAN_LOOK_DEFAULT,
@@ -71,12 +71,22 @@ export function createSurfaces(cache: SegmentMeshCache, lightList?: unknown) {
       named.set(/\bfn (\w+)/.exec(src)![1]!, fn);
     }
     const [tiltFn, surface2Fn, wet2Fn] = [named.get('sculptPaintNormal')!, named.get('sculptPaintSurface')!, named.get('sculptPaintWet')!];
+    // Raw channels, linearized in sculptPaintSurface. Shared by the closed and clipped skulls.
+    const tissue = typeof document === 'undefined' ? new THREE.Texture()
+      : new THREE.TextureLoader().load('/assets/lab/soldier-tissue.png');
+    tissue.wrapS = tissue.wrapT = THREE.MirroredRepeatWrapping;
+    const tissueMap = texture(tissue);
     return {
-      tilt: () => tiltFn({ p: positionWorld, n: normalWorld, feature: attribute('meshFeature', 'vec4') }) as unknown as Node<'vec4'> & { xyz: Node<'vec3'>; w: Node<'float'> },
+      tissue,
+      tilt: () => tiltFn({
+        p: positionWorld, pLocal: positionGeometry, n: normalWorld, feature: attribute('meshFeature', 'vec4'),
+        tissueTex: tissueMap, tissueSampler: sampler(tissueMap),
+      }) as unknown as Node<'vec4'> & { xyz: Node<'vec3'>; w: Node<'float'> },
       surface: (pWorld: unknown, foot: unknown) => surface2Fn({
-        pWorld: pWorld as never, pLocal: positionGeometry, feature: attribute('meshFeature', 'vec4'),
+        pWorld: pWorld as never, pLocal: positionGeometry, localNormal: normalGeometry, feature: attribute('meshFeature', 'vec4'),
         boneColor: u.boneColor, deepColor: u.deepColor, foot: foot as never,
         woundTex: texture(woundTex), woundCount: u.woundCount,
+        tissueTex: tissueMap, tissueSampler: sampler(tissueMap),
       }) as unknown as { xyz: unknown; w: unknown },
       wet: (expo: unknown) => wet2Fn({ pLocal: positionGeometry, feature: attribute('meshFeature', 'vec4'), expo: expo as never }),
     };
@@ -112,6 +122,19 @@ export function createSurfaces(cache: SegmentMeshCache, lightList?: unknown) {
     picks: picksAttr, lights: listNode, listOn: u.lightListCfg.x, fill: fillAttr,
   });
   const lit = (surface: unknown, look: unknown, normal: unknown = normalWorld) => vec4(shade(lightArgs(surface, look, normal)) as never, 1.0);
+  // Preserve the light on bone, but damp the additive rim on dark tissue
+  // and inside sockets so a bright muzzle flash cannot fill the hollows.
+  const tissueLight = wgslFn(/* wgsl */ `fn tissueLight(light: vec4f, surface: vec4f, feature: vec4f) -> vec4f {
+    if (abs(feature.w - ${SOLDIER_BONE}) < 0.01) { return vec4f(light.rgb * vec3f(0.70, 0.75, 0.75), light.a); }
+    if (feature.w < 1.5) { return light; }
+    let raw = smoothstep(0.28, 0.80, 1.0 - max(surface.g, surface.b) / max(surface.r, 0.001));
+    let occlusion = mix(0.20, 1.0, smoothstep(0.012, 0.10, surface.r));
+    let tint = mix(vec3f(0.84), vec3f(0.70, 0.39, 0.38), raw);
+    return vec4f(light.rgb * tint * occlusion, light.a);
+  }`);
+  const litSculpt = (surface: unknown, look: unknown, normal: unknown) => tissueLight({
+    light: lit(surface, look, normal), surface: surface as never, feature: featureAttr,
+  }) as unknown as Node<'vec4'>;
   const material = new MeshBasicNodeMaterial();
   material.name = SEGMENT_MATERIALS.bone;
   material.colorNode = lit(surf, meshLook);
@@ -124,7 +147,7 @@ export function createSurfaces(cache: SegmentMeshCache, lightList?: unknown) {
     const wet = paint2.wet(painted.w) as never;
     material2 = new MeshBasicNodeMaterial();
     material2.name = SEGMENT_MATERIALS.bone;
-    material2.colorNode = lit(painted, vec4(u.look.x, u.look.y, mul(mul(u.look.z, wet), MESH_SPEC_SCALE), mul(mul(u.look.w, wet), MESH_FRES_SCALE)), tilt.xyz);
+    material2.colorNode = litSculpt(painted, vec4(u.look.x, u.look.y, mul(mul(u.look.z, wet), MESH_SPEC_SCALE), mul(mul(u.look.w, wet), MESH_FRES_SCALE)), tilt.xyz);
     material2.userData.sculptPaint = 2;
     material2.depthWrite = true;
     material2.depthTest = true;
@@ -173,11 +196,12 @@ export function createSurfaces(cache: SegmentMeshCache, lightList?: unknown) {
   const [eyeSurfaceFn, eyeEmissionFn] = [eyeFns[3]!, eyeFns[4]!];
   const eyeMaterial = new MeshBasicNodeMaterial();
   eyeMaterial.name = SEGMENT_MATERIALS.eye;
-  const eyeSurface = eyeSurfaceFn({ p: positionGeometry });
-  const eyeEmission = eyeEmissionFn({ p: positionGeometry }) as unknown as { xyz: Node<'vec3'> };
+  const eyeArgs = { p: positionGeometry, redEye: attribute('iEyeGlow', 'float') };
+  const eyeSurface = eyeSurfaceFn(eyeArgs);
+  const eyeEmission = eyeEmissionFn(eyeArgs) as unknown as { xyz: Node<'vec3'> };
   // Eyes keep the previous uniform look path exactly (u.look === the old
   // wetLook under defaults); the eye material never reads meshFeature. The
-  // restrained red pupil/iris glow is added AFTER the light compose: a
+  // per-owner red glow is added AFTER the light compose: a
   // per-eye emissive term, not a scene light, and it never reaches the bone
   // material or the shared light uniforms.
   const eyeShaded = lit(eyeSurface, u.look) as unknown as { xyz: Node<'vec3'> };
@@ -228,7 +252,7 @@ export function createSurfaces(cache: SegmentMeshCache, lightList?: unknown) {
   material.depthTest = true;
   material.side = THREE.FrontSide;
   return {
-    u, woundTex, fns, surfaceFn, wetFn, paint2, featureAttr, lit, plates, eyeSurface, eyeEmission,
+    u, woundTex, fns, surfaceFn, wetFn, paint2, featureAttr, lit, litSculpt, plates, eyeSurface, eyeEmission,
     material, material2, skullMaterials, skullMaterialOf, eyeMaterial, organMaterial, organLook,
     controls: {
       setWounds(wounds) {

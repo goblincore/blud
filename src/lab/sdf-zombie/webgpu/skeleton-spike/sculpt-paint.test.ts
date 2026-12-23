@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../types';
 import { SKULL2_FACE, skull2Orbit } from './mesh-skull-2';
 import {
-  SCULPT_BUMP, SCULPT_CLING, SCULPT_HEIGHT, SCULPT_PAINT_SHAPE1, SCULPT_PAINT_SHAPE2, SCULPT_TEETH_MAX, SCULPT_TOOTH,
+  SOLDIER_BONE, SOLDIER_MUSCLE, SCULPT_BUMP, SCULPT_CLING, SCULPT_HEIGHT, SCULPT_PAINT_SHAPE1, SCULPT_PAINT_SHAPE2, SCULPT_TEETH_MAX, SCULPT_TOOTH,
   sculptCavity, sculptCling, sculptHeight, sculptHeightGrad, sculptLines, sculptPaintNormal, sculptPaintSources, sculptPaintSurface,
   sculptPaintWet, sculptPaintWgsl, sculptRelief, sculptTeeth, type SculptPaintLayout,
 } from './sculpt-paint';
@@ -217,6 +217,20 @@ describe('sculptPaintNormal', () => {
   // A patch of the face square to the eye: one pixel is `s` metres, and 1 normalized unit is 0.1 m on every axis.
   const frame = (s: number) => ({ n: [0, 0, 1] as Vec3, sx: [s, 0, 0] as Vec3, sy: [0, -s, 0] as Vec3, qx: [s / 0.1, 0, 0] as Vec3, qy: [0, -s / 0.1, 0] as Vec3 });
   const tilt = (q: Vec3, s: number, head = 1) => { const f = frame(s); return sculptPaintNormal(L, f.n, f.sx, f.sy, f.qx, f.qy, q, head); };
+  it('tilts exposed tissue across the fibres and filters their relief at distance', () => {
+    const jaw: Vec3 = [0, -0.92, 0.6];
+    const sample = (s: number, slope: number) => {
+      const f = frame(s);
+      return sculptPaintNormal(L, f.n, f.sx, f.sy, f.qx, f.qy, jaw, 1, [0, slope]);
+    };
+    expect(sample(.001, 0)).toEqual(tilt(jaw, .001));
+    expect(sample(.001, 10)[0]).toBeGreaterThan(sample(.001, -10)[0] + .4);
+    expect(sample(.009, 10)).toEqual(tilt(jaw, .009));
+    const f = frame(.001);
+    const rib = sculptPaintNormal(L, f.n, f.sx, f.sy, f.sx, f.sy, jaw, 0, [10, 0]);
+    expect(rib[0]).toBeLessThan(-.2);
+    expect(rib[1]).toBeCloseTo(0);
+  });
   it('leans the normal downhill: away from a crown\'s crest on both flanks, and not at all on the crest', () => {
     const left = tilt(tooth(L, true, 1, 0.3, -0.6), 0.001), right = tilt(tooth(L, true, 1, 0.3, 0.6), 0.001), crest = tilt(tooth(L, true, 1, 0.3), 0.001);
     expect(left[0]).toBeLessThan(-0.2);
@@ -319,9 +333,67 @@ describe.each(LAYOUTS)('sculptCling, %s: torn flesh left on a shot skull', (_nam
     expect(mean(cheek, 1, 1)).toBeGreaterThan(mean(cheek, 1, 0.45));
     expect(mean([o.x, o.y, 0.4], 1, 0.6)).toBeGreaterThan(mean(cheek, 1, 0.6));
   });
-  it('a bone that is not a head, and the soldier\'s head, have none', () => {
+  it('keeps patches on the soldier jaw beyond the wound stain, off the limbs and out of sockets', () => {
     expect(mean(cheek, 0, 1)).toBe(0);
-    expect(mean(cheek, 2, 1)).toBe(0);
+    expect(mean(cheek, 0.5, 1)).toBe(0);
+    expect(mean(cheek, 2, 0)).toBeGreaterThan(0.1);
+    expect(mean(cheek, 2, 1)).toBeGreaterThan(mean(cheek, 2, 0));
+    expect(mean(cheek, 2, 1)).toBeLessThan(0.95);
+    expect(mean([o.x, o.y, 0.4], 2, 1)).toBe(0);
+  });
+  it('carries the tissue map down the soldier skeleton without projecting face details', () => {
+    const sample = (x: number, red: number) =>
+      sculptPaintSurface(L, [x, .02, .03], cheek, SOLDIER_BONE, BONE, DEEP, 1, 0, 1, [red, .08, .1]);
+    const patches = Array.from({ length: 80 }, (_, i) => sample(i * .005, .55));
+    expect(patches.every(p => p.cavity === 0 && p.crown === 0)).toBe(true);
+    // Both exposed warm bone and deep red muscle, even across a flat sample.
+    expect(patches.some(({ albedo: [r, g] }) => g > .08 && g > .4 * r)).toBe(true);
+    expect(patches.some(({ albedo: [r, g] }) => r > .12 && g < .08 * r)).toBe(true);
+    expect(sample(.01, .8).albedo[0]).toBeGreaterThan(sample(.01, .2).albedo[0]);
+  });
+  it('keeps neck muscle red even on ridges where the spine shows ivory', () => {
+    const sample = (x: number, w: number) => sculptPaintSurface(L, [x, .02, .03], cheek, w,
+      BONE, DEEP, 1, 0, 1, [.6, .08, .1], [0, 0, 1]).albedo;
+    const xs = Array.from({ length: 40 }, (_, i) => i * .005);
+    expect(xs.some(x => sample(x, SOLDIER_BONE)[1] > .16)).toBe(true);
+    expect(xs.every(x => sample(x, SOLDIER_MUSCLE)[1] < .01 && sample(x, SOLDIER_MUSCLE)[0] > .1)).toBe(true);
+  });
+  it('separates exposed bone, muscle and deep holes under a full soldier wound stain', () => {
+    const n = SKULL2_FACE.nose;
+    const sample = (q: Vec3, x = 0) => sculptPaintSurface(L, [x, .02, .03], q, 2,
+      BONE, DEEP, 1, 0, 1, [.8, .08, .1]).albedo;
+    expect(luma(sample([o.x, o.y, .4]))).toBeLessThan(.025);
+    expect(luma(sample([n.lobeX, n.lobeY, .5]))).toBeLessThan(.025);
+    const { x, y } = SKULL2_FACE.malar;
+    const patches = Array.from({ length: 80 }, (_, i) => sample([x, y, .85], i * .005));
+    expect(patches.some(([r, g]) => g > .18 && g > .5 * r)).toBe(true);
+    expect(patches.some(([r, g]) => r > .22 && g < .08 * r)).toBe(true);
+  });
+  it('shows a continuous bony chin and both rising jaw angles even under a full stain', () => {
+    const at = (q: Vec3, x: number) => sculptPaintSurface(L, [x, .02, .03], q, 2,
+      BONE, DEEP, 1, 0, 1, [.72, .08, .10]).albedo;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const [r, g] = at([side * .46 * t, -.78 + .18 * t, .83 - .52 * t], side * .04 * t);
+        expect(g).toBeGreaterThan(.16);
+        expect(g).toBeGreaterThan(.45 * r);
+      }
+    }
+  });
+
+  it('keeps the underside of the soldier jaw red and textured, with brighter enamel and dark sockets', () => {
+    const jaw: Vec3 = [0, -0.92, 0.6];
+    const sample = (q: Vec3, red: number, expo = 0, w = 2) =>
+      sculptPaintSurface(L, [0.01, 0.02, 0.03], q, w, BONE, DEEP, expo, 0, expo, [red, 0.08, 0.10]).albedo;
+    for (const expo of [0, 0.2, 1]) {
+      const meat = sample(jaw, 0.5, expo);
+      expect(meat[0]).toBeGreaterThan(4 * meat[1]);
+      expect(sample(jaw, 0.8, expo)[0]).toBeGreaterThan(sample(jaw, 0.2, expo)[0] + 0.2);
+      expect(sample(tooth(L, false, 1, 0.3), 0.5, expo)[1]).toBeGreaterThan(meat[1]);
+      expect(sample([o.x, o.y, 0.4], 0.8, expo)).toEqual(sample([o.x, o.y, 0.4], 0.2, expo));
+    }
+    for (const w of [0, 0.5, 1]) expect(sample(jaw, 0, 1, w)).toEqual(sample(jaw, 1, 1, w));
   });
   it('the patches are red and wet: they redden the bone and give it a shine, and the teeth stay clean', () => {
     const local: Vec3 = [0.0173 * 211, 0.0091 * (211 % 37), 0.0127 * (211 % 53)];
@@ -381,9 +453,10 @@ describe.each(LAYOUTS)('the WGSL, %s', (_name, L) => {
     for (const src of sources) expect(/dpd[xy]\(/.test(src)).toBe(src === w.normal);
     const body = w.normal.slice(w.normal.indexOf('{'));
     expect(body.indexOf('dpdy(feature.xyz)')).toBeLessThan(body.indexOf('if ('));
-    // The surface reads its craters with textureLoad and samples nothing: it may be called inside a branch.
+    // Both texture operations must work in a non-uniform branch.
     expect(w.surface).toContain('textureLoad(woundTex');
-    expect(w.surface).not.toMatch(/textureSample/);
+    expect(w.surface).toContain('textureSampleLevel(tissueTex, tissueSampler, uv, lod)');
+    expect(w.surface).not.toMatch(/textureSample(?!Level)/);
   });
 });
 

@@ -2,6 +2,7 @@
 //
 // Save the matched diffusion input, generated painting and capture camera for level art.
 
+import { drawFaceDetail, type FaceDetail } from './dream-face';
 import type { DreamActor } from './dream-motion';
 import { Euler, type PerspectiveCamera } from 'three/webgpu';
 import { DREAM_H, DREAM_W } from './dream.wgsl';
@@ -17,6 +18,7 @@ export interface DreamReference {
   width?: number;
   height?: number;
   portrait?: Uint32Array;
+  faceDetail?: FaceDetail;
   roomOnly: boolean;
   actors: DreamActor[];
   vp: number[];
@@ -53,6 +55,7 @@ export function referenceSheet(ref: DreamReference) {
     }
     g.putImageData(image, 12 + i * (w + 12), 36);
   }
+  if (ref.faceDetail) drawFaceDetail(g, ref.faceDetail, w+24, 36, w, h);
   return canvas;
 }
 

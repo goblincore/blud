@@ -190,6 +190,8 @@ export function finishFrame({
       speed: collapsed ? 0 : wander.speed,
       blend: collapsed ? 0 : blend,
       gaitName: gaitProfile.name,
+      stridePhase: gait.pose.phase,
+      swingPhase: collapsed ? null : cfg.attack?.phase ?? null,
       gun,
       carry: carryUsed,
       kicks,

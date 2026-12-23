@@ -7,7 +7,7 @@ import { SHADE_BOUND as SHADE } from '../shade-bound-flag';
 import { LEAN_WALK as LEAN } from '../lean-walk-flag';
 import { LEAN_TEST_BLOCK } from '../lean-walk.wgsl';
 import { ROW_PRIM_SHAPE, WOUND_STEP_MUL } from '../layout';
-import { SPLIT_SHADE } from '../../../head-split';
+import { REGION_MARGIN, SHELL_ACCEPT_FRAC, SPLIT_SHADE } from '../../../head-split';
 import { DREAM_SKIN } from '../../dream-skin.wgsl';
 import { FACE_LAYER_WGSL } from './face.wgsl';
 import { TILE_PRELOAD_BLOCK } from './blocks/setup/tile-preload.wgsl';
@@ -264,15 +264,18 @@ ${walkSample(mesh)}
       // hitSplitF) still describe the sample the jump left, which is at most
       // perfCfg.w * hitEps behind the accepted t — the same tolerance the
       // plain accept already grants.
+      // The split region's shell is a step bound, never a surface. Cap both
+      // acceptance tests below its minimum distance even on coarse / far rays.
+      let splitLimit = ${REGION_MARGIN * SHELL_ACCEPT_FRAC};
       if (perfCfg.w > 0.0 && !conservative && !nearWound && stepLen > 0.0 && prevRadius > radius) {
         let root = radius * stepLen / (prevRadius - radius);
-        if (root < hitEps * perfCfg.w) {
+        if (root < hitEps * perfCfg.w && (!gInstSplitOpen || root < splitLimit)) {
           t = t + root;
           hit = true;
           break;
         }
       }
-      if (d < hitEps) {
+      if (d < hitEps && (!gInstSplitOpen || d < splitLimit)) {
         // wound-halo r2: an over-relaxed step can cross the skin with
         // radius + prevRadius == stepLen EXACTLY — a perpendicular approach
         // onto near-flat skin makes the sum an equality, not a strict <, so

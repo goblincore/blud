@@ -11,6 +11,7 @@ import { buildBody, DEFAULT_BUILD_OPTS } from '../../build-body';
 import { bindRig, applyRig, headQuatOf } from '../../rig-bind';
 import zombieSrc from '../../characters/zombie.blob?raw';
 import { createSkeletonSources } from './contract';
+import { SOLDIER_BONE } from './sculpt-paint';
 import { MESH_CELL, SegmentMeshCache } from './mesh';
 import { createSegmentMeshRenderer } from './mesh-renderer';
 import { forcedSplit, headFrameOf, splitWarpOf, type SplitWarp } from '../../head-split';
@@ -68,7 +69,7 @@ const warp = (): SplitWarp => {
   return splitWarpOf(forcedSplit('middle', 0, 0, 1)!, headFrameOf(headShape(posed)!, headQuatOf(bound, 0) ?? [0, 0, 0, 1]))!;
 };
 const FIRST = ['boneShade', 'meshBoneSurface', 'meshBoneWet'];
-const SECOND = ['boneShade', 'sculptPaintNormal', 'sculptPaintSurface', 'sculptPaintWet'];
+const SECOND = ['boneShade', 'sculptPaintNormal', 'sculptPaintSurface', 'sculptPaintWet', 'tissueLight'];
 
 describe('the sculpted skull\'s variants in the segment renderer', () => {
   it.each([['classic', FIRST], ['shape', FIRST], ['shape-fine', FIRST], ['paint', SECOND], ['full-1cm', SECOND], ['full', SECOND]] as const)('%s: the bone material calls its paint', (variant, expected) => {
@@ -140,6 +141,15 @@ describe('the second paint is drawn on the characters it is fitted to, and the f
   const rendererOf = (recipe: Parameters<typeof sculptPaintOf>[0]) => { const cache = new SegmentMeshCache(MESH_CELL, undefined, null, recipe); return { cache, renderer: createSegmentMeshRenderer(cache) }; };
   const batchOf = (r: R, geometry: THREE.BufferGeometry) => r.object.children.find(c => batchDraws(c, geometry)) as THREE.Mesh;
   const paintOn = (m: THREE.Material | THREE.Material[]) => [(m as THREE.Material).name, (m as THREE.Material).userData.sculptPaint, [...calls(reach([(m as MeshBasicNodeMaterial).colorNode!]))].sort()];
+
+  it('marks only the soldier body for the tissue pass, retaining the original head flag', () => {
+    const { cache, renderer } = rendererOf(sculptRecipe('full'));
+    const { head, limb } = as('soldier');
+    renderer.update([[head, limb], [headSrc, limbSrc]], [{ id: 1 }, { id: 2 }]);
+    const flag = (s: typeof head) => cache.get(s).geometry.getAttribute('meshFeature').getW(0);
+    expect([flag(head), flag(limb), flag(headSrc), flag(limbSrc)]).toEqual([2, SOLDIER_BONE, 1, 0]);
+    renderer.dispose(); cache.dispose();
+  });
 
   it('full: the zombie\'s and the juggernaut\'s bones on the second paint\'s material, the cultist\'s on the first\'s, in one renderer', () => {
     const { cache, renderer } = rendererOf(sculptRecipe('full'));

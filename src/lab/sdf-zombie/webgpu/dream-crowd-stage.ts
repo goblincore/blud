@@ -21,3 +21,22 @@ export function crowdPositions(n: number, x: number, z: number): [number, number
       0, z - (back ? 3.18 : 1.12)];
   });
 }
+
+// Live Ring playtest. Soldier slots come first to match the supplied
+// portrait order. The remaining slots use kept zombies or the archive.
+export const patrolSlots: { room: number; pos: [number, number, number] }[] = [
+  { room: 1, pos: [-5.95, 0, -7.35] },
+  { room: 2, pos: [7.45, 0, -4.35] },
+  { room: 4, pos: [-5.30, 0, 7.18] },
+  { room: 1, pos: [-3.75, 0, -5.56] },
+  { room: 2, pos: [4.50, 0, -5.85] },
+  { room: 3, pos: [4.80, 0, 4.80] },
+  { room: 4, pos: [-6.25, 0, 4.28] },
+];
+
+export function patrolLooks(params: URLSearchParams | undefined, level: string) {
+  if (level !== 'ring' || params?.get('dream') !== '1' || params.get('room') !== '1' ||
+      ['dreamSolo', 'dreamPair', 'dreamLook', 'dreamCrowd', 'dreamRoom'].some(k => params.has(k))) return;
+  const ids = params.getAll('dreamPatrol');
+  if (ids.length === 3 && new Set(ids).size === 3 && ids.every(id => id.startsWith('soldier-'))) return ids;
+}

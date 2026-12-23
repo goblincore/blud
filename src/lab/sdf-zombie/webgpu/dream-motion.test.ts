@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { packMotion, poseZombieLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
+import { zombieJaw, JAWS, packMotion, poseDreamLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
 import { qRotate, type Quat } from '../vec';
 import type { ClusterInfo, Primitive, ResolvedBone, Vec3 } from '../types';
 
@@ -48,7 +48,7 @@ it('tracks elbow rotation independently and keeps the captured forearm tag after
   function pose(hand: Vec3, intact: boolean) {
     const arm: ClusterInfo = { ...head(0), limb: 'armL' };
     const actor = snapshotActor(0, intact ? [head(0), arm] : [arm], 0, null);
-    poseZombieLimbs(actor, bones, {
+    poseDreamLimbs(actor, bones, {
       names: ['shoulderL', 'elbowL', 'handL'], points: [[0, 2, 0], [0, 1, 0], hand],
     }, 0);
     return actor;
@@ -86,6 +86,9 @@ it('reveals a moving crown only on its live actor and clears the range on respaw
   expect(out[WOUND_DATA]).toBe(2);
   expect(out[WOUND_DATA + 2]).toBeCloseTo(0.15);
   expect(out[WOUND_DATA + 3]).toBeGreaterThan(0.09);
+  expect(out[WOUND_DATA + 7]).toBeCloseTo(.09);
+  packMotion(out, [{ ...clean, wounds: [{ center: [0, 0, 0], halfAxis: [0, .1, 0], radius: .02 }] }], [clean]);
+  expect(out[WOUND_DATA + 7]).toBe(0);
   packMotion(out, [hit(3)], [hit(2)]);
   expect(out[WOUND_DATA]).toBe(3);
   packMotion(out, [clean], [hit(3)]);
@@ -99,4 +102,56 @@ it('uses a narrow segment for blade wounds and discards missing anchors', () => 
   expect(masks).toHaveLength(1);
   expect(masks[0]?.halfAxis).toEqual([0.25, 0, 0]);
   expect(masks[0]?.radius).toBeLessThan(0.04);
+});
+
+it('anchors arm detail to the saved soldier and clears it when toggled or reused', () => {
+  const arm: ClusterInfo = { ...head(1), limb: 'armR' };
+  const actor = { ...snapshotActor(5, [head(1), arm], 0, null), soldier: true, armDetail: true };
+  actor.regions[1]!.bone = 'forearm.r';
+  const saved = { ...actor, armSeed: 42 };
+  const out = new Float32Array(FRAME_FLOATS);
+  const mask = (current: typeof actor, captured: typeof actor) => {
+    packMotion(out, [current], [captured]);
+    return [out[WOUND_RANGES+3], out[WOUND_RANGES+7]];
+  };
+  expect(mask(actor, saved)).toEqual([0, 42]);
+  expect(mask(actor, actor)).toEqual([0, 1]);
+  expect(mask(Object.assign({}, actor, { staples: true }), saved)).toEqual([0, -42]);
+  expect(mask({ ...actor, armDetail: false }, saved)).toEqual([0, 0]);
+  expect(mask({ ...actor, soldier: false }, saved)).toEqual([0, 0]);
+  expect(mask(actor, { ...saved, regions: saved.regions.slice(0, 1) })).toEqual([0, 0]);
+});
+
+it('leaves the painted gape at rest, swings with gait and snaps back during the attack', () => {
+  const rest = zombieJaw(0, 0, null);
+  expect(rest).toEqual({ drop: 0, drift: 0, curl: 0 });
+  const step = zombieJaw(.21, 1, null);
+  expect(step.drop).toBeGreaterThan(.015);
+  expect(step.drift).toBeGreaterThan(0);
+  expect(zombieJaw(.71, 1, null).drift).toBeCloseTo(-step.drift);
+  expect(zombieJaw(.21, .5, null).drop).toBeCloseTo(step.drop / 2);
+  expect(zombieJaw(.21, 1, .4)).toMatchObject({ curl: 1, drop: .047 });
+  expect(zombieJaw(0, 0, .61).drop).toBeLessThan(0);
+  expect(zombieJaw(0, 0, 1)).toEqual(rest);
+});
+
+it('packs independent jaw poses for actors sharing one look and drops missing or inactive heads', () => {
+  const actor = snapshotActor(1, [head(0)], 0, null);
+  actor.zombie = true;
+  const saved = { ...actor, eyeRect: [.25,.125,.5,.5] as [number, number, number, number] };
+  const walking = { ...actor, jaw: zombieJaw(.21, 1, null) };
+  const attacking = { ...actor, jaw: zombieJaw(0, 0, .4) };
+  const out = new Float32Array(FRAME_FLOATS);
+  packMotion(out, [walking, attacking], [saved]);
+  expect([out[WOUND_RANGES+2], out[WOUND_RANGES+6]]).toEqual([2, 3]);
+  expect([...out.slice(JAWS, JAWS+4)]).toEqual(saved.eyeRect);
+  expect(out[JAWS+4]).toBeCloseTo(walking.jaw.drop);
+  expect(out[JAWS+12]).toBeCloseTo(attacking.jaw.drop);
+  expect(out[JAWS+14]).toBe(1);
+  for (const [current, capture] of [[actor, saved], [walking, actor],
+    [attacking, { ...saved, regions: saved.regions.slice(0,0) }]] as const) {
+    packMotion(out, [current], [capture]);
+    expect(out[WOUND_RANGES+2]).toBe(1);
+    expect(out.slice(JAWS).every(x => x === 0)).toBe(true);
+  }
 });

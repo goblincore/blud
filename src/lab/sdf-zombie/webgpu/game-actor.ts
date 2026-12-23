@@ -89,7 +89,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const deathFall = () => death.chooseFall(burn);
   const reactions = createActorReactions(opts, live, wounds, death, mind, flesh);
   const sever = createActorSever(opts, live, wounds, reactions, repose, showPose);
-  const hits = createActorHits(opts, live, { wounds, death, reactions, sever, showPose });
+  let actorClock = 0, lastImpact = -Infinity;
+  const hits = createActorHits(opts, live, {
+    wounds, death, reactions, sever, showPose,
+    onImpact: () => { lastImpact = actorClock; },
+  });
 
   /** Melee head damage's per-actor head map (setHeadDeform), applied after
    *  every applyRig below. Null = the body exactly as the rig poses it. */
@@ -152,8 +156,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const indexes = opts.profile?.gunner?.weapon === 'rocket';
   let tubes: BarrelIndex = INDEX_REST;
   let firedSinceIndex = false;
-  /** Sim seconds, for the status lights' heartbeat (status-lights.ts). */
-  let lightsClock = 0;
   /** debug().attack: the attack the last step handed motion. */
   let lastAttack: string | null = null;
   // One-step opt-in for the upright wound benchmark only. Keep the posed
@@ -443,7 +445,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     if (forceCollapseFed) live.forceCollapseNext = false;
     if (spins) barrel = stepBarrelSpin(barrel, !live.lastFrame?.collapsed && barrelsDriven(mind.debug().state), dt);
     if (indexes) { tubes = stepBarrelIndex(tubes, firedSinceIndex, dt); firedSinceIndex = false; }
-    lightsClock += dt;
+    actorClock += dt;
     live.posed = repose();
     death.swell(dt, sever.popHead, repose);
     if (viewSync) uploadPose();
@@ -589,13 +591,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     // (once it has stopped moving: while it still walks into the melt it is a body, with no verbs.)
     motionFrame: () => (live.melt && live.melt.state.t >= MELT_MOTION_UNTIL && live.lastFrame ? { ...live.lastFrame, collapsed: true } : live.lastFrame),
     sinceFire: () => live.state.sinceFire,
+    sinceImpact: () => actorClock - lastImpact,
     barrelSpin: () => (indexes ? tubes.angle : barrel.angle),
     statusLights: () => {
       const d = mind.debug();
       const damage = wounds.armorDamage();
       return statusLights({
         mode: lightsModeFor(d.state, { alert: d.alert, collapsed: !!live.lastFrame?.collapsed }),
-        t: lightsClock, damage, phase: opts.id * 0.37, enraged: wounds.disarmedNow(),
+        t: actorClock, damage, phase: opts.id * 0.37, enraged: wounds.disarmedNow(),
       });
     },
     disarmed: wounds.disarmedNow,

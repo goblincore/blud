@@ -39,17 +39,20 @@ export interface GraphicsControls {
   available(): boolean;
 }
 
-// Reserve the live pipelines for the game. Labs and explicit renderer experiments
+// Standalone previews hosting the full game can opt in. Renderer experiments
 // own their shader configuration, including the developer comparison controls.
-export function supportsGraphicsMenu(path: string, search: string): boolean {
+export function supportsGraphicsMenu(path: string, search: string, gamePreview = false): boolean {
   const q = new URLSearchParams(search);
-  return path.endsWith('/sdf-game.html') && q.get('rendercompare') !== '1'
+  return (path.endsWith('/sdf-game.html') || gamePreview) && q.get('rendercompare') !== '1'
     && q.get('marchcompute') !== '0' && q.get('crowd') !== '0' && q.get('crowddispatch') !== 'boxes'
     && q.get('graphics') !== 'high' && !q.has('upscale') && !q.has('accum')
     && q.get('reproject') !== '30' && q.get('demo') !== 'replay' && !q.has('demofile');
 }
 
-export const GAME_GRAPHICS = supportsGraphicsMenu(globalThis.location?.pathname ?? '', globalThis.location?.search ?? '');
+export const GAME_GRAPHICS = supportsGraphicsMenu(
+  globalThis.location?.pathname ?? '', globalThis.location?.search ?? '',
+  globalThis.document?.documentElement?.hasAttribute('data-sdf-game') ?? false,
+);
 
 export function graphicsSettings(search: string): GraphicsSettings {
   const q = new URLSearchParams(search);
