@@ -22,7 +22,7 @@ import { createSurfaces, SEGMENT_MATERIALS } from './surfaces';
 
 export function createMaterials(cache: SegmentMeshCache, lightList?: unknown) {
   const {
-    u, woundTex, fns, surfaceFn, wetFn, paint2, featureAttr, lit, plates, eyeSurface, eyeEmission,
+    u, woundTex, fns, surfaceFn, wetFn, paint2, featureAttr, lit, litSculpt, plates, eyeSurface, eyeEmission,
     material, material2, skullMaterials, skullMaterialOf, eyeMaterial, organMaterial, organLook, controls,
   } = createSurfaces(cache, lightList);
   // THE SPLIT COPIES' MATERIALS. The clip takes the fragment back to the un-turned point q and
@@ -91,7 +91,7 @@ export function createMaterials(cache: SegmentMeshCache, lightList?: unknown) {
       tilt => {
         const painted = paint2.surface(clip.xyz, tilt.w);
         const gloss2 = mix(float(MESH_GLOSS_WET), paint2.wet(painted.w) as never, front);
-        return lit(
+        return litSculpt(
           innerWall(painted),
           vec4(u.look.x, u.look.y, mul(mul(u.look.z, gloss2), MESH_SPEC_SCALE), mul(mul(mul(u.look.w, gloss2), MESH_FRES_SCALE), front)),
           mix(normalWorld, tilt.xyz, front),
@@ -163,6 +163,7 @@ export function createMaterials(cache: SegmentMeshCache, lightList?: unknown) {
       splitMaterial2?.dispose();
       for (const m of skullSplitMaterials.values()) m.dispose();
       eyeSplitMaterial.dispose();
+      paint2?.tissue.dispose();
       woundTex.dispose();
     },
   };

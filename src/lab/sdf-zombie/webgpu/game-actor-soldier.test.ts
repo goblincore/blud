@@ -58,6 +58,17 @@ describe('soldier actor combat wiring', () => {
     return slug ? actor.hitSlug(point, [0, 0, -1]) : actor.hit(point, [0, 0, -1], shot);
   };
 
+  it('times impacts in actor seconds and resets on the next hit', () => {
+    const { actor } = soldier();
+    expect(actor.sinceImpact()).toBe(Infinity);
+    hitLimb(actor, 'thigh.l');
+    expect(actor.sinceImpact()).toBe(0);
+    for (let i = 0; i < 6; i++) actor.step(1/60);
+    expect(actor.sinceImpact()).toBeCloseTo(.1);
+    hitLimb(actor, 'chest');
+    expect(actor.sinceImpact()).toBe(0);
+  });
+
   it('freezes a settled corpse for baking and wakes on further damage', () => {
     const {actor}=soldier();
     expect(actor.refineEligible()).toBe(true);   // run 5b: a standing body refines

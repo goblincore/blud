@@ -609,31 +609,20 @@ export function splitSphereImages(f: SplitFrame | null, centre: Vec3, radius: nu
  *  last-step secant's root is under `secant` epsilons (trace.wgsl.ts; on a field that never goes under REGION_MARGIN
  *  the root is over REGION_MARGIN too). So the shell is safe while that ACCEPT REACH, t x coneK x strength x
  *  max(1, secant), is at most REGION_MARGIN, and past the distance where it gets there the region sphere would be
- *  drawn as a ball round the head. The view draws the split only while the reach at the far side of the region
- *  sphere is within this share of REGION_MARGIN, and writes a closed record beyond (webgpu/zombie-gpu.ts): the head
- *  is a few pixels there. The CPU's split (the pose) is not touched. */
+ *  drawn as a ball round the head. The march caps both tests on split bodies
+ *  at this fraction of the margin. The split itself stays in the record at every distance. */
 export const SHELL_ACCEPT_FRAC = 0.8;
 
-/** The eye-to-hinge distance the split is drawn to (see SHELL_ACCEPT_FRAC). `coneK` is the pixel footprint radius per
- *  metre (aaCfg.x), `strength` the far accept strength (aaCfg.y; 0 = no footprint accept, the epsilon is its 1.2 mm
- *  floor and the split is drawn at any distance) and `secant` the last-step factor (perfCfg.w; 0 = off). The near
- *  accept boost (aaCfg.z, fading out by aaCfg.w metres) is not in it: this is the far law (splitNearReach is the
- *  near one). */
+/** Uncapped far-law threshold in metres, used by the range regression gate.
+ *  Above this distance the footprint can exceed the shell safety limit. */
 export function splitDrawDistance(w: SplitWarp, accept: { coneK: number; strength: number; secant: number }): number {
   const perMetre = accept.coneK * accept.strength * Math.max(1, accept.secant);
   return perMetre > 0 ? SHELL_ACCEPT_FRAC * REGION_MARGIN / perMetre - w.r : Infinity;
 }
 
-/** A split closed for range opens again only inside this share of its draw distance, so an eye that hovers at the
- *  distance does not flip it every frame. */
-export const SPLIT_REOPEN_FRAC = 0.9;
-
 /** THE ACCEPT REACH UP CLOSE (metres): the largest t x aaKt(t) x max(1, secant) over the near accept's range, with
  *  trace.wgsl.ts's aaKt = coneK x mix(near, strength, smoothstep(fadeM / 2, fadeM, t)) (`near` aaCfg.z, `fadeM`
- *  aaCfg.w; near 0 = no boost, and the reach is the far law's at fadeM). The draw distance cannot help here: the
- *  boost is strongest at arm's length. While this stays at or under REGION_MARGIN the shell is safe up close; over
- *  it (a coarse SDF pass, a large ?laststep) the region sphere can be drawn as a ball round an open head near 1.8 m.
- *  Nothing closes the split for it: the view warns (zombie-gpu.ts). */
+ *  aaCfg.w; near 0 = no boost, and the reach is the far law's at fadeM). The shader caps this reach too. */
 export function splitNearReach(
   accept: { coneK: number; strength: number; near: number; fadeM: number; secant: number },
 ): number {

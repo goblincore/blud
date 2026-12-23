@@ -175,6 +175,8 @@ export interface ZombieActor {
   motionFrame: () => MotionFrame | null;
   /** Seconds since this body last fired. Feeds the held prop's muzzle rise. */
   sinceFire: () => number;
+  /** Seconds since a projectile or blast struck this body, including absorbed rounds. */
+  sinceImpact(): number;
   /** The chaingun's barrel angle, or the launcher's tube index (rad;
    *  barrel-spin.ts), 0 for every other weapon. Feeds the held prop's
    *  `Barrels` node. */
@@ -209,7 +211,8 @@ export interface ZombieActor {
   engagedForCrowd(): boolean;
   /** True while the ring may not revoke this body's token (mid-swing). */
   committed(): boolean;
-  step(dt: number): void;
+  /** Dev capture can settle the standing rig at spawn without walking forward. */
+  step(dt: number, pose?: 'settle'): void;
   /** UPDATE LOD (actor-lod.ts): true when nothing transient is under way — no damage pending or in the last
    *  2 s of its own sim time, no knock, not dying, doomed, burning, tearing, popping or collapsed — so a body
    *  out of sight may step less often. Optional: a fake without it is treated as restless (always stepped). */

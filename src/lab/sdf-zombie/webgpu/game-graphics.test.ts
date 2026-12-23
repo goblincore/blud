@@ -12,6 +12,13 @@ describe('player graphics menu', () => {
     vi.resetModules();
   });
 
+  it('allows standalone game previews to opt in without bypassing renderer exclusions', () => {
+    const path = '/preview.html';
+    expect(supportsGraphicsMenu(path, '?dream=1')).toBe(false);
+    expect(supportsGraphicsMenu(path, '?dream=1', true)).toBe(true);
+    expect(supportsGraphicsMenu(path, '?dream=1&rendercompare=1', true)).toBe(false);
+  });
+
   it('leaves lab pages and developer overrides alone', () => {
     const path = '/sdf-game.html';
     expect(supportsGraphicsMenu(path, '')).toBe(true);

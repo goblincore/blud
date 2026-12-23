@@ -6,7 +6,7 @@ import type { SectorGround } from '../sector-ground';
 import type { GameContext } from '../game-context';
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../types';
-import { createCharacterView } from '../character-view';
+import { createCharacterView, type CharacterViewOpts } from '../character-view';
 import type { ZombieActor } from '../game-actor';
 import { actorSpawnCentre, debrisGround } from '../game-hit-trace';
 import { seatSpawnInsideMap } from '../sector-debris';
@@ -21,7 +21,7 @@ import { attachCrowdView, crowdBindings, reserveCrowdSlot, type CrowdSlot } from
 import { applySpawnAppearance, lookNow } from './appearance';
 
 export function buildSpawnView(ctx: GameContext, name: string, room: RoomDef, placement: ReturnType<typeof spawnPlacement>,
-  errs: string[], getActor: () => ZombieActor | null) {
+  errs: string[], getActor: () => ZombieActor | null, appearance?: Pick<CharacterViewOpts, 'face' | 'equipment' | 'bodySource'>) {
   const { start, sectorGround } = placement;
   // Track tile bindings in the game so later frames can re-bin them.
   const tileBinding = ctx.boot.gameTiles.createBinding();
@@ -107,6 +107,7 @@ export function buildSpawnView(ctx: GameContext, name: string, room: RoomDef, pl
   const character = createCharacterView({
     name,
     start,
+    ...appearance,
     ...debrisOpts,
     renderer: ctx.boot.handle.renderer,
     scene: ctx.boot.deferredMode ? rigGroup : ctx.boot.handle.scene,

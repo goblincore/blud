@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open /sdf-game.html?level=night-train",
+    "dev:skins": "vite --host 127.0.0.1 --port 5581 --strictPort --open /dream-looks.html#archive",
     "dev:fps": "vite --open /sdf-game.html?level=night-train",
     "dev:arena": "vite --open /sdf-game.html?level=arena&spawn=zombie",
     "dev:blood": "vite --open '/sdf-game.html?level=arena&spawn=zombie'",

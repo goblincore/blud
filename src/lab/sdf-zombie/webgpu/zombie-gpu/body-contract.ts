@@ -193,12 +193,7 @@ export interface ZombieGpuView {
    * the whole recoil phase: an intact body is never repainted.
    */
   setGoreStrength(v: number): void;
-  /** THE HEAD SPLIT AT RANGE: the eye the split's draw distance is measured from (head-split.ts splitDrawDistance,
-   *  with this view's own accept uniforms). Past that distance the record is written closed; the bounds follow the
-   *  pose's split either way. Null (the default) draws the split at any distance. */
-  setSplitEye(eye: Vec3 | null): void;
-  /** The split the record carries after its last write: the pose's, or null for a closed pose or one closed for
-   *  range. What the march draws; whatever else draws the head (the skull mesh) follows this, not the pose. */
+  /** Split in the last uploaded pose, also used to deform the skull mesh. */
   readonly splitDrawn: SplitWarp | null;
   /** Crowd stage a: the per-instance record buffer this view writes through
    *  syncRecord(). Exposed so the frame-hash seam can cover pose/wound state. */

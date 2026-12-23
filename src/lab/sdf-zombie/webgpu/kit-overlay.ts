@@ -607,7 +607,9 @@ export async function loadKit(
     for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
       mat.side = THREE.DoubleSide;
       const std = mat as THREE.MeshStandardMaterial;
-      const look = breakable === 'armour' && mat.name === 'plate'
+      const look = std.userData.salvagePlate
+        ? { metalness: .43, roughness: .52, envIntensity: .56 }
+        : breakable === 'armour' && mat.name === 'plate'
         ? { metalness: 0.70, roughness: 0.24, envIntensity: 0.90 }
         : LOOK[mat.name] ?? LOOK_DEFAULT;
       if (std.isMeshStandardMaterial || (std as unknown as { isMeshStandardNodeMaterial?: boolean }).isMeshStandardNodeMaterial) {

@@ -4,7 +4,7 @@
 //
 // The surface-nets mesh of a bone segment IS its SDF capsules, so a bare skeleton read as sausages: a ball for a
 // shoulder, one rod for a forearm, no vertebrae, femurs that began below the pelvis (owner, 2026-11-15, watching the
-// melt strip a body). The kit is one low-poly mesh for each segment, built in Blender against the zombie's rig
+// melt strip a body). The kit is one low-poly mesh for each segment, built in Blender against the zombie and soldier rigs
 // (scripts/skeleton-kit/build_kit.py, public/assets/lab/skeleton-kit.glb): vertebrae on a disc column, the extracted cage's own ribs
 // and a sternum, a pelvis with sockets at the rig's hip joints, clavicle and scapula on the shoulder, humerus, radius
 // and ulna, a fist, femur with head and neck, kneecap, tibia and fibula, a foot.
@@ -22,7 +22,7 @@
 // fall back to the nets, segment by segment, and none of them can draw a bone built for another body. And a body
 // draws the kit whole or not at all (SkeletonKit.admit): one that merely shares a segment with the zombie keeps its
 // extracted bones throughout.
-// skeleton-kit.test.ts holds the shipped kit to the shipped zombie: every piece is some zombie segment's.
+// skeleton-kit.test.ts checks rest coverage on the zombie and both soldier neck lengths.
 //
 // TWO PIECES RIDE A FRAME OF THEIR OWN (KitFrame, kitSources), because the rig is particles, not a chain of rigid
 // bones, and a real bone has to stay on its neighbours:
@@ -64,6 +64,8 @@ export interface SkeletonKitPiece {
   /** Rest world positions and normals, three floats a vertex. */
   positions: Float32Array;
   normals: Float32Array;
+  /** Per-vertex material mask on a neck carrying muscle remnants. */
+  muscle?: Float32Array;
   index: Uint32Array;
   /** The frame the piece rides where it is not its segment's own (kitSources). */
   frame?: KitFrame;
@@ -177,6 +179,7 @@ export function parseSkeletonKit(glb: ArrayBuffer | Uint8Array): SkeletonKitPiec
     pieces.push({
       ...(frame ? { frame } : {}),
       segment: x.segment, revision: x.revision, origin: [Number(x.origin[0]), Number(x.origin[1]), Number(x.origin[2])],
+      ...(prim.attributes._MUSCLE === undefined ? {} : { muscle: new Float32Array(read(prim.attributes._MUSCLE)) }),
       positions: new Float32Array(read(prim.attributes.POSITION)), normals: new Float32Array(read(prim.attributes.NORMAL)),
       index: new Uint32Array(read(prim.indices)),
     });
@@ -236,6 +239,7 @@ export class SkeletonKit {
       geometry.setAttribute('normal', new THREE.BufferAttribute(piece.normals.slice(), 3));
       geometry.setIndex(new THREE.BufferAttribute(piece.index.slice(), 1));
       geometry.userData.skeletonKit = piece.segment;
+      if (piece.muscle) geometry.userData.muscle = piece.muscle;
       mesh = {
         key: `kit:${piece.revision}`, geometry, mesher: 'asset', verts: local.length / 3, tris: piece.index.length / 3,
         bakeMs: performance.now() - t0, overflow: false, droppedQuads: 0, clamped: false,
@@ -262,9 +266,21 @@ export class SkeletonKit {
 /** Fetches and parses the kit. */
 export async function loadSkeletonKit(url: string = SKELETON_KIT_URL): Promise<SkeletonKit> {
   const began = performance.now();
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  const kit = new SkeletonKit(parseSkeletonKit(await response.arrayBuffer()));
+  async function pieces(path: string) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return parseSkeletonKit(await response.arrayBuffer());
+  }
+  // Keep explicit single-file loads independent. A missing soldier asset
+  // must leave the existing zombie meshes usable.
+  const [base, soldier] = await Promise.all([
+    pieces(url),
+    url === SKELETON_KIT_URL ? pieces('/assets/lab/soldier-skeleton.glb').catch(error => {
+      console.warn('Soldier skeleton unavailable, using extracted bones', error);
+      return [];
+    }) : [],
+  ]);
+  const kit = new SkeletonKit([...base, ...soldier]);
   kit.loadMs = performance.now() - began;
   return kit;
 }

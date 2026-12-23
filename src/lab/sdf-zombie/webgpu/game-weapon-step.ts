@@ -5,6 +5,8 @@
 import type { GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { reticleNdc } from './fisheye';
+import { fovControlScale } from './game-fov';
+import { updateDynamicLens } from './game-render-controls';
 import { easeAimToCentre } from './aim-style';
 import { approachAngle, approachBob, approachStrafe, bobPose, pivotOffset, shotAim, strafeSpeed01, turnFromAim, viewmodelFrustum, weaponAngles, weaponSlide } from './free-aim';
 import { stepDynamite } from './game-dynamite-step';
@@ -38,8 +40,10 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   // the centre instead (shotAim). The strafe envelope is updated in the
   // walk-bob block below from this frame's displacement, so it lags one frame,
   // far inside its own smoothing.
+  const strafeScale = fovControlScale(ctx.player.centerFovDeg, ctx.player.strafePct);
   if (ctx.player.freeAimOn) {
-    const turn = turnFromAim(ctx.weapon.aim, aimDt, ctx.player.strafeAmount);
+    const turnScale = fovControlScale(ctx.player.centerFovDeg, ctx.player.turnPct);
+    const turn = turnFromAim(ctx.weapon.aim, aimDt * turnScale, ctx.player.strafeAmount);
     ctx.player.player.yaw += turn.yaw;
     ctx.player.player.pitch = Math.min(PLAYER.pitchLimit,
       Math.max(-PLAYER.pitchLimit, ctx.player.player.pitch + turn.pitch));
@@ -48,6 +52,11 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
     // off-centre by a switch out of free aim eases home; the gun, crosshair and shot all follow it, the camera does
     // not move, so the hand-over has no jump. At the centre this is a no-op.
     ctx.weapon.aim = easeAimToCentre(ctx.weapon.aim, aimDt);
+  }
+  if (ctx.player.dynamicFov) {
+    const { vel, yaw } = ctx.player.player;
+    const lateral = strafeSpeed01(vel[0], vel[2], yaw, 1, PLAYER.walkSpeed * strafeScale);
+    updateDynamicLens(ctx, lateral, aimDt);
   }
   {
     // The gun follows the SHOT aim, not the steering reticle: the same point
@@ -77,7 +86,7 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
     const dx = pos[0] - ctx.player.prevPlayerPos[0], dz = pos[2] - ctx.player.prevPlayerPos[2];
     const step = Math.hypot(dx, dz);
     ctx.player.strafeAmount = approachStrafe(ctx.player.strafeAmount,
-      strafeSpeed01(dx, dz, ctx.player.player.yaw, moveDt, PLAYER.walkSpeed), moveDt);
+      strafeSpeed01(dx, dz, ctx.player.player.yaw, moveDt, PLAYER.walkSpeed * strafeScale), moveDt);
     ctx.player.prevPlayerPos = [pos[0], pos[1], pos[2]];
     ctx.player.bobDistance += step;
     const speed01 = moveDt > 0 ? Math.min(1, step / moveDt / PLAYER.walkSpeed) : 0;

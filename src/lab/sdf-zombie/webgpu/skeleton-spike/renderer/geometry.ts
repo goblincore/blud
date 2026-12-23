@@ -7,6 +7,7 @@ import type { BoneFieldSource } from '../contract';
 import type { SegmentMeshCache } from '../mesh';
 import { meshAppearanceCoord } from '../mesh-appearance';
 import { sculptPaintOf } from '../sculpt-variant';
+import { SOLDIER_BONE, SOLDIER_MUSCLE } from '../sculpt-paint';
 import { isSoldierHead } from '../mesh-skull-2';
 
 export function createGeometryPreparer(cache: SegmentMeshCache) {
@@ -28,10 +29,13 @@ export function createGeometryPreparer(cache: SegmentMeshCache) {
     geometry.userData.sculptPaint = sculptPaintOf(cache.sculpt, source.character);
     const feature = new Float32Array(pos.count * 4);
     // 0.5: a skeleton-kit piece (mesh-appearance.ts meshBoneSurface wears it as clean bone, like the skull).
-    const isHead = source.segment === 'head' ? (isSoldierHead(source.character) ? 2 : 1) : geometry.userData.skeletonKit ? 0.5 : 0;
+    const soldierBone = source.character === 'soldier' && geometry.userData.sculptPaint === 2;
+    const muscle: Float32Array | undefined = soldierBone ? geometry.userData.muscle : undefined;
+    const kind = source.segment === 'head' ? (isSoldierHead(source.character) ? 2 : 1)
+      : soldierBone ? SOLDIER_BONE : geometry.userData.skeletonKit ? 0.5 : 0;
     for (let i = 0; i < pos.count; i++) {
       const q = meshAppearanceCoord(source.bounds, [pos.getX(i), pos.getY(i), pos.getZ(i)]);
-      feature.set([q[0], q[1], q[2], isHead], i * 4);
+      feature.set([q[0], q[1], q[2], muscle?.[i] ? SOLDIER_MUSCLE : kind], i * 4);
     }
     geometry.setAttribute('meshFeature', new THREE.BufferAttribute(feature, 4));
   };

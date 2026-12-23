@@ -50,8 +50,7 @@
 //      world by its depth, lies in front of the camera and inside some actor's proxy box or gib chunk's sphere, and
 //      no run of texels shares the world origin's depth to the bit: scripts/lib/march-depth-guard.mjs, with its own
 //      arms shown to fail on made-up texels); zero console errors and a clean gpuDiagnostics at the end of every boot.
-//   R. RANGE (its own boot): beyond the draw distance a split is drawn closed, flesh and skull; it opens again only
-//      inside the reopen distance, and holds its state at each stance.
+//   R. RANGE: the split stays visible across the old cut-off, flesh and skull.
 //   A. A BODY CHOP NEAR THE NECK (the axe gate's torso chop: on the upper chest, inside the flail's head region)
 //      leaves the head closed and stamps its own cut where it landed: only a chop on head flesh is a head chop
 //      (axe-head.ts chopOnHead).
@@ -337,8 +336,6 @@ const R_HOLD = 20;
 const R_MIN_HITS = 20;
 /** OPEN: the share of the disc's hit texels that differ from the closed head. Measured 0.165 and 0.175. */
 const R_OPEN_SHARE = 0.1;
-/** CLOSED: the same share, at most. Measured 0 and 0.027. */
-const R_CLOSED_SHARE = 0.05;
 // ---- A.
 /** The axe gate's torso chop distance (m, eye to the torso centre). */
 const A_CHOP_D = 0.9;
@@ -738,7 +735,7 @@ const hitAt = (t, i) => t.f[i * 4 + 3] !== t.miss;
  *  flail.toScreen is lens-mapped, right for screenshots only), null behind the camera. */
 const txOf = async (p, t) => { const n = await evaluate(`__sdfGame.screenPosOf(${p[0]}, ${p[1]}, ${p[2]})`); return n && n.z <= 1 ? [(n.x + 1) / 2 * t.w, (1 - n.y) / 2 * t.h, n.z] : null; };
 const stateOf = (id) => evaluate(`__sdfGame.headSplit(${id})`);
-/** The split on the pose (world; every strike and trace reads it), and the split the view DRAWS (null when closed for range). */
+/** The split on the pose (world; every strike and trace reads it), and the split the view DRAWS (null for a closed head). */
 const splitOf = (id) => evaluate(`(() => { const s = __sdfGame.zombie(${id}).posed().split; return s ? JSON.parse(JSON.stringify(s)) : null; })()`);
 const drawnOf = (id) => evaluate(`(() => { const s = __sdfGame.zombie(${id}).view.splitDrawn; return s ? { thetaP: s.thetaP, thetaM: s.thetaM } : null; })()`);
 /** Any slot of the actor's GPU record with an open split (a unit plane normal in lane 17 of 21 vec4s). */
@@ -1594,18 +1591,16 @@ async function chopsForSkull(z) {
   } catch (e) { await threw("boot 1", e); } finally { if (S) { closeSession(S); S = null; } }
   // ======== BOOT 2 (the shipped path): range (R), a body chop near the neck (A), head damage against the split (H).
   if (run("R") || run("H") || run("A")) try {
-    await boot("range"); await loadRules();
-    // -------- R. past the cut-off a split is drawn closed, flesh and skull; it opens again only inside the reopen
-    // distance, and does not flip between the two.
+    // Keep raw march reads repeatable. Quality sampling alternates subpixel positions.
+    await boot("range", "&sampling=original"); await loadRules();
+    // R. Cross the old cut-off and return, checking both the pose and actual pixels.
     if (run("R")) try {
       const z = fresh(); const hc = await headOf(z.id), f = await frontOf(z.id);
       const accept = await evaluate(`(() => { const u = __sdfGame.zombie(${z.id}).view.uniforms; return { coneK: u.aaCfg.value.x, strength: u.aaCfg.value.y, secant: u.perfCfg.value.w }; })()`);
-      // The eye-to-hinge distances: just inside the cut-off, past it, back in the hysteresis band, inside the reopen
-      // distance. The hinge is not the head centre, so the stance is solved for each.
       const cams = {}, closed = {};
       const standAt = async (D, hinge) => { let d = D; for (let i = 0; i < 4; i++) { await look(hc, d, f); const e = await evaluate("__sdfGame.cameraWorld()"); d += D - len(sub(hinge, e)); } return evaluate("__sdfGame.pose()"); };
       const okF = await force(z.id, "middle", 0, 0, 1), w = await splitOf(z.id);
-      const far = await evaluate(`(async () => (${HS}).splitDrawDistance(__sdfGame.zombie(${z.id}).posed().split, ${J(accept)}))()`), near = far * (await evaluate(`(async () => (${HS}).SPLIT_REOPEN_FRAC)()`));
+      const far = await evaluate(`(async () => (${HS}).splitDrawDistance(__sdfGame.zombie(${z.id}).posed().split, ${J(accept)}))()`), near = far * 0.9;  // former reopen boundary
       const DS = { inside: far - R_STEP, beyond: far + R_STEP, band: (far + near) / 2, reopened: near - R_STEP };
       for (const [k, D] of Object.entries(DS)) cams[k] = await standAt(D, w.h);
       await force(z.id, "middle", 0, 0, 0);
@@ -1614,7 +1609,7 @@ async function chopsForSkull(z) {
       await force(z.id, "middle", 0, 0, 1);
       out.r = { drawDistance: +far.toFixed(3), reopen: +near.toFixed(3), visits: [] };
       const tiles = [];
-      const visit = async (k, wantOpen) => {
+      const visit = async k => {
         await setCam(cams[k]); await stepN(2);
         // No toggle: the drawn state over R_HOLD frames at one stance.
         const seen = new Set(); for (let i = 0; i < R_HOLD; i++) { await stepOne(); seen.add(!!(await drawnOf(z.id))); }
@@ -1626,16 +1621,14 @@ async function chopsForSkull(z) {
         const row = { stance: k, hingeM: +DS[k].toFixed(2), drawn: [...seen], record: rec, skullCopies: sk.bones + sk.eyes, skullDraws: sk.draws, discHits: hits, differFromClosed: differ, share: +share.toFixed(3) };
         tiles.push({ img: await capture(), c: await toPx(w.h) });
         out.r.visits.push(row); note(`R: ${J(row)}`);
-        const steady = seen.size === 1 && seen.has(wantOpen);
-        if (wantOpen) check(steady && rec && sk.bones === 3 && sk.eyes === 2 && hits >= R_MIN_HITS && share >= R_OPEN_SHARE,
+        const steady = seen.size === 1 && seen.has(true);
+        check(steady && rec && sk.bones === 3 && sk.eyes === 2 && hits >= R_MIN_HITS && share >= R_OPEN_SHARE,
           `R: ${k} (${DS[k].toFixed(2)} m): drawn OPEN for ${R_HOLD} frames, flesh and skull (record ${rec}, ${sk.bones}+${sk.eyes} skull copies; ${differ} of ${hits} region texels differ from the closed head: ${share.toFixed(3)} >= ${R_OPEN_SHARE})`);
-        else check(steady && !rec && sk.bones === 0 && sk.eyes === 0 && sk.draws > 0 && hits >= R_MIN_HITS && share <= R_CLOSED_SHARE,
-          `R: ${k} (${DS[k].toFixed(2)} m): drawn CLOSED for ${R_HOLD} frames, flesh and skull (record ${rec}, ${sk.bones + sk.eyes} skull copies of ${sk.draws} bone draws; ${differ} of ${hits} region texels differ from the closed head: ${share.toFixed(3)} <= ${R_CLOSED_SHARE})`);
       };
-      check(okF && Number.isFinite(far) && far > R_FAR_MIN && near < far, `R: the draw distance from the live uniforms: ${far.toFixed(2)} m, reopening inside ${near.toFixed(2)} m (accept ${J(accept)})`);
-      await visit("inside", true); await visit("beyond", false); await visit("band", false); await visit("reopened", true);
+      check(okF && Number.isFinite(far) && far > R_FAR_MIN && near < far, `R: uncapped threshold from live uniforms: ${far.toFixed(2)} m, former reopen at ${near.toFixed(2)} m (accept ${J(accept)})`);
+      for (const k of Object.keys(DS)) await visit(k);
       const pose = await splitOf(z.id);
-      check(!!pose && pose.thetaP === w.thetaP, `R: the pose keeps the split at every range (${pose ? pose.thetaP : null} rad): only the drawing closes`);
+      check(!!pose && pose.thetaP === w.thetaP, `R: the pose keeps the split at every range (${pose ? pose.thetaP : null} rad)`);
       sheet("R-range", tiles, R_SHEET_CROP);
     } catch (e) { await threw("R", e); }
     // -------- A. a body chop near the neck (scripts/axe-gate.mjs's own torso chop: from A_CHOP_D at standing height it

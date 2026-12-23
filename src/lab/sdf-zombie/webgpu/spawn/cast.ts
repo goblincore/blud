@@ -10,9 +10,64 @@ import { shellAmpOf } from '../game-hit-trace';
 import { clearSawSlices } from '../game-chunk-pieces';
 import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
+import { headShape } from '../game-zombie-face';
+import { crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
+import { characterEntry } from '../../character-registry';
+import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
+  // Development staging in the Ring. ?room=1 faces the subject.
+  const stage = import.meta.env?.DEV ? new URLSearchParams(location.search) : undefined;
+  const solo = stage?.get('dreamSolo') === '1';
+  const count = crowdCount(stage);
+  const studio = soldierStudio(stage) && !ctx.world.level.def?.arena;
+  const patrol = patrolLooks(stage, ctx.world.level.id);
+  if (patrol || count || solo || stage?.get('dreamPair') === '1') {
+    const room = ctx.world.level.rooms.find(r => r.id === 1);
+    if (room && !ctx.world.level.def?.sectors) {
+      const x = (room.minX + room.maxX) / 2;
+      const z = (room.minZ + room.maxZ) / 2 - 2.45;
+      const positions = count ? crowdPositions(count, x, (room.minZ + room.maxZ) / 2)
+        : (solo ? [0] : [-0.46, 0.46]).map((offset): [number, number, number] => [x + offset, 0, z]);
+      const slots = patrol ? patrolSlots : positions.map(pos => ({ room: room.id, pos }));
+      for (const [i, { room: home, pos }] of slots.entries()) {
+        const soldier = patrol ? i < patrol.length : studio;
+        const look = patrol?.[i] ?? stage?.get('dreamLook');
+        const spawnRoom = ctx.world.level.rooms.find(r => r.id === home)!;
+        const actor = spawnEnemy(ctx, soldier ? 'soldier' : 'zombie', spawnRoom, [...pos], errs,
+          soldier ? {
+            bodySource: soldierStudioBody(characterEntry('soldier').src),
+            face: soldierStudioFace(characterEntry('soldier').src),
+            equipment: soldierEquipment(look, stage?.get('dreamKit')),
+          } : undefined);
+        ctx.world.actors.push(actor);
+        if (patrol) continue; // Start in live gameplay with the kit equipped.
+        if (soldier) {
+          const pose = soldierCapturePose(actor.rigJoints());
+          actor.boundRig().rig.points.forEach((p, i) => {
+            p.pos = pose[i]!;
+            p.prev = [...p.pos];
+          });
+          actor.reposeHead();
+          const skull = headShape(actor.drawnBody());
+          if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+          continue;
+        }
+        // Frozen previews skip simulation, leaving the arms in the bind pose.
+        // Solve the usual starting reach once before capturing the shoulders.
+        if (count || (solo && stage?.get('dreamManual') === '1' && stage.get('room') === '1'
+          && !stage.has('dreamLook') && !stage.has('dreamRelightData') && !stage.has('dreamStudio')
+          && stage.get('dreamRoom') !== '1' && stage.get('dreamPose') !== 'rest')) {
+          actor.step(1 / 60, 'settle');
+          // The frozen frame also skips the usual face projection update.
+          const skull = headShape(actor.drawnBody());
+          if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+        }
+      }
+      return;
+    }
+  }
   // ?spawn=<character> (playtest): every ZOMBIE slot spawns that registry
   // character instead, e.g. ?spawn=cultist, ?spawn=warbull. Soldier,
   // cultist, juggernaut and warbull slots keep their kind (level-def

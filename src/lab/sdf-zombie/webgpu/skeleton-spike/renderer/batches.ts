@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { NO_OWNER_PICKS, type PicksLike } from '../../bone-instancer';
 import { SPLIT_INSTANCE_FLOATS } from '../mesh-split';
 import { SEGMENT_MATRIX_FLOATS, ensureSegmentMatrices, instancedShareOf, setSegmentMatrix } from '../segment-instance';
-import { ensureLights, markLive, splitRows } from './instances';
+import { ensureLights, eyeGlowRows, markLive, splitRows } from './instances';
 import type { Materials } from './materials';
 
 /** Updates a segment batch may sit unused before it is dropped (a stale revision's geometry). */
@@ -88,6 +88,7 @@ export function createBatches(group: THREE.Group, layer: number, materials: Mate
     b.owners[b.count] = owner;
     setSegmentMatrix(rowsOf(b), b.count++, m);
   };
+  const redEyes = new WeakSet<object>();
   const show = { bones: true, eyes: true, organs: true };
   /** Test/diagnostic view of this update's instanced draws. */
   const drawn: { owner: unknown; eye: boolean; organ: boolean; matrix: THREE.Matrix4; geometry: THREE.BufferGeometry; piece: 0 | 1 | 2 | null }[] = [];
@@ -140,6 +141,11 @@ export function createBatches(group: THREE.Group, layer: number, materials: Mate
       b.mesh.geometry.instanceCount = b.count;
       b.owners.length = b.count;
       b.mesh.visible = b.count > 0 && (b.organ ? show.organs : b.eye ? show.eyes : show.bones);
+      if (b.eye && (b.count || b.warm)) {
+        const glow = eyeGlowRows(b.mesh.geometry, rowsOf(b).count);
+        for (let i = 0; i < b.count; i++) glow.setX(i, Number(redEyes.has(b.owners[i] as object)));
+        markLive(glow, b.count);
+      }
       if (b.count > 0) {
         markLive(rowsOf(b), b.count, SEGMENT_MATRIX_FLOATS); b.idle = 0;
         if (b.split) markLive(splitRows(geo), b.count, SPLIT_INSTANCE_FLOATS);
@@ -162,7 +168,7 @@ export function createBatches(group: THREE.Group, layer: number, materials: Mate
   }
 
   return {
-    begin, finish, push, batchFor, splitGeometryOf, undraw, lightRowOf, referenced, show, drawn,
+    redEyes, begin, finish, push, batchFor, splitGeometryOf, undraw, lightRowOf, referenced, show, drawn,
     get warmSplits() { return warmSplits; },
     clear() {
       for (const [geo, b] of [...batches]) dropBatch(geo, b);

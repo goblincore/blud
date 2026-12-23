@@ -89,7 +89,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const deathFall = () => death.chooseFall(burn);
   const reactions = createActorReactions(opts, live, wounds, death, mind, flesh);
   const sever = createActorSever(opts, live, wounds, reactions, repose, showPose);
-  const hits = createActorHits(opts, live, { wounds, death, reactions, sever, showPose });
+  let actorClock = 0, lastImpact = -Infinity;
+  const hits = createActorHits(opts, live, {
+    wounds, death, reactions, sever, showPose,
+    onImpact: () => { lastImpact = actorClock; },
+  });
 
   /** Melee head damage's per-actor head map (setHeadDeform), applied after
    *  every applyRig below. Null = the body exactly as the rig poses it. */
@@ -152,8 +156,6 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const indexes = opts.profile?.gunner?.weapon === 'rocket';
   let tubes: BarrelIndex = INDEX_REST;
   let firedSinceIndex = false;
-  /** Sim seconds, for the status lights' heartbeat (status-lights.ts). */
-  let lightsClock = 0;
   /** debug().attack: the attack the last step handed motion. */
   let lastAttack: string | null = null;
   // One-step opt-in for the upright wound benchmark only. Keep the posed
@@ -259,7 +261,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
 
   /** UPDATE LOD: the damage revision step() last saw, and its own sim seconds since it changed. */
   let lodRevision = 0, sinceDamage = Infinity;
-  function step(dt: number) {
+  function step(dt: number, pose?: 'settle') {
+    const settle = import.meta.env.DEV && pose === 'settle';
     if (live.bakePaused) return;
     // A MELTING BODY KEEPS MOVING UNTIL ITS LEGS GO (owner, 2026-11-14: melting while the animation plays out,
     // not a statue). It is doomed, so it keeps no agenda: it finishes the motion it was in and comes to a stand
@@ -286,9 +289,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     // pose without the attack, and the photographed frame would not show it.)
     const swingPin = forcedSwing;
     forcedSwing = null;
-    const pinRoot = stationaryCapture;
+    const pinRoot = stationaryCapture || settle;
     stationaryCapture = false;
-    if (pinRoot) wounds.clearPendingWounds();
+    if (pinRoot && !settle) wounds.clearPendingWounds();
     const steps = corpse.subSteps(dt, !!live.lastFrame?.collapsed);
     for (const sdt of steps) {
       if (live.lastFrame?.collapsed) corpse.rememberPose(live.bound);
@@ -411,10 +414,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       // LIFE-STATE PRIMS: the first collapsed sub-step swaps the body to its
       // dead look (the cultist's hood drops off his head; death-state.ts).
       death.step(f, sdt, burn.fell);
-      live.bound = rig.solve(live.bound, f, sdt, {
+      const rigStep = {
         state: live.state, damageRevision: live.damageRevision, propReleaseRequested: live.propReleaseRequested,
         softKilled: death.killed, slumping: death.slumping, blownAway: death.blownAway, blownT: death.blownT,
-      });
+      };
+      // At frozen spawn give the arms time to reach their targets. Hold
+      // the same frame so the mind, gait and root only advance once.
+      const passes = settle ? 20 : 1;
+      for (let i = 0; i < passes; i++) live.bound = rig.solve(live.bound, f, sdt, rigStep);
       // A two-gun body (the tallow) tags each round with its muzzle; the left one is profile.spitL.
       const spit = think.fireSide === 'L' && opts.profile?.spitL ? opts.profile.spitL : opts.profile?.spit;
       const spitFrom = spit ? joints.index[spit.from] : undefined;
@@ -438,7 +445,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     if (forceCollapseFed) live.forceCollapseNext = false;
     if (spins) barrel = stepBarrelSpin(barrel, !live.lastFrame?.collapsed && barrelsDriven(mind.debug().state), dt);
     if (indexes) { tubes = stepBarrelIndex(tubes, firedSinceIndex, dt); firedSinceIndex = false; }
-    lightsClock += dt;
+    actorClock += dt;
     live.posed = repose();
     death.swell(dt, sever.popHead, repose);
     if (viewSync) uploadPose();
@@ -584,13 +591,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     // (once it has stopped moving: while it still walks into the melt it is a body, with no verbs.)
     motionFrame: () => (live.melt && live.melt.state.t >= MELT_MOTION_UNTIL && live.lastFrame ? { ...live.lastFrame, collapsed: true } : live.lastFrame),
     sinceFire: () => live.state.sinceFire,
+    sinceImpact: () => actorClock - lastImpact,
     barrelSpin: () => (indexes ? tubes.angle : barrel.angle),
     statusLights: () => {
       const d = mind.debug();
       const damage = wounds.armorDamage();
       return statusLights({
         mode: lightsModeFor(d.state, { alert: d.alert, collapsed: !!live.lastFrame?.collapsed }),
-        t: lightsClock, damage, phase: opts.id * 0.37, enraged: wounds.disarmedNow(),
+        t: actorClock, damage, phase: opts.id * 0.37, enraged: wounds.disarmedNow(),
       });
     },
     disarmed: wounds.disarmedNow,

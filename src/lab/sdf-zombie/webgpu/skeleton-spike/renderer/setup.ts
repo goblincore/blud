@@ -52,6 +52,7 @@ export function createSegmentMeshRenderer(
 
   return {
     object: group,
+    redEyes: batches.redEyes,
     uniforms: materials.uniforms,
     splitLook: materials.splitLook,
     organLook: materials.organLook,

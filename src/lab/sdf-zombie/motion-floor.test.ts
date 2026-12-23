@@ -131,7 +131,8 @@ describe('no floorAt: frames are exactly the frames before floorY existed', () =
 // the zombie went back to the physics death (MotionProfile.physicsDeath).
 const RECORDED = {
   zombie: '5f646a5a:182431',
-  soldier: '38c76e24:235942',
+  // 2026-12-23: the aimed shotgun pose limits the chin tuck when faceHeading is set.
+  soldier: '9c5c6ac0:235942',
 };
 
 describe('floorAt: the body stands on the floor under it', () => {

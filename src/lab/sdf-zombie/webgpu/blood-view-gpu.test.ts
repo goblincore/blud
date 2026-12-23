@@ -5,7 +5,9 @@ import { createBloodView } from './blood-view-gpu';
 import { createBloodSim } from '../blood-sim';
 
 it('uploads only live spray and splat matrices and clears the opposite slot on reuse', () => {
-  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+  // Narrow the spy to this test's 2D overload even when WebGPU canvas types are loaded.
+  type Canvas2D = { getContext(id: '2d'): CanvasRenderingContext2D | null };
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype as Canvas2D, 'getContext').mockReturnValue({
     createRadialGradient: () => ({ addColorStop() {} }), fillRect() {},
   } as unknown as CanvasRenderingContext2D);
   const view = createBloodView({ mist: true });

@@ -11,6 +11,7 @@ Each line is the first sentence of the module's header comment.
 
 | Page | Module |
 | --- | --- |
+| `/dream-looks.html` | `webgpu/dream-review.ts` |
 | `/explosion-vfx-spike.html` | `webgpu/explosion-vfx-spike-main.ts` |
 | `/humanoid-sdf-spike.html` | `webgpu/humanoid-spike-main.ts` |
 | `/normal-gradient-check.html` | `webgpu/normal-gradient-probe.ts` |
@@ -66,7 +67,7 @@ Each line is the first sentence of the module's header comment.
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
-| [Dev panels](#dev-panels) | 13 | Tuning panels for the labs and the game. |
+| [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
@@ -77,6 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
+| [Game: feature modules](#game-feature-modules) | 2 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -86,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 101 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -496,7 +498,7 @@ WebGPU body, crowd and chunk views and their march bindings.
 - `webgpu/zombie-gpu/march-entries.ts` — Build shared WGSL entry nodes and lazily compile original, split and mesh compute variants.
 - `webgpu/zombie-gpu/march-material.ts` — Bind raymarch inputs by WGSL parameter name and route the resulting surface to the requested outputs.
 - `webgpu/zombie-gpu/material-contract.ts` — Describe march result swizzles, surface classes, shadow and segment-volume bindings.
-- `webgpu/zombie-gpu/tiles.ts` — Attach view bounds to the tile grid and diagnose near-plane reach.
+- `webgpu/zombie-gpu/tiles.ts` — Attach view bounds to the tile grid.
 - `webgpu/zombie-gpu/uniforms.ts` — Create the default march uniforms, blank maps and refine-tail bindings.
 - `webgpu/zombie-gpu/wound-packing.ts` — Allocate march data textures and pack wound rows, flags and conservative culling bounds.
 
@@ -734,6 +736,7 @@ Tuning panels for the labs and the game.
 
 - `panel.ts` — Dev panel helpers for the lab: per-character override storage and slider, select and button widgets.
 - `webgpu/bullet-time-panel.ts` — The BULLET TIME tuning panel: one slider per bullet-time.ts knob, live.
+- `webgpu/dream-lit-panel.ts` — Live Solo studio controls for the Lit preview, stored independently of captured looks.
 - `webgpu/dynamite-panel.ts` — The DYNAMITE / GIB tuning panel.
 - `webgpu/flame-panel.ts` — The flame lab's tuning panel.
 - `webgpu/game-panel-setup.ts` — Wire the live tuning panels and start loading the selected gib assets.
@@ -994,6 +997,13 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 - `webgpu/game-telemetry-setup.ts` — Connect frame timings, GPU counters and development telemetry controls.
 - `webgpu/game-telemetry.ts` — Opt-in, bounded live-play recorder (GameTelemetry): frame timings, phase spans, events and snapshots, with no GPU waits.
 
+## Game: feature modules
+
+Other gameplay features wired into the game loop.
+
+- `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
+- `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
+
 ## Weapons and viewmodel (render)
 
 Weapon strikes, muzzle flash, held props, first-person view.
@@ -1241,6 +1251,29 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
+- `webgpu/dream-arm.wgsl.ts` — Layer torn skin, muscle fibers and blood over the soldier's captured arms.
+- `webgpu/dream-crowd-gpu.ts` — Draw all saved skins in one pass with resident color layers and a shared depth/tag buffer.
+- `webgpu/dream-crowd-stage.ts` — Select and place the saved-look crowd in room one of the Ring.
+- `webgpu/dream-crowd.ts` — Prepare native color, depth and camera data for saved skin playback.
+- `webgpu/dream-face.ts` — Frame a character portrait from the original roll and feather its detail over visible head samples.
+- `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
+- `webgpu/dream-grip.ts` — Shape two closed, posed gloves around the Soldier Studio shotgun's grip locators.
+- `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated character projections.
+- `webgpu/dream-lit.ts` — Contrast curve controls for the Solo studio lighting preview.
+- `webgpu/dream-looks.ts` — Extract only visible generated character samples and rebuild a depth-checked projection for playback.
+- `webgpu/dream-motion.ts` — Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
+- `webgpu/dream-portrait.ts` — Repaint a single visible head from the last generation's color, depth and limb mask.
+- `webgpu/dream-reference.ts` — Save the matched diffusion input, generated painting and capture camera for level art.
+- `webgpu/dream-relight-capture.ts` — Capture a matched set of raw zombie renders under independent lamps in Solo Studio.
+- `webgpu/dream-relight.wgsl.ts` — Evaluate the trained 10 → 24 → 16 → 1 exposure network over visible painted skin.
+- `webgpu/dream-review.ts` — Review, pin, export and replay locally captured character projections.
+- `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
+- `webgpu/dream-skin.wgsl.ts` — Map studio and archived zombie skins onto posed skulls and rest-space bodies.
+- `webgpu/dream-soldier-head.ts` — Pose the soldier's textured ears, flat-top shadow and optional liberty spikes.
+- `webgpu/dream-soldier.ts` — Set up Soldier Studio captures, facial expressions and per-look head styles and equipment.
+- `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
+- `webgpu/dream-studio.ts` — Render a portrait of the selected zombie at native resolution only when Solo studio requests a take.
+- `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 - `webgpu/emergence-camera.ts` — THE EMERGENCE'S CAMERAS IN THE FLAT, and the view the player takes over at the end (plan 2026-10-16-emergence-in-the-flat Task 7; spec…
 - `webgpu/emergence-expressions.ts` — THE GOBLIN'S FACE through the emergence (spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): which of the goblin's expression…
 - `webgpu/emergence-field.ts` — THE SCREEN EMERGENCE's field, CPU twin (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4).

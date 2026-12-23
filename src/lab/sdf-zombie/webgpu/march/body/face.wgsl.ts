@@ -3,6 +3,7 @@
 // Phase-1 split of march.wgsl.ts (2026-09-18): face-sheet layer.
 // MOVE-ONLY: the WGSL text below is byte-identical to the original
 // file; see docs/dev-notes/2026-09-18-march-split/.
+import { dreamSkins } from '../../dream-skin.wgsl';
 import { FACE_MELT_FADE_LO, FACE_MELT_SAG, FACE_MELT_STRETCH, HEAD_EXTERIOR_GORE_KEEP } from '../melt';
 
 /** The zombie face sheet's painted-eye centres in the face layer's `uv` (before the atlas crop): (uL, vL,
@@ -34,7 +35,7 @@ export const FACE_LAYER_WGSL = /* wgsl */ `  // Emissive mask from the face shee
   var faceSheetCover = 0.0;
 
   // Face texture, before wounds and char so damage still paints over it.
-  if (faceCfg.x > 0.5) {
+  if (faceCfg.x > 0.5${dreamSkins ? ' && faceCfg.x != 4.0' : ''}) {
     let forward = faceCfg.z;
     // Head-space position, normalised PER AXIS by the skull's own semi-axes —
     // re-uploaded every frame from the posed primitives, so the projection
