@@ -13,7 +13,7 @@ import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { headShape } from '../game-zombie-face';
 import { crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
 import { characterEntry } from '../../character-registry';
-import { soldierCapturePose, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
+import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
@@ -33,14 +33,13 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
       const slots = patrol ? patrolSlots : positions.map(pos => ({ room: room.id, pos }));
       for (const [i, { room: home, pos }] of slots.entries()) {
         const soldier = patrol ? i < patrol.length : studio;
+        const look = patrol?.[i] ?? stage?.get('dreamLook');
         const spawnRoom = ctx.world.level.rooms.find(r => r.id === home)!;
         const actor = spawnEnemy(ctx, soldier ? 'soldier' : 'zombie', spawnRoom, [...pos], errs,
           soldier ? {
             bodySource: soldierStudioBody(characterEntry('soldier').src),
             face: soldierStudioFace(characterEntry('soldier').src),
-            equipment: stage?.get('dreamKit') === 'stock' ? undefined : {
-              kit: '/assets/lab/soldier-salvage.glb', prop: '/assets/lab/soldier-maw.glb',
-            },
+            equipment: soldierEquipment(look, stage?.get('dreamKit')),
           } : undefined);
         ctx.world.actors.push(actor);
         if (patrol) continue; // Start in live gameplay with the kit equipped.

@@ -25,9 +25,28 @@ struct Tissue {
   color: vec3f, stain: f32, bruise: f32, height: f32, wet: f32, steel: f32,
 }
 
+// Metres above the studio torso capsule. Fade the pecs into the armpit
+// and wrap the shorter rib arcs around the flanks.
+fn chestHeight(p: vec3f) -> f32 {
+  let x = abs(p.x);
+  let y = p.y + .022*p.x;
+  let front = smoothstep(.015,.115,p.z);
+  let clavicle = y - .307 - .29*x + 2.6*(x-.07)*(x-.07);
+  let pec = vec2f((x-.076)/.072,(y-.241-.11*x)/.057);
+  let notch = smoothstep(.008,.039,x);
+  let ribs = smoothstep(.015,.089,x)*(1.0-smoothstep(.105,.182,y))
+           * smoothstep(-.055,.033,y)*smoothstep(-.085,.06,p.z);
+  let arch = 139.0*(y+.59*x-1.35*x*x) + .27*sin(31.0*p.x);
+  let belly = vec2f((x-.041)/.041,(y-.069)/.115);
+  return front*(.012*exp(-6200.0*clavicle*clavicle)*smoothstep(.002,.025,x)
+         + .021*exp(-dot(pec,pec)) - .009*(1.0-notch)*smoothstep(.12,.23,y)
+         + .009*exp(-dot(belly,belly))) + ribs*(.0045*sin(arch)-.004);
+}
+
 // Only the exposed body gets the corpse palette. Use each bone's
 // capture-space coordinates so the mottling moves with the skin.
-fn corpseSkin(base: vec4f, point: vec3f, region: i32) -> vec4f {
+fn corpseSkin(paint: vec4f, point: vec3f, region: i32) -> vec4f {
+  var base = paint;
   let part = latest.regions[region];
   let range = latest.woundRanges[region];
   let torso = range.z < 0.0;
@@ -37,6 +56,31 @@ fn corpseSkin(base: vec4f, point: vec3f, region: i32) -> vec4f {
   let q = part.rotation;
   let p = d + 2.0*cross(q.xyz,cross(q.xyz,d)+q.w*d);
   var mask = 1.0;
+  let natural = rig.soldierSkin.z > 0.0;
+  if (head && natural) {
+    // A warm, diffuse lift in linear light. Leave deep cavities, saturated
+    // tissue and the original white point alone.
+    let y = dot(base.rgb,vec3f(.24,.65,.11));
+    let red = (base.r-max(base.g,base.b)) / max(base.r,.001);
+    let skin = smoothstep(.012,.12,y)*(1.0-smoothstep(.3,.68,red))
+             * (1.0-smoothstep(.085,.106,p.y));
+    let ivory = vec3f(1.10,1.01,.84);
+    let lifted = mix(base.rgb,y*ivory,.46) + .115*ivory*(1.0-y);
+    base = vec4f(mix(base.rgb,lifted,skin),base.a);
+  }
+  if (head && !natural) {
+    // Keep the portrait's own shading, including dark sockets and red
+    // damage. Lift the olive midtones toward porcelain below the hairline.
+    let luma = dot(base.rgb, vec3f(.24,.65,.11));
+    let red = base.r - max(base.g,base.b);
+    let intact = smoothstep(.025,.13,luma) * (1.0-smoothstep(.04,.16,red))
+               * (1.0-smoothstep(.082,.103,p.y));
+    // Cool thin skin over the brow, a warmer flush around the jaw.
+    let brow = smoothstep(-.048,.056,p.y);
+    let ivory = mix(vec3f(1.38,.97,.85),vec3f(.95,1.028,1.055),brow);
+    let value = luma * (1.0 + .72*(1.0-saturate(luma)));
+    base = vec4f(mix(base.rgb,ivory*value,.85*intact),base.a);
+  }
   if (head) { mask = smoothstep(.092,.127,-p.y); }
   if (torso) { mask = smoothstep(-.11,-.05,p.y); }
   if (mask <= 0.0) { return base; }
@@ -45,12 +89,15 @@ fn corpseSkin(base: vec4f, point: vec3f, region: i32) -> vec4f {
   let speck = tissueNoise(uvw*99.0);
   let field = .6*blotch + .4*speck;
   let value = mix(.31, dot(base.rgb,vec3f(.24,.65,.11)),base.a);
-  let grey = mix(vec3f(.37,.35,.30),vec3f(.86,.92,.74),smoothstep(.23,.59,field));
+  let ivory = mix(vec3f(.68,.55,.59),vec3f(1.67,1.47,1.35),smoothstep(.23,.59,field));
   // Preserve the red in the roll. Dried blood is darkest between the
   // ribs. Vary the edge with both the pigment and the underlying skin.
   let red = base.rgb.r - 1.43*max(base.rgb.g,base.rgb.b);
   let blood = base.a * smoothstep(.007,.13,red);
-  let pale = grey * value * (.67+.44*speck);
+  var pale = ivory * value * (.67+.44*speck);
+  if (natural) {
+    pale = vec3f(1.09,1.0,.82) * (.06+.94*value) * (.74+.34*field+.18*speck);
+  }
   var skin = mix(pale,base.rgb*vec3f(.87,.62,.61),blood);
   if (torso) {
     let rib = sin(154.0*p.y+41.0*abs(p.x)+3.0*blotch);
@@ -60,6 +107,11 @@ fn corpseSkin(base: vec4f, point: vec3f, region: i32) -> vec4f {
     let wound = vec3f(.26,.023,.025)*(.43+.56*speck+.28*rib);
     let upper = smoothstep(.015,.12,p.y)*(1.0-smoothstep(.32,.4,p.y));
     skin = mix(skin, wound*(1.0-.88*recess),tear*upper);
+    if (natural) {
+      let form = chestHeight(p);
+      let mottling = .76 + .29*blotch + .16*(speck-.5);
+      skin *= mottling*clamp(.87 + 19.0*form,.56,1.11);
+    }
   }
   return mix(base,vec4f(skin,1),mask);
 }

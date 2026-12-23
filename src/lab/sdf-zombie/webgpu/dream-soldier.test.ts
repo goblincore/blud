@@ -18,8 +18,46 @@ import { bindRig } from '../rig-bind';
 import { len, sub } from '../vec';
 import { crowdIds } from './dream-crowd';
 import { extractLooks } from './dream-looks';
+import { earGeometry } from './dream-soldier-head';
 import { PORTRAIT_FLOATS, SOLDIER_SKIN, EYE_CENTERS, EYE_RECT, EXPRESSION, MOUTH, FRAME_FLOATS, WOUND_RANGES, packMotion, poseDreamLimbs, snapshotActor } from './dream-motion';
-import { soldierExpression, soldierMouth, soldierBodyMouth, isSoldierLook, showSoldierCollar, soldierCapturePose, soldierStudio, soldierStudioBody, soldierStudioFace, tintSoldierSkin } from './dream-soldier';
+import { soldierHeadStyle, soldierEquipment, soldierExpression, soldierMouth, soldierBodyMouth, isSoldierLook, showSoldierCollar, soldierCapturePose, soldierStudio, soldierStudioBody, soldierStudioFace, tintSoldierSkin } from './dream-soldier';
+
+it('mirrors the textured ears and keeps the pointed tips outside the rounded silhouette', () => {
+  const left = earGeometry(-1,true), right = earGeometry(1,true), round = earGeometry(1,false);
+  const a = left.getAttribute('position'), b = right.getAttribute('position');
+  expect(left.getAttribute('uv').array).toEqual(right.getAttribute('uv').array);
+  for (let i=0; i<a.count; i++) {
+    expect(a.getX(i)).toBeCloseTo(-b.getX(i));
+    expect(a.getY(i)).toBe(b.getY(i));
+    expect(a.getZ(i)).toBe(b.getZ(i));
+  }
+  right.computeBoundingBox();
+  round.computeBoundingBox();
+  expect(right.boundingBox!.max.x-round.boundingBox!.max.x).toBeGreaterThan(.02);
+  expect(right.boundingBox!.max.y-round.boundingBox!.max.y).toBeGreaterThan(.02);
+});
+
+it('gives only the two undead looks pointed ears and keeps flat tops by default', () => {
+  for (const look of ['soldier-four', 'soldier-decayed']) {
+    expect(soldierHeadStyle(look, new URLSearchParams())).toEqual({ undead: true, pointed: true, spikes: false });
+    expect(soldierHeadStyle(look, new URLSearchParams('dreamEars=round&dreamHair=spikes')))
+      .toEqual({ undead: true, pointed: false, spikes: true });
+  }
+  for (const look of ['soldier-grim', 'soldier-deadpan', null]) {
+    expect(soldierHeadStyle(look, new URLSearchParams('dreamEars=elf&dreamHair=spikes')))
+      .toEqual({ undead: false, pointed: false, spikes: false });
+  }
+});
+
+it('reserves corroded plates for the two undead looks and respects stock equipment', () => {
+  for (const look of ['soldier-four','soldier-decayed']) {
+    expect(soldierEquipment(look)).toEqual({ kit: '/assets/lab/soldier-undead.glb', prop: '/assets/lab/soldier-maw.glb' });
+    expect(soldierEquipment(look, 'stock')).toBeUndefined();
+  }
+  for (const look of [null,'soldier-grim','soldier-deadpan']) {
+    expect(soldierEquipment(look)?.kit).toBe('/assets/lab/soldier-salvage.glb');
+  }
+});
 
 it('selects only the dedicated room-one studio or its replay', () => {
   const url = 'dream=1&room=1&dreamSolo=1&dreamSoldier=1';
@@ -161,7 +199,8 @@ it('preserves both authored hair shapes above the longer neck and retains the st
   // inside the jaw while still passing a check on its center alone.
   const [x,y,z] = skullBase;
   for (const side of [-1,1]) {
-    expect(sdBody([x+.099*side,y+.11,z+.005], studio)).toBeLessThan(0);
+    expect(sdBody([x+.085*side,y+.11,z+.006], studio)).toBeLessThan(0);
+    expect(sdBody([x+.091*side,y+.11,z+.006], studio)).toBeGreaterThan(0);
     expect(sdBody([x+.099*side,y+.15,z+.005], studio)).toBeGreaterThan(0);
   }
   // The chin still projects in front of the neck, but ends above
@@ -299,14 +338,14 @@ it('keeps portrait motion independent of eye emission and clears it on reuse', (
   const eyes: typeof saved.eyeRect = [.41,.47,.58,.49];
   const mouth: typeof eyes = [.51,.62,.008,.06];
   packMotion(out, [{ ...actor, redEyes: true, expression: soldierExpression(.1,Infinity) }],
-    [{ ...saved, decayed: true, exposedTeeth: true, landmarks: { eyes, mouth } }]);
-  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+2)]).toEqual([1,1]);
+    [{ ...saved, decayed: true, exposedTeeth: true, preserveFaceTone: true, landmarks: { eyes, mouth } }]);
+  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+3)]).toEqual([1,1,1]);
   expect(out.slice(EYE_CENTERS,EYE_CENTERS+4)).toEqual(new Float32Array(eyes));
   expect(out.slice(MOUTH,MOUTH+4)).toEqual(new Float32Array(mouth));
   packMotion(out, [actor], [{ ...saved, decayed: true }]);
-  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+2)]).toEqual([1,0]);
+  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+3)]).toEqual([1,0,0]);
   packMotion(out, [actor], [saved]);
-  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+2)]).toEqual([0,0]);
+  expect([...out.slice(SOLDIER_SKIN,SOLDIER_SKIN+3)]).toEqual([0,0,0]);
   packMotion(out, [{ ...actor, soldier: false }], [saved]);
   expect(out.slice(EYE_RECT).every(x => !x)).toBe(true);
 });

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { zombieJaw, JAWS, packMotion, poseDreamLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
-import { qRotate, type Quat } from '../vec';
+import { forcedSplit, REGION_MARGIN, splitWarpOf, warpPoint } from '../head-split';
+import { zombieJaw, JAWS, SPLITS, SPLIT_FLOATS, packMotion, poseDreamLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
+import { add, cross, qFromAxisAngle, qRotate, sub, type Quat } from '../vec';
 import type { ClusterInfo, Primitive, ResolvedBone, Vec3 } from '../types';
 
 const head = (x: number): ClusterInfo => ({
@@ -154,4 +155,34 @@ it('packs independent jaw poses for actors sharing one look and drops missing or
     expect(out[WOUND_RANGES+2]).toBe(1);
     expect(out.slice(JAWS).every(x => x === 0)).toBe(true);
   }
+});
+
+it('returns each split half to its captured face even when actors share a portrait', () => {
+  const actor = snapshotActor(1, [head(1)], 0, null);
+  const centre = actor.regions[0]!.center;
+  const quat = qFromAxisAngle([0, 1, 0], .72);
+  const frame = { centre, quat, radius: .13 };
+  const both = splitWarpOf(forcedSplit('middle', 0, 0, .76)!, frame)!;
+  const one = splitWarpOf(forcedSplit('middle', 1, .02, .9)!, frame)!;
+  both.thetaM *= .7; // independent wobble
+  const out = new Float32Array(FRAME_FLOATS);
+  packMotion(out, [actor, { ...actor, split: both }, { ...actor, split: one }], [actor]);
+  for (const [i, split] of [both, one].entries()) {
+    const at = SPLITS + i*SPLIT_FLOATS;
+    expect(out.slice(at, at+12)).toEqual(new Float32Array([
+      ...split.h, split.r-REGION_MARGIN, ...split.n, split.d0, ...cross(split.n, split.a), i+2,
+    ]));
+    for (const side of [-1, 1]) {
+      const eye = add(centre, qRotate(quat, [side*.035, .01, .074]));
+      const { p, piece } = warpPoint(split, eye);
+      expect(piece).toBe(side > 0 ? 1 : 2);
+      const offset = at + (piece === 1 ? 12 : 16);
+      const inverse = [...out.slice(offset, offset+4)] as Quat;
+      const closed = add(split.h, qRotate(inverse, sub(p, split.h)));
+      closed.forEach((v, k) => expect(v).toBeCloseTo(eye[k]!, 6));
+    }
+  }
+  // A reset, a lost head or a stale saved look cannot reopen a live face.
+  packMotion(out, [actor, { ...actor, split: both, regions: [] }], [{ ...actor, split: one }]);
+  expect(out.slice(SPLITS).every(v => v === 0)).toBe(true);
 });

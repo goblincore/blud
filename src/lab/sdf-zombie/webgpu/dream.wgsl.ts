@@ -90,7 +90,11 @@ fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
         * (1.0-smoothstep(.72,1.23,lip.x/max(.001,rig.mouth.w)))
         * (1.0-.78*rig.expression.x-rig.expression.y);
       let face = textureSampleLevel(faceDetail, linearFilter, faceUV, ${crowd ? 'layer, ' : ''}lod+1.55*fold);
-      pigment = mix(pigment, face.rgb*(1.0-.86*fold), face.a);
+      var color = face.rgb;
+      if (rig.soldierSkin.y > 0.0 && rig.soldierSkin.z > 0.0) {
+        color = decayedPigment(color,faceUV);
+      }
+      pigment = mix(pigment, color*(1.0-.86*fold), face.a);
     }
     if (region >= 0 && latest.regions[region].axis.w == 3.0 && rig.mouth.w > 0.0) {
       let uv = (st-rig.eyeRect.xy)/rig.eyeRect.zw;
@@ -109,12 +113,13 @@ struct Pixel { rgba: u32, inverseDistance: f32 }
 struct Region { current: vec4f, saved: vec4f, rotation: vec4f, axis: vec4f }
 struct DreamWound { centerRadius: vec4f, halfAxis: vec4f }
 struct Jaw { rect: vec4f, motion: vec4f }
+struct HeadSplit { hinge: vec4f, plane: vec4f, up: vec4f, positive: vec4f, negative: vec4f }
 struct SoldierPortrait {
   eyeRect: vec4f,
   expression: vec4f, // firing snarl, pain, eyelid closure, eye emission enabled
   mouth: vec4f, // center and half extents in portrait space (zero disables)
   eyeCenters: vec4f,
-  soldierSkin: vec4f, // corpse palette, exposed teeth
+  soldierSkin: vec4f, // corpse palette, exposed teeth, preserve face tone
 }
 var<private> rig: SoldierPortrait;
 struct Frame {
@@ -133,6 +138,7 @@ struct Frame {
   faceRect: vec4f, // normalized crop on the source camera, zero when disabled
   soldiers: array<SoldierPortrait, ${MAX_ACTORS}>,
   jaws: array<Jaw, ${MAX_ACTORS}>,
+  splits: array<HeadSplit, ${MAX_ACTORS}>,
 }
 const size = vec2u(${width}, ${height});
 @group(0) @binding(0) var depth: texture_depth_2d;
@@ -156,6 +162,57 @@ fn selectPortrait(region: i32) {
   if (part.axis.w >= 2.0 && part.saved.w > 0.0) {
     rig = latest.soldiers[(u32(part.saved.w) & 15u)-1u];
   }
+}
+
+// Signed distance in portrait UVs, negative in the nasal cavity.
+// Taper toward the bridge and keep the two lobes uneven at the base.
+fn nasalEdge(uv: vec2f) -> f32 {
+  let p = uv - vec2f(.502,.522);
+  let width = .029 + .012*smoothstep(-.031,.014,p.y);
+  let notch = .014*(1.0-smoothstep(.001,.016,abs(p.x))) * smoothstep(.01,.04,p.y);
+  let torn = .0022*sin(147.0*p.x+49.0*p.y)*sin(171.0*p.y);
+  return (length(vec2f((p.x-.06*p.y)/width,(p.y+notch)/.043))-1.0)*.037 + torn;
+}
+
+fn decayedPigment(rgb: vec3f, uv: vec2f) -> vec3f {
+  let d = nasalEdge(uv);
+  let rim = 1.0-smoothstep(.001,.013,abs(d-.006));
+  let septum = (1.0-smoothstep(.001,.006,abs(uv.x-.501-.09*(uv.y-.52)))) *
+               smoothstep(.51,.555,uv.y);
+  let inside = vec3f(.019,.003,.002) + .35*rgb + vec3f(.48,.24,.14)*septum;
+  var skin = mix(rgb,inside,1.0-smoothstep(-.012,.001,d));
+  let lipColor = mix(vec3f(.45,.16,.09),vec3f(.91,.72,.46),smoothstep(.49,.546,uv.y));
+  skin = mix(skin,lipColor+.12*rgb,.81*rim);
+
+  // Keep the intact enamel in the photograph and bring out the roots.
+  let lip = uv-rig.mouth.xy;
+  let row = 1.0-smoothstep(.79,1.08,length(lip/vec2f(.057,.031)));
+  skin += row * smoothstep(.027,.24,rgb.g) * vec3f(.32,.28,.19) * (1.0-skin);
+  // Uneven, shorter lower incisors. Expose dentine between the five
+  // surviving upper crowns, leaving a sliver of gum between the rows.
+  let lower = lip.y > .003;
+  let x = lip.x * select(54.0,68.0,lower) + select(.08,.46,lower);
+  let tooth = floor(x);
+  let side = abs(fract(x)-.5);
+  let y = lip.y + .0025*sin(4.2*tooth) + .002*tooth*tooth;
+  let crown = select((y+.009)/.011,(y-.012)/.009,lower);
+  let enamel = (1.0-smoothstep(.68,1.15,length(vec2f(side*2.12,crown)))) * row;
+  let shade = select(.41,.62,lower) * (.85+.15*cos(tooth*3.4));
+  skin = max(skin,enamel*shade*vec3f(1.0,.83,.55));
+
+  // Puckered edge of the torn cheek, with four irregular cross stitches.
+  let p = uv-vec2f(.586,.586);
+  let t = p.x*.53-p.y*.85;
+  let across = p.x*.85+p.y*.53 + .002*sin(142.0*t);
+  let track = 1.0-smoothstep(.036,.054,abs(t));
+  let welt = 1.0-smoothstep(.001,.009,abs(abs(across)-.007));
+  skin = mix(skin,skin*vec3f(.58,.21,.18),track*(1.0-smoothstep(.0,.006,abs(across))));
+  skin += vec3f(.13,.054,.034)*track*welt;
+  let seam = abs(fract((t+.23*across)/.022)-.5)*.022;
+  let thread = (1.0-smoothstep(.0015,.0055,seam))*(1.0-smoothstep(.011,.018,abs(across)));
+  let knot = 1.0-smoothstep(.002,.007,length(vec2f(seam,abs(across)-.012)));
+  skin += vec3f(.33,.18,.11)*welt*track;
+  return mix(skin,vec3f(.023,.009,.006),track*max(thread,knot));
 }
 
 // Preserve the zombie's painted gape. The lower lip trails each step
@@ -254,6 +311,12 @@ fn expressionUV(uv: vec2f) -> vec2f {
   // With no lips the two rows of teeth are already in the texture.
   // Move the mandible as one unit, keeping the upper teeth on the skull.
   if (rig.soldierSkin.y > 0.0) {
+    if (rig.soldierSkin.z > 0.0) {
+      // Lift the corners of the missing lips while leaving the jaw free.
+      let grin = (1.0-smoothstep(.033,.075,abs(lip.y))) * (1.0-smoothstep(.076,.13,abs(lip.x)));
+      result.x -= .29*lip.x*grin;
+      result.y += grin*(.032*smoothstep(.013,.084,abs(lip.x))-.22*lip.y);
+    }
     let lower = smoothstep(-.009,.017,lip.y) * (1.0-smoothstep(.033,.094,lip.y));
     result.y += mask*lower*(.006*fire-.020*pain);
     result.x -= mask*lower*(.005*fire+.012*pain);
@@ -410,23 +473,14 @@ fn groom(paint: vec4f, point: vec3f, region: i32) -> vec4f {
   let q = head.rotation;
   let d = point - head.current.xyz;
   let p = d + 2.0*cross(q.xyz, cross(q.xyz,d) + q.w*d);
-  // Older portraits end at the skull. Wrap a ridged ear over the
-  // unpainted silhouette, in head space so the cartilage turns with it.
+  // The fleshy ear root sits just under the textured cartilage. Keep the
+  // native rim light off this short transition from the captured temples.
   let sideX = abs(p.x);
-  if (sideX > .078 && abs(p.y) < .035 && abs(p.z+.022) < .024) {
-    let outer = sideX-.085-.20*p.y;
-    let u = (outer+.35*(p.z+.022))/.014;
-    let v = (p.y-.001)/.026;
-    let radius = length(vec2f(u-.40,v));
-    let rim = 1.0-smoothstep(.08,.29,abs(radius-.85));
-    let bowl = 1.0-smoothstep(.25,.78,radius);
-    let fold = 1.0-smoothstep(.06,.23,abs(u+.52*v*v-.45));
-    let grain = tissueNoise(195.0*p);
-    let ear = vec3f(.39,.18,.124)*(.63+.42*grain-.76*bowl)
-      + vec3f(.30,.20,.145)*(.96*rim+.48*fold*bowl);
-    let edge = smoothstep(.078,.087,sideX)*(1.0-smoothstep(.027,.035,abs(p.y)))
-      *(1.0-smoothstep(.016,.024,abs(p.z+.022)));
-    return mix(paint,vec4f(ear,1),edge);
+  if (sideX > .072 && abs(p.y+.006) < .035 && abs(p.z+.022) < .025) {
+    let shade = .68+.35*tissueNoise(154.0*p);
+    let edge = smoothstep(.072,.080,sideX)*(1.0-smoothstep(.027,.035,abs(p.y+.006)))
+             * (1.0-smoothstep(.017,.025,abs(p.z+.022)));
+    return mix(paint,vec4f(vec3f(.18,.068,.046)*shade,1),edge);
   }
   if (p.y < -.03) {
     // The throat sits behind the jaw. Keep the capture on both sides of
@@ -513,17 +567,21 @@ fn surfacePaint(point: vec3f, region: i32, arm: Tissue, mask: vec2f) -> vec4f {
   return vec4f(c, coverage * amount);`}
 }
 
+fn headUV(point: vec3f, part: Region) -> vec2f {
+  let q = part.rotation;
+  let d = point - part.current.xyz;
+  let src = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w*d);
+  let clip = ${crowd ? 'projections[(u32(part.saved.w) & 15u) - 1u].vp' : 'latest.savedVP'} * vec4f(src,1);
+  return (clip.xy / max(clip.w, 1e-5) * vec2f(0.5,-0.5) + 0.5 - rig.eyeRect.xy) / rig.eyeRect.zw;
+}
+
 // Emission follows the captured face, independent of the beam and blood mask.
 // The caller applies the same depth, wound and region coverage as the paint.
 fn redEyes(point: vec3f, region: i32) -> vec3f {
   if (rig.expression.w == 0.0 || rig.eyeRect.z <= 0.0 || region < 0) { return vec3f(0); }
   let part = latest.regions[region];
   if (part.axis.w != 3.0 || part.saved.w < 0.0) { return vec3f(0); }
-  let q = part.rotation;
-  let d = point - part.current.xyz;
-  let src = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w*d);
-  let clip = ${crowd ? 'projections[(u32(part.saved.w) & 15u) - 1u].vp' : 'latest.savedVP'} * vec4f(src,1);
-  let uv = (clip.xy / max(clip.w, 1e-5) * vec2f(0.5,-0.5) + 0.5 - rig.eyeRect.xy) / rig.eyeRect.zw;
+  let uv = headUV(point, part);
   let p = portraitEye(expressionUV(uv));
   let r = length(p * vec2f(1.0, 1.58));
   let hot = 1.0 - smoothstep(0.006, 0.019, r);
@@ -532,16 +590,72 @@ fn redEyes(point: vec3f, region: i32) -> vec3f {
   return glow * lid * (1.0-.96*rig.expression.z*rig.expression.z);
 }
 
+// The resolved depth buffer carries no march piece ID. Undo the turn
+// about the live hinge before testing the closed head's projection sphere.
+// The cut planes themselves keep the marcher's tissue and wet highlights.
+struct PaintHit { point: vec3f, region: i32, inverse: vec4f, edge: f32 }
+fn turned(q: vec4f, v: vec3f) -> vec3f {
+  return v + 2.0*cross(q.xyz, cross(q.xyz,v) + q.w*v);
+}
+fn paintHit(point: vec3f) -> PaintHit {
+  let identity = vec4f(0,0,0,1);
+  for (var i = 0; i < ${MAX_ACTORS}; i++) {
+    let split = frame.splits[i];
+    if (split.up.w == 0.0) { break; }
+    let delta = point - split.hinge.xyz;
+    if (dot(delta,delta) > split.hinge.w*split.hinge.w) { continue; }
+    let side = dot(split.plane.xyz,point) - split.plane.w;
+    let inv = select(split.negative,split.positive,side >= 0.0);
+    let local = turned(inv,delta);
+    let height = dot(split.up.xyz,local);
+    let above = dot(split.up.xyz,delta);
+    let head = i32(split.up.w)-1;
+    let center = frame.regions[head].current.xyz;
+    let closed = split.hinge.xyz + local;
+    // Near the jaw the unmoved chin can overlap a turned cheek.
+    // Prefer the closer head center where both half-spaces admit a hit.
+    if (above < 0.0 && (height < 0.0 || distance(point,center) <= distance(closed,center))) { continue; }
+    if (nearestRegion(closed) != head) { continue; }
+    let inward = (dot(split.plane.xyz,closed)-split.plane.w)*select(-1.0,1.0,side>=0.0);
+    let edge = select(inward,min(height,inward),any(inv.xyz != vec3f(0)));
+    return PaintHit(closed,head,inv,edge);
+  }
+  return PaintHit(point,nearestRegion(point),identity,1.0);
+}
+
+// A narrow, broken blood stain follows each lip. Keep the inside of
+// the cut clear of projected features, including the emissive eyes.
+fn splitLip(hit: PaintHit) -> vec4f {
+  if (hit.edge >= .024) { return vec4f(0); }
+  let head = frame.regions[hit.region];
+  let p = turned(head.rotation,hit.point-head.current.xyz);
+  let grain = tissueNoise(p*vec3f(160,87,125));
+  let tear = tissueNoise(p*vec3f(53,41,67));
+  let stain = 1.0-smoothstep(.003,.012,hit.edge+.016*(.52-tear)+.008*(.5-grain));
+  let blood = vec3f(.30,.009,.013)*(.11+grain*grain)*(.36+1.34*tear);
+  return vec4f(blood,stain);
+}
+
+fn splitPaint(hit: PaintHit, paint: vec4f, lip: vec4f) -> vec4f {
+  return vec4f(mix(paint.rgb,lip.rgb,lip.a), paint.a*smoothstep(.001,.005,hit.edge));
+}
+
 fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
   let uv = p.xy / vec2f(textureDimensions(depth));
   let z = textureLoad(depth, vec2i(p.xy), 0);
-  let point = positionAt(uv, z);
-  let region = regionAt(uv, z, point);
+  let world = positionAt(uv, z);
+  var hit = PaintHit(world,-1,vec4f(0,0,0,1),1.0);
+  if (frame.count > 0.0 && visibleBody(uv,z)) {
+    hit = paintHit(world);
+    if (hit.region >= 0 && frame.regions[hit.region].axis.w >= 2.0 && !exactSkin(uv,z)) { return vec4f(0); }
+  }
+  let point = hit.point;
+  let region = hit.region;
   ${subjectOnly ? 'if (region < 0) { return vec4f(0); }' : ''}
   if (skinOnly && region < 0) { return vec4f(0); }
   selectPortrait(region);
   let arm = armField(point, region);
-  let paint = surfacePaint(point, region, arm, skinCoverage(point, region));
+  let paint = splitPaint(hit, surfacePaint(point, region, arm, skinCoverage(point, region)), splitLip(hit));
   return vec4f(paint.rgb + redEyes(point, region), paint.a * frame.amount);
 }
 
@@ -605,11 +719,26 @@ fn bloodHeight(rgb: vec3f) -> f32 {
   return bloodMask(rgb) * (0.42 + 0.58*sqrt(rgb.r));
 }
 
-fn nearbyHeight(point: vec3f, region: i32, center: f32) -> f32 {
+// A soft height field for the two photographed faces. Keep it shallow
+// so the painted shadows in the sockets don't turn into hard rims.
+fn surfaceHeight(rgb: vec3f, face: bool, point: vec3f, region: i32) -> f32 {
+  if (face) {
+    let value = sqrt(dot(max(rgb,vec3f(0)),vec3f(.30,.58,.12)));
+    var height = .72*value + .10*bloodHeight(rgb);
+    if (rig.soldierSkin.y > 0.0) {
+      let d = nasalEdge(headUV(point,latest.regions[region]));
+      height += .80*smoothstep(-.010,.005,d) - .37*smoothstep(.005,.021,d);
+    }
+    return height;
+  }
+  return bloodHeight(rgb);
+}
+
+fn nearbyHeight(point: vec3f, region: i32, center: f32, face: bool) -> f32 {
   // Reproject in the same body segment. Do not make a ridge where a
   // neighboring sample belongs to another limb or is outside the take.
   let tap = newest(point, region, 0.0);
-  return mix(center, bloodHeight(tap.rgb), tap.a);
+  return mix(center, surfaceHeight(tap.rgb, face, point, region), tap.a);
 }
 
 ${RELIGHT_NETWORK}
@@ -649,21 +778,30 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   // exposure to the darkened paint without overwriting its color or detail.
   var fallback = native * mix(0.092 * ambient, 1.0, smoothstep(0.0, 0.52, beam));
   // Toes can extend past the shin region and still be visible SDF flesh.
-  let region = nearestRegion(point);
+  let hit = paintHit(point);
+  let region = hit.region;
   if (region >= 0 && frame.regions[region].axis.w >= 2.0 && !exactSkin(uv,z)) { return vec4f(0); }
   if (region < 0) { return vec4f(fallback, frame.amount); }
   selectPortrait(region);
   let arm = armField(point, region);
-  let mask = skinCoverage(point, region);
-  let paint = surfacePaint(point, region, arm, mask);
+  let mask = skinCoverage(hit.point, region);
+  let lip = splitLip(hit);
+  let paint = splitPaint(hit, surfacePaint(hit.point, region, arm, mask), lip);
+  let forward = vec4f(-hit.inverse.xyz,hit.inverse.w);
+  // The native beam can clip a thin strip of the open section to
+  // white. Retain the section's relief without a bright straight rim.
+  if (hit.edge < .012) {
+    let rim = 1.0-smoothstep(.002,.012,hit.edge);
+    let tissue = fallback * (vec3f(.32,.09,.10) + 4.0*lip.rgb) / (1.0 + 1.8*energy);
+    fallback = mix(fallback,tissue,rim);
+  }
   // A saved frontal portrait loses coverage at the temples and ears.
-  // Compress the native highlight there before blending, leaving cut
-  // surfaces, the painted face and eye emission at their own exposure.
+  // Compress the native highlight there before blending.
   let head = latest.regions[region];
-  let skin = mask.x * (1.0 - mask.y);
+  let skin = mask.x * (1.0 - mask.y) * smoothstep(.005,.012,hit.edge);
   if (head.axis.w == 3.0 && head.saved.w > 0.0 && skin > 0.0 && paint.a < 1.0) {
     // Keep some texture on the formerly blown-out side, fixed to the head.
-    let d = point - head.current.xyz;
+    let d = hit.point - head.current.xyz;
     let q = head.rotation;
     let local = d + 2.0*cross(q.xyz, cross(q.xyz,d) + q.w*d);
     let grain = tissueNoise(local * 97.0);
@@ -677,10 +815,13 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   // Use a broader skull normal for lighting, preserving the painted features.
   let portrait = latest.regions[region].axis.w == 3.0 && ${crowd ?
     'projections[(u32(latest.regions[region].saved.w) & 15u) - 1u].faceRect.z' : 'latest.faceRect.z'} > 0.0;
+  let range = latest.woundRanges[region];
+  let naturalFace = portrait && rig.soldierSkin.z > 0.0;
+  let bareSkin = rig.soldierSkin.z > 0.0 && (portrait || range.z < 0.0 || range.w != 0.0);
   if (portrait && dot(n,n) > 1e-18) {
-    let radial = point - latest.regions[region].current.xyz;
+    let radial = turned(forward,hit.point - latest.regions[region].current.xyz);
     let skull = radial / max(0.001, length(radial));
-    n = mix(normalize(select(-n,n,dot(n,skull)>0.0)), skull, 0.76*smoothstep(-.12,-.06,radial.y));
+    n = mix(normalize(select(-n,n,dot(n,skull)>0.0)), skull, select(.76,.48,naturalFace)*smoothstep(-.12,-.06,radial.y));
   }
   let facing = saturate(abs(dot(n, incoming)) / max(length(n), 1e-10));
   // Broad diffuse shape from the posed surface, with the game's own
@@ -714,7 +855,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     base = mix(base, paint.rgb * gain, latest.amount);
   }
   if (neural && activeGain > 0.0 && beam > 0.001 && dot(n,n) > 1e-18 && latest.regions[region].saved.w > 0.0) {
-    let original = sourceRay(point, region);
+    let original = turned(forward,sourceRay(hit.point, region));
     let distance = max(length(original), 1e-4);
     let view = positionAt(uv, 0.0) - point;
     let outward = normalize(select(-n, n, dot(n, view) > 0.0));
@@ -744,7 +885,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     base = mix(base, response, latest.amount);
   }
   var baked = paint.rgb;
-  if (frame.contrast > 0.5 && frame.bloodGain != 1.0) {
+  if (!naturalFace && frame.contrast > 0.5 && frame.bloodGain != 1.0) {
     // Select pigment before relighting. Use a lower floor than the bump mask
     // so dark dried blood responds too. Roll off smoothly toward peak red.
     let saturation = (paint.r - max(paint.g, paint.b)) / max(paint.r, 0.001);
@@ -776,43 +917,74 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     material *= relief;
     baked *= relief;
     let shine = select(0.70, frame.trim.w, frame.contrast > 0.5);
-    let film = shine * arm.wet * (0.21*pow(nh,12.0) + 0.87*pow(nh,54.0));
+    let film = shine * (arm.wet * (0.21*pow(nh,12.0) + 0.87*pow(nh,54.0))
+             + select(0.0,.14*pow(nh,21.0),bareSkin));
     let chrome = 0.32*pow(nh,8.0) + 1.55*pow(nh,84.0);
     reflection = mix(vec3f(1,0.82,0.76)*film, vec3f(0.78,0.91,1)*chrome, arm.steel)*ndl;
     material += reflection;
-  } else if (frame.contrast > 0.5 && beam > 0.0 && blood > 0.001 && dot(n,n) > 1e-18) {
-    // Derive a shallow bump in the posed tangent plane from the baked red
-    // pattern. Sample a fixed distance on the surface, independent of zoom.
+  } else if (beam > 0.0 && dot(n,n) > 1e-18 && (bareSkin || (frame.contrast > 0.5 && blood > 0.001))) {
+    // Sample a fixed distance in the posed tangent plane, independent of zoom.
     let tx = normalize(dx);
     let normal = normalize(n);
     let ty = normalize(cross(tx, normal));
-    let center = bloodHeight(paint.rgb);
-    let stepX = tx * 0.008;
-    let stepY = ty * 0.008;
-    let dhx = nearbyHeight(point+stepX, region, center) - nearbyHeight(point-stepX, region, center);
-    let dhy = nearbyHeight(point+stepY, region, center) - nearbyHeight(point-stepY, region, center);
+    let center = surfaceHeight(paint.rgb, naturalFace, hit.point, region);
+    let stepX = turned(hit.inverse,tx) * 0.008;
+    let stepY = turned(hit.inverse,ty) * 0.008;
+    let dhx = nearbyHeight(hit.point+stepX, region, center, naturalFace) - nearbyHeight(hit.point-stepX, region, center, naturalFace);
+    let dhy = nearbyHeight(hit.point+stepY, region, center, naturalFace) - nearbyHeight(hit.point-stepY, region, center, naturalFace);
     let view = normalize(positionAt(uv, 0.0) - point);
     let outward = select(-normal, normal, dot(normal, view) > 0.0);
-    let bumped = normalize(outward - 0.38*(tx*dhx + ty*dhy));
+    var slope = 0.38*(tx*dhx + ty*dhy);
+    if (bareSkin && range.z < 0.0) {
+      let p = turned(head.rotation,point-head.current.xyz);
+      let sx = turned(head.rotation,tx)*.006;
+      let sy = turned(head.rotation,ty)*.006;
+      slope += (tx*(chestHeight(p+sx)-chestHeight(p-sx))
+              + ty*(chestHeight(p+sy)-chestHeight(p-sy)))/.012;
+    }
+    let bumped = normalize(outward - slope);
     let facingWet = saturate(dot(bumped, -incoming));
     let halfDir = normalize(view - incoming);
     let nh = saturate(dot(bumped, halfDir));
-    let glint = 0.075*pow(nh, 16.0) + 0.45*pow(nh, 76.0);
-    let film = min(blood, 1.0);
-    material *= 1.0 + film*(0.52*(facingWet-facing) - 0.10);
-    reflection = vec3f(1.0,0.88,0.83) * (blood * glint * facingWet * select(1.0,0.22,portrait));
-    material += reflection;
+    if (bareSkin) {
+      // The capture supplies the color. Let the live beam shape the
+      // cheeks and pick up a tighter glint on damp, recessed tissue.
+      let intact = skin * smoothstep(.008,.10,brightness);
+      var wetEdge = blood;
+      if (naturalFace && rig.soldierSkin.y > 0.0) {
+        let d = nasalEdge(headUV(hit.point,head));
+        wetEdge += 1.0-smoothstep(.002,.014,abs(d-.005));
+      }
+      let sheen = .14*pow(nh,10.0) + (.27+.54*wetEdge)*pow(nh,38.0);
+      reflection = vec3f(1.0,.91,.85) * intact * sheen * facingWet;
+      baked *= 1.0 - .52*skin*(1.0-facingWet);
+      material += reflection;
+    } else {
+      let glint = 0.075*pow(nh, 16.0) + 0.45*pow(nh, 76.0);
+      let film = min(blood, 1.0);
+      material *= 1.0 + film*(0.52*(facingWet-facing) - 0.10);
+      reflection = vec3f(1.0,0.88,0.83) * (blood * glint * facingWet * select(1.0,0.22,portrait));
+      material += reflection;
+    }
   }
   let light = exposure * frame.spotColor * min(beam, 1.6);
   var relit = paint.rgb * fill + light * material;
   if (frame.hybrid > 0.5) {
-    // A front-lit roll already contains diffuse light. Keep that photograph
-    // in the beam core and add only the moving reflection on wet pigment.
+    // Hybrid normally keeps the baked photograph in the beam core.
+    // Restore directional light only on exposed undead soldier skin.
+    if (!bareSkin && rig.soldierSkin.x > 0.0 && (portrait || range.z < 0.0 || range.w != 0.0)) {
+      let red = (baked.r-max(baked.g,baked.b))/max(baked.r,.001);
+      let flesh = smoothstep(.055,.26,brightness) * (1.0-smoothstep(.32,.58,red))
+                * (1.0-arm.steel) * skin;
+      let key = facing * facing;
+      let lit = baked * (.70 + 1.57*key);
+      baked = mix(baked,lit/(1.0 + .80*max(vec3f(0),lit-.71)),flesh);
+    }
     // Screen the glint into available headroom to preserve bright detail.
     let highlight = saturate(light * reflection) * (1.0 - baked);
     relit = mix(relit, baked + highlight, smoothstep(0.12, 0.64, beam));
   }
-  return vec4f(mix(fallback, relit + redEyes(point, region), paint.a), frame.amount);
+  return vec4f(mix(fallback, relit + redEyes(hit.point, region), paint.a), frame.amount);
 }
 
 @fragment fn roomWarp(@builtin(position) p: vec4f) -> @location(0) vec4f {

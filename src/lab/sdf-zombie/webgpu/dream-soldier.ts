@@ -171,6 +171,28 @@ function fitMouth(pixels: Uint8Array | Uint8ClampedArray, at: (x: number, y: num
 // Kept lists contain only summary metadata. Mark the id so zombie crowds can
 // skip soldiers without fetching every saved pixel buffer.
 export const isSoldierLook = (id: string) => id.startsWith('soldier-');
+const undeadSoldier = (id?: string | null) => id === 'soldier-four' || id === 'soldier-decayed';
+
+// A look can move between patrol slots. Its head and gear must agree.
+export function soldierHeadStyle(look: string | null | undefined, params: URLSearchParams) {
+  const undead = undeadSoldier(look);
+  return {
+    undead,
+    pointed: undead && params.get('dreamEars') !== 'round',
+    spikes: undead && params.get('dreamHair') === 'spikes',
+  };
+}
+
+// Select at spawn so the damage, occlusion and debris paths all see
+// the same surviving plates. The patrol can reorder or replace its looks.
+export function soldierEquipment(look: string | null | undefined, kit?: string | null) {
+  if (kit === 'stock') return undefined;
+  const broken = undeadSoldier(look);
+  return {
+    kit: broken ? '/assets/lab/soldier-undead.glb' : '/assets/lab/soldier-salvage.glb',
+    prop: '/assets/lab/soldier-maw.glb',
+  };
+}
 
 // Keep a little profile under the portrait. The authored tip projects far
 // enough to look like a second nose as the camera moves off axis.
@@ -268,8 +290,8 @@ export function soldierStudioBody(source: string) {
       // Two low orbital ridges rise from the bridge and recede at the temples.
       // A single projecting shelf reads as a brim when a shot exposes the jaw.
       ...[-1,1].map(side => `  blob head on skull at=0.45 offset=(${side*.011},0.021,0.084) tip=(${side*.034},0.013,-0.016) r=0.013 r2=0.009 wide=1.14 tall=0.86 deep=0.91 blend=0.005`),
-      // Pin the outer helix to the skull. The lobes taper in toward the jaw.
-      ...[-1,1].map(side => `  blob head on skull at=0.45 offset=(${side*.088},-0.005,0.002) tip=(${-side*.007},-0.034,0.004) r=0.015 r2=0.011 wide=0.94 tall=1.08 deep=0.88 blend=0.005`),
+      // Short roots sit within the skull silhouette, underneath the posed ear surfaces.
+      ...[-1,1].map(side => `  blob head on skull at=0.45 offset=(${side*.077},-0.007,0.006) tip=(${-side*.005},-0.029,0.004) r=0.009 r2=0.006 deep=0.73 blend=0.004`),
       '  blob head on skull at=0.45 offset=(0,-0.098,0.077) r=0.034 wide=1.21 tall=0.87 deep=1.07 box round=0.83 blend=0.004',
       '',
       'bones',

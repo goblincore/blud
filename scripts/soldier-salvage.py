@@ -1,9 +1,11 @@
 """Bake the Soldier Studio variant over the issued skinned shell.
 
-Run python3 scripts/soldier-salvage.py (NumPy and Pillow). Keep the original
+Run python3 scripts/soldier-salvage.py (NumPy and Pillow), adding --undead
+for the bare-chested set with corroded leg guards. Keep the original
 bind matrices and joint order. Use a material atlas instead of vertex colors
 so the game's detached armor pieces keep the same paint and normals.
 """
+import argparse
 import base64
 import copy
 import io
@@ -14,6 +16,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--undead', action='store_true')
+undead = parser.parse_args().undead
 LAB = Path(__file__).resolve().parents[1] / 'public/assets/lab'
 doc = json.loads((LAB / 'soldier-kit.gltf').read_text())
 binary = base64.b64decode(doc['buffers'][0]['uri'].split(',')[1])
@@ -56,6 +61,14 @@ def maps():
         blood = np.clip(np.asarray(stains)/265 + .09*rust,0,.92)[...,None]
         color = color*(1-blood) + blood*[84,11,5]
         height = .064*pitting + .05*grain - .45*raw + blood[...,0]*.19
+        if undead and i not in (hide, rubber):
+            # Broad islands of oxidation survive the VHS filter. Scuffs
+            # through the oxide expose the old steel on the ridges.
+            oxide = np.clip(.55 + .66*rust + .09*pitting,0,1)
+            scale = np.clip(.83 + .35*pitting + .32*rust,.34,1.38)
+            color = color*.67*(1-oxide[...,None]) + (oxide*scale)[...,None]*[144,63,26]
+            color += scratch[...,None]*[112,106,93]
+            height += oxide*(.12*pitting-.36)
         y,x = np.gradient(height)
         normal = np.dstack((-x,y,np.ones_like(y)))
         normal /= np.linalg.norm(normal,axis=2,keepdims=True)
@@ -113,7 +126,7 @@ for group, primitive in enumerate(base):
         triangle(pos[ids],tone,skin[ids],group,norm[ids])
 
 
-def islands(rows):
+def components(rows):
     """Use the same micron position weld as kit-damage.ts."""
     parents = {}
     def root(v):
@@ -125,7 +138,24 @@ def islands(rows):
         a,b,c = map(tuple,tri)
         parents[root(b)] = root(a)
         parents[root(c)] = root(a)
-    return len({root(v) for v in parents})
+    groups = {}
+    for row in rows:
+        key = root(tuple(np.rint(row[:3]*1e6).astype(int)))
+        groups.setdefault(key, []).append(row)
+    return list(groups.values())
+
+
+def islands(rows):
+    return len(components(rows))
+
+
+if undead:
+    # Remove whole welded shells before mounting trim. Missing pieces
+    # never enter the hit, occluder, or detached debris meshes.
+    upper = {joints[name] for name in ('upperarm.l', 'upperarm.r', 'chest')}
+    parts[0] = [v for shell in components(parts[0])
+                if upper.isdisjoint(int(v[6]) for v in shell) for v in shell]
+    assert islands(parts[0]) == 6
 
 
 issued = [islands(rows) for rows in parts]
@@ -225,35 +255,36 @@ for sign,side in [(1,'l'),(-1,'r')]:
     def mirror(poly):
         return [(sign*x,y) for x,y in poly]
 
-    for k in range(3):
-        y = 1506-58*k
-        panel('chest',mirror([(9,y-25),(124,y+21),(155,y+8),(128,y-25),
-                              (25,y-66),(9,y-54)]),212,30-k*2,olive)
-        panel('chest',mirror([(13,y-12),(116,y+9),(110,y-18),(21,y-41)]),-220,25,ash)
-    for y in (1343,1502):
-        stud('chest',sign*111,y,238,8)
-    # The upper arm turns forward while aiming. Put ridges over the crown
-    # and wrap the outer face so the guard also reads from the side.
-    for k,(y,r,rx) in enumerate([(1464,126,131),(1530,151,153),(1595,157,159),(1653,146,141)]):
-        def shell(scale,lift):
-            ring = []
-            for a in np.arange(16)*np.pi/8:
-                x = 191+rx*scale*np.cos(a)
-                z = -7+r*scale*np.sin(a)
-                ring.append((sign*x,y+lift-17*np.cos(a)-13*abs(np.sin(a)),z))
-            return ring[::sign]
-        rings = [shell(.82,-10),shell(1.04,0),shell(1.06,9),shell(1.025,17),shell(.88,49)]
-        attach(arm,rings[0],rings[2])
-        for a,b,tone in zip(rings,rings[1:],[rubber,iron,brass if k==1 else ash,olive]):
-            bridge(b,a,tone,arm)
-    panel(arm,mirror([(122,1665),(188,1702),(260,1662),(253,1594),(195,1558),(135,1594)]),
-          105,57,ash)
-    for j in range(2):
-        y=1631+j*34
-        panel(arm,mirror([(146,y+15),(191,y-5),(237,y+15),(234,y-1),(191,y-24),(146,y)]),
-              161,5,crimson if side=='l' else enamel,ash)
-    for x in [146,237]:
-        stud(arm,x*sign,1602,162,7)
+    if not undead:
+        for k in range(3):
+            y = 1506-58*k
+            panel('chest',mirror([(9,y-25),(124,y+21),(155,y+8),(128,y-25),
+                                      (25,y-66),(9,y-54)]),212,30-k*2,olive)
+            panel('chest',mirror([(13,y-12),(116,y+9),(110,y-18),(21,y-41)]),-220,25,ash)
+        for y in (1343,1502):
+            stud('chest',sign*111,y,238,8)
+        # The upper arm turns forward while aiming. Put ridges over the crown
+        # and wrap the outer face so the guard also reads from the side.
+        for k,(y,r,rx) in enumerate([(1464,126,131),(1530,151,153),(1595,157,159),(1653,146,141)]):
+            def shell(scale,lift):
+                ring = []
+                for a in np.arange(16)*np.pi/8:
+                    x = 191+rx*scale*np.cos(a)
+                    z = -7+r*scale*np.sin(a)
+                    ring.append((sign*x,y+lift-17*np.cos(a)-13*abs(np.sin(a)),z))
+                return ring[::sign]
+            rings = [shell(.82,-10),shell(1.04,0),shell(1.06,9),shell(1.025,17),shell(.88,49)]
+            attach(arm,rings[0],rings[2])
+            for a,b,tone in zip(rings,rings[1:],[rubber,iron,brass if k==1 else ash,olive]):
+                bridge(b,a,tone,arm)
+        panel(arm,mirror([(122,1665),(188,1702),(260,1662),(253,1594),(195,1558),(135,1594)]),
+              105,57,ash)
+        for j in range(2):
+            y=1631+j*34
+            panel(arm,mirror([(146,y+15),(191,y-5),(237,y+15),(234,y-1),(191,y-24),(146,y)]),
+                  161,5,crimson if side=='l' else enamel,ash)
+        for x in [146,237]:
+            stud(arm,x*sign,1602,162,7)
     # Knee, shin splint and strapping.
     panel(leg,mirror([(44,618),(115,661),(189,618),(171,536),(121,486),(64,537)]),89,38,olive)
     panel(leg,mirror([(82,605),(116,628),(147,605),(120,520)]),126,15,ash)
@@ -266,9 +297,10 @@ for sign,side in [(1,'l'),(-1,'r')]:
     parts[1].extend(parts[0][start:])
     del parts[0][start:]
 
-panel('chest',[(-27,1502),(0,1530),(27,1502),(18,1365),(0,1311),(-18,1365)],218,32,ash)
-for y in range(1380,1501,31):
-    panel('chest',[(-12,y+9),(12,y+9),(10,y-6),(-10,y-6)],249,6,crimson,rubber)
+if not undead:
+    panel('chest',[(-27,1502),(0,1530),(27,1502),(18,1365),(0,1311),(-18,1365)],218,32,ash)
+    for y in range(1380,1501,31):
+        panel('chest',[(-12,y+9),(12,y+9),(10,y-6),(-10,y-6)],249,6,crimson,rubber)
 start = len(parts[0])
 panel('spine1',[(-39,1184),(39,1184),(39,1116),(0,1102),(-39,1116)],153,40,ash,brass)
 
@@ -306,6 +338,8 @@ guard('hips', [(1120,76,134,172),(1086,96,140,182),(1059,89,139,188),
                (997,79,132,181),(946,60,113,157),(926,39,85,129),(918,23,74,114)],
       [rubber,ash,iron,brass,ash,olive,olive,olive,ash,brass,iron,ash,rubber])
 for sign,leg in [(1,'thigh.l'),(-1,'thigh.r')]:
+    if undead and sign < 0:
+        continue
     # A short hinged tasset wraps around the outside of each leg.
     loops = []
     for y,inner,outer,z in [(1103,89,188,121),(1071,85,207,144),
@@ -323,20 +357,21 @@ for sign,leg in [(1,'thigh.l'),(-1,'thigh.r')]:
     mounts[joints[leg]] = [v for loop in loops for v in loop]
     stud(leg,sign*121,1054,144,10)
 
-assert [issued[0]+3,issued[1]] == [islands(rows) for rows in parts], "A trim detached from its carrier"
+assert [issued[0]+(2 if undead else 3),issued[1]] == [islands(rows) for rows in parts], "A trim detached from its carrier"
 
 # Give the optional collar a single rigid chest-mounted draw. Keep it
 # out of the plate islands so the toggle cannot change armor hit boxes.
-start = len(parts[0])
-gorget()
-parts.append(parts[0][start:])
-del parts[0][start:]
-assert islands(parts[2]) == 1
-assert all(int(v[6]) == joints['chest'] and v[10] == 1 for v in parts[2])
-base.append(dict(material=len(doc['materials'])))
-collar = copy.deepcopy(doc['materials'][0])
-collar.update(name='gorget', extras=dict(salvagePlate=True))
-doc['materials'].append(collar)
+if not undead:
+    start = len(parts[0])
+    gorget()
+    parts.append(parts[0][start:])
+    del parts[0][start:]
+    assert islands(parts[2]) == 1
+    assert all(int(v[6]) == joints['chest'] and v[10] == 1 for v in parts[2])
+    base.append(dict(material=len(doc['materials'])))
+    collar = copy.deepcopy(doc['materials'][0])
+    collar.update(name='gorget', extras=dict(salvagePlate=True))
+    doc['materials'].append(collar)
 
 # Repack only the draw buffers. The original skin, nodes and inverse binds
 # are consumed by the same animation and armor damage code as the issued kit.
@@ -385,6 +420,7 @@ for mat in doc['materials']:
 doc['buffers'] = [dict(byteLength=len(data))]
 header = json.dumps(doc,separators=(',',':')).encode()
 header += b' '*(-len(header)%4)
-(LAB/'soldier-salvage.glb').write_bytes(
+output = 'soldier-undead.glb' if undead else 'soldier-salvage.glb'
+(LAB/output).write_bytes(
     struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(data),len(header),b'JSON')+
     header+struct.pack('<I4s',len(data),b'BIN\0')+data)

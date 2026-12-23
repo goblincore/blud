@@ -17,7 +17,8 @@ import { createDreamRoom } from './dream-room';
 import { extractLooks } from './dream-looks';
 import { FACE_SIZE, detailCrop, type FaceDetail } from './dream-face';
 import { updateGrip } from './dream-grip';
-import { showSoldierCollar, soldierStudio, soldierExpression, soldierMouth } from './dream-soldier';
+import { showSoldierCollar, soldierStudio, soldierExpression, soldierMouth, soldierHeadStyle } from './dream-soldier';
+import { poseSoldierHead } from './dream-soldier-head';
 import { crowdCount, patrolLooks, patrolSlots } from './dream-crowd-stage';
 import { crowdIds } from './dream-crowd';
 import { createCrowdGpu } from './dream-crowd-gpu';
@@ -32,6 +33,7 @@ export function createDreamDraw(ctx: GameContext) {
   const patrol = patrolLooks(params, ctx.world.level.id);
   const crowd = patrol ? patrolSlots.length : ctx.world.level.def?.sectors ? 0 : crowdCount(params);
   const replay = params.get('dreamLook');
+  const headStyles = (patrol ?? [replay]).map(look => soldierHeadStyle(look, params));
   const soldier = soldierStudio(params) && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
   const staged = crowd > 0 || (soldier && !!replay);
   const playback = !!replay || crowd > 0;
@@ -443,6 +445,7 @@ export function createDreamDraw(ctx: GameContext) {
   const masks = new Map<Object3D, number>();
   const baseModes = new WeakMap<GameContext['world']['actors'][number], number>();
   const lights = new Map<Object3D, number>();
+  const headMeshes: Object3D[] = [];
   return (world: (beforeDraw?: () => void) => void) => {
     // The player and rig are initialized after the renderer is installed.
     // Frame the whole body once, then leave the camera under player control.
@@ -456,6 +459,10 @@ export function createDreamDraw(ctx: GameContext) {
       }
       frameSubject = false;
     }
+    // A burst kit can outlive the actor. Show its head pieces only while
+    // that actor still owns it and can supply a pose.
+    for (const mesh of headMeshes) mesh.visible = false;
+    headMeshes.length = 0;
     if (soldier || patrol) for (const actor of ctx.world.actors) {
       if (actor.characterName() !== 'soldier') continue;
       const glowing = ctx.render.segMeshRenderer?.redEyes;
@@ -470,6 +477,11 @@ export function createDreamDraw(ctx: GameContext) {
       if (ch?.kit) {
         if (!patrol) ch.kit.object.visible = !ctx.demo.wanderFrozen;
         if (salvage || patrol) showSoldierCollar(ch.kit.object, collar);
+        const slot = patrol ? assignments.get(actor) ?? ctx.world.actors.indexOf(actor) : 0;
+        const style = headStyles[slot] ?? headStyles[0]!;
+        for (const {mesh} of poseSoldierHead(ch.kit.object, actor.drawnBody(), actor.view.uniforms, style)) {
+          headMeshes.push(mesh);
+        }
       }
       if (ch?.prop) {
         if (!patrol) ch.prop.object.visible = !ctx.demo.wanderFrozen && ch.prop.posed;
@@ -564,7 +576,9 @@ export function createDreamDraw(ctx: GameContext) {
         // its occupant. Gameplay actors still have independent, monotonic IDs.
         const subject = solo && a === ctx.world.actors[0];
         const layer = assignments.get(a);
-        const actor = snapshotActor(layer ?? (subject ? 0 : a.id), a.drawnBody().clusters, yaw, headQuatOf(a.boundRig(), yaw));
+        const drawn = a.drawnBody();
+        const actor = snapshotActor(layer ?? (subject ? 0 : a.id), drawn.clusters, yaw, headQuatOf(a.boundRig(), yaw));
+        if (drawn.split) actor.split = drawn.split;
         actor.zombie = a.characterName() === 'zombie' && (!teethPair || a === ctx.world.actors[0]);
         if (animateZombie && actor.zombie) {
           const mode = expressions[expression];

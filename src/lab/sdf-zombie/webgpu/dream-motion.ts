@@ -3,11 +3,12 @@
 // Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
 
 import { MAX_WOUNDS, woundDirToWorld, woundWorldPos, type Wound } from '../damage';
+import { REGION_MARGIN, type SplitWarp } from '../head-split';
 import type { Primitive } from '../types';
 import { segmentQuat } from '../rig-frames';
 import { jointForBoneEnd } from '../gait/joints';
 import type { Vec3, ClusterInfo, ResolvedBone } from '../types';
-import { add, len, scale, sub, qFromAxisAngle, qMul, type Quat } from '../vec';
+import { add, cross, len, scale, sub, qFromAxisAngle, qMul, type Quat } from '../vec';
 
 export const MAX_ACTORS = 10;
 export const MAX_REGIONS = MAX_ACTORS * 10;
@@ -28,7 +29,9 @@ export const EYE_CENTERS = MOUTH + 4;
 export const SOLDIER_SKIN = EYE_CENTERS + 4;
 export const PORTRAIT_FLOATS = SOLDIER_SKIN + 4 - EYE_RECT;
 export const JAWS = EYE_RECT + MAX_ACTORS * PORTRAIT_FLOATS;
-export const FRAME_FLOATS = JAWS + 8 * MAX_ACTORS;
+export const SPLITS = JAWS + 8 * MAX_ACTORS;
+export const SPLIT_FLOATS = 20; // hinge, plane, up + region, two inverse rotations
+export const FRAME_FLOATS = SPLITS + SPLIT_FLOATS * MAX_ACTORS;
 
 // Loose jaw on the shamble, stretch on the lunge, snap at contact.
 // All offsets are fractions of a head crop and leave the original gape intact at rest.
@@ -86,12 +89,15 @@ export interface DreamActor {
   /** Saved portrait material. The exposed jaw keeps its own teeth at rest. */
   decayed?: boolean;
   exposedTeeth?: boolean;
+  /** Portrait already carries its own pallor and flesh tones. */
+  preserveFaceTone?: boolean;
   armDetail?: boolean;
   staples?: boolean;
   armSeed?: number;
   /** Normalized head crop for both soldier expressions and zombie jaws. */
   eyeRect?: [number, number, number, number];
   wounds?: DreamWound[];
+  split?: SplitWarp;
   articulated?: boolean;
   regions: { bone?: string; halfAxis?: Vec3; limb: ClusterInfo['limb']; center: Vec3; radius: number; orientation: Quat }[];
 }
@@ -151,7 +157,7 @@ export function poseDreamLimbs(actor: DreamActor, bones: ReadonlyMap<string, Res
 
 export function packMotion(out: Float32Array, current: DreamActor[], captured: DreamActor[], tagParts = false) {
   out.fill(0, EYE_RECT, FRAME_FLOATS);
-  let count = 0, woundCount = 0, jaws = 0;
+  let count = 0, woundCount = 0, jaws = 0, splits = 0;
   for (const actor of current.slice(0, MAX_ACTORS)) {
     const first = woundCount;
     for (const wound of actor.wounds ?? []) {
@@ -173,6 +179,7 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
     if (actor.soldier && previous?.soldier) {
       out[offset + SOLDIER_SKIN] = Number(!!previous.decayed);
       out[offset + SOLDIER_SKIN + 1] = Number(!!previous.exposedTeeth);
+      out[offset + SOLDIER_SKIN + 2] = Number(!!previous.preserveFaceTone);
     }
     if (head >= 0 && previous?.eyeRect && (actor.redEyes || actor.expression)) {
       out.set(previous.eyeRect, offset + EYE_RECT);
@@ -199,6 +206,15 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         out.set(previous.eyeRect, at);
         out.set([actor.jaw.drop, actor.jaw.drift, actor.jaw.curl], at+4);
         out[range+2] = 2 + jaws++;
+      }
+      // Split motion belongs to the live instance, even with duplicate
+      // portrait IDs. One-based head indices leave zero as the list end.
+      if (part.limb === 'head' && actor.split && before) {
+        const { h, r, n, d0, a, thetaP, thetaM } = actor.split;
+        const at = SPLITS + splits++ * SPLIT_FLOATS;
+        out.set([...h, r - REGION_MARGIN, ...n, d0, ...cross(n, a), count + 1], at);
+        out.set(qFromAxisAngle(a, -thetaP), at + 12);
+        out.set(qFromAxisAngle(a, -thetaM), at + 16);
       }
       // The last component is zero for unpainted limbs, including a reused
       // uniform slot after changing characters. Pre-detail rolls use seed 1.
