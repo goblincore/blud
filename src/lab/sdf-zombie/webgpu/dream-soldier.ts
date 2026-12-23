@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/dream-soldier.ts
 //
-// Select the soldier studio and spread its bind pose for a clear frontal skin capture.
+// Set up Soldier Studio captures, facial expressions and per-look head styles and equipment.
 
 import type { Mesh, Object3D } from 'three/webgpu';
 import { compileFace } from '../blob-compile';

@@ -516,6 +516,11 @@ With all effects off, the scene draws straight to the canvas.
 
 ## Authoring and assets
 
+- `npm run dev:skins` opens the development archive at `/dream-looks.html#archive`
+  (`webgpu/dream-review.ts`). [Rooms](../../scripts/character-skin-lab/README.md#rooms-playtest)
+  replays archived looks from `public/assets/character-skin-lab/` in the forward
+  FPS via `webgpu/game-dream.ts`. Run `npm run context -- character-skins` for
+  the path through patrol selection, equipment, pose and projection shaders.
 - `/sdf-lab-webgpu.html` uses `webgpu/lab-main.ts`. The separate WebGL lab
   (`/sdf-lab.html`) uses `lab-main.ts` and the `webgl/` renderer and effects.
 - Character definitions live in `characters/`. Start with [character authoring](../../AGENTS.md#making-a-character).

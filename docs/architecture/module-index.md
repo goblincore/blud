@@ -1269,7 +1269,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
 - `webgpu/dream-skin.wgsl.ts` — Map studio and archived zombie skins onto posed skulls and rest-space bodies.
 - `webgpu/dream-soldier-head.ts` — Pose the soldier's textured ears, flat-top shadow and optional liberty spikes.
-- `webgpu/dream-soldier.ts` — Select the soldier studio and spread its bind pose for a clear frontal skin capture.
+- `webgpu/dream-soldier.ts` — Set up Soldier Studio captures, facial expressions and per-look head styles and equipment.
 - `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
 - `webgpu/dream-studio.ts` — Render a portrait of the selected zombie at native resolution only when Solo studio requests a take.
 - `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.

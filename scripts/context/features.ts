@@ -18,6 +18,26 @@ const march = 'node scripts/march-hash.mjs';
 const replay = 'node scripts/sdf-demo-replay-check.mjs 5461 9461 record ring 5';
 
 export const features: Record<string, Feature> = {
+  'character-skins': {
+    prefixes: ['webgpu/dream-'],
+    keywords: 'dream soldier studio undead elf ears flat top portrait stable diffusion character skin generator lab Rooms patrol Grim Decayed Face 4 Deadpan archive replay',
+    steps: {
+      Archive: 'webgpu/dream-review.ts',
+      Library: 'webgpu/dream-library.ts',
+      Projection: 'webgpu/dream-looks.ts',
+      Portrait: 'webgpu/dream-face.ts',
+      Playback: 'webgpu/game-dream.ts',
+      Patrol: 'webgpu/dream-crowd-stage.ts',
+      Spawn: 'webgpu/spawn/cast.ts',
+      Variants: 'webgpu/dream-soldier.ts',
+      Head: 'webgpu/dream-soldier-head.ts',
+      Pose: 'webgpu/dream-motion.ts',
+      Layers: 'webgpu/dream-crowd-gpu.ts',
+      Shading: 'webgpu/dream.wgsl.ts',
+      Arms: 'webgpu/dream-arm.wgsl.ts',
+    },
+    note: 'Run npm run dev:skins for the development archive. Rooms replays saved projections on the forward renderer without a worker. Keep patrol order aligned with GPU layers and select gear and head style by look ID. See scripts/character-skin-lab/README.md.',
+  },
   'body-field': {
     prefixes: ['body-field/', 'body-normal-bake/'],
     keywords: 'CPU signed distance SDF field body primitive shape limit characters capacity cluster shader budget validate validation bones organs sticking poke through intact skin flesh containment breach',
@@ -413,7 +433,7 @@ export const features: Record<string, Feature> = {
       Damage: 'webgpu/spawn/damage.ts',
       Actor: 'webgpu/game-actor.ts',
     },
-    note: 'Reserve a crowd slot before building the view. Bind skeleton sources before the first tick. Rebuilds keep advancing actor IDs and seeds.',
+    note: 'Reserve a crowd slot before building the view. Bind skeleton sources before the first tick. Rebuilds keep advancing actor IDs and seeds. See character-skins for Rooms patrol order and soldier equipment.',
     checks: ['bash scripts/sdf-late-spawn-gate.sh', replay],
   },
   'enemy-ai': {
@@ -522,7 +542,7 @@ export const features: Record<string, Feature> = {
       Output: 'webgpu/post-aa.ts',
       Post: 'webgpu/post-processing/pipeline.ts',
     },
-    note: 'Forward (legacy in switches) is the active renderer. Deferred is an inactive opt-in experiment. March alpha carries clip depth. See post-processing for capture and display effects.',
+    note: 'Forward (legacy in switches) is the active renderer. Deferred is an inactive opt-in experiment. March alpha carries clip depth. See post-processing for capture and display effects and character-skins for the optional Dream pass.',
     checks: [march, 'bash scripts/earlyz-run.sh smoke'],
   },
   replay: {

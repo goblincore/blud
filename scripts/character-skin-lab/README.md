@@ -10,7 +10,17 @@ Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](
 
 [Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. [Deadpan in Room 1](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-deadpan&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) swaps Grim for a pale, wounded soldier with a long face and a narrow mouth. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
 
-The soldiers retain the original tapered head and flat-top. Under damage, the exposed jaw shows a pale arch under the teeth, with muscle connecting it to the collar. Seated eyes retain the portrait's red glow. The baked portrait and the exposed skull are separate surfaces, so the portrait expression doesn't animate the bone.
+All soldiers keep the tapered head and flat top. Grim is the default armored soldier. Deadpan is an optional armored variant. Face 4 and Decayed have distinct undead portraits, textured elf ears and corroded lower armor, with the chest and shoulders bare. Append `&dreamEars=round` or `&dreamHair=spikes` to compare the alternate styles on the two undead soldiers. Use `&dreamKit=stock` for the original equipment.
+
+Under damage, the exposed jaw shows a pale arch under the teeth, with muscle connecting it to the collar. Seated eyes retain the portrait's red glow. The baked portrait and the exposed skull are separate surfaces, so the portrait expression doesn't animate the bone.
+
+#### Changing a soldier
+
+Run `npm run context -- character-skins` for the ordered source files and related tests. Paths below are relative to `src/lab/sdf-zombie/webgpu/`.
+
+- Keep repeated `dreamPatrol` IDs in the same order as the captured layers. `game-dream.ts` sets up playback and `spawn/cast.ts` selects equipment at spawn. In `dream-soldier.ts`, choose head style and gear by look ID so reordering the patrol preserves each soldier's identity.
+- `dream-soldier-head.ts` poses the ears and hair. Check both sides of a split when changing the pose mapping in `dream-motion.ts` or portrait projection in `dream.wgsl.ts`. Arm materials live in `dream-arm.wgsl.ts`.
+- From the repository root, run `python3 scripts/soldier-salvage.py --undead` to rebuild `public/assets/lab/soldier-undead.glb` with NumPy and Pillow. Omit `--undead` to rebuild the armored kit.
 
 ### Try several looks together
 
