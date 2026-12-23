@@ -28,12 +28,12 @@ import type { WeaponSlot } from './game-weapon-slots';
 import { makeHitFeedback, type HitFeedback } from '../player-hit-feedback';
 import { makeBulletTime, type BulletTimeState } from '../bullet-time';
 import { makeAdrenaline, type AdrenalineState } from '../adrenaline';
-import type { ControlTuning } from './game-fov';
+import type { ControlTuning, DynamicFov } from './game-fov';
 
 export interface PlayerState extends ControlTuning {
-  /** Center FOV handed to the fisheye lens, degrees; the lens and camera.fov
-   *  must never disagree (see the CO-INVARIANT comment in game-main.ts). */
+  /** Resting center FOV also sets the control speeds throughout a transition. */
   centerFovDeg: number;
+  dynamicFov?: DynamicFov;
   /** The centre FOV the FIRST-PERSON WEAPONS are framed against, degrees —
    *  independent of `centerFovDeg` on purpose, so tuning the world FOV never
    *  moves the gun. Defaults to VIEWMODEL_REFERENCE_FOV_DEG (the FOV the

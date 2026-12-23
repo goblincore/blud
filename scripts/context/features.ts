@@ -450,6 +450,24 @@ export const features: Record<string, Feature> = {
     note: 'Keep attack variation on its own seeded random stream. Steering happens before motion targets are solved.',
     checks: [replay],
   },
+  fov: {
+    keywords: 'field of view dynamic fisheye lens viewmodel weapon framing extreme claustrophobic easeInMs easeOutMs strafe speed turn sensitivity',
+    steps: {
+      Presets: 'webgpu/game-fov.ts',
+      Menu: 'webgpu/game-menu-dom.ts',
+      Setup: 'webgpu/game-render-camera.ts',
+      State: 'webgpu/game-state-player.ts',
+      Input: 'webgpu/game-player-input.ts',
+      Movement: 'webgpu/game-player-movement.ts',
+      Aim: 'webgpu/game-weapon-step.ts',
+      Lens: 'webgpu/game-render-controls.ts',
+      Weapon: 'webgpu/game-viewmodel.ts',
+      Impact: 'webgpu/game-camera-step.ts',
+      Projection: 'webgpu/fisheye.ts',
+      Console: 'webgpu/game-seams-render-quality.ts',
+    },
+    note: 'Dynamic (?fov=dynamic) keeps the render angle and control speeds fixed. Measure look before input through free aim. Update the warp and weapon scale together before placing the reticle. See scripts/character-skin-lab/README.md for playtest links and URL overrides.',
+  },
   'player-movement': {
     keywords: 'player walk wasd jump collision speed strafe gravity dodge',
     steps: {

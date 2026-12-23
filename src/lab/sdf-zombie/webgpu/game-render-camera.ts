@@ -9,7 +9,7 @@ import { adoptEggFx } from './game-egg';
 import { adoptEmergenceFx } from './game-emergence';
 import { adoptLightFx } from './game-dynamic-light';
 import { makeLens, visibleFovDeg } from './fisheye';
-import { initialLensFov, type FovControls } from './game-fov';
+import { initialLensFov, restingFov, type FovControls } from './game-fov';
 import { applyViewmodelFovScale, VIEWMODEL_REFERENCE_FOV_DEG } from './game-render-controls';
 import type { GameContext } from './game-context';
 
@@ -20,8 +20,9 @@ export function fovControls(ctx: GameContext): FovControls {
     const seq = ctx.world.sequence;
     const impact = ctx.weapon.impact;
     const renderFovDeg = seq?.start ? seq.fovBase : impact.fovApplied ? impact.fovBase : camera.fov;
-    const { centerFovDeg, strafePct, turnPct } = ctx.player;
-    return { renderFovDeg, centerFovDeg, strafePct, turnPct };
+    const { centerFovDeg, strafePct, turnPct, dynamicFov, viewmodelFovDeg } = ctx.player;
+    const weaponFov = viewmodelFovDeg === VIEWMODEL_REFERENCE_FOV_DEG ? undefined : viewmodelFovDeg;
+    return { renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic: !!dynamicFov, weaponFov, motion: dynamicFov?.tuning };
   };
   return {
     read,
@@ -29,10 +30,20 @@ export function fovControls(ctx: GameContext): FovControls {
       const { renderFovDeg, centerFovDeg } = read();
       return visibleFovDeg(makeLens(renderFovDeg, centerFovDeg, postAa.lens.aspect));
     },
-    change({ renderFovDeg, centerFovDeg, strafePct, turnPct }) {
+    preview(active) {
+      if (ctx.player.dynamicFov) ctx.player.dynamicFov.preview = active;
+    },
+    change({ renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic, weaponFov, motion }) {
       ctx.player.strafePct = strafePct;
       ctx.player.turnPct = turnPct;
-      if (read().renderFovDeg === renderFovDeg && ctx.player.centerFovDeg === centerFovDeg) return;
+      const current = read();
+      ctx.player.viewmodelFovDeg = weaponFov ?? VIEWMODEL_REFERENCE_FOV_DEG;
+      if (current.renderFovDeg === renderFovDeg && current.centerFovDeg === centerFovDeg && current.dynamic === !!dynamic) {
+        if (ctx.player.dynamicFov) ctx.player.dynamicFov.tuning = motion;
+        applyViewmodelFovScale(ctx);
+        return;
+      }
+      ctx.player.dynamicFov = dynamic ? restingFov(motion) : undefined;
       // A punch or scripted shot will restore its own base. Update it too.
       const seq = ctx.world.sequence;
       const impact = ctx.weapon.impact;
@@ -71,6 +82,7 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   ctx.player.strafePct = lens.strafePct;
   ctx.player.turnPct = lens.turnPct;
   ctx.player.centerFovDeg = lens.centerFovDeg;
+  ctx.player.dynamicFov = lens.dynamic ? restingFov(lens.motion) : undefined;
   camera.fov = lens.renderFovDeg;
   camera.updateProjectionMatrix();
   ctx.render.postAa.setLens(camera.fov, ctx.player.centerFovDeg);
@@ -82,7 +94,7 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   // difference — see viewmodelFovScale(). The rig itself is created with the
   // view model, below; this only records the FOV. Set equal to
   // `centerFovDeg` to put the weapons back under the world FOV.
-  ctx.player.viewmodelFovDeg = VIEWMODEL_REFERENCE_FOV_DEG;
+  ctx.player.viewmodelFovDeg = lens.weaponFov ?? VIEWMODEL_REFERENCE_FOV_DEG;
   // Runtime march normals (a second march attachment + renderer MRT) are allocated ONLY when the
   // boot asks for a model that reads them: `?upscaleinputs=rgbn|rgbdn`, a trained model whose name
   // contains 'rgbn'/'rgbdn', or an explicit `?upscalenormals=1`. Every other boot — including

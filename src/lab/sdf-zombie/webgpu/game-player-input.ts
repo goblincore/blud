@@ -173,6 +173,12 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   const next = new Set(f.keys);
   applyInputEdges(ctx, next);
   if (syncsAimStyle(ctx.demo.replayActive, ctx.demo.replayFromBoot)) syncAimStyle(ctx);
+  // Measure only this frame's turn, including free aim later in stepWeapons.
+  // A respawn or a pose change between frames shouldn't widen the lens.
+  if (ctx.player.dynamicFov) {
+    ctx.player.dynamicFov.yaw = ctx.player.player.yaw;
+    ctx.player.dynamicFov.pitch = ctx.player.player.pitch;
+  }
   if (f.dx !== 0 || f.dy !== 0) applyMouseDelta(ctx, f.dx, f.dy);
   // Anti-drift absolute pin. Skipped in free aim, where the pose is a
   // consequence of the reticle rather than a thing the mouse set directly.

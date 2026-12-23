@@ -6,6 +6,7 @@ import type { GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { reticleNdc } from './fisheye';
 import { fovControlScale } from './game-fov';
+import { updateDynamicLens } from './game-render-controls';
 import { easeAimToCentre } from './aim-style';
 import { approachAngle, approachBob, approachStrafe, bobPose, pivotOffset, shotAim, strafeSpeed01, turnFromAim, viewmodelFrustum, weaponAngles, weaponSlide } from './free-aim';
 import { stepDynamite } from './game-dynamite-step';
@@ -51,6 +52,11 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
     // off-centre by a switch out of free aim eases home; the gun, crosshair and shot all follow it, the camera does
     // not move, so the hand-over has no jump. At the centre this is a no-op.
     ctx.weapon.aim = easeAimToCentre(ctx.weapon.aim, aimDt);
+  }
+  if (ctx.player.dynamicFov) {
+    const { vel, yaw } = ctx.player.player;
+    const lateral = strafeSpeed01(vel[0], vel[2], yaw, 1, PLAYER.walkSpeed * strafeScale);
+    updateDynamicLens(ctx, lateral, aimDt);
   }
   {
     // The gun follows the SHOT aim, not the steering reticle: the same point

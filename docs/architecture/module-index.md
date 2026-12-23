@@ -1002,7 +1002,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 Other gameplay features wired into the game loop.
 
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
-- `webgpu/game-fov.ts` — Select vertical field-of-view presets and preserve custom lenses in game URLs.
+- `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 
 ## Weapons and viewmodel (render)
 

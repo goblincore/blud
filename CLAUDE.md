@@ -31,6 +31,8 @@ and is no longer under development.
 | `/` or `/index.html` | `/sdf-game.html?level=night-train` | Defaults to Night Train and preserves an explicit level |
 | `npx vite` | *(no browser)* | Plain server for automation |
 
+Use `/sdf-game.html?fov=dynamic` for the motion-sensitive lens and **Esc → Field of view** for live tuning. Run `npm run context -- fov` to trace lens and weapon easing.
+
 ## Assets
 
 The FPS uses tracked assets in `public/assets/lab/` and `public/assets/levels/`.

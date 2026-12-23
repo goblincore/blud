@@ -503,6 +503,7 @@ With all effects off, the scene draws straight to the canvas.
 | [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |
 | [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |
+| [FOV and weapon framing](../../scripts/character-skin-lab/README.md#rooms-playtest) | `webgpu/game-fov.ts` | `webgpu/game-menu-dom.ts`, `webgpu/game-render-camera.ts`, `webgpu/game-weapon-step.ts`, `webgpu/game-render-controls.ts` |
 | [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
 | [Spike flail](#trace-a-flail-strike) | `webgpu/game-flail.ts` | `webgpu/flail/controller.ts`, `webgpu/flail/strike.ts`, `webgpu/flail/chain-pose.ts` |
 | [Head damage](#trace-head-damage) | `webgpu/game-head-damage.ts` | `head-damage.ts`, `webgpu/head-damage/melee.ts`, `webgpu/head-damage/burst.ts` |

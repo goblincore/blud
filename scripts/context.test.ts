@@ -369,6 +369,14 @@ describe('feature and source discovery', () => {
     expect(lookup('splash/upload').tests).toContain(gpu + '/impact-mist.wgsl.test.ts');
   });
 
+  it('traces the Dynamic FOV menu through motion and weapon framing', () => {
+    const result = json('dynamic fisheye weapon FOV');
+    expect(result.query).toBe('fov');
+    expect(result.entry).toBe('webgpu/game-fov.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/game-render-controls.ts' }));
+    expect(result.tests).toContain(gpu + '/game-fov.test.ts');
+  });
+
   it.each([
     'change post processing anti aliasing',
     'adjust VHS smear',

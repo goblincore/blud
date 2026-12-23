@@ -17,6 +17,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
 - For generated skins and [Rooms](scripts/character-skin-lab/README.md#rooms-playtest),
   run `npm run dev:skins` to replay archived looks without a model. Use
   `npm run context -- character-skins` to trace a look from capture to shading.
+- Run `npm run context -- fov` for live lens presets, Dynamic easing, weapon
+  framing and movement. [Rooms](scripts/character-skin-lab/README.md#rooms-playtest)
+  uses `&fov=dynamic` to opt in. Leave `res` unset for the trained upscaler.
 - **Active renderer:** WebGPU forward rendering, selected by default and named
   `legacy` in the switches. Start rendering work in `webgpu/game-render-forward.ts`.
   Deferred rendering (`?renderer=deferred`) is an inactive experiment.
