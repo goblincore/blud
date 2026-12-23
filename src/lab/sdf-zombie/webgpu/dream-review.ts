@@ -101,7 +101,7 @@ async function render() {
       pin.setAttribute('aria-pressed', String(!!row.kept));
       pin.onclick = () => void updateLook(row.id, row.kept ? 'release' : 'keep').then(render).catch(report);
     }
-    const url = (soldier ? '/sdf-game.html?dream=1&dreamSolo=1&dreamSoldier=1&room=1&god=1&vhs=on&res=640&dreamSlow=0&dreamLook='
+    const url = (soldier ? '/sdf-game.html?dream=1&dreamSolo=1&dreamSoldier=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook='
       : '/sdf-game.html?dream=1&dreamPair=1&room=1&dreamSkins=1&god=1&vhs=on&dreamLook=') +
       encodeURIComponent(row.id);
     const links = card.querySelectorAll('a');

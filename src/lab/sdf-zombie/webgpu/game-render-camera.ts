@@ -8,7 +8,7 @@ import { adoptDiscoFx } from './game-disco';
 import { adoptEggFx } from './game-egg';
 import { adoptEmergenceFx } from './game-emergence';
 import { adoptLightFx } from './game-dynamic-light';
-import { FISHEYE_DEFAULTS } from './fisheye';
+import { initialLensFov } from './fisheye';
 import { VIEWMODEL_REFERENCE_FOV_DEG } from './game-render-controls';
 import type { GameContext } from './game-context';
 
@@ -26,8 +26,9 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   // `postAa.setLens(camera.fov, centerFovDeg)` in the same breath, or the
   // blit's squeeze silently stops matching the frustum that drew the frame
   // — see post-aa.ts's own setRenderCap note for the same class of hazard.
-  ctx.player.centerFovDeg = FISHEYE_DEFAULTS.centerFovDeg;
-  camera.fov = FISHEYE_DEFAULTS.renderFovDeg;
+  const lens = initialLensFov(import.meta.env.DEV && new URLSearchParams(location.search).get('dream') === '1');
+  ctx.player.centerFovDeg = lens.centerFovDeg;
+  camera.fov = lens.renderFovDeg;
   camera.updateProjectionMatrix();
   ctx.render.postAa.setLens(camera.fov, ctx.player.centerFovDeg);
   // THE VIEW MODEL'S OWN FOV. Narrowing the world FOV to 46 magnifies

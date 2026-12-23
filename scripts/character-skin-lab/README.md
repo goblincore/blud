@@ -8,7 +8,9 @@ Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](
 
 ### Rooms playtest
 
-[Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. [Deadpan in Room 1](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&res=640&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-deadpan&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) swaps Grim for a pale, wounded soldier with a long face and a narrow mouth. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
+Dream playtests use a 50° render FOV and a 50° center FOV for an unwarped view. Leave `res` unset so the display uses the game's default 800 × 600 target with the upscaler. The separate `dreamRes` setting controls generation size.
+
+[Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. [Deadpan in Room 1](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-deadpan&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) swaps Grim for a pale, wounded soldier with a long face and a narrow mouth. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
 
 All soldiers keep the tapered head and flat top. Grim is the default armored soldier. Deadpan is an optional armored variant. Face 4 and Decayed have distinct undead portraits, textured elf ears and corroded lower armor, with the chest and shoulders bare. Append `&dreamEars=round` or `&dreamHair=spikes` to compare the alternate styles on the two undead soldiers. Use `&dreamKit=stock` for the original equipment.
 
@@ -24,7 +26,7 @@ Run `npm run context -- character-skins` for the ordered source files and relate
 
 ### Try several looks together
 
-[Kept crowd](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamCrowd=8&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamSlow=0) loads eight frozen zombies. Open it in the same Chrome profile and on the same origin where you saved your rolls. It reads the newest Kept zombie entries first, fills gaps with archived takes and repeats only when there are too few looks. The HUD shows the mix. Reload after keeping more looks. Change `dreamCrowd` to stage 2–10 zombies.
+[Kept crowd](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamCrowd=8&dreamSkins=1&room=1&frozen=1&god=1&vhs=on&dreamSlow=0) loads eight frozen zombies. Open it in the same Chrome profile and on the same origin where you saved your rolls. It reads the newest Kept zombie entries first, fills gaps with archived takes and repeats only when there are too few looks. The HUD shows the mix. Reload after keeping more looks. Change `dreamCrowd` to stage 2–10 zombies.
 
 Press **M** to let them approach or freeze them. **N** switches Neural and Lit, **L** switches between relit and baked Sprite, and **backslash** shows the underlying game materials. **Option+L** opens the same controls as Solo. **Backtick** resets the cast with the same assignments. Playback works without a worker.
 
@@ -71,7 +73,7 @@ Press **L** in Solo studio to cycle through three previews of the same roll. **S
 
 ### Soldier studio
 
-[Open Soldier studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSoldier=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamSlow=0) in Chrome. The soldier starts frozen in a relaxed A-pose. Keep the head and hands in frame for a full-body roll. Moving closer gives the face more pixels but leaves the cropped areas with their original material.
+[Open Soldier studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSoldier=1&room=1&frozen=1&god=1&vhs=on&dreamSlow=0) in Chrome. The soldier starts frozen in a relaxed A-pose. Keep the head and hands in frame for a full-body roll. Moving closer gives the face more pixels but leaves the cropped areas with their original material.
 
 - **I**, **Option+I** and **Shift+I** roll the body at 640, 896 and 1024 pixels wide. The local soldier prompt favors a bruised, infected infantryman. The body pass keeps 60% of the original face and bakes subtle veins into exposed skin.
 - **Z** rolls a separate 512 × 512 portrait from the original body roll. The crop includes the surrounding light, hair and shoulders. Only visible head samples receive the detail, with a soft transition at the hairline and neck. Grim and Stare aim for intact lips and a restrained expression. Snarl keeps a glimpse of teeth. These cues guide the generator, so the results vary. Each **Z** replaces the latest portrait. **Shift+M** swaps it with the original face.
@@ -106,7 +108,7 @@ Press **V** to switch between the original model output and the 448 × 336 previ
 
 ### Compare baked and live lighting
 
-[Start with native texture and Hybrid](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamNative=1&dreamHybrid=1). Roll under the flashlight, then sweep it across the face. Press **B** to toggle Hybrid in Lit or Neural. The strong part of the beam preserves the baked image and adds moving reflections on saturated red pigment. The beam edge fades into live shading. **F** turns off the flashlight for a darkness check. **N** changes the underlying shading. **Option+L** opens Wet blood and Blood EV in Contrast. Only paint is saved, so changing the light never burns extra reflections into a look.
+[Start with native texture and Hybrid](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&god=1&vhs=on&dreamNative=1&dreamHybrid=1). Roll under the flashlight, then sweep it across the face. Press **B** to toggle Hybrid in Lit or Neural. The strong part of the beam preserves the baked image and adds moving reflections on saturated red pigment. The beam edge fades into live shading. **F** turns off the flashlight for a darkness check. **N** changes the underlying shading. **Option+L** opens Wet blood and Blood EV in Contrast. Only paint is saved, so changing the light never burns extra reflections into a look.
 
 All three December 4 reference screenshots match 640 × 480 originals in the local dream archive. The first is `20-zombie-wounded-2-flesh`. The close face and standing zombie are `00-train-room1-0-eyes` and `02-train-room2-0-eyes`. The [earlier study](../../docs/dev-notes/2026-11-30-dream-look-test/look_tables.py) used different prompts, denoising strengths and depth conditioning. Matching the frame size alone will not reproduce those designs.
 
@@ -132,7 +134,7 @@ Blood EV and Wet blood use captured red pigment as a mask and can mistake red sk
 
 ### Compare Neural with Lit
 
-[Start in Neural](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&res=640&god=1&vhs=on&dreamNeural=1) or press **N** in Solo Studio. Press **I** for a single roll, **M** to let it walk and **N** to switch between Neural and Lit. For an easier comparison, freeze it and strafe while aiming at the same shoulder. **N** keeps the same roll, pose, light, curve and Wet blood setting. The Lit Curve panel also has a switch. **L** returns from either Lit variant to Scene.
+[Start in Neural](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamSkins=1&room=1&frozen=1&god=1&vhs=on&dreamNeural=1) or press **N** in Solo Studio. Press **I** for a single roll, **M** to let it walk and **N** to switch between Neural and Lit. For an easier comparison, freeze it and strafe while aiming at the same shoulder. **N** keeps the same roll, pose, light, curve and Wet blood setting. The Lit Curve panel also has a switch. **L** returns from either Lit variant to Scene.
 
 The [paired relighting study](relighting.md) provides the trained model. The experiment changes the broad shading of visible paint. Wet blood is shared by both Contrast previews. Generation, saved pixels and gallery playback are unchanged.
 

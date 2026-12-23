@@ -93,6 +93,12 @@ export const FISHEYE_DEFAULTS = {
   centerFovDeg: 46,
 } as const;
 
+// Keep pixel positions stable when inspecting generated skins. Equal FOVs
+// select the identity blit, including after a live change of aspect ratio.
+export function initialLensFov(dream: boolean) {
+  return dream ? { renderFovDeg: 50, centerFovDeg: 50 } : FISHEYE_DEFAULTS;
+}
+
 /** Half the screen diagonal, in half-height units. */
 export function cornerRadius(aspect: number): number {
   return Math.hypot(aspect, 1);
