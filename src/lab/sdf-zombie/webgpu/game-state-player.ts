@@ -28,8 +28,9 @@ import type { WeaponSlot } from './game-weapon-slots';
 import { makeHitFeedback, type HitFeedback } from '../player-hit-feedback';
 import { makeBulletTime, type BulletTimeState } from '../bullet-time';
 import { makeAdrenaline, type AdrenalineState } from '../adrenaline';
+import type { ControlTuning } from './game-fov';
 
-export interface PlayerState {
+export interface PlayerState extends ControlTuning {
   /** Center FOV handed to the fisheye lens, degrees; the lens and camera.fov
    *  must never disagree (see the CO-INVARIANT comment in game-main.ts). */
   centerFovDeg: number;

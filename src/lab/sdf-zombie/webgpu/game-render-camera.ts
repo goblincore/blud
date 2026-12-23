@@ -8,9 +8,50 @@ import { adoptDiscoFx } from './game-disco';
 import { adoptEggFx } from './game-egg';
 import { adoptEmergenceFx } from './game-emergence';
 import { adoptLightFx } from './game-dynamic-light';
-import { initialLensFov } from './fisheye';
-import { VIEWMODEL_REFERENCE_FOV_DEG } from './game-render-controls';
+import { makeLens, visibleFovDeg } from './fisheye';
+import { initialLensFov, type FovControls } from './game-fov';
+import { applyViewmodelFovScale, VIEWMODEL_REFERENCE_FOV_DEG } from './game-render-controls';
 import type { GameContext } from './game-context';
+
+export function fovControls(ctx: GameContext): FovControls {
+  const { camera } = ctx.boot.handle;
+  const { postAa, sdfLayer } = ctx.render;
+  const read = () => {
+    const seq = ctx.world.sequence;
+    const impact = ctx.weapon.impact;
+    const renderFovDeg = seq?.start ? seq.fovBase : impact.fovApplied ? impact.fovBase : camera.fov;
+    const { centerFovDeg, strafePct, turnPct } = ctx.player;
+    return { renderFovDeg, centerFovDeg, strafePct, turnPct };
+  };
+  return {
+    read,
+    visible() {
+      const { renderFovDeg, centerFovDeg } = read();
+      return visibleFovDeg(makeLens(renderFovDeg, centerFovDeg, postAa.lens.aspect));
+    },
+    change({ renderFovDeg, centerFovDeg, strafePct, turnPct }) {
+      ctx.player.strafePct = strafePct;
+      ctx.player.turnPct = turnPct;
+      if (read().renderFovDeg === renderFovDeg && ctx.player.centerFovDeg === centerFovDeg) return;
+      // A punch or scripted shot will restore its own base. Update it too.
+      const seq = ctx.world.sequence;
+      const impact = ctx.weapon.impact;
+      const offset = seq?.start ? seq.fovApplied - seq.fovBase : impact.fovApplied;
+      if (impact.fovApplied) impact.fovBase = renderFovDeg;
+      if (seq?.start) {
+        seq.fovBase = renderFovDeg;
+        seq.fovApplied = renderFovDeg + offset;
+      }
+      ctx.player.centerFovDeg = centerFovDeg;
+      camera.fov = renderFovDeg + offset;
+      camera.updateProjectionMatrix();
+      postAa.setLens(camera.fov, centerFovDeg + offset);
+      applyViewmodelFovScale(ctx);
+      sdfLayer.setConeGeometry(renderFovDeg, sdfLayer.targetSize.height);
+      sdfLayer.resetTemporalAccum();
+    },
+  };
+}
 
 export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): void {
   const { camera } = ctx.boot.handle;
@@ -26,7 +67,9 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   // `postAa.setLens(camera.fov, centerFovDeg)` in the same breath, or the
   // blit's squeeze silently stops matching the frustum that drew the frame
   // — see post-aa.ts's own setRenderCap note for the same class of hazard.
-  const lens = initialLensFov(import.meta.env.DEV && new URLSearchParams(location.search).get('dream') === '1');
+  const lens = initialLensFov(new URLSearchParams(location.search), import.meta.env.DEV);
+  ctx.player.strafePct = lens.strafePct;
+  ctx.player.turnPct = lens.turnPct;
   ctx.player.centerFovDeg = lens.centerFovDeg;
   camera.fov = lens.renderFovDeg;
   camera.updateProjectionMatrix();

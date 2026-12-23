@@ -8,7 +8,11 @@ Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](
 
 ### Rooms playtest
 
-Dream playtests use a 50° render FOV and a 50° center FOV for an unwarped view. Leave `res` unset so the display uses the game's default 800 × 600 target with the upscaler. The separate `dreamRes` setting controls generation size.
+Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. Dream starts on **Claustrophobic** (47° / 38°). [Extreme fisheye](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=extreme) uses 40° / 26° with 31.2° visible vertically at 4:3. The weapon stays framed at 60°.
+
+**Strafe speed** and **Turn sensitivity** adjust independently from 10% to 100% of normal. Extreme starts at 50% for each. Walking forward and backward stays at full speed. **Reset speeds** restores automatic scaling for the current center FOV. Each preset remembers its adjustments during the session. The URL saves the active pair across reloads and level changes (for example, `&strafePct=30&turnPct=41`).
+
+Leave `res` unset so the display uses the game's default 800 × 600 target with the upscaler. The separate `dreamRes` setting controls generation size.
 
 [Open Rooms](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) to play the Ring with Grim, Face 4 and Decayed alongside four kept or archived zombies. [Deadpan in Room 1](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-deadpan&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed) swaps Grim for a pale, wounded soldier with a long face and a narrow mouth. No worker or saved browser data is needed. Press **M** to freeze and **backtick** to reset the cast.
 

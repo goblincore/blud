@@ -90,7 +90,7 @@ import { lightingRoomIdAt } from './game-level-rooms';
 import { loadGameLevel } from './game-level-load';
 import { setupPostProcessing } from './game-render-post';
 import { setupProbeGather } from './game-probe-gather-setup';
-import { setupCameraAndMarch } from './game-render-camera';
+import { fovControls, setupCameraAndMarch } from './game-render-camera';
 import { setupDeferred } from './game-deferred-setup';
 import { setupRenderSizing } from './game-render-sizing';
 import { setupCrowd } from './game-crowd-setup';
@@ -412,7 +412,7 @@ async function main() {
   // Everything the draw callback reads now exists — let frames draw. See the
   // boot-frame gate's note at setDrawFn.
   ctx.boot.drawReady = true;
-  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx));
+  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx), fovControls(ctx));
   (window as unknown as { __sdfGame: unknown }).__sdfGame = mergeSeams(
     // mergeSeams, NOT an object spread of the factories: a spread reads every getter
     // once and copies the value, which froze 95 seam getters at their boot

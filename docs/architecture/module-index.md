@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 1 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 2 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -1002,6 +1002,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 Other gameplay features wired into the game loop.
 
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
+- `webgpu/game-fov.ts` — Select vertical field-of-view presets and preserve custom lenses in game URLs.
 
 ## Weapons and viewmodel (render)
 

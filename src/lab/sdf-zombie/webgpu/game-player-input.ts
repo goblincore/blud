@@ -27,6 +27,7 @@ import { syncsAimStyle } from './demo-boot-mode';
 import { arenaRespawn } from './game-arena';
 import { toggleBulletTime } from '../bullet-time';
 import { freeAimFor, mouselookTurn, pinLook } from './aim-style';
+import { fovControlScale } from './game-fov';
 
 /** The mouse delta's effect, extracted so the live handler and the replay
  *  apply the IDENTICAL maths. Free aim moves the reticle (the camera follows
@@ -37,7 +38,8 @@ export function applyMouseDelta(ctx: GameContext, dx: number, dy: number): void 
     // of shoving the reticle past the dead zone, handled in the tick.
     ctx.weapon.aim = moveAim(ctx.weapon.aim, dx, dy);
   } else {
-    const t = mouselookTurn(ctx.player.player.yaw, ctx.player.player.pitch, dx, dy, PLAYER.pitchLimit);
+    const scale = fovControlScale(ctx.player.centerFovDeg, ctx.player.turnPct);
+    const t = mouselookTurn(ctx.player.player.yaw, ctx.player.player.pitch, dx * scale, dy * scale, PLAYER.pitchLimit);
     ctx.player.player.yaw = t.yaw;
     ctx.player.player.pitch = t.pitch;
   }

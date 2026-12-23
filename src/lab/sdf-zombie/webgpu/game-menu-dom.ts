@@ -8,6 +8,10 @@
 
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
+import {
+  CENTER_MIN, FOV_PRESETS, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN,
+  fovControlScale, fovUrl, matchingPreset, type ControlTuning, type FovControls,
+} from './game-fov';
 
 const CSS = `
 #menu { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
@@ -24,6 +28,18 @@ const CSS = `
 #menu button[aria-pressed=true] { border-color: #c46a72; background: #421c23; }
 #menu button[aria-pressed=true]::after { content: '✓'; float: right; margin-left: 14px; color: #efacaa; }
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
+#menu.menu-fov { justify-content: flex-start; background: none; }
+#menu.menu-fov .menu-panel { width: min(300px, 96vw); margin-left: 2vw; }
+#menu.menu-fov .menu-title { font-size: 18px; letter-spacing: 3px; }
+#menu.menu-fov button[data-setting] { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; }
+#menu.menu-fov button[aria-pressed=true]::after { margin: 0; text-align: right; }
+#menu.menu-fov small { color: #ceaaa9; }
+#menu.menu-fov label { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
+#menu.menu-fov input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #c46a72; }
+#menu.menu-fov .menu-sub { color: #c6b6b6; line-height: 1.5; }
+#menu.menu-fov .menu-actions { display: flex; gap: 8px; }
+#menu.menu-fov .menu-actions button { flex: 1; text-align: center; }
+#menu.menu-fov .menu-note:empty { display: none; }
 `;
 
 // A tuning shortcut can free the cursor for a single interaction. The next
@@ -38,7 +54,7 @@ export function releasePointerForTuning(canvas: HTMLElement) {
 }
 
 /** Mounts the menu; `currentLevel` is `ctx.world.level.id` ('ring' for the testbed). */
-export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls): void {
+export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls, fov?: FovControls): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -66,13 +82,89 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     Promise.resolve(canvas.requestPointerLock()).catch(() => { note.textContent = 'not yet — click Resume again'; });
   };
   const showMain = (): void => {
+    root.classList.remove('menu-fov');
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'PAUSED' }),
       button('Resume', resume),
       button('New game', () => location.assign(levelUrl(location.href, NEW_GAME_LEVEL))),
       ...(graphics?.available() ? [button('Graphics', () => showGraphics(graphics))] : []),
+      ...(fov ? [button('Field of view (FOV)', () => showFov(fov))] : []),
       button('Levels (dev)', showLevels),
       note,
+    );
+  };
+  const tuningByPreset = new Map<string, ControlTuning>();
+  const showFov = (controls: FovControls): void => {
+    root.classList.add('menu-fov');
+    const save = () => history.replaceState(history.state, '', fovUrl(location.href, controls.read()));
+    const choices = FOV_PRESETS.map(p => {
+      const choice = button(p.label, () => {
+        controls.change({ ...p, ...tuningByPreset.get(p.id) });
+        refresh();
+        save();
+      });
+      choice.dataset.setting = p.id;
+      choice.append(Object.assign(document.createElement('small'), { textContent: `${p.renderFovDeg}° / ${p.centerFovDeg}°` }));
+      return choice;
+    });
+    function slider(name: string, min: number, max: number, unit: string, onInput: (value: number) => void) {
+      const label = document.createElement('label');
+      const value = document.createElement('span');
+      const input = Object.assign(document.createElement('input'), { type: 'range', min: String(min), max: String(max) });
+      input.setAttribute('aria-label', name);
+      label.append(name, value, input);
+      input.addEventListener('input', () => {
+        onInput(input.valueAsNumber);
+        refresh();
+      });
+      input.addEventListener('change', save);
+      return { label, input, set(n: number) {
+        input.value = String(n);
+        value.textContent = n + unit;
+        input.setAttribute('aria-valuetext', value.textContent);
+      } };
+    }
+    const render = slider('Render FOV', RENDER_MIN, RENDER_MAX, '°', renderFovDeg => {
+      const lens = controls.read();
+      controls.change({ ...lens, renderFovDeg, centerFovDeg: Math.min(renderFovDeg, lens.centerFovDeg) });
+    });
+    const center = slider('Center FOV', CENTER_MIN, RENDER_MAX, '°', centerFovDeg => {
+      controls.change({ ...controls.read(), centerFovDeg });
+    });
+    const strafe = slider('Strafe speed', SPEED_MIN, SPEED_MAX, '%', strafePct => {
+      controls.change({ ...controls.read(), strafePct });
+    });
+    const turn = slider('Turn sensitivity', SPEED_MIN, SPEED_MAX, '%', turnPct => {
+      controls.change({ ...controls.read(), turnPct });
+    });
+    const reset = button('Reset speeds', () => {
+      const { renderFovDeg, centerFovDeg } = controls.read();
+      controls.change({ renderFovDeg, centerFovDeg });
+      refresh();
+      save();
+    });
+    const actions = document.createElement('div');
+    actions.className = 'menu-actions';
+    actions.append(button('Resume', resume), button('Back', showMain));
+    const info = Object.assign(document.createElement('div'), { className: 'menu-sub' });
+    function refresh() {
+      const lens = controls.read();
+      const preset = matchingPreset(lens);
+      choices.forEach((b, i) => b.setAttribute('aria-pressed', String(FOV_PRESETS[i] === preset)));
+      center.input.max = String(lens.renderFovDeg);
+      render.set(lens.renderFovDeg);
+      center.set(lens.centerFovDeg);
+      info.textContent = `Visible FOV · ${controls.visible().toFixed(1)}°`;
+      const auto = Math.round(fovControlScale(lens.centerFovDeg) * 100);
+      strafe.set(lens.strafePct ?? auto);
+      turn.set(lens.turnPct ?? auto);
+      if (preset) tuningByPreset.set(preset.id, { strafePct: lens.strafePct, turnPct: lens.turnPct });
+    }
+    refresh();
+    panel.replaceChildren(
+      Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'FIELD OF VIEW' }),
+      Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'Presets · Render / Center' }),
+      ...choices, render.label, center.label, info, strafe.label, turn.label, reset, actions, note,
     );
   };
   // Remember each preset independently until the next level loads.

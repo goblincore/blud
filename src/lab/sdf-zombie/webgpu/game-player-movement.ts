@@ -8,6 +8,7 @@ import { loopBlocksInput } from './game-loop';
 import { PLAYER, stepPlayer, type MoveInput } from './game-player';
 import { airScaleAt } from '../bullet-time';
 import { carryFreshShots } from './game-weapon';
+import { fovControlScale } from './game-fov';
 
 export function stepPlayerMovement(ctx: GameContext, moveDt: number, held: readonly string[]): void {
   let input: MoveInput = ctx.player.holdPlayerPose
@@ -17,6 +18,14 @@ export function stepPlayerMovement(ctx: GameContext, moveDt: number, held: reado
       z: (held.includes('KeyW') ? 1 : 0) - (held.includes('KeyS') ? 1 : 0),
       jump: held.includes('Space'),
     };
+  // Normalize diagonals before slowing only the lateral component. This
+  // keeps W+D's forward speed unchanged and leaves scripted pulls alone.
+  const lateral = fovControlScale(ctx.player.centerFovDeg, ctx.player.strafePct);
+  if (input.x && lateral < 1) {
+    const length = Math.hypot(input.x, input.z);
+    input.x *= lateral / length;
+    input.z /= length;
+  }
   if (ctx.player.autopilot && !ctx.player.holdPlayerPose) {
     const dx = ctx.player.autopilot.x - ctx.player.player.pos[0];
     const dz = ctx.player.autopilot.z - ctx.player.player.pos[2];

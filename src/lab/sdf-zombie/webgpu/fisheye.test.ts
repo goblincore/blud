@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  FISHEYE_DEFAULTS, FISHEYE_WGSL, initialLensFov, makeLens, cornerRadius, sampleRadius,
+  FISHEYE_DEFAULTS, FISHEYE_WGSL, makeLens, cornerRadius, sampleRadius,
   screenRadius, reticleNdc, visibleFovDeg, warpUv, clampFovDeg,
 } from './fisheye';
 
@@ -17,15 +17,6 @@ const DEF = makeLens(
 );
 
 describe('fisheye lens geometry', () => {
-  it('keeps Dream playtests unwarped at 50 degrees and preserves the main game lens', () => {
-    expect(initialLensFov(false)).toEqual(FISHEYE_DEFAULTS);
-    const { renderFovDeg, centerFovDeg } = initialLensFov(true);
-    expect([renderFovDeg, centerFovDeg]).toEqual([50, 50]);
-    for (const aspect of [4 / 3, ASPECT]) {
-      expect(makeLens(renderFovDeg, centerFovDeg, aspect).k).toBe(0);
-    }
-  });
-
   it('the corner radius is the diagonal in half-height units', () => {
     expect(cornerRadius(ASPECT)).toBeCloseTo(Math.hypot(ASPECT, 1), 12);
     expect(cornerRadius(1)).toBeCloseTo(Math.SQRT2, 12);
