@@ -1,7 +1,44 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import type { GameContext } from './game-context';
+import { createLoop, godModeControls, damagePlayer } from './game-loop';
+import { mountGameMenu } from './game-menu-dom';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 
 describe('game menu', () => {
+  it('toggles the live damage gate and HUD while preserving the level and lens', () => {
+    const initial = location.href;
+    history.replaceState(null, '', '?fov=wide&focusPct=50#play');
+    const ctx = { world: { level: { def: null } }, telemetry: { telemetry: { event: vi.fn() } } } as unknown as GameContext;
+    const loop = createLoop(ctx);
+    const canvas = document.createElement('canvas');
+    mountGameMenu(canvas, 'ring', undefined, undefined, godModeControls(ctx));
+    const open = () => {
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+      document.dispatchEvent(new Event('pointerlockchange'));
+      Reflect.deleteProperty(document, 'pointerLockElement');
+      document.dispatchEvent(new Event('pointerlockchange'));
+    };
+    open();
+    const toggle = document.querySelector<HTMLButtonElement>('#menu [data-setting=god]')!;
+    expect(toggle.getAttribute('aria-pressed')).toBe('true'); // Ring default
+    expect(location.search).not.toContain('god');
+    toggle.click();
+    expect(toggle.textContent).toContain('Off');
+    expect(loop.el.status.textContent).not.toContain('GOD');
+    expect(location.search).toContain('god=0');
+    damagePlayer(ctx, 12, 'pellet');
+    expect(loop.vitals.health).toBe(88);
+    open();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
+    expect(loop.el.status.textContent).toContain('GOD');
+    damagePlayer(ctx, 30, 'pellet');
+    expect(loop.vitals.health).toBe(88);
+    expect(levelUrl(location.href, 'the-void')).toContain('?fov=wide&focusPct=50&god=1&level=the-void#play');
+    history.replaceState(null, '', initial);
+  });
+
   it('New game starts in the Void; the dev picker lists every level', () => {
     expect(NEW_GAME_LEVEL).toBe('the-void');
     expect(LEVEL_CHOICES.map(c => c.id)).toEqual(['ring', 'the-void', 'night-train', 'the-wake', 'flat', 'doom-e1m1', 'doom-map28']);

@@ -70,7 +70,10 @@ export function releasePointerForTuning(canvas: HTMLElement) {
 }
 
 /** Mounts the menu; `currentLevel` is `ctx.world.level.id` ('ring' for the testbed). */
-export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls, fov?: FovControls): void {
+export function mountGameMenu(
+  canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls, fov?: FovControls,
+  god?: { read(): boolean; change(enabled: boolean): void },
+): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -97,7 +100,23 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     // Chrome refuses a re-lock for about a second after Esc released it.
     Promise.resolve(canvas.requestPointerLock()).catch(() => { note.textContent = 'not yet — click Resume again'; });
   };
+  const godToggle = button('God mode', () => {
+    if (!god) return;
+    god.change(!god.read());
+    refreshGodMode();
+    const url = new URL(location.href);
+    url.searchParams.set('god', god.read() ? '1' : '0');
+    history.replaceState(history.state, '', url);
+  });
+  godToggle.dataset.setting = 'god';
+  godToggle.setAttribute('aria-label', 'God mode');
+  function refreshGodMode() {
+    const enabled = !!god?.read();
+    godToggle.setAttribute('aria-pressed', String(enabled));
+    godToggle.textContent = 'God mode · ' + (enabled ? 'On' : 'Off');
+  }
   const showMain = (): void => {
+    refreshGodMode();
     root.classList.remove('menu-tune');
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'PAUSED' }),
@@ -105,6 +124,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       button('New game', () => location.assign(levelUrl(location.href, NEW_GAME_LEVEL))),
       ...(graphics?.available() ? [button('Graphics', () => showGraphics(graphics))] : []),
       ...(fov ? [button('Field of view (FOV)', () => showFov(fov))] : []),
+      ...(god ? [godToggle] : []),
       button('Levels (dev)', showLevels),
       note,
     );
