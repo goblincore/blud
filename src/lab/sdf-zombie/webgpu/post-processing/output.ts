@@ -46,7 +46,7 @@ export function createOutput(
   // Placeholder; the first refit() in pipeline.ts overwrites it (via
   // recomputeLens) before the first frame.
   let lens: Lens = makeLens(0, 0, 1);
-  // x = flipY, y = src is display-space, z = sharp mode, w = blast depth view.
+  // x = flipY, y = src is display-space, z = filter (-1 prewarped, 0 point, 1 sharp), w = blast depth view.
   const uBlitCfg = uniform(new THREE.Vector4(1, 0, 0, 0));
   const uBlitDst = uniform(new THREE.Vector2(1, 1));
   // (k, rmax, aspect) — see fisheye.ts. Owned by recomputeLens() from the

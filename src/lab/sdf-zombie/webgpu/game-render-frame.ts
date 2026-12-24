@@ -33,7 +33,8 @@ export function installGameDraw(
   const relighting = import.meta.env.DEV && !ctx.boot.deferredMode && usesLevelSkins(query)
     ? levelRelighting(query) : undefined;
   ctx.render.levelRelighting = relighting;
-  let dream = import.meta.env.DEV && query.get('dream') === '1' ? createDreamDraw(ctx) : null;
+  const studio = import.meta.env.DEV && query.get('dream') === '1';
+  let dream = studio ? createDreamDraw(ctx) : null;
 
   ctx.boot.handle.setDrawFn(() => {
     if (!ctx.boot.drawReady) return;
@@ -194,8 +195,6 @@ export function installGameDraw(
           else state.binding.update(state.sources);
         }
       }
-      refreshActorTiles();
-
       // ---- DEFERRED BRANCH (?renderer=deferred) -----------------------------
       // No per-body beam replay here BY DESIGN: the bodies are unlit surface
       // producers whose lighting comes from the deferred light stage, where the
@@ -205,6 +204,7 @@ export function installGameDraw(
       // depth presentation -> forward content; goo nests around it exactly as
       // it nests the legacy sdf render (both are post-aa output sinks).
       if (ctx.boot.deferredApi) {
+        refreshActorTiles();
         if (ctx.goo.enabled && ctx.goo.layer) ctx.goo.layer.render(camera, () => ctx.boot.deferredApi!.render(camera));
         else ctx.boot.deferredApi!.render(camera);
         return;
@@ -215,16 +215,17 @@ export function installGameDraw(
       if (relighting && !dream && ctx.world.actors.some(a => levelSkinLayers.has(a))) {
         dream = createDreamDraw(ctx, relighting);
       }
-      const drawWorld = () => {
-        if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw));
-        else drawForward(ctx, chunkObjects);
+      const drawWorld = (detail = false) => {
+        refreshActorTiles();
+        if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw, detail));
+        else drawForward(ctx, chunkObjects, undefined, detail);
       };
       const { postAa, sdfLayer } = ctx.render;
       // Run only the draw twice. Keep the wide view last so depth, capture
       // and game state belong to the original projection. Studio generation
       // and held frames cannot safely be replayed with another camera.
       if (ctx.render.focusLens && postAa.fxaa && postAa.lens.k > 0 &&
-          !sdfLayer.halfRate && (!dream || relighting) && !ctx.render.simCamera) {
+          !sdfLayer.halfRate && !studio && !ctx.render.simCamera) {
         const wide = camera.fov;
         const { k, rmax } = postAa.lens;
         const zoom = 1 + k * rmax * rmax;
@@ -234,12 +235,11 @@ export function installGameDraw(
           sdfLayer.setConeGeometry(deg, sdfLayer.targetSize.height);
           for (const a of ctx.world.actors) a.view.uniforms.aaCfg.value.x = sdfLayer.pixelConeK;
           sdfLayer.resetTemporalAccum();
-          refreshActorTiles();
           if (postAa.sscs) postAa.setSscsFrame(camera, ctx.lighting.flashlight.spot.position);
         };
         try {
           project(Math.atan(Math.tan(wide * Math.PI / 360) / zoom) * 360 / Math.PI);
-          drawWorld();
+          drawWorld(true);
           postAa.captureLensCenter();
         } finally {
           project(wide);

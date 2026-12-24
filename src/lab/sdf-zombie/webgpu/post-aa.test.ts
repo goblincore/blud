@@ -378,6 +378,16 @@ describe('post-aa all-off parity (the hard gate)', () => {
     expect(calls.passes.slice(0, 3)).toEqual([
       'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
     ]);
+
+    // Both views need fresh fire, but only one owns temporal history.
+    post.setFxaa(true);
+    post.setLens(110, 47);
+    calls.passes.length = 0;
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:fire'))).toEqual([
+      'post:fire-march', 'post:fire-composite',
+      'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
+    ]);
   });
 
   it('exposes the real capture target with sampleable depth (prewarm seam)', () => {
@@ -700,8 +710,9 @@ describe('post-aa fisheye in the blit', () => {
     // against exactly that, which destroys the Jacobian-spread argument the
     // comment above makes.
     // (The adrenaline edge's two chromatic taps, fisheyeWarp(sr / sb, are their own single-point fetches, and the blast
-    // warp's depth lookups, fisheyeWarp(bp / uvIn / texCoord, map to the frustum: they fetch no colour.)
-    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|uvIn|texCoord)/g) ?? [];
+    // depth and heat lookups map back to the frustum without sampling scene color.)
+    expect(POST_AA_BLIT_WGSL).toContain('if (cfg.z < 0.0) { ft = fisheyeWarp(ft, lens); }');
+    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|ft,|uvIn|texCoord)/g) ?? [];
     expect(warpCalls.length).toBe(2);
 
     // The per-tap offset must be added to st BEFORE the warp call, not

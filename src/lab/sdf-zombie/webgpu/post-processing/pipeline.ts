@@ -53,8 +53,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
   function finishCapture(detail: boolean) {
     if (tongues.enabled) tongues.render();
     if (fire.enabled) {
-      const { k, rmax } = output.lens;
-      if (detail) fire.renderCenter(1 + k * rmax * rmax);
+      if (detail) fire.renderCenter();
       else fire.render();
     }
     const src = captureStage?.(sceneTarget) ?? sceneTarget;

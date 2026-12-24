@@ -26,6 +26,13 @@ export function fovControls(ctx: GameContext): FovControls {
   };
   return {
     read,
+    focusUnavailable() {
+      if (ctx.boot.deferredMode) return 'Requires forward rendering';
+      if (import.meta.env.DEV && new URLSearchParams(location.search).get('dream') === '1') return 'Unavailable in Studio';
+      if (!postAa.fxaa) return 'Requires FXAA';
+      if (sdfLayer.halfRate) return 'Requires full-rate rendering';
+      return undefined;
+    },
     visible() {
       const { renderFovDeg, centerFovDeg } = read();
       return visibleFovDeg(makeLens(renderFovDeg, centerFovDeg, postAa.lens.aspect));

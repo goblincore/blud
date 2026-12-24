@@ -22,7 +22,7 @@ export interface LensFov extends LensTuning {
 }
 
 const TIGHT = { id: 'tight', label: 'Claustrophobic', renderFovDeg: 47, centerFovDeg: 38 };
-export const WIDE = { id: 'wide', label: 'Wide fisheye', renderFovDeg: 110, centerFovDeg: 47, focus: true } as const;
+const WIDE = { id: 'wide', label: 'Wide fisheye', renderFovDeg: 110, centerFovDeg: 47, focus: true } as const;
 const EXTREME = { renderFovDeg: 40, centerFovDeg: 26 };
 export const WEAPON_MIN = 30;
 export const WEAPON_MAX = 110;
@@ -112,6 +112,7 @@ const motionKeys = Object.keys(MOTION) as (keyof typeof MOTION)[];
 
 export function initialLensFov(query: URLSearchParams, dev: boolean): LensFov {
   const lens = { ...lensFromQuery(query, dev) };
+  if (!lens.dynamic && query.get('fovDetail') === '1') lens.focus = true;
   for (const key of tuningKeys) {
     const value = Number(query.get(key));
     const [min, max] = key === 'weaponFov' ? [WEAPON_MIN, WEAPON_MAX] : [SPEED_MIN, SPEED_MAX];
@@ -136,7 +137,10 @@ export function fovControlScale(center: number, overridePct?: number): number {
 
 export function fovUrl(href: string, lens: LensFov): string {
   const url = new URL(href);
-  url.searchParams.set('fov', matchingPreset(lens)?.id ?? `${lens.renderFovDeg}-${lens.centerFovDeg}`);
+  const preset = matchingPreset(lens);
+  if (lens.focus && !lens.dynamic && preset !== WIDE) url.searchParams.set('fovDetail', '1');
+  else url.searchParams.delete('fovDetail');
+  url.searchParams.set('fov', preset?.id ?? `${lens.renderFovDeg}-${lens.centerFovDeg}`);
   for (const key of tuningKeys) {
     if (lens[key] === undefined) url.searchParams.delete(key);
     else url.searchParams.set(key, String(lens[key]));
@@ -153,5 +157,6 @@ export interface FovControls {
   read(): LensFov;
   change(lens: LensFov): void;
   visible(): number;
+  focusUnavailable?(): string | undefined;
   preview?(active: boolean): void;
 }

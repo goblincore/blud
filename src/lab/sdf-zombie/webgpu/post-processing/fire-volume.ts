@@ -150,20 +150,15 @@ export function createFireVolume(screen: Fullscreen, targets: PostTargets) {
     get enabled() { return fireOn; },
     get resolutionScale() { return fireResolutionScale; },
     resetHistory() { fireHistValid = false; },
-    // The detail camera scales clip XY by zoom. Undo that scale on the
-    // right of inverse VP, then composite the fresh march without advancing
-    // or sampling temporal history belonging to the wide camera.
-    renderCenter(zoom: number) {
-      const matrix = uFireInvVp.value;
-      const wide = matrix.clone();
+    // The narrow draw supplies its own inverse VP. Use its fresh march
+    // without sampling or advancing the wide camera's history.
+    renderCenter() {
       const prev = fireResolvedTex.value;
       try {
-        matrix.scale(new THREE.Vector3(1 / zoom, 1 / zoom, 1));
         draw('post:fire-march', fireMarchScene, fireTarget);
         fireResolvedTex.value = fireTarget.texture;
         composite('post:fire-composite', fireCompositeScene, sceneTarget);
       } finally {
-        matrix.copy(wide);
         fireResolvedTex.value = prev;
       }
     },
