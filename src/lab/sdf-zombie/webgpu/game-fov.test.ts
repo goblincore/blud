@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FISHEYE_DEFAULTS, makeLens, visibleFovDeg } from './fisheye';
 import { FOV_PRESETS, fovControlScale, fovUrl, initialLensFov, restingFov, stepDynamicFov, weaponFovAt, type LensFov } from './game-fov';
-import { levelUrl } from './game-menu';
+import { levelUrl, NEW_GAME_LEVEL } from './game-menu';
 import { mountGameMenu } from './game-menu-dom';
 
 const boot = (query: string) => initialLensFov(new URLSearchParams(query), true);
@@ -61,7 +61,20 @@ describe('field of view', () => {
     }
   });
 
-  it('matches both 4:3 playtests and leaves the regular FPS lens alone', () => {
+  it('starts new games on Close with Detailed center off and honors explicit lens choices', () => {
+    const fresh = new URL(levelUrl('https://example.org/sdf-game.html?vhs=on', NEW_GAME_LEVEL));
+    for (const dev of [true, false]) {
+      const lens = initialLensFov(fresh.searchParams, dev);
+      expect(lens).toEqual({ renderFovDeg: 57, centerFovDeg: 35 });
+      expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('close');
+    }
+    expect(boot('fov=close')).toMatchObject(FISHEYE_DEFAULTS);
+    expect(boot('fov=close').focus).toBeFalsy();
+    expect(boot('fov=standard')).toMatchObject({ renderFovDeg: 58, centerFovDeg: 46 });
+    expect(boot('fov=57-35&fovDetail=1')).toEqual({ ...FISHEYE_DEFAULTS, focus: true });
+  });
+
+  it('preserves the Dream preview and other 4:3 playtest angles', () => {
     expect(boot('')).toEqual(FISHEYE_DEFAULTS);
     expect(initialLensFov(new URLSearchParams('dream=1'), false)).toEqual(FISHEYE_DEFAULTS);
     for (const [query, render, center, k, visible] of [

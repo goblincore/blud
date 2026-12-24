@@ -107,22 +107,12 @@ describe('fisheye reporting', () => {
     expect(lens90.renderFovDeg).toBe(90);
   });
 
-  it('ships the owner-approved defaults', () => {
-    // Narrowed from 72/60 on 2026-09-21 (owner) for a claustrophobic frame.
-    expect(FISHEYE_DEFAULTS.renderFovDeg).toBe(58);
-    expect(FISHEYE_DEFAULTS.centerFovDeg).toBe(46);
-  });
-
-  it('the shipped lens bends about as hard as 72/60 did, on a far narrower frame', () => {
-    // The two things the narrowing actually changed, pinned as numbers so a
-    // future tweak to either FOV shows up here rather than only in a
-    // screenshot. The bend (k) barely moves — the RATIO between the two FOVs
-    // is nearly what it was — while the visible frame loses 14 degrees.
-    expect(DEF.k).toBeGreaterThan(0);
-    expect(DEF.k).toBeCloseTo(0.0735, 4);
-    expect(makeLens(72, 60, ASPECT).k).toBeCloseTo(0.0621, 4);
-    expect(visibleFovDeg(DEF)).toBeCloseTo(49.0, 1);
-    expect(visibleFovDeg(makeLens(72, 60, ASPECT))).toBeCloseTo(63.0, 1);
+  it('matches the Close playtest at 4:3 and keeps the same center angle at 16:9', () => {
+    expect(FISHEYE_DEFAULTS).toEqual({ renderFovDeg: 57, centerFovDeg: 35 });
+    expect(DEF.k).toBeCloseTo(0.17354562, 7);
+    expect(visibleFovDeg(DEF)).toBeCloseTo(40.6107, 4);
+    const playtest = makeLens(DEF.renderFovDeg, FISHEYE_DEFAULTS.centerFovDeg, 4 / 3);
+    expect(visibleFovDeg(playtest).toFixed(1)).toBe('43.3');
   });
 
   it('makeLens lands on exactly what clampFovDeg would, for any raw input', () => {

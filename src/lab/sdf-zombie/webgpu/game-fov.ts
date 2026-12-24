@@ -35,7 +35,8 @@ export const MOTION = {
 type MotionTuning = Partial<Record<keyof typeof MOTION, number>>;
 export const FOV_PRESETS = [
   { id: 'flat', label: 'Unwarped', renderFovDeg: 50, centerFovDeg: 50 },
-  { id: 'standard', label: 'Standard', ...FISHEYE_DEFAULTS },
+  { id: 'standard', label: 'Standard', renderFovDeg: 58, centerFovDeg: 46 },
+  { id: 'close', label: 'Close (default)', ...FISHEYE_DEFAULTS },
   TIGHT,
   { id: 'extreme', label: 'Extreme fisheye', ...EXTREME },
   WIDE,

@@ -498,8 +498,8 @@ describe('the region shell at range: the uncapped reach threshold', () => {
 // the split cannot be closed for it: the game's shipped numbers must keep the reach under REGION_MARGIN, and the
 // helper must say when a live configuration does not (the shader caps both laws).
 describe('the region shell up close: the near accept reach', () => {
-  /** One pixel's footprint per metre at an SDF pass `rows` high (sdf-layer.ts coneKFor) under the shipped lens. */
-  const coneK = (rows: number) => Math.tan(FISHEYE_DEFAULTS.renderFovDeg * Math.PI / 360) / rows;
+  /** One pixel's footprint per metre at an SDF pass `rows` high (sdf-layer.ts coneKFor) under the shipped lens by default. */
+  const coneK = (rows: number, renderFovDeg: number = FISHEYE_DEFAULTS.renderFovDeg) => Math.tan(renderFovDeg * Math.PI / 360) / rows;
   /** The game as it ships (game-march-accept.ts), at the default 800 x 600 rung (game-main.ts RES_RUNGS). */
   const SHIPPED = { coneK: coneK(600), strength: GAME_AA, near: GAME_AA_NEAR, fadeM: GAME_AA_FADE_M, secant: GAME_LAST_STEP_DEFAULT };
 
@@ -528,10 +528,15 @@ describe('the region shell up close: the near accept reach', () => {
     expect(splitNearReach(SHIPPED)).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
     expect(splitNearReach({ ...SHIPPED, coneK: coneK(480) })).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);   // ?res=640
   });
-  it('says when a configuration is not safe: a last-step factor of 7 or more, or an SDF pass under 0.61 of the default', () => {
+  it('flags a last-step factor of 7 or more at the default resolution', () => {
     expect(splitNearReach({ ...SHIPPED, secant: 6 })).toBeLessThan(REGION_MARGIN);
     expect(splitNearReach({ ...SHIPPED, secant: 7 })).toBeGreaterThan(REGION_MARGIN);
-    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.62) })).toBeLessThan(REGION_MARGIN);
-    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.6) })).toBeGreaterThan(REGION_MARGIN);
+  });
+  it('brackets the shell safety margin for Close and Standard', () => {
+    // At 60% resolution the narrower Close lens stays inside the shell, while Standard crosses it.
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.60) })).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.59) })).toBeGreaterThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.62, 58) })).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.60, 58) })).toBeGreaterThan(REGION_MARGIN);
   });
 });

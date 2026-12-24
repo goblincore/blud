@@ -1,6 +1,6 @@
 // scripts/march-hash.mjs — the before/after pixel gate for march shader
 // refactors. Boots the game frozen, stages the standard close-up (room 1,
-// ship defaults), and prints a deterministic hash of the 400x300 march
+// Standard lens), and prints a deterministic hash of the 400x300 march
 // target — plus a repeat-state determinism proof and a wounded variant.
 //
 // USAGE: run this script at commit A, save its JSON line; run it again at
@@ -313,7 +313,8 @@ const MODE_QUERY = PERBODY ? '&crowd=0' : CROWD ? '&crowd=1&crowddispatch=quad' 
 // pin of the mode it rides on is checked unchanged, so a flag that moves a
 // single bit FAILs here exactly as a regression would. Empty or unset adds nothing.
 const FLAGS_QUERY = process.env.MARCH_HASH_FLAGS ? `&${process.env.MARCH_HASH_FLAGS}` : '';
-const EXTRA_QUERY = `${MODE_QUERY}${FLAGS_QUERY}`;
+// The reference hashes were captured at 58° / 46°. Keep that projection across gameplay preset changes.
+const EXTRA_QUERY = `${MODE_QUERY}${FLAGS_QUERY}&fov=standard`;
 // MARCH_HASH_ROOM — which room's fill-screen close-up to stage. Room 1 is the
 // canonical gate; room 2 is the crowd-parity diagnostic (more bodies per type).
 const ROOM = Number(process.env.MARCH_HASH_ROOM ?? 1);

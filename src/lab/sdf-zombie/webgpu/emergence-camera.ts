@@ -11,10 +11,9 @@
 // front-right between the kotatsu and the bookshelf. `sequenceFor(placement)` lays them on the sequence system's timeline (ending-sequence.ts):
 // one `fixed` shot per SHOTS entry of emergence-timeline.ts, the push cut in two at PUSH_WIDE_AT, eye and look through the placement.
 //
-// THE FOV. A preset's fov is the lab's plain-perspective fov; the game draws through its fisheye lens (fisheye.ts: the render fov 58, the
-// centre fov 46), and the sequence runtime moves both by a shot's fovDelta (game-sequence.ts applySequenceCamera), so a preset's fov
-// becomes the CENTRE fov: fovDelta = fov - centreFov. No preset is wider than the game's own centre fov: the SDF layer's cone geometry is
-// sized for the base fov, and a wider frame than that is the fatal case (game-tick.ts's FOV punch note, sdf-layer.ts setConeGeometry).
+// Shots were authored relative to Standard's 46° center. The runtime applies each delta to both angles of the
+// selected lens. Keep the reference fixed so changing the gameplay default never introduces a positive delta
+// that would widen the render beyond the SDF cone geometry (sdf-layer.ts setConeGeometry).
 //
 // THE HAND-OFF (handoffFor). At the end the player's view starts at his seated eye (the settle pose's head, measured in the lab: 0.85 m
 // above the tatami, not the spec's guessed 0.6) looking at the egg on the keyboard, and rises to the player's own eye height standing on
@@ -33,7 +32,7 @@ export type PresetId = ShotId | 'push-wide';
 /** The push cuts wider inside its shot, at this time (the lab page's, shared). */
 export const PUSH_WIDE_AT = 4.5;
 
-/** The game's fisheye centre fov (fisheye.ts FISHEYE_DEFAULTS.centerFovDeg), restated so this module stays free of the renderer. */
+/** Authored shot reference, independent of the current gameplay preset. */
 export const GAME_CENTRE_FOV = 46;
 
 /** The sequence id and the level event its end queues. */
