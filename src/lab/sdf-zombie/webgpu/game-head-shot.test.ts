@@ -656,7 +656,7 @@ describe('an ordinary gun crater on the head keeps a low lip', () => {
   it('WHO GETS IT: every gore body (isGoreBody), which of the humanoids is all but the soldier\'s family and the soft cultists', () => {
     const gore = HUMANOIDS.filter(n => isGoreBody(characterEntry(n).profile));
     expect([...gore].sort()).toEqual(['bonewalker', 'bride', 'clown', 'clown-alt', 'female', 'schoolgirl', 'schoolgirl-alt', 'schoolgirl-described', 'zombie']);
-    expect(HUMANOIDS.filter(n => !gore.includes(n)).sort()).toEqual(['cultist', 'cultist-cowled', 'juggernaut', 'soldier']);
+    expect(HUMANOIDS.filter(n => !gore.includes(n)).sort()).toEqual(['chaingunner', 'cultist', 'cultist-cowled', 'juggernaut', 'soldier']);
     expect(isGoreBody(undefined)).toBe(true);
     expect(isGoreBody({ family: 'soldier' })).toBe(false);
     expect(isGoreBody({ soft: true })).toBe(false);

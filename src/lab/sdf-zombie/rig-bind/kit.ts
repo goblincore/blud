@@ -24,18 +24,24 @@ import { headFollowOf, headPose } from './head-pose';
  * `pos + quat * (v - jawHead)` IS the jaw prims' transform of every rest point v (a rigid motion is fixed by one point and its
  * rotation). Pass the bound applyRig is given (the gape on `rig.jawGape`).
  *
- * Every other bone, and every body without a jaw, is exactly boneFrames. No kit but goblin-cinematic's weights a vertex to `jaw`.
+ * With rigidSkull, the helmet also rides headPose. All other bones keep their boneFrames transforms.
  *
  * THE SQUASH (Task 18, squash.ts): the kit's rigid parts do not scale with the head; they RIDE it. With a squash weight the `skull`
  * and `jaw` frames move by the squash's move at the mouth (the centroid of the `on jaw` prims' rest midpoints, where the teeth
  * are), and the jaw opens about the squashed hinge as the prims do, so the teeth stay in the squashed mouth (a tooth 3-4 cm off
  * the middle is then off by the squash's spread there, 2-4 mm sideways: they do not widen).
  */
-export function kitFrames(body: BuildResult, bound: BoundRig, bodyYaw: number): Map<string, BoneFrame3> {
+export function kitFrames(body: BuildResult, bound: BoundRig, bodyYaw: number, rigidSkull = false): Map<string, BoneFrame3> {
   const frames = boneFrames(body, bound, bodyYaw);
   const h = bound.head, jawBone = body.bones.get('jaw'), skull = body.bones.get('skull');
-  if (!h?.jaw || !jawBone || !skull || !frames.has('jaw')) return frames;
+  if (!h || !skull) return frames;
+  const poseJaw = h.jaw && jawBone && frames.has('jaw');
+  if (!rigidSkull && !poseJaw) return frames;
   const { origin, q, gape } = headPose(h, bound.rig.points, bodyYaw, headFollowOf(bound.rig), bound.rig.jawGape ?? 0);
+  // Exposed faces use the clamped head pose. A helmet on the raw tip can
+  // swing down over the eyes when the heavy carry pulls the neck forward.
+  if (rigidSkull) frames.set('skull', { pos: origin, quat: q });
+  if (!poseJaw || !h.jaw || !jawBone) return frames;
   const s = squashAxes(bound.rig.morphs?.squash);
   let hinge = h.jaw.rest;
   let shift: Vec3 = [0, 0, 0];

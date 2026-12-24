@@ -156,15 +156,15 @@ describe('resolveSkull: the skull a page\'s query asks for', () => {
 });
 
 describe('sculptPaintOf: the paint a character\'s bones are drawn with', () => {
-  // The thirteen humanoids (anatomical-skull.ts HUMANOID_SKULLS), by what the cast sheet showed.
-  const FITTED = ['zombie', 'soldier', 'juggernaut', 'clown', 'clown-alt'];
+  // The registered humanoids (anatomical-skull.ts HUMANOID_SKULLS), by what the cast sheet showed.
+  const FITTED = ['zombie', 'soldier', 'juggernaut', 'chaingunner', 'clown', 'clown-alt'];
   const NOT_FITTED = ['cultist', 'cultist-cowled', 'bride', 'female', 'schoolgirl', 'schoolgirl-alt', 'schoolgirl-described', 'bonewalker'];
   const OTHERS = ['goblin', 'ogre', 'warbull', 'mouse', 'a-character-added-tomorrow', '', 'Zombie'];
   const SECOND: SculptVariant[] = ['paint', 'full-1cm', 'full'], FIRST: SculptVariant[] = ['classic', 'shape', 'shape-fine'];
 
-  it('the second paint is fitted to exactly the five reviewed characters', () => {
+  it('uses the fitted paint only on the six sculpted humanoids', () => {
     expect([...SECOND_PAINT_CHARACTERS].sort()).toEqual([...FITTED].sort());
-    expect(FITTED.length + NOT_FITTED.length).toBe(13);
+    expect(FITTED.length + NOT_FITTED.length).toBe(14);
   });
 
   it('under a second-paint recipe: the second paint for a fitted character, the first for every other', () => {
@@ -187,9 +187,9 @@ describe('sculptPaintOf: the paint a character\'s bones are drawn with', () => {
     }
   });
 
-  it('the default page: the zombie, the soldier, the juggernaut and the clowns under the second paint, the other eight humanoids under the first', () => {
+  it('the default page: the zombie, the soldier, both chaingunners and the clowns under the second paint, the other eight humanoids under the first', () => {
     const recipe = resolveSkull('').recipe;
-    expect(FITTED.map(c => sculptPaintOf(recipe, c))).toEqual([2, 2, 2, 2, 2]);
+    expect(FITTED.map(c => sculptPaintOf(recipe, c))).toEqual([2, 2, 2, 2, 2, 2]);
     expect(NOT_FITTED.map(c => sculptPaintOf(recipe, c))).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     // The anatomical skull's page and the first look: the first paint for every bone.
     for (const search of ['?skull=anatomical', '?sculpt=classic']) {
@@ -228,19 +228,19 @@ describe('resolveSkull: ?sculptheads=all', () => {
 });
 
 describe('resolveSkull: who draws the anatomical skull, and under which fit', () => {
-  const EIGHT = Object.keys(BALL_HEADS), FIVE = HUMANOIDS.filter(name => !EIGHT.includes(name));
+  const EIGHT = Object.keys(BALL_HEADS), SCULPTED = HUMANOIDS.filter(name => !EIGHT.includes(name));
   const fitsOf = (search: string) => Object.fromEntries(Object.entries(resolveSkull(search).anatomical).map(([name, spec]) => [name, spec.fit]));
 
-  it('by default the eight ball-headed humanoids, each under its own fit; the zombie, the soldier, the juggernaut and the clowns draw their sculpted bone', () => {
+  it('by default the eight ball-headed humanoids, each under its own fit; the zombie, the soldier, both chaingunners and the clowns draw their sculpted bone', () => {
     for (const search of ['', '?level=night-train', '?seed=1&frozen=1', '?sculptheads=all', '?skull=nonsense', '?sculpt=nonsense']) {
       const choice = resolveSkull(search);
       expect(Object.keys(choice.anatomical), search).toEqual(EIGHT);
       for (const name of EIGHT) { expect(choice.anatomical[name]).toBe(BALL_HEADS[name]!.spec); expect(anatomicalFitOf(choice, name)).toBe(BALL_HEADS[name]!.spec); }
-      for (const name of [...FIVE, 'ogre', 'goblin', 'constructor', 'toString']) expect(anatomicalFitOf(choice, name), name).toBeNull();
+      for (const name of [...SCULPTED, 'ogre', 'goblin', 'constructor', 'toString']) expect(anatomicalFitOf(choice, name), name).toBeNull();
       expect(choice.skull).toBe('sculpt');
       expect(choice.variant).toBe('full');
     }
-    expect(FIVE).toEqual(['zombie', 'soldier', 'clown', 'clown-alt', 'juggernaut']);
+    expect(SCULPTED).toEqual(['zombie', 'soldier', 'clown', 'clown-alt', 'juggernaut', 'chaingunner']);
   });
 
   it('?skull=sculpt, and every ?sculpt=<variant>, is the sculpted bone on EVERY character: the eight show their balls', () => {

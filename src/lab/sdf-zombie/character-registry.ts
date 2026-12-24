@@ -37,6 +37,7 @@ import thinFixtureBlobSrc from './characters/thin-fixture.blob?raw';
 // and may come and go with the comparison).
 import minotaurBlobSrc from './characters/minotaur.blob?raw';
 import soldierBlobSrc from './characters/soldier.blob?raw';
+import chaingunnerBlobSrc from './characters/chaingunner.blob?raw';
 import juggernautBlobSrc from './characters/juggernaut.blob?raw';
 import warbullBlobSrc from './characters/warbull.blob?raw';
 import femaleBlobSrc from './characters/female.blob?raw';
@@ -118,6 +119,15 @@ const ZOMBIE_FLAT: FaceSheet = FACE_TEXTURES['zombie-flat'];
  *  the decoded pixels, which is how lab-main and bench-main both behave. */
 function bakedFace(file: string): FaceSheet {
   return { url: `/assets/lab/faces/${file}`, rect: [0, 0, 512, 512, 512, 512], mean: 1 };
+}
+
+/** Registered to the same soldier landmarks by assets-source/chaingunner-kit/faces.mjs. */
+export function chaingunnerFace(look: string | null | undefined): FaceSheet | undefined {
+  switch (look) {
+    case 'deadpan': return { ...bakedFace('chaingunner-deadpan.png'), mean: 0.42353 };
+    case 'decayed': return { ...bakedFace('chaingunner-decayed.png'), mean: 0.38960 };
+    case 'four': return { ...bakedFace('chaingunner-four.png'), mean: 0.40871 };
+  }
 }
 
 /**
@@ -279,6 +289,14 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     // The soldier's baked face and its measured mean: same PNG, same crop.
     face: { ...bakedFace('soldier-face.png'), mean: 0.5035671273079847 },
     profile: JUGGERNAUT_PROFILE,
+  },
+  chaingunner: {
+    name: 'chaingunner', src: chaingunnerBlobSrc,
+    kit: '/assets/lab/chaingunner-kit.gltf',
+    armoured: true,
+    face: chaingunnerFace('deadpan')!,
+    bodyNormal: { url: '/assets/lab/chaingunner-body-n.png', meta: '/assets/lab/chaingunner-body-n.json', strength: 1.38 },
+    profile: motionProfileFor('chaingunner'),
   },
   // The cyber-minotaur, authored from the owner's reference plate
   // (warbull.blob's header; docs/dev-notes/refs/warbull-reference.png). The
