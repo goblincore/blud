@@ -17,6 +17,7 @@ import { bindSkeletonVolume, buildSkeletonSources } from './game-skeleton-actors
 import { boneExposedActors } from './game-crowd-queries';
 import { createForwardLighting } from './game-render-forward-lights';
 import { drawForward } from './game-render-forward';
+import { levelRelighting } from './level-relighting';
 import { levelSkinLayers, usesLevelSkins } from './level-skins';
 import { createDreamDraw } from './game-dream';
 
@@ -29,7 +30,9 @@ export function installGameDraw(
   const { camera } = ctx.boot.handle;
   const updateForwardLighting = createForwardLighting(ctx);
   const query = new URLSearchParams(location.search);
-  const levelSkins = import.meta.env.DEV && !ctx.boot.deferredMode && usesLevelSkins(query);
+  const relighting = import.meta.env.DEV && !ctx.boot.deferredMode && usesLevelSkins(query)
+    ? levelRelighting(query) : undefined;
+  ctx.render.levelRelighting = relighting;
   let dream = import.meta.env.DEV && query.get('dream') === '1' ? createDreamDraw(ctx) : null;
 
   ctx.boot.handle.setDrawFn(() => {
@@ -209,7 +212,9 @@ export function installGameDraw(
 
       updateForwardLighting();
       // A hub or empty level shouldn't fetch the archive. Late spawns still opt in.
-      if (levelSkins && !dream && ctx.world.actors.some(a => levelSkinLayers.has(a))) dream = createDreamDraw(ctx, true);
+      if (relighting && !dream && ctx.world.actors.some(a => levelSkinLayers.has(a))) {
+        dream = createDreamDraw(ctx, relighting);
+      }
       if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw));
       else drawForward(ctx, chunkObjects);
     });

@@ -10,7 +10,7 @@ import { rebuildCast } from './game-spawn';
 import { zombieJaw, poseWounds, poseDreamLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
 import { releasePointerForTuning } from './game-menu-dom';
 import { levelSkinLayers, levelSoldiers, levelZombies, skinBatches } from './level-skins';
-import { litCurve } from './dream-lit';
+import { levelLighting, type LevelRelighting } from './level-relighting';
 import { createLitPanel } from './dream-lit-panel';
 import { DreamState, liveRollWidth, soloPreview } from './dream-state';
 import { saveReference, type DreamReference } from './dream-reference';
@@ -29,7 +29,8 @@ import { createStudioCamera, STUDIO_WIDTH, STUDIO_HEIGHT } from './dream-studio'
 import { portraitCrop } from './dream-portrait';
 import { createDreamGpu, requestPainting } from './dream-gpu';
 
-export function createDreamDraw(ctx: GameContext, levelSkins = false) {
+export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) {
+  const levelSkins = !!relighting;
   const { scene, camera, renderer } = ctx.boot.handle;
   // Level playback shares the patrol's material and motion pipeline only.
   // It never stages actors, frames the camera, changes speed or requests a live roll.
@@ -58,7 +59,7 @@ export function createDreamDraw(ctx: GameContext, levelSkins = false) {
   let rollWidth = 0, heldWidth = 0;
   let native = initial.native;
   const relight = (solo || staged) && trackActors;
-  let hybrid = relight && (levelSkins || params.get('dreamHybrid') === '1' || (soldier && !params.has('dreamHybrid')));
+  let hybrid = relight && (params.get('dreamHybrid') === '1' || (soldier && !params.has('dreamHybrid')));
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
   let neural = staged ? params.get('dreamNeural') !== '0' : initial.neural;
@@ -66,7 +67,6 @@ export function createDreamDraw(ctx: GameContext, levelSkins = false) {
   const startScene = soldier && solo && !params.has('dreamNeural') && !params.has('dreamHybrid');
   let preview = !startScene && (staged || neural || hybrid) ? previews.indexOf('lit') : 0;
   let contrast = true;
-  const levelCurve = levelSkins ? litCurve() : undefined;
   const litPanel = relight && !levelSkins ? createLitPanel(() => {
     contrast = true;
     stats.enabled = true;
@@ -631,9 +631,9 @@ export function createDreamDraw(ctx: GameContext, levelSkins = false) {
       // surface used by the forward composite, or valid faces get split into tiles.
       const layerOutput = ctx.render.sdfLayer;
       const flesh = layerOutput.upscaleStage?.output.texture ?? layerOutput.marchTarget.texture;
-      const curve = levelCurve ?? litPanel?.curve;
-      const lighting = curve && previews[preview] === 'lit'
-        ? { uniforms: subjects[0]?.view.uniforms, contrast, neural, hybrid, curve } : undefined;
+      const settings = relighting ? levelLighting(relighting) : litPanel && previews[preview] === 'lit'
+        ? { contrast, neural, hybrid, curve: litPanel.curve } : undefined;
+      const lighting = settings && { uniforms: subjects[0]?.view.uniforms, ...settings };
       if (!playback || stats.room) {
         const gpu = stats.room ? (roomGpu ??= createDreamGpu(renderer, sharp, true, completed))
                                : (fullGpu ??= createDreamGpu(renderer, sharp, false, completed, undefined, size));
