@@ -7,6 +7,7 @@
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
+import { usesLevelSkins } from './level-skins';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 import {
   CENTER_MIN, FOV_PRESETS, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
@@ -28,6 +29,8 @@ const CSS = `
 #menu button.menu-current::after { content: ' · current'; color: #8f8f8f; }
 #menu button[aria-pressed=true] { border-color: #c46a72; background: #421c23; }
 #menu button[aria-pressed=true]::after { content: '✓'; float: right; margin-left: 14px; color: #efacaa; }
+#menu .menu-skins { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+#menu .menu-skins button { min-width: 122px; }
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
 /* The live tuning panel overlaps the Rooms recorder and demo HUD at 720p. */
 #menu.menu-fov { z-index: 10002; justify-content: flex-start; background: none; }
@@ -311,9 +314,32 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     updateCrowd();
   };
   const showLevels = (): void => {
+    const query = new URLSearchParams(location.search);
+    let sd = usesLevelSkins(query);
+    const skins = document.createElement('div');
+    skins.className = 'menu-skins';
+    skins.setAttribute('role', 'group');
+    skins.setAttribute('aria-label', 'Soldiers and zombies');
+    const original = button('Original', () => select(false));
+    const rework = button('SD rework', () => select(true));
+    function select(value: boolean) {
+      sd = value;
+      original.setAttribute('aria-pressed', String(!sd));
+      rework.setAttribute('aria-pressed', String(sd));
+    }
+    select(sd);
+    skins.append(original, rework);
+    const deferred = query.get('renderer') === 'deferred';
+    rework.disabled = deferred;
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'LEVELS (DEV)' }),
-      ...LEVEL_CHOICES.map(c => button(c.label, () => location.assign(levelUrl(location.href, c.id)), c.id === currentLevel)),
+      ...(import.meta.env.DEV ? [
+        Object.assign(document.createElement('div'), { textContent: 'Soldiers & zombies' }),
+        skins,
+        ...(deferred ? [Object.assign(document.createElement('div'), { className: 'menu-sub',
+          textContent: 'SD rework requires the forward renderer.' })] : []),
+      ] : []),
+      ...LEVEL_CHOICES.map(c => button(c.label, () => location.assign(levelUrl(location.href, c.id, sd)), c.id === currentLevel)),
       Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'starts the level fresh (reloads the page)' }),
       button('Back', showMain),
     );

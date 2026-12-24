@@ -12,9 +12,18 @@ import { bindSkeletonVolume, buildSkeletonSources } from '../game-skeleton-actor
 import { spawnPlacement, spawnNavigation } from './placement';
 import { buildSpawnView } from './view';
 import { spawnMind } from './mind';
+import { levelSkinLayers, levelSoldiers, nextSkinLayer, usesLevelSkins } from '../level-skins';
+import { soldierEquipment, soldierStudioBody, soldierStudioFace } from '../dream-soldier';
 import { spawnDamage } from './damage';
 
 export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnAt: Vec3, errs: string[], appearance?: Pick<CharacterViewOpts, 'face' | 'equipment' | 'bodySource'>): ZombieActor {
+  const layer = import.meta.env?.DEV && !appearance && !ctx.boot.deferredMode &&
+    usesLevelSkins(new URLSearchParams(globalThis.location?.search)) ? nextSkinLayer(name, ctx.world.actors) : undefined;
+  if (layer !== undefined && name === 'soldier') {
+    const source = characterEntry(name).src;
+    appearance = { bodySource: soldierStudioBody(source), face: soldierStudioFace(source),
+      equipment: soldierEquipment(levelSoldiers[layer]) };
+  }
   const placement = spawnPlacement(ctx.world.level, room, spawnAt);
   const { start, roomFurniture, sectorGround } = placement;
   // Equipment can ask for a seat before the actor exists. Combat callbacks run later.
@@ -39,6 +48,7 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   });
 
   seatActor = actor;
+  if (layer !== undefined) levelSkinLayers.set(actor, layer);
 
   // Ship default + any live toggle: a late spawn must not fall back to the
   // flat bone fold while the rest of the room culls.

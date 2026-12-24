@@ -24,10 +24,19 @@ export const LEVEL_CHOICES: readonly LevelChoice[] = [
 ];
 
 /** `href` with the level switched to `id`: ?state is dropped (it names a state of the old
- *  level); every other param (dev flags such as ?spawn=) and the hash survive. */
-export function levelUrl(href: string, id: string): string {
+ *  level). Choosing a lineup also exits single-character and studio previews. */
+export function levelUrl(href: string, id: string, sd?: boolean): string {
   const url = new URL(href);
   url.searchParams.delete('state');
+  if (sd !== undefined) {
+    const q = url.searchParams;
+    if (q.has('gunnerFace') || q.has('dream')) q.delete('frozen');
+    for (const key of Array.from(q.keys())) if (key.startsWith('dream')) q.delete(key);
+    q.delete('gunnerFace');
+    if (q.get('spawn') === 'chaingunner') q.delete('spawn');
+    if (sd) q.set('enemySkins', 'sd');
+    else q.delete('enemySkins');
+  }
   if (id === 'ring') url.searchParams.delete('level');
   else url.searchParams.set('level', id);
   return url.toString();
