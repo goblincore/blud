@@ -613,8 +613,12 @@ export async function loadKit(
         ? { metalness: 0.70, roughness: 0.24, envIntensity: 0.90 }
         : LOOK[mat.name] ?? LOOK_DEFAULT;
       if (std.isMeshStandardMaterial || (std as unknown as { isMeshStandardNodeMaterial?: boolean }).isMeshStandardNodeMaterial) {
-        std.metalness = look.metalness;
-        std.roughness = look.roughness;
+        // An authored metal/roughness atlas already includes the finish of
+        // each surface, from bare steel to paint chips and leather.
+        if (!std.userData.authoredPBR) {
+          std.metalness = look.metalness;
+          std.roughness = look.roughness;
+        }
         setMaterialEnvironment(std, env);
         std.envMapIntensity = look.envIntensity;
         const em = (look as { emissive?: [number, number, number] }).emissive;

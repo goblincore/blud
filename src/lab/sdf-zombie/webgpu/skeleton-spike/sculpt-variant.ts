@@ -80,7 +80,7 @@ export function sculptRecipe(variant: SculptVariant): Readonly<SculptRecipe> {
  *  there. They are not listed, and so keep the first paint, as they had it before the second paint existed.
  *  A character is listed here once its head has been looked at under the second paint and the face sits on the
  *  bone. One that is not listed, a new character among them, is drawn under the first paint. */
-export const SECOND_PAINT_CHARACTERS: ReadonlySet<string> = new Set(['zombie', 'soldier', 'juggernaut', 'clown', 'clown-alt']);
+export const SECOND_PAINT_CHARACTERS: ReadonlySet<string> = new Set(['zombie', 'soldier', 'juggernaut', 'chaingunner', 'clown', 'clown-alt']);
 
 /** THE CHARACTERS WHOSE HEAD BONE IS ITS OWN SKULL, not a human one: the imp's is a demon skull, drawn from its own
  *  asset (skull-cast.ts OWN_SKULLS), with its sculpted bone (the `.blob`'s `bones` block, authored in the same shape)

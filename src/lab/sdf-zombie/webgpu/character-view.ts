@@ -616,6 +616,8 @@ export interface CharacterView {
   readonly kit: KitOverlay | null;
   /** The held prop once its glTF resolves; null until then. */
   readonly prop: HeldProp | null;
+  /** Staged actors frozen before their first frame can pose late arrivals. */
+  onEquipmentLoaded?: () => void;
   /** Drive kit and prop from one rig solve. The BODY argument is the
    *  character's REST body — boneFrames reads its bones (rig-frames.ts
    *  header) — which is the caller's current body, not this view's birth
@@ -779,6 +781,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       .then(k => {
         if (disposed || equipmentRetired) { k.dispose(); return; }
         kit = k; opts.dressKitFlesh?.(k.object, out.palette); applyKitBeam(k.object); opts.scene.add(k.object, k.debris);
+        view.onEquipmentLoaded?.();
       })
       .catch(e => console.error(`[kit] ${kitUrl} failed to load; rendering the body undressed`, e));
   }
@@ -788,6 +791,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       .then(p => {
         if (disposed || equipmentRetired) { p.dispose(); return; }
         heldProp = p; applyKitBeam(p.object); opts.scene.add(p.object);
+        view.onEquipmentLoaded?.();
       })
       .catch(e => console.error(`[prop] ${propUrl} failed to load; rendering unarmed`, e));
   }
@@ -828,7 +832,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
     casings?.dispose();
   }
 
-  return {
+  const view: CharacterView = {
     entry,
     body,
     gpu,
@@ -851,7 +855,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       }
       // kitFrames = boneFrames, but a jaw bone takes the `on jaw` prims' own transform (rig-bind.ts; the cinematic goblin's lower
       // teeth): pass the bound applyRig was given, gape included.
-      const frames = kitFrames(body, bound, bodyYaw);
+      const frames = kitFrames(body, bound, bodyYaw, entry.name === 'chaingunner');
       const armorSpec = entry.profile.armor?.spec;
       const events=kit?.pose(frames, { body: damageBody ?? body, wounds: wounds.all(), bodyYaw, dt,
         armor: armor && armorSpec ? { spec: armorSpec, shed: armor.shed, hits: armor.hits } : null,
@@ -908,4 +912,5 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       gpu.dispose();
     },
   };
+  return view;
 }

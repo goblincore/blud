@@ -6,6 +6,12 @@ Design a zombie or a corrupted soldier under the game's lights, hold a generated
 
 Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The nine archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
+### Compare skins in a level
+
+In the development game, open **Esc → Levels (dev)**, pick **Original** (the default) or **SD rework** under **Soldiers & zombies**, then click a level to start it fresh. [Night Train with SD skins](http://127.0.0.1:5581/sdf-game.html?level=night-train&enemySkins=sd) keeps the map's own spawns. The choice travels in the URL through level transitions. Use the forward renderer with FXAA enabled.
+
+Each kind cycles independently in spawn order. Soldiers use Grim, Face 4 and Decayed with their matching kits. Zombies use Hollow Teeth, Pale, Ember and Black Mask. The archive runs locally without the worker or saved browser looks. Other enemies keep their normal models. The experimental chaingunner stays in its separate preview.
+
 ### Rooms playtest
 
 Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. Dream starts on **Claustrophobic** (47° / 38°). [Extreme fisheye](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=extreme) uses 40° / 26° with 31.2° visible vertically at 4:3. Weapon framing defaults to 60°.

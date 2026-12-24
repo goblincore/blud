@@ -27,3 +27,13 @@ describe('game menu', () => {
     expect(shouldShowMenu({ locked: false, everLocked: true })).toBe(true);
   });
 });
+
+it('starts a regular level from a preview and carries the selected skins through level transitions', () => {
+  const preview = 'http://x/sdf-game.html?dream=1&dreamPatrol=a&dreamPatrol=b&gunnerFace=deadpan&frozen=1&spawn=chaingunner&fov=tight#p';
+  const sd = levelUrl(preview, 'ring', true);
+  expect(sd).toBe('http://x/sdf-game.html?fov=tight&enemySkins=sd#p');
+  expect(new URL(levelUrl(sd, 'the-wake')).searchParams.get('enemySkins')).toBe('sd');
+  expect(levelUrl(sd, 'ring', false)).toBe('http://x/sdf-game.html?fov=tight#p');
+  expect(levelUrl('http://x/sdf-game.html?spawn=cultist&vhs=on', 'ring', true))
+    .toBe('http://x/sdf-game.html?spawn=cultist&vhs=on&enemySkins=sd');
+});

@@ -9,6 +9,8 @@ import { simTimeMs } from './sim-clock';
 import { rebuildCast } from './game-spawn';
 import { zombieJaw, poseWounds, poseDreamLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
 import { releasePointerForTuning } from './game-menu-dom';
+import { levelSkinLayers, levelSoldiers, levelZombies, skinBatches } from './level-skins';
+import { litCurve } from './dream-lit';
 import { createLitPanel } from './dream-lit-panel';
 import { DreamState, liveRollWidth, soloPreview } from './dream-state';
 import { saveReference, type DreamReference } from './dream-reference';
@@ -27,11 +29,14 @@ import { createStudioCamera, STUDIO_WIDTH, STUDIO_HEIGHT } from './dream-studio'
 import { portraitCrop } from './dream-portrait';
 import { createDreamGpu, requestPainting } from './dream-gpu';
 
-export function createDreamDraw(ctx: GameContext) {
+export function createDreamDraw(ctx: GameContext, levelSkins = false) {
   const { scene, camera, renderer } = ctx.boot.handle;
-  const params = new URLSearchParams(location.search);
-  const patrol = patrolLooks(params, ctx.world.level.id);
-  const crowd = patrol ? patrolSlots.length : ctx.world.level.def?.sectors ? 0 : crowdCount(params);
+  // Level playback shares the patrol's material and motion pipeline only.
+  // It never stages actors, frames the camera, changes speed or requests a live roll.
+  const params = new URLSearchParams(levelSkins ? '' : location.search);
+  const patrol = levelSkins ? levelSoldiers : patrolLooks(params, ctx.world.level.id);
+  const crowd = levelSkins ? levelSoldiers.length + levelZombies.length
+    : patrol ? patrolSlots.length : ctx.world.level.def?.sectors ? 0 : crowdCount(params);
   const replay = params.get('dreamLook');
   const headStyles = (patrol ?? [replay]).map(look => soldierHeadStyle(look, params));
   const soldier = soldierStudio(params) && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
@@ -41,11 +46,11 @@ export function createDreamDraw(ctx: GameContext) {
     (!!replay && params.get('dreamPair') === '1'));
   const trackActors = soldier || crowd > 0 || params.get('dreamMotion') !== '0';
   // Start in the normal Q mode. Q remains independent of the visual A/B switch.
-  if (!ctx.boot.deferredMode && params.get('dreamSlow') !== '0') ctx.player.bulletTime.on = true;
+  if (!levelSkins && !ctx.boot.deferredMode && params.get('dreamSlow') !== '0') ctx.player.bulletTime.on = true;
   const hud = document.createElement('output');
   hud.id = 'dream-status';
   hud.style.cssText = 'position:fixed;bottom:56px;right:12px;max-width:calc(100vw - 244px);text-align:right;background:#100a0bce;color:#ffe9c4;font:12px monospace;z-index:99;padding:5px 9px;pointer-events:none';
-  document.body.appendChild(hud);
+  if (!levelSkins) document.body.appendChild(hud);
   const manual = !playback && params.get('dreamRoom') !== '1' && params.get('dreamManual') === '1';
   const solo = manual && params.get('dreamSolo') === '1' && params.get('room') === '1'
     && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
@@ -53,7 +58,7 @@ export function createDreamDraw(ctx: GameContext) {
   let rollWidth = 0, heldWidth = 0;
   let native = initial.native;
   const relight = (solo || staged) && trackActors;
-  let hybrid = relight && (params.get('dreamHybrid') === '1' || (soldier && !params.has('dreamHybrid')));
+  let hybrid = relight && (levelSkins || params.get('dreamHybrid') === '1' || (soldier && !params.has('dreamHybrid')));
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
   let neural = staged ? params.get('dreamNeural') !== '0' : initial.neural;
@@ -61,7 +66,8 @@ export function createDreamDraw(ctx: GameContext) {
   const startScene = soldier && solo && !params.has('dreamNeural') && !params.has('dreamHybrid');
   let preview = !startScene && (staged || neural || hybrid) ? previews.indexOf('lit') : 0;
   let contrast = true;
-  const litPanel = relight ? createLitPanel(() => {
+  const levelCurve = levelSkins ? litCurve() : undefined;
+  const litPanel = relight && !levelSkins ? createLitPanel(() => {
     contrast = true;
     stats.enabled = true;
     notice.hidden = true;
@@ -82,7 +88,7 @@ export function createDreamDraw(ctx: GameContext) {
 
   const stats = Object.assign(new DreamState(manual), { photo: photoSkin, room: !crowd && params.get('dreamRoom') === '1' });
   stats.select(params.get('dreamMode'));
-  const sharp = params.get('dreamSharp') !== '0' && !ctx.boot.deferredMode;
+  const sharp = !levelSkins && params.get('dreamSharp') !== '0' && !ctx.boot.deferredMode;
   if (sharp) ctx.render.postAa.setSharpUpscale(true);
   Object.assign(window, { __dream: stats });
   if (import.meta.env.DEV && solo && params.get('dreamRelightData') === '1') {
@@ -121,11 +127,11 @@ export function createDreamDraw(ctx: GameContext) {
   if (collecting) library = '0 captured';
   let drawCrowd: ReturnType<typeof createCrowdGpu> | undefined;
   let articulatedLayers: boolean[] = [];
-  const assignments = new WeakMap<GameContext['world']['actors'][number], number>();
+  const assignments = levelSkins ? levelSkinLayers : new WeakMap<GameContext['world']['actors'][number], number>();
   if (staged) {
     void (async () => {
       const soldiers = patrol ?? (soldier && replay ? [replay] : []);
-      const zombies = soldier ? [] : crowdIds(await listLooks().catch(() => []),
+      const zombies = levelSkins ? levelZombies : soldier ? [] : crowdIds(await listLooks().catch(() => []),
         pairIds.filter(id => !soldiers.includes(id)), crowd - soldiers.length);
       const ids = [...soldiers, ...zombies];
       const loaded = await Promise.all(ids.map(id => getLook(id).catch(() => undefined)));
@@ -139,7 +145,11 @@ export function createDreamDraw(ctx: GameContext) {
       const kept = looks.filter(l => !pairIds.includes(l.id)).length;
       library = patrol ? soldiers.length + ' soldiers · ' + zombies.length + ' zombies' : soldier ? 'Saved look' : kept + ' kept · ' + (looks.length - kept) + ' archive' + (looks.length < crowd ? ' · repeated' : '');
       Object.assign(stats, { crowdLooks: looks.map(l => l.id) });
-    })().catch(error => { library = 'Looks unavailable'; console.error(error); });
+    })().catch(error => {
+      library = 'Looks unavailable';
+      if (levelSkins) notify('Could not load the SD rework. Select Original in Levels.');
+      console.error(error);
+    });
   } else if (replay) {
     void getLook(replay).then(look => {
       if (!look || look.actor.soldier) { library = 'look unavailable'; return; }
@@ -156,7 +166,7 @@ export function createDreamDraw(ctx: GameContext) {
   notice.style.cssText = 'position:fixed;bottom:20%;left:50%;transform:translateX(-50%);z-index:1000;' +
     'width:max-content;max-width:85vw;padding:12px 18px;border:1px solid;border-radius:5px;' +
     'background:#100e0df5;box-shadow:0 3px 20px #0009;text-align:center;font:600 16px/1.4 monospace;pointer-events:none';
-  if (manual) document.body.appendChild(notice);
+  if (manual || levelSkins) document.body.appendChild(notice);
   let hideNotice = 0;
   function notify(message: string, saved = false) {
     clearTimeout(hideNotice);
@@ -285,7 +295,7 @@ export function createDreamDraw(ctx: GameContext) {
       saving = false;
     }
   }
-  window.addEventListener('keydown', e => {
+  if (!levelSkins) window.addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey) return;
     if (litPanel && e.altKey && e.code === 'KeyL' && !e.shiftKey) {
       e.preventDefault();
@@ -464,7 +474,7 @@ export function createDreamDraw(ctx: GameContext) {
     for (const mesh of headMeshes) mesh.visible = false;
     headMeshes.length = 0;
     if (soldier || patrol) for (const actor of ctx.world.actors) {
-      if (actor.characterName() !== 'soldier') continue;
+      if (actor.characterName() !== 'soldier' || (levelSkins && !assignments.has(actor))) continue;
       const glowing = ctx.render.segMeshRenderer?.redEyes;
       if (redEyes && stats.enabled) glowing?.add(actor);
       else glowing?.delete(actor);
@@ -472,7 +482,7 @@ export function createDreamDraw(ctx: GameContext) {
       // and detached chunks must expose real flesh without a second face.
       const cfg = actor.view.uniforms.faceCfg.value;
       if (!baseModes.has(actor)) baseModes.set(actor, cfg.x);
-      cfg.x = stats.enabled && (drawCrowd || reference) ? 0 : baseModes.get(actor)!;
+      cfg.x = stats.enabled && ctx.render.postAa.fxaa && (drawCrowd || reference) ? 0 : baseModes.get(actor)!;
       const ch = actor.character;
       if (ch?.kit) {
         if (!patrol) ch.kit.object.visible = !ctx.demo.wanderFrozen;
@@ -497,7 +507,7 @@ export function createDreamDraw(ctx: GameContext) {
     const now = performance.now();
     stats.frames++;
     count++;
-    if (now - since >= 500) {
+    if (!levelSkins && now - since >= 500) {
       stats.fps = Math.round(count * 1000 / (now - since));
       since = now;
       count = 0;
@@ -543,6 +553,7 @@ export function createDreamDraw(ctx: GameContext) {
     }
     const post = ctx.render.postAa;
     if (!stats.enabled || (staged && !drawCrowd) || document.hidden || !ctx.weapon.viewModelAnchor || !post.fxaa) return world();
+    if (levelSkins && !ctx.render.drawnActors.some(a => assignments.has(a))) return world();
     const target = post.captureTarget;
     // Leave lights under the rig in the original light list, including muzzle flash.
     const rig = ctx.weapon.viewModelAnchor;
@@ -567,10 +578,12 @@ export function createDreamDraw(ctx: GameContext) {
     const background = scene.background, original = camera.layers.mask;
     try {
       // Assign the whole cast in spawn order, even when only a subset is on screen.
-      if (drawCrowd) ctx.world.actors.forEach((actor, i) => {
+      if (drawCrowd && !levelSkins) ctx.world.actors.forEach((actor, i) => {
         if (!assignments.has(actor)) assignments.set(actor, i % articulatedLayers.length);
       });
-      const actors = overlay || (!stats.room && trackActors) ? (studio ? ctx.world.actors : ctx.render.drawnActors).slice(0, MAX_ACTORS).map(a => {
+      const visible = studio ? ctx.world.actors : ctx.render.drawnActors;
+      const subjects = levelSkins ? visible.filter(a => assignments.has(a)) : visible.slice(0, MAX_ACTORS);
+      const actors = overlay || (!stats.room && trackActors) ? subjects.map(a => {
         const { yaw } = a.pose();
         // The studio slot owns the projection even when rebuildCast replaces
         // its occupant. Gameplay actors still have independent, monotonic IDs.
@@ -618,8 +631,9 @@ export function createDreamDraw(ctx: GameContext) {
       // surface used by the forward composite, or valid faces get split into tiles.
       const layerOutput = ctx.render.sdfLayer;
       const flesh = layerOutput.upscaleStage?.output.texture ?? layerOutput.marchTarget.texture;
-      const lighting = litPanel && previews[preview] === 'lit'
-        ? { uniforms: ctx.render.drawnActors[0]?.view.uniforms, contrast, neural, hybrid, curve: litPanel.curve } : undefined;
+      const curve = levelCurve ?? litPanel?.curve;
+      const lighting = curve && previews[preview] === 'lit'
+        ? { uniforms: subjects[0]?.view.uniforms, contrast, neural, hybrid, curve } : undefined;
       if (!playback || stats.room) {
         const gpu = stats.room ? (roomGpu ??= createDreamGpu(renderer, sharp, true, completed))
                                : (fullGpu ??= createDreamGpu(renderer, sharp, false, completed, undefined, size));
@@ -636,7 +650,9 @@ export function createDreamDraw(ctx: GameContext) {
                         lighting, stats.room ? 0 : rollWidth, native);
         if (job) void stats.track(job, now, () => performance.now());
       }
-      drawCrowd?.(target, camera, flesh, actors, lighting);
+      if (drawCrowd) {
+        for (const batch of levelSkins ? skinBatches(actors) : [actors]) drawCrowd(target, camera, flesh, batch, lighting);
+      }
       overlay?.(target, camera, 1, false, flesh, actors);
       // Render only the held objects and their usual lights over the same color and depth.
       // No clearing, re-lighting of the world, or changes to the live weapon animation.

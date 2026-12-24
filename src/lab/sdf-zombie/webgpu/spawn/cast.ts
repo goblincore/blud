@@ -12,14 +12,15 @@ import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { headShape } from '../game-zombie-face';
 import { crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
-import { characterEntry } from '../../character-registry';
+import { chaingunnerFace, characterEntry } from '../../character-registry';
 import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
   // Development staging in the Ring. ?room=1 faces the subject.
   const stage = import.meta.env?.DEV ? new URLSearchParams(location.search) : undefined;
-  const solo = stage?.get('dreamSolo') === '1';
+  const gunner = chaingunnerFace(stage?.get('gunnerFace'));
+  const solo = !!gunner || stage?.get('dreamSolo') === '1';
   const count = crowdCount(stage);
   const studio = soldierStudio(stage) && !ctx.world.level.def?.arena;
   const patrol = patrolLooks(stage, ctx.world.level.id);
@@ -28,6 +29,22 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
     if (room && !ctx.world.level.def?.sectors) {
       const x = (room.minX + room.maxX) / 2;
       const z = (room.minZ + room.maxZ) / 2 - 2.45;
+      if (gunner) {
+        const actor = spawnEnemy(ctx, 'chaingunner', room, [x, 0, z], errs);
+        ctx.world.actors.push(actor);
+        if (stage?.has('frozen') && actor.character) {
+          // Settle the heavy carry before either glTF arrives. The frozen
+          // scene skips the normal animation tick, including equipment.
+          actor.step(1 / 60, 'settle');
+          const skull = headShape(actor.drawnBody());
+          if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+          actor.character.onEquipmentLoaded = () => {
+            actor.character?.pose(actor.body, actor.boundRig(),
+              actor.pose().yaw, actor.sinceFire(), actor.motionFrame(), 0, actor.id, actor.posed());
+          };
+        }
+        return;
+      }
       const positions = count ? crowdPositions(count, x, (room.minZ + room.maxZ) / 2)
         : (solo ? [0] : [-0.46, 0.46]).map((offset): [number, number, number] => [x + offset, 0, z]);
       const slots = patrol ? patrolSlots : positions.map(pos => ({ room: room.id, pos }));

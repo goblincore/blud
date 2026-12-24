@@ -132,12 +132,24 @@ export async function loadHeldProp(url: string, renderer?: THREE.WebGPURenderer,
     dispose() {
       object.removeFromParent();
       // NOT the environment: it is the renderer's one kit environment, shared by every kit and prop.
+      // The barrel cluster and receiver share a material. glTF also binds
+      // one packed texture to both the metalness and roughness slots.
+      const materials = new Set<THREE.Material>();
+      const textures = new Set<THREE.Texture>();
       object.traverse(o => {
         const mesh = o as THREE.Mesh;
         mesh.geometry?.dispose();
         const m = mesh.material;
-        for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.dispose();
+        for (const mat of Array.isArray(m) ? m : m ? [m] : []) materials.add(mat);
       });
+      for (const mat of materials) {
+        const std = mat as THREE.MeshStandardMaterial;
+        for (const map of [std.map, std.metalnessMap, std.roughnessMap]) {
+          if (map) textures.add(map);
+        }
+        mat.dispose();
+      }
+      for (const texture of textures) texture.dispose();
     },
   };
 }
