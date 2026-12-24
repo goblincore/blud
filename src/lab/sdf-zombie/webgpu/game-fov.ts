@@ -18,9 +18,11 @@ export interface LensFov extends LensTuning {
   renderFovDeg: number;
   centerFovDeg: number;
   dynamic?: boolean;
+  focus?: boolean;
 }
 
 const TIGHT = { id: 'tight', label: 'Claustrophobic', renderFovDeg: 47, centerFovDeg: 38 };
+export const WIDE = { id: 'wide', label: 'Wide fisheye', renderFovDeg: 110, centerFovDeg: 47, focus: true } as const;
 const EXTREME = { renderFovDeg: 40, centerFovDeg: 26 };
 export const WEAPON_MIN = 30;
 export const WEAPON_MAX = 110;
@@ -36,6 +38,7 @@ export const FOV_PRESETS = [
   { id: 'standard', label: 'Standard', ...FISHEYE_DEFAULTS },
   TIGHT,
   { id: 'extreme', label: 'Extreme fisheye', ...EXTREME },
+  WIDE,
   { id: 'dynamic', label: 'Dynamic', ...EXTREME, dynamic: true },
 ] as const;
 
@@ -47,7 +50,7 @@ export const SPEED_MAX = 100;
 
 export function matchingPreset(lens: LensFov) {
   return FOV_PRESETS.find(p => p.renderFovDeg === lens.renderFovDeg && p.centerFovDeg === lens.centerFovDeg
-    && (p.id === 'dynamic') === !!lens.dynamic);
+    && (p.id === 'wide') === !!lens.focus && (p.id === 'dynamic') === !!lens.dynamic);
 }
 
 export interface DynamicFov {

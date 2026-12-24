@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
 | [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
 | [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
-| [webgpu/post-processing/](#webgpupost-processing) | 17 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
+| [webgpu/post-processing/](#webgpupost-processing) | 18 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
@@ -283,6 +283,7 @@ Scene capture, post-processing effects, temporal history and final output to the
 - `webgpu/post-processing/contract.ts` — Describe the post-processing controls, output sinks and optional shutter capture stage.
 - `webgpu/post-processing/distortion.ts` — Project blast and burn refraction into four bounded uniform slots for the final blit.
 - `webgpu/post-processing/fire-volume.ts` — March fire capsules, resolve temporal fire history and supply the heat texture to the final blit.
+- `webgpu/post-processing/focus.ts` — Combine concentric wide and detail renders under the same fisheye before temporal effects.
 - `webgpu/post-processing/fullscreen.ts` — Draw post-processing passes with one owned fullscreen quad geometry and orthographic camera.
 - `webgpu/post-processing/glow.ts` — Extract and blur bright pixels at half resolution and add the glow in working space.
 - `webgpu/post-processing/output.ts` — Present a completed frame with lens correction, refraction, grading and optional rotation reprojection.

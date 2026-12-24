@@ -587,6 +587,23 @@ describe('post-aa VHS stage (default OFF)', () => {
     expect(calls.passes).not.toContain('post:vhs-input');
   });
 
+  it('resolves a captured center before VHS and never reuses it on an ordinary frame', () => {
+    const { renderer, calls } = stubRenderer();
+    const post = createPostAa(renderer);
+    post.setLens(110, 47);
+    post.setVhs('soft');
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:fxaa', 'post:focus', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    calls.passes.length = 0;
+    post.render(() => {});
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    post.dispose();
+  });
+
   it("'soft': VHS runs after FXAA, skips smear, and the blit reads display space", () => {
     const { renderer, calls } = stubRenderer();
     const post = createPostAa(renderer);

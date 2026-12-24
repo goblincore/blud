@@ -121,7 +121,17 @@ describe('field of view', () => {
     document.dispatchEvent(new Event('pointerlockchange'));
     const menu = document.querySelector('#menu')!;
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent?.includes('FOV'))!.click();
+    const focus = menu.querySelector<HTMLButtonElement>('[data-setting=focus]')!;
+    expect(focus.hidden).toBe(true);
+    menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    expect(boot(location.search)).toMatchObject({ focus: true, renderFovDeg: 110, centerFovDeg: 47 });
+    expect(focus.hidden).toBe(false);
+    focus.click();
+    expect(boot(location.search)).toEqual({ renderFovDeg: 110, centerFovDeg: 47 });
+    focus.click();
+    expect(location.search).toContain('fov=wide');
     menu.querySelector<HTMLButtonElement>('[data-setting=dynamic]')!.click();
+    expect(focus.hidden).toBe(true);
     expect(location.search).toContain('fov=dynamic');
     expect(boot(location.search)).toMatchObject({ dynamic: true, centerFovDeg: 26, renderFovDeg: 40 });
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Reset speeds')!.click();

@@ -12,7 +12,7 @@ import { relightingModes } from './level-relighting';
 import { usesLevelSkins } from './level-skins';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 import {
-  CENTER_MIN, FOV_PRESETS, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
+  CENTER_MIN, FOV_PRESETS, WIDE, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
   fovControlScale, fovUrl, matchingPreset, type LensTuning, type FovControls,
 } from './game-fov';
 import { VIEWMODEL_REFERENCE_FOV_DEG } from './game-viewmodel';
@@ -142,10 +142,10 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     }
     const render = slider('Render FOV', RENDER_MIN, RENDER_MAX, '°', renderFovDeg => {
       const lens = controls.read();
-      controls.change({ ...lens, dynamic: undefined, renderFovDeg, centerFovDeg: Math.min(renderFovDeg, lens.centerFovDeg) });
+      controls.change({ ...lens, dynamic: undefined, focus: undefined, renderFovDeg, centerFovDeg: Math.min(renderFovDeg, lens.centerFovDeg) });
     });
     const center = slider('Center FOV', CENTER_MIN, RENDER_MAX, '°', centerFovDeg => {
-      controls.change({ ...controls.read(), dynamic: undefined, centerFovDeg });
+      controls.change({ ...controls.read(), dynamic: undefined, focus: undefined, centerFovDeg });
     });
     function motionSlider(key: keyof typeof MOTION, name: string, unit: string) {
       const { min, max } = MOTION[key];
@@ -188,8 +188,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       controls.change({ ...controls.read(), turnPct });
     });
     const reset = button('Reset speeds', () => {
-      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov } = controls.read();
-      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov });
+      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus } = controls.read();
+      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus });
       refresh();
       save();
     });
@@ -205,9 +205,19 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     actions.className = 'menu-actions';
     actions.append(button('Resume', resume), button('Back', showMain));
     const info = Object.assign(document.createElement('div'), { className: 'menu-sub' });
+    const focus = button('Detailed center', () => {
+      const lens = controls.read();
+      controls.change({ ...lens, focus: !lens.focus });
+      refresh();
+      save();
+    });
+    focus.dataset.setting = 'focus';
     function refresh() {
       const lens = controls.read();
       const preset = matchingPreset(lens);
+      focus.hidden = lens.renderFovDeg !== WIDE.renderFovDeg || lens.centerFovDeg !== WIDE.centerFovDeg;
+      focus.setAttribute('aria-pressed', String(!!lens.focus));
+      focus.textContent = 'Detailed center · ' + (lens.focus ? 'On (extra draw)' : 'Off');
       choices.forEach((b, i) => b.setAttribute('aria-pressed', String(FOV_PRESETS[i] === preset)));
       center.input.max = String(lens.renderFovDeg);
       render.set(lens.renderFovDeg);
@@ -237,7 +247,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'FIELD OF VIEW' }),
       Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'Presets · Render / Resting center' }),
-      ...choices, render.label, center.label, info, moving.label, easeIn.label, easeOut.label,
+      ...choices, render.label, center.label, info, focus, moving.label, easeIn.label, easeOut.label,
       weapon.label, weaponMoving.label, preview, strafe.label, turn.label, resets, actions, note,
     );
   };

@@ -215,8 +215,37 @@ export function installGameDraw(
       if (relighting && !dream && ctx.world.actors.some(a => levelSkinLayers.has(a))) {
         dream = createDreamDraw(ctx, relighting);
       }
-      if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw));
-      else drawForward(ctx, chunkObjects);
+      const drawWorld = () => {
+        if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw));
+        else drawForward(ctx, chunkObjects);
+      };
+      const { postAa, sdfLayer } = ctx.render;
+      // Run only the draw twice. Keep the wide view last so depth, capture
+      // and game state belong to the original projection. Studio generation
+      // and held frames cannot safely be replayed with another camera.
+      if (ctx.render.focusLens && postAa.fxaa && postAa.lens.k > 0 &&
+          !sdfLayer.halfRate && (!dream || relighting) && !ctx.render.simCamera) {
+        const wide = camera.fov;
+        const { k, rmax } = postAa.lens;
+        const zoom = 1 + k * rmax * rmax;
+        const project = (deg: number) => {
+          camera.fov = deg;
+          camera.updateProjectionMatrix();
+          sdfLayer.setConeGeometry(deg, sdfLayer.targetSize.height);
+          for (const a of ctx.world.actors) a.view.uniforms.aaCfg.value.x = sdfLayer.pixelConeK;
+          sdfLayer.resetTemporalAccum();
+          refreshActorTiles();
+          if (postAa.sscs) postAa.setSscsFrame(camera, ctx.lighting.flashlight.spot.position);
+        };
+        try {
+          project(Math.atan(Math.tan(wide * Math.PI / 360) / zoom) * 360 / Math.PI);
+          drawWorld();
+          postAa.captureLensCenter();
+        } finally {
+          project(wide);
+        }
+      }
+      drawWorld();
     });
   });
 }

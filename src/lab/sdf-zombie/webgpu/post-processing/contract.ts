@@ -33,6 +33,8 @@ export interface PostAa {
    * path, not an equivalent one.
    */
   render(chain: () => void): void;
+  /** Save the narrow forward draw inside render(), before the regular wide draw. */
+  captureLensCenter(): void;
   /** Reuse only a completed full draw at the current size. */
   presentRotation(map: THREE.Matrix4, guard?: boolean): boolean;
   /** Registers a layer whose output gets captured while any effect is on. */

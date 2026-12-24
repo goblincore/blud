@@ -130,13 +130,13 @@ export function createOutput(
   return {
     recomputeLens,
     get blitSrcIsDisplay() { return blitSrcIsDisplay; },
-    render(src: THREE.RenderTarget, srcIsDisplay: boolean, sharpOn: boolean) {
+    render(src: THREE.RenderTarget, srcIsDisplay: boolean, sharpOn: boolean, focused = false) {
       // Blit to the canvas: copy, or the sharp-bilinear upscale when the
       // canvas backing is the window. autoClear off — every pixel is
       // covered, and a clear would only risk wiping what came before.
       blitSrcTex.value = src.texture;
       renderer.getDrawingBufferSize(drawSize);
-      uBlitCfg.value.set(uFlipY.value, srcIsDisplay ? 1 : 0, sharpOn ? 1 : 0, distortion.depthView);
+      uBlitCfg.value.set(uFlipY.value, srcIsDisplay ? 1 : 0, focused ? -1 : sharpOn ? 1 : 0, distortion.depthView);
       blitSrcIsDisplay = srcIsDisplay;
       uBlitDst.value.set(drawSize.x, drawSize.y);
       distortion.update(drawSize);
