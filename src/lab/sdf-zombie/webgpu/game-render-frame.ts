@@ -19,6 +19,7 @@ import { createForwardLighting } from './game-render-forward-lights';
 import { drawForward } from './game-render-forward';
 import { levelRelighting } from './level-relighting';
 import { levelSkinLayers, usesLevelSkins } from './level-skins';
+import { focusProjection, withFocusScissor } from './post-processing/focus';
 import { createDreamDraw } from './game-dream';
 
 export function installGameDraw(
@@ -227,8 +228,7 @@ export function installGameDraw(
       if (ctx.render.focusLens && postAa.fxaa && postAa.lens.k > 0 &&
           !sdfLayer.halfRate && !studio && !ctx.render.simCamera) {
         const wide = camera.fov;
-        const { k, rmax } = postAa.lens;
-        const zoom = 1 + k * rmax * rmax;
+        const { zoom, scale } = focusProjection(postAa.lens, ctx.render.focusPct);
         const project = (deg: number) => {
           camera.fov = deg;
           camera.updateProjectionMatrix();
@@ -239,8 +239,14 @@ export function installGameDraw(
         };
         try {
           project(Math.atan(Math.tan(wide * Math.PI / 360) / zoom) * 360 / Math.PI);
-          drawWorld(true);
-          postAa.captureLensCenter();
+          withFocusScissor([
+            postAa.captureTarget, sdfLayer.marchTarget, sdfLayer.occluderTarget,
+            sdfLayer.shellEntryTarget, sdfLayer.shellExitTarget, sdfLayer.depthPreTarget,
+          ], scale, () => {
+            if (scale < 1) sdfLayer.withCheckerOutput(() => drawWorld(true));
+            else drawWorld(true);
+          });
+          postAa.captureLensCenter(scale);
         } finally {
           project(wide);
         }

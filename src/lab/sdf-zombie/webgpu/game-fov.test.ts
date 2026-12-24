@@ -120,6 +120,15 @@ describe('field of view', () => {
     expect(boot('strafePct=33&turnPct=oops')).toEqual({ ...boot(''), strafePct: 33 });
   });
 
+  it('bounds extra detail and ignores it when the second draw is disabled', () => {
+    for (const pct of ['0', '9', '50.5', '100', '201', 'abc']) {
+      expect(boot('fov=wide&focusPct=' + pct).focusPct).toBeUndefined();
+    }
+    expect(boot('fov=close&focusPct=50').focusPct).toBeUndefined();
+    expect(boot('fov=dynamic&fovDetail=1&focusPct=50').focusPct).toBeUndefined();
+    expect(boot('fov=wide&focusPct=10').focusPct).toBe(10);
+  });
+
   it('switches live without the graphics menu and saves a custom pair', () => {
     let lens: LensFov = boot('dream=1');
     const canvas = document.createElement('canvas');
@@ -158,11 +167,21 @@ describe('field of view', () => {
       input.dispatchEvent(new Event('change'));
     };
     menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    const detail = menu.querySelector<HTMLInputElement>('[aria-label="Extra detail"]')!;
+    expect(detail.value).toBe('100');
+    tune('Extra detail', 50);
+    expect(boot(location.search)).toMatchObject({ focusPct: 50, focus: true });
+    menu.querySelector<HTMLButtonElement>('[data-setting=close]')!.click();
+    expect(detail.closest('label')!.hidden).toBe(true);
+    expect(location.search).not.toContain('focusPct');
+    menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    expect(detail.value).toBe('50');
+    expect(detail.closest('label')!.hidden).toBe(false);
     tune('Render FOV', 98);
     tune('Center FOV', 52);
     expect(focus.getAttribute('aria-pressed')).toBe('true');
     expect(boot(location.search)).toMatchObject({ focus: true, renderFovDeg: 98, centerFovDeg: 52 });
-    expect(boot(new URL(levelUrl(location.href, 'night-train')).search)).toMatchObject({ focus: true });
+    expect(boot(new URL(levelUrl(location.href, 'night-train')).search)).toMatchObject({ focus: true, focusPct: 50 });
     focus.click();
     expect(boot(location.search)).toEqual({ renderFovDeg: 98, centerFovDeg: 52 });
     focus.click();

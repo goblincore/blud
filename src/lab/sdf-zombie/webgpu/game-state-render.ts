@@ -91,6 +91,7 @@ interface UpscaleAb {
 export interface RenderState {
   /** Request the second, narrow forward draw for the wide fisheye preset. */
   focusLens?: boolean;
+  focusPct?: number;
   /** Shared with Graphics before the first archived actor comes into view. */
   levelRelighting?: LevelRelighting;
   /** Master switch for the actor distance cull. */

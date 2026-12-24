@@ -49,6 +49,18 @@ export function createSdfLayer(renderer: THREE.WebGPURenderer, options: SdfLayer
     lateScene: screens.lateScene,
     ...createPrecompile(layer),
     render(scene, camera) { renderLayer(layer, scene, camera); },
+    withCheckerOutput(draw) {
+      // A narrow detail draw can use the reconstructed checker surface before
+      // the neural passes. Never expose a raw, sparse march to the composite.
+      if (!history.upscale || !history.upscaleStacked || !history.accumOn || !history.checkerOn) return draw();
+      const stage = history.upscale;
+      history.upscale = null;
+      try { draw(); }
+      finally {
+        history.upscale = stage;
+        restoreCompositeSource();
+      }
+    },
     setOutputTarget(t) { frame.outputTarget = t; },
     setEarlyzSeed: seedPass.setScene,
     earlyzSeedInfo: seedPass.info,

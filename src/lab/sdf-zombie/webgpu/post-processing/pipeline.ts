@@ -10,7 +10,7 @@ import { createContactShadows } from './contact-shadows';
 import type { PostAa, PostAaCaptureStage, PostAaSink } from './contract';
 import { createDistortion } from './distortion';
 import { createFireVolume } from './fire-volume';
-import { createFocus } from './focus';
+import { createFocus, withFocusScissor } from './focus';
 import { createFullscreen } from './fullscreen';
 import { createGlow } from './glow';
 import { createOutput } from './output';
@@ -85,10 +85,13 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       reusable = false;
       return output.presentRotation(map, guard);
     },
-    captureLensCenter() {
+    captureLensCenter(detailScale = 1) {
       focus ??= createFocus(screen, targets);
-      focus.resize();
-      aa.applyFxaa(finishCapture(true), focus.center);
+      const { center } = focus;
+      focus.resize(detailScale);
+      withFocusScissor([center, targets.sscsTarget], detailScale, () => {
+        aa.applyFxaa(finishCapture(true), center);
+      });
       centered = true;
     },
     render(chain) {

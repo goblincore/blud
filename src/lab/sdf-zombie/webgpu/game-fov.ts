@@ -11,6 +11,7 @@ export interface ControlTuning {
 
 export interface LensTuning extends ControlTuning {
   weaponFov?: number;
+  focusPct?: number;
   motion?: MotionTuning;
 }
 
@@ -46,6 +47,7 @@ export const FOV_PRESETS = [
 export const RENDER_MIN = 30;
 export const RENDER_MAX = 110;
 export const CENTER_MIN = 20;
+export const FOCUS_MIN = 10;
 export const SPEED_MIN = 10;
 export const SPEED_MAX = 100;
 
@@ -114,6 +116,8 @@ const motionKeys = Object.keys(MOTION) as (keyof typeof MOTION)[];
 export function initialLensFov(query: URLSearchParams, dev: boolean): LensFov {
   const lens = { ...lensFromQuery(query, dev) };
   if (!lens.dynamic && query.get('fovDetail') === '1') lens.focus = true;
+  const pct = Number(query.get('focusPct'));
+  if (lens.focus && Number.isInteger(pct) && pct >= FOCUS_MIN && pct < 100) lens.focusPct = pct;
   for (const key of tuningKeys) {
     const value = Number(query.get(key));
     const [min, max] = key === 'weaponFov' ? [WEAPON_MIN, WEAPON_MAX] : [SPEED_MIN, SPEED_MAX];
@@ -141,6 +145,9 @@ export function fovUrl(href: string, lens: LensFov): string {
   const preset = matchingPreset(lens);
   if (lens.focus && !lens.dynamic && preset !== WIDE) url.searchParams.set('fovDetail', '1');
   else url.searchParams.delete('fovDetail');
+  if (lens.focus && !lens.dynamic && lens.focusPct !== undefined && lens.focusPct < 100) {
+    url.searchParams.set('focusPct', String(lens.focusPct));
+  } else url.searchParams.delete('focusPct');
   url.searchParams.set('fov', preset?.id ?? `${lens.renderFovDeg}-${lens.centerFovDeg}`);
   for (const key of tuningKeys) {
     if (lens[key] === undefined) url.searchParams.delete(key);

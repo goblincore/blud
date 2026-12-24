@@ -12,7 +12,7 @@ import { relightingModes } from './level-relighting';
 import { usesLevelSkins } from './level-skins';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 import {
-  CENTER_MIN, FOV_PRESETS, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
+  CENTER_MIN, FOCUS_MIN, FOV_PRESETS, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
   fovControlScale, fovUrl, matchingPreset, type LensTuning, type FovControls,
 } from './game-fov';
 import { VIEWMODEL_REFERENCE_FOV_DEG } from './game-viewmodel';
@@ -188,8 +188,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       controls.change({ ...controls.read(), turnPct });
     });
     const reset = button('Reset speeds', () => {
-      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus } = controls.read();
-      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus });
+      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus, focusPct } = controls.read();
+      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus, focusPct });
       refresh();
       save();
     });
@@ -212,12 +212,17 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       save();
     });
     focus.dataset.setting = 'focus';
+    const detail = slider('Extra detail', FOCUS_MIN, 100, '%', focusPct => {
+      controls.change({ ...controls.read(), focusPct });
+    });
     function refresh() {
       const lens = controls.read();
       const preset = matchingPreset(lens);
       const unavailable = controls.focusUnavailable?.();
       const flat = lens.centerFovDeg === lens.renderFovDeg;
       focus.hidden = !!lens.dynamic || (flat && !lens.focus);
+      detail.label.hidden = !lens.focus || flat || !!unavailable || !!lens.dynamic;
+      detail.set(lens.focusPct ?? 100);
       focus.disabled = !!unavailable && !lens.focus;
       focus.setAttribute('aria-pressed', String(!!lens.focus));
       focus.textContent = 'Detailed center · ' + (unavailable ?? (lens.focus
@@ -244,6 +249,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       strafe.set(lens.strafePct ?? auto);
       turn.set(lens.turnPct ?? auto);
       if (preset) tuningByPreset.set(preset.id, {
+        focusPct: lens.focusPct,
         strafePct: lens.strafePct, turnPct: lens.turnPct, weaponFov: lens.weaponFov,
         motion: lens.dynamic ? lens.motion : undefined,
       });
@@ -252,7 +258,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'FIELD OF VIEW' }),
       Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'Presets · Render / Resting center' }),
-      ...choices, render.label, center.label, info, focus, moving.label, easeIn.label, easeOut.label,
+      ...choices, render.label, center.label, info, focus, detail.label, moving.label, easeIn.label, easeOut.label,
       weapon.label, weaponMoving.label, preview, strafe.label, turn.label, resets, actions, note,
     );
   };
