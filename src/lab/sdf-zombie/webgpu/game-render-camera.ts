@@ -22,10 +22,17 @@ export function fovControls(ctx: GameContext): FovControls {
     const renderFovDeg = seq?.start ? seq.fovBase : impact.fovApplied ? impact.fovBase : camera.fov;
     const { centerFovDeg, strafePct, turnPct, dynamicFov, viewmodelFovDeg } = ctx.player;
     const weaponFov = viewmodelFovDeg === VIEWMODEL_REFERENCE_FOV_DEG ? undefined : viewmodelFovDeg;
-    return { renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic: !!dynamicFov, weaponFov, motion: dynamicFov?.tuning };
+    return { focus: ctx.render.focusLens, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic: !!dynamicFov, weaponFov, motion: dynamicFov?.tuning };
   };
   return {
     read,
+    focusUnavailable() {
+      if (ctx.boot.deferredMode) return 'Requires forward rendering';
+      if (import.meta.env.DEV && new URLSearchParams(location.search).get('dream') === '1') return 'Unavailable in Studio';
+      if (!postAa.fxaa) return 'Requires FXAA';
+      if (sdfLayer.halfRate) return 'Requires full-rate rendering';
+      return undefined;
+    },
     visible() {
       const { renderFovDeg, centerFovDeg } = read();
       return visibleFovDeg(makeLens(renderFovDeg, centerFovDeg, postAa.lens.aspect));
@@ -33,7 +40,8 @@ export function fovControls(ctx: GameContext): FovControls {
     preview(active) {
       if (ctx.player.dynamicFov) ctx.player.dynamicFov.preview = active;
     },
-    change({ renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic, weaponFov, motion }) {
+    change({ focus, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic, weaponFov, motion }) {
+      ctx.render.focusLens = focus;
       ctx.player.strafePct = strafePct;
       ctx.player.turnPct = turnPct;
       const current = read();
@@ -82,6 +90,7 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   ctx.player.strafePct = lens.strafePct;
   ctx.player.turnPct = lens.turnPct;
   ctx.player.centerFovDeg = lens.centerFovDeg;
+  ctx.render.focusLens = lens.focus;
   ctx.player.dynamicFov = lens.dynamic ? restingFov(lens.motion) : undefined;
   camera.fov = lens.renderFovDeg;
   camera.updateProjectionMatrix();

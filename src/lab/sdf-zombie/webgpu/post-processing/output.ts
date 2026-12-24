@@ -46,7 +46,7 @@ export function createOutput(
   // Placeholder; the first refit() in pipeline.ts overwrites it (via
   // recomputeLens) before the first frame.
   let lens: Lens = makeLens(0, 0, 1);
-  // x = flipY, y = src is display-space, z = sharp mode, w = blast depth view.
+  // x = flipY, y = src is display-space, z = filter (-1 prewarped, 0 point, 1 sharp), w = blast depth view.
   const uBlitCfg = uniform(new THREE.Vector4(1, 0, 0, 0));
   const uBlitDst = uniform(new THREE.Vector2(1, 1));
   // (k, rmax, aspect) — see fisheye.ts. Owned by recomputeLens() from the
@@ -130,13 +130,13 @@ export function createOutput(
   return {
     recomputeLens,
     get blitSrcIsDisplay() { return blitSrcIsDisplay; },
-    render(src: THREE.RenderTarget, srcIsDisplay: boolean, sharpOn: boolean) {
+    render(src: THREE.RenderTarget, srcIsDisplay: boolean, sharpOn: boolean, focused = false) {
       // Blit to the canvas: copy, or the sharp-bilinear upscale when the
       // canvas backing is the window. autoClear off — every pixel is
       // covered, and a clear would only risk wiping what came before.
       blitSrcTex.value = src.texture;
       renderer.getDrawingBufferSize(drawSize);
-      uBlitCfg.value.set(uFlipY.value, srcIsDisplay ? 1 : 0, sharpOn ? 1 : 0, distortion.depthView);
+      uBlitCfg.value.set(uFlipY.value, srcIsDisplay ? 1 : 0, focused ? -1 : sharpOn ? 1 : 0, distortion.depthView);
       blitSrcIsDisplay = srcIsDisplay;
       uBlitDst.value.set(drawSize.x, drawSize.y);
       distortion.update(drawSize);

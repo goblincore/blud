@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { graphicsSettings, graphicsUrl, supportsGraphicsMenu, type GraphicsSettings } from './game-graphics';
+import { levelLighting, levelRelighting, relightingUrl } from './level-relighting';
 import { levelUrl } from './game-menu';
 import { mountGameMenu } from './game-menu-dom';
 
@@ -113,6 +114,61 @@ describe('player graphics menu', () => {
     expect(march.getAttribute('aria-pressed')).toBe('true');
     expect(current).toEqual(initial);
     expect(graphicsUrl(original, current)).toBe(href);
+  });
+
+  it('keeps the SD default and restores bounded controls independently of studio and camera settings', () => {
+    const initial = levelRelighting();
+    expect(levelLighting(initial)).toMatchObject({ neural: true, hybrid: true, contrast: true,
+      curve: { darkening: 2.1, brightening: 4 } });
+    const url = 'http://localhost/sdf-game.html?enemySkins=sd&fov=tight&vhs=on#start';
+    const next = levelRelighting(new URLSearchParams('sdLight=neural&sdTone=soft&sdDarkening=1.4&sdBrightening=8&sdGloss=0.25'));
+    expect(next.curve).toMatchObject({ darkening: 1.4, brightening: 4, gloss: .25 });
+    expect(levelLighting(next)).toMatchObject({ neural: true, hybrid: false, contrast: false });
+    const saved = relightingUrl(url, next);
+    const switched = new URL(levelUrl(graphicsUrl(saved, graphicsSettings('')), 'night-train', true));
+    expect(levelRelighting(switched.searchParams)).toEqual(next);
+    expect(relightingUrl(saved, initial)).toBe(url);
+    expect(levelRelighting(new URLSearchParams('sdLight=constructor&sdDarkening=NaN&sdGloss=&dreamHybrid=0'))).toEqual(initial);
+  });
+
+  it('switches the live SD compositor, hides inactive controls and resets in place', () => {
+    const canvas = document.createElement('canvas');
+    const relighting = levelRelighting();
+    const change = vi.fn();
+    mountGameMenu(canvas, 'ring', {
+      liveWoundedLean: true, liveFlesh: true, networkLabel: null, crowdState: () => 'ready', available: () => true,
+      read: () => graphicsSettings(''), change, relighting,
+    });
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    document.dispatchEvent(new Event('pointerlockchange'));
+    const menu = document.querySelector('#menu')!;
+    const click = (text: string) => Array.from(menu.querySelectorAll('button')).find(b => b.textContent!.startsWith(text))!.click();
+    click('Graphics');
+    click('SD relighting · Hybrid Neural');
+    expect(menu.querySelector('[data-setting=hybrid-neural]')?.getAttribute('aria-pressed')).toBe('true');
+    click('Sprite');
+    expect(levelLighting(relighting)).toBeUndefined();
+    expect(menu.querySelector('details')!.hidden).toBe(true);
+    click('Lit');
+    expect(levelLighting(relighting)).toMatchObject({ neural: false, hybrid: false });
+    click('Hybrid Lit');
+    click('Soft');
+    expect(levelLighting(relighting)).toMatchObject({ neural: false, hybrid: true, contrast: false });
+    click('Neural');
+    const dark = menu.querySelector<HTMLInputElement>('input[aria-label=Darkening]')!;
+    dark.value = '1.5';
+    dark.dispatchEvent(new Event('input'));
+    dark.dispatchEvent(new Event('change'));
+    expect(relighting.curve.darkening).toBe(1.5);
+    expect(new URL(location.href).searchParams.get('sdDarkening')).toBe('1.5');
+    click('Reset relighting');
+    expect(relighting).toEqual(levelRelighting());
+    expect(new URL(location.href).searchParams.has('sdDarkening')).toBe(false);
+    click('Back');
+    expect(menu.textContent).toContain('SD relighting · Hybrid Neural');
+    expect(change).not.toHaveBeenCalled();
   });
 
   it('changes sampling, flesh shading and reprojection independently across menu transitions', () => {

@@ -10,6 +10,7 @@ import { createContactShadows } from './contact-shadows';
 import type { PostAa, PostAaCaptureStage, PostAaSink } from './contract';
 import { createDistortion } from './distortion';
 import { createFireVolume } from './fire-volume';
+import { createFocus } from './focus';
 import { createFullscreen } from './fullscreen';
 import { createGlow } from './glow';
 import { createOutput } from './output';
@@ -35,6 +36,9 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
   const sinks: PostAaSink[] = [];
   let redirected = false;
   let reusable = false;
+  let focus: ReturnType<typeof createFocus> | undefined;
+  let centered = false;
+  let wasCentered = false;
   /**
    * PRE-POST CAPTURE STAGE (shutter game integration, 2026-09-17). Runs after
    * the chain has drawn the clean captured frame and BEFORE SSCS/FXAA/VHS, so
@@ -43,6 +47,19 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
    * should read (null = no change, keep the capture). See setCaptureStage.
    */
   let captureStage: PostAaCaptureStage | null = null;
+
+  // Run spatial effects while their camera and depth still match. Only
+  // the wide capture owns temporal fire history.
+  function finishCapture(detail: boolean) {
+    if (tongues.enabled) tongues.render();
+    if (fire.enabled) {
+      if (detail) fire.renderCenter();
+      else fire.render();
+    }
+    const src = captureStage?.(sceneTarget) ?? sceneTarget;
+    glow.render(src);
+    return shadows.sscs ? shadows.render() : src;
+  }
 
   function refit() {
     reusable = false;
@@ -68,7 +85,14 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       reusable = false;
       return output.presentRotation(map, guard);
     },
+    captureLensCenter() {
+      focus ??= createFocus(screen, targets);
+      focus.resize();
+      aa.applyFxaa(finishCapture(true), focus.center);
+      centered = true;
+    },
     render(chain) {
+      centered = false;
       reusable = false;
       const smear = aa.smear;
       const vhsOn = tape.vhs !== null;
@@ -88,14 +112,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       redirect();
       targets.initialize(screen);
       chain();
-      if (tongues.enabled) tongues.render();
-      if (fire.enabled) fire.render();
-
-      // Shutter can substitute a working-space target. Contact shadows always
-      // read the original capture color and depth through their own bindings.
-      let src = captureStage?.(sceneTarget) ?? sceneTarget;
-      glow.render(src);
-      if (shadows.sscs) src = shadows.render();
+      let src = finishCapture(false);
 
       // The first of FXAA, VHS, smear or blit converts to display space.
       // The blit decodes once before three applies the canvas transfer.
@@ -106,6 +123,14 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
         src = aa.applyFxaa(src);
         srcIsDisplay = true;
       }
+      // Resolve once in display space. VHS and smear now operate on final
+      // pixels, and their previous input must use the same projection.
+      if (centered !== wasCentered) {
+        aa.resetHistory();
+        tape.resetHistory();
+        wasCentered = centered;
+      }
+      if (centered && focus) src = focus.resolve(output.lens);
       if (vhsOn) {
         src = tape.render(src, srcIsDisplay);
         srcIsDisplay = true;
@@ -116,7 +141,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       } else {
         aa.resetHistory();
       }
-      output.render(src, srcIsDisplay, sharpOn);
+      output.render(src, srcIsDisplay, sharpOn, centered);
       reusable = true;
     },
     addSink(s) {
@@ -201,6 +226,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     },
     dispose() {
       window.removeEventListener('resize', refit);
+      focus?.dispose();
       targets.dispose();
       fire.dispose();
       tongues.dispose();

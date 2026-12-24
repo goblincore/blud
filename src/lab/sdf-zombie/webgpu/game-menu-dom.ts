@@ -7,6 +7,8 @@
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
+import { relightingMenu } from './level-relighting-menu';
+import { relightingModes } from './level-relighting';
 import { usesLevelSkins } from './level-skins';
 import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 import {
@@ -33,22 +35,27 @@ const CSS = `
 #menu .menu-skins button { min-width: 122px; }
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
 /* The live tuning panel overlaps the Rooms recorder and demo HUD at 720p. */
-#menu.menu-fov { z-index: 10002; justify-content: flex-start; background: none; }
-#menu.menu-fov .menu-panel { width: min(310px, 96vw); margin-left: 2vw; gap: 6px; padding: 14px 16px; }
-#menu.menu-fov [hidden] { display: none; }
-#menu.menu-fov button { padding: 5px 8px; }
-#menu.menu-fov .menu-preview { text-align: center; touch-action: none; user-select: none; }
-#menu.menu-fov .menu-preview:active { background: #7d3540; }
-#menu.menu-fov .menu-title { font-size: 18px; letter-spacing: 3px; }
-#menu.menu-fov button[data-setting] { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; }
-#menu.menu-fov button[aria-pressed=true]::after { margin: 0; text-align: right; }
-#menu.menu-fov small { color: #ceaaa9; }
-#menu.menu-fov label { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
-#menu.menu-fov input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #c46a72; }
-#menu.menu-fov .menu-sub { color: #c6b6b6; line-height: 1.5; white-space: pre-line; }
-#menu.menu-fov .menu-actions { display: flex; gap: 8px; }
-#menu.menu-fov .menu-actions button { flex: 1; text-align: center; }
-#menu.menu-fov .menu-note:empty { display: none; }
+#menu.menu-tune { z-index: 10002; justify-content: flex-start; background: none; }
+#menu.menu-tune .menu-panel { width: min(310px, 96vw); margin-left: 2vw; gap: 6px; padding: 14px 16px; }
+#menu.menu-tune [hidden] { display: none; }
+#menu.menu-tune button { padding: 5px 8px; }
+#menu.menu-tune .menu-preview { text-align: center; touch-action: none; user-select: none; }
+#menu.menu-tune .menu-preview:active { background: #7d3540; }
+#menu.menu-tune .menu-title { font-size: 18px; letter-spacing: 3px; }
+#menu.menu-tune button[data-setting] { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; }
+#menu.menu-tune button[aria-pressed=true]::after { margin: 0; text-align: right; }
+#menu.menu-tune small { color: #ceaaa9; }
+#menu.menu-tune label { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
+#menu.menu-tune input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #c46a72; }
+#menu.menu-tune .menu-sub { color: #c6b6b6; line-height: 1.5; white-space: pre-line; }
+#menu.menu-tune .menu-actions { display: flex; gap: 8px; }
+#menu.menu-tune .menu-actions button { flex: 1; text-align: center; }
+/* Anchor the choices while switching between modes with different controls. */
+#menu.menu-tune .menu-panel:has(.menu-sliders) { --top: clamp(2vh, 50vh - 265px, 16vh);
+  align-self: flex-start; margin-top: var(--top); max-height: calc(98vh - var(--top)); }
+#menu.menu-tune summary { color: #efacaa; cursor: pointer; padding: 5px 0; }
+#menu.menu-tune details label, #menu.menu-tune .menu-sliders label { margin-top: 6px; }
+#menu.menu-tune .menu-note:empty { display: none; }
 `;
 
 // A tuning shortcut can free the cursor for a single interaction. The next
@@ -91,7 +98,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     Promise.resolve(canvas.requestPointerLock()).catch(() => { note.textContent = 'not yet — click Resume again'; });
   };
   const showMain = (): void => {
-    root.classList.remove('menu-fov');
+    root.classList.remove('menu-tune');
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'PAUSED' }),
       button('Resume', resume),
@@ -104,7 +111,7 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
   };
   const tuningByPreset = new Map<string, LensTuning>();
   const showFov = (controls: FovControls): void => {
-    root.classList.add('menu-fov');
+    root.classList.add('menu-tune');
     const save = () => history.replaceState(history.state, '', fovUrl(location.href, controls.read()));
     const choices = FOV_PRESETS.map(p => {
       const choice = button(p.label, () => {
@@ -181,8 +188,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
       controls.change({ ...controls.read(), turnPct });
     });
     const reset = button('Reset speeds', () => {
-      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov } = controls.read();
-      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov });
+      const { renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus } = controls.read();
+      controls.change({ renderFovDeg, centerFovDeg, dynamic, motion, weaponFov, focus });
       refresh();
       save();
     });
@@ -198,9 +205,24 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     actions.className = 'menu-actions';
     actions.append(button('Resume', resume), button('Back', showMain));
     const info = Object.assign(document.createElement('div'), { className: 'menu-sub' });
+    const focus = button('Detailed center', () => {
+      const lens = controls.read();
+      controls.change({ ...lens, focus: !lens.focus });
+      refresh();
+      save();
+    });
+    focus.dataset.setting = 'focus';
     function refresh() {
       const lens = controls.read();
       const preset = matchingPreset(lens);
+      const unavailable = controls.focusUnavailable?.();
+      const flat = lens.centerFovDeg === lens.renderFovDeg;
+      focus.hidden = !!lens.dynamic || (flat && !lens.focus);
+      focus.disabled = !!unavailable && !lens.focus;
+      focus.setAttribute('aria-pressed', String(!!lens.focus));
+      focus.textContent = 'Detailed center · ' + (unavailable ?? (lens.focus
+        ? flat ? 'Idle (unwarped)' : 'On (extra draw)'
+        : 'Off'));
       choices.forEach((b, i) => b.setAttribute('aria-pressed', String(FOV_PRESETS[i] === preset)));
       center.input.max = String(lens.renderFovDeg);
       render.set(lens.renderFovDeg);
@@ -230,14 +252,20 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'FIELD OF VIEW' }),
       Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'Presets · Render / Resting center' }),
-      ...choices, render.label, center.label, info, moving.label, easeIn.label, easeOut.label,
+      ...choices, render.label, center.label, info, focus, moving.label, easeIn.label, easeOut.label,
       weapon.label, weaponMoving.label, preview, strafe.label, turn.label, resets, actions, note,
     );
   };
   // Remember each preset independently until the next level loads.
   const leanByPreset = new Map<GraphicsSettings['sampling'], boolean>();
   const showGraphics = (controls: GraphicsControls): void => {
+    root.classList.remove('menu-tune');
     const sub = (textContent: string) => Object.assign(document.createElement('div'), { className: 'menu-sub', textContent });
+    const light = controls.relighting;
+    const lighting = light ? button('SD relighting · ' + relightingModes[light.mode].label, () => {
+      root.classList.add('menu-tune');
+      panel.replaceChildren(...relightingMenu(light, resume, () => showGraphics(controls)), note);
+    }) : undefined;
     function options<K extends 'sampling' | 'flesh'>(key: K, labels: Record<GraphicsSettings[K], string>) {
       return (Object.keys(labels) as GraphicsSettings[K][]).map(value => {
         const choice = button(labels[value], () => {
@@ -303,6 +331,8 @@ export function mountGameMenu(canvas: HTMLElement, currentLevel: string, graphic
     refresh();
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'GRAPHICS' }),
+      ...(lighting ? [lighting] : import.meta.env.DEV && !new URLSearchParams(location.search).has('dream')
+        ? [sub('For SD relighting, choose Levels → SD rework.')] : []),
       ...(controls.networkLabel ? [sub(controls.networkLabel)] : []),
       sub('Character detail'), ...choices.map(c => c.choice), status,
       ...(controls.read().optimizedMarch !== undefined ? [march] : []),

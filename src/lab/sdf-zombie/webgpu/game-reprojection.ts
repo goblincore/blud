@@ -48,6 +48,7 @@ function playerControls(ctx: GameContext, reset: (rate: 0 | 60) => void): Graphi
     if (initial.sampling !== 'original' || initial.reproject) apply(initial);
   }
   return {
+    relighting: ctx.render.levelRelighting,
     liveWoundedLean: LIVE_WOUNDED_LEAN,
     liveFlesh: LIVE_FLESH,
     networkLabel: LIVE_FLESH ? null : FLESH_NET_LOOK === 'lite' ? 'FleshNet Lite' : FLESH_NET_LOOK === 'flesh' ? 'FleshNet'

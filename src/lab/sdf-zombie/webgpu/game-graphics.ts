@@ -1,6 +1,7 @@
 // src/lab/sdf-zombie/webgpu/game-graphics.ts
 //
 // Defines live character sampling, flesh shading and camera reprojection settings.
+import type { LevelRelighting } from './level-relighting';
 import type { WarmJobState } from './warm-background';
 
 export const SAMPLING_PRESETS = {
@@ -30,6 +31,7 @@ export interface GraphicsSettings {
   reproject: boolean;
 }
 export interface GraphicsControls {
+  readonly relighting?: LevelRelighting;
   readonly liveWoundedLean: boolean;
   readonly liveFlesh: boolean;
   readonly networkLabel: string | null;

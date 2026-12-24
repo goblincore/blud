@@ -378,6 +378,16 @@ describe('post-aa all-off parity (the hard gate)', () => {
     expect(calls.passes.slice(0, 3)).toEqual([
       'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
     ]);
+
+    // Both views need fresh fire, but only one owns temporal history.
+    post.setFxaa(true);
+    post.setLens(110, 47);
+    calls.passes.length = 0;
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:fire'))).toEqual([
+      'post:fire-march', 'post:fire-composite',
+      'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
+    ]);
   });
 
   it('exposes the real capture target with sampleable depth (prewarm seam)', () => {
@@ -587,6 +597,23 @@ describe('post-aa VHS stage (default OFF)', () => {
     expect(calls.passes).not.toContain('post:vhs-input');
   });
 
+  it('resolves a captured center before VHS and never reuses it on an ordinary frame', () => {
+    const { renderer, calls } = stubRenderer();
+    const post = createPostAa(renderer);
+    post.setLens(110, 47);
+    post.setVhs('soft');
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:fxaa', 'post:focus', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    calls.passes.length = 0;
+    post.render(() => {});
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    post.dispose();
+  });
+
   it("'soft': VHS runs after FXAA, skips smear, and the blit reads display space", () => {
     const { renderer, calls } = stubRenderer();
     const post = createPostAa(renderer);
@@ -683,8 +710,9 @@ describe('post-aa fisheye in the blit', () => {
     // against exactly that, which destroys the Jacobian-spread argument the
     // comment above makes.
     // (The adrenaline edge's two chromatic taps, fisheyeWarp(sr / sb, are their own single-point fetches, and the blast
-    // warp's depth lookups, fisheyeWarp(bp / uvIn / texCoord, map to the frustum: they fetch no colour.)
-    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|uvIn|texCoord)/g) ?? [];
+    // depth and heat lookups map back to the frustum without sampling scene color.)
+    expect(POST_AA_BLIT_WGSL).toContain('if (cfg.z < 0.0) { ft = fisheyeWarp(ft, lens); }');
+    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|ft,|uvIn|texCoord)/g) ?? [];
     expect(warpCalls.length).toBe(2);
 
     // The per-tap offset must be added to st BEFORE the warp call, not

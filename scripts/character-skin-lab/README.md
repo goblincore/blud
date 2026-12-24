@@ -12,9 +12,25 @@ In the development game, open **Esc → Levels (dev)**, pick **Original** (the d
 
 Each kind cycles independently in spawn order. Soldiers use Grim, Face 4 and Decayed with their matching kits. Zombies use Hollow Teeth, Pale, Ember and Black Mask. The archive runs locally without the worker or saved browser looks. Other enemies keep their normal models. The experimental chaingunner stays in its separate preview.
 
+### SD relighting in levels
+
+Open **Esc → Graphics → SD relighting** while playing with **SD rework**. The checked mode updates live. **Reset relighting** restores **Hybrid Neural** with **Contrast**, 2.1× darkening and 4.0× brightening. The game keeps changes in the URL across level loads. Solo Studio's saved settings are separate.
+
+| Mode | Lighting |
+| --- | --- |
+| Sprite | Keep the capture's baked lighting. |
+| Lit | Use the game's room light and flashlight. |
+| Neural | Adjust the captured shading as the flashlight moves. |
+| Hybrid Lit | Keep the capture in the beam center and use Lit at the edges. |
+| Hybrid Neural | Keep the capture in the beam center and use Neural at the edges. |
+
+**Soft** bypasses the adjustable contrast curve. **Fine-tune contrast** exposes beam, skin, blood and ambient controls. Neural modes also have separate darkening and brightening sliders. Only the SD soldiers and zombies use these settings.
+
 ### Rooms playtest
 
-Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. Dream starts on **Claustrophobic** (47° / 38°). [Extreme fisheye](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=extreme) uses 40° / 26° with 31.2° visible vertically at 4:3. Weapon framing defaults to 60°.
+Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. New games start on **Close** (`fov=close`, 57° / 35°, 43.3° visible vertically at 4:3). Detailed center stays off for the softer VHS look. **Standard** keeps the old 58° / 46° view. **Wide fisheye** (`fov=wide`, 110° / 47°) enables a second draw for a sharper center. Custom angles keep that option in the URL with `fovDetail=1`.
+
+Dream starts on **Claustrophobic** (47° / 38°). [Extreme fisheye](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=extreme) uses 40° / 26° with 31.2° visible vertically at 4:3. Weapon framing defaults to 60°.
 
 [Dynamic](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=dynamic) keeps Extreme's 40° / 26° while standing still or walking straight. **Moving center FOV** sets how far the lens straightens while turning or strafing, from 26° (unchanged) to 40° (unwarped). It starts at 34°. **Ease in** and **Ease out** control how quickly it opens and returns. Shorter times respond faster. These are exponential time constants (417 ms and 539 ms by default), with a brief hold to smooth direction changes.
 

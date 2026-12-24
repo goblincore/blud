@@ -19,6 +19,7 @@
 // the factory; the codemod supplies the real value at the binding's original
 // line. Every call still hands out fresh containers.
 
+import type { LevelRelighting } from './level-relighting';
 import type * as THREE from 'three/webgpu';
 import type { wgslFn } from 'three/tsl';
 import type { AdaptiveState } from '../adaptive-scale';
@@ -88,6 +89,10 @@ interface UpscaleAb {
 }
 
 export interface RenderState {
+  /** Request the second, narrow forward draw for the wide fisheye preset. */
+  focusLens?: boolean;
+  /** Shared with Graphics before the first archived actor comes into view. */
+  levelRelighting?: LevelRelighting;
   /** Master switch for the actor distance cull. */
   actorCullEnabled: boolean;
   /** Distance band the refine twins are drawn in (with edge hysteresis). */

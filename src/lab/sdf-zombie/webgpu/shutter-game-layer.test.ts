@@ -207,7 +207,10 @@ describe('shutter game — integration tripwires', () => {
 
   it('post-aa runs the stage after the chain and before FXAA/VHS', () => {
     const chainIdx = postSrc.indexOf('chain();', postSrc.indexOf('targets.initialize(screen)'));
-    const stageIdx = postSrc.indexOf('captureStage?.(sceneTarget)');
+    const stageIdx = postSrc.indexOf('finishCapture(false)');
+    const finish = postSrc.slice(postSrc.indexOf('function finishCapture('), postSrc.indexOf('function refit('));
+    expect(finish).toContain('captureStage?.(sceneTarget)');
+    expect(postSrc).toContain('aa.applyFxaa(finishCapture(true), focus.center)');
     const fxaaIdx = postSrc.indexOf('aa.applyFxaa(src)');
     expect(chainIdx).toBeGreaterThan(-1);
     expect(stageIdx).toBeGreaterThan(chainIdx);

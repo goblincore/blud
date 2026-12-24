@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FISHEYE_DEFAULTS, makeLens, visibleFovDeg } from './fisheye';
 import { FOV_PRESETS, fovControlScale, fovUrl, initialLensFov, restingFov, stepDynamicFov, weaponFovAt, type LensFov } from './game-fov';
-import { levelUrl } from './game-menu';
+import { levelUrl, NEW_GAME_LEVEL } from './game-menu';
 import { mountGameMenu } from './game-menu-dom';
 
 const boot = (query: string) => initialLensFov(new URLSearchParams(query), true);
@@ -61,7 +61,20 @@ describe('field of view', () => {
     }
   });
 
-  it('matches both 4:3 playtests and leaves the regular FPS lens alone', () => {
+  it('starts new games on Close with Detailed center off and honors explicit lens choices', () => {
+    const fresh = new URL(levelUrl('https://example.org/sdf-game.html?vhs=on', NEW_GAME_LEVEL));
+    for (const dev of [true, false]) {
+      const lens = initialLensFov(fresh.searchParams, dev);
+      expect(lens).toEqual({ renderFovDeg: 57, centerFovDeg: 35 });
+      expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('close');
+    }
+    expect(boot('fov=close')).toMatchObject(FISHEYE_DEFAULTS);
+    expect(boot('fov=close').focus).toBeFalsy();
+    expect(boot('fov=standard')).toMatchObject({ renderFovDeg: 58, centerFovDeg: 46 });
+    expect(boot('fov=57-35&fovDetail=1')).toEqual({ ...FISHEYE_DEFAULTS, focus: true });
+  });
+
+  it('preserves the Dream preview and other 4:3 playtest angles', () => {
     expect(boot('')).toEqual(FISHEYE_DEFAULTS);
     expect(initialLensFov(new URLSearchParams('dream=1'), false)).toEqual(FISHEYE_DEFAULTS);
     for (const [query, render, center, k, visible] of [
@@ -121,7 +134,17 @@ describe('field of view', () => {
     document.dispatchEvent(new Event('pointerlockchange'));
     const menu = document.querySelector('#menu')!;
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent?.includes('FOV'))!.click();
+    const focus = menu.querySelector<HTMLButtonElement>('[data-setting=focus]')!;
+    expect(focus.getAttribute('aria-pressed')).toBe('false');
+    menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    expect(boot(location.search)).toMatchObject({ focus: true, renderFovDeg: 110, centerFovDeg: 47 });
+    expect(focus.hidden).toBe(false);
+    focus.click();
+    expect(boot(location.search)).toEqual({ renderFovDeg: 110, centerFovDeg: 47 });
+    focus.click();
+    expect(location.search).toContain('fov=wide');
     menu.querySelector<HTMLButtonElement>('[data-setting=dynamic]')!.click();
+    expect(focus.hidden).toBe(true);
     expect(location.search).toContain('fov=dynamic');
     expect(boot(location.search)).toMatchObject({ dynamic: true, centerFovDeg: 26, renderFovDeg: 40 });
     Array.from(menu.querySelectorAll('button')).find(b => b.textContent === 'Reset speeds')!.click();
@@ -134,6 +157,22 @@ describe('field of view', () => {
       input.dispatchEvent(new Event('input'));
       input.dispatchEvent(new Event('change'));
     };
+    menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    tune('Render FOV', 98);
+    tune('Center FOV', 52);
+    expect(focus.getAttribute('aria-pressed')).toBe('true');
+    expect(boot(location.search)).toMatchObject({ focus: true, renderFovDeg: 98, centerFovDeg: 52 });
+    expect(boot(new URL(levelUrl(location.href, 'night-train')).search)).toMatchObject({ focus: true });
+    focus.click();
+    expect(boot(location.search)).toEqual({ renderFovDeg: 98, centerFovDeg: 52 });
+    focus.click();
+    tune('Render FOV', 110);
+    tune('Center FOV', 47);
+    expect(location.search).toContain('fov=wide');
+    expect(location.search).not.toContain('fovDetail');
+    tune('Center FOV', 41);
+    menu.querySelector<HTMLButtonElement>('[data-setting=extreme]')!.click();
+    expect(location.search).not.toContain('fovDetail');
     expect(menu.textContent).toContain('50%');
     expect(location.search).toContain('fov=extreme');
     tune('Strafe speed', 33);

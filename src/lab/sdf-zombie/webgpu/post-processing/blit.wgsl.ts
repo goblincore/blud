@@ -59,7 +59,8 @@ export const POST_AA_BLIT_WGSL = /* wgsl */ `fn postAaBlit(
   // ABOVE it (the mask samples below the pixel — hot air rises). The flame buffer is
   // indexed in the capture orientation, (x, 1 - y) of this texCoord.
   if (heat.w > 0.5 && heat.x > 0.0) {
-    let ft = vec2<f32>(texCoord.x, 1.0 - texCoord.y);
+    var ft = vec2<f32>(texCoord.x, 1.0 - texCoord.y);
+    if (cfg.z < 0.0) { ft = fisheyeWarp(ft, lens); }
     var m = 0.0;
     for (var k: i32 = 0; k < 4; k = k + 1) {
       let a = textureSampleLevel(heatTex, heatSamp, ft + vec2<f32>(0.0, f32(k) * heat.z / 3.0), 0.0).a;
@@ -79,7 +80,10 @@ export const POST_AA_BLIT_WGSL = /* wgsl */ `fn postAaBlit(
   let srcDims = vec2<f32>(textureDimensions(srcTex, 0));
   let maxP = vec2<i32>(srcDims) - vec2<i32>(1, 1);
   var c: vec3<f32>;
-  if (lens.x > 0.0) {
+  if (cfg.z < 0.0) {
+    // The color has already been warped before VHS. Depth is still wide.
+    c = postAaFetch(srcTex, clamp(vec2<i32>(floor(st * srcDims)), vec2<i32>(0), maxP), cfg.y, maxP);
+  } else if (lens.x > 0.0) {
     // FISHEYE. Pinning the corner (see fisheye.ts) minifies the periphery
     // ~2x, and a single point fetch out there shimmers — so this branch
     // prefilters with four rotated-grid taps a quarter of a DESTINATION
@@ -135,7 +139,7 @@ export const POST_AA_BLIT_WGSL = /* wgsl */ `fn postAaBlit(
     if (dot(co, co) > 0.0) {
       var sr = st + co;
       var sb = st - co;
-      if (lens.x > 0.0) { sr = fisheyeWarp(sr, lens); sb = fisheyeWarp(sb, lens); }
+      if (lens.x > 0.0 && cfg.z >= 0.0) { sr = fisheyeWarp(sr, lens); sb = fisheyeWarp(sb, lens); }
       c.r = postAaFetch(srcTex, clamp(vec2<i32>(floor(sr * srcDims)), vec2<i32>(0, 0), maxP), cfg.y, maxP).r;
       c.b = postAaFetch(srcTex, clamp(vec2<i32>(floor(sb * srcDims)), vec2<i32>(0, 0), maxP), cfg.y, maxP).b;
     }
