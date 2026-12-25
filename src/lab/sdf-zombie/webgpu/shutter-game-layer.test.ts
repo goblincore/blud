@@ -210,7 +210,7 @@ describe('shutter game — integration tripwires', () => {
     const stageIdx = postSrc.indexOf('finishCapture(false)');
     const finish = postSrc.slice(postSrc.indexOf('function finishCapture('), postSrc.indexOf('function refit('));
     expect(finish).toContain('captureStage?.(sceneTarget)');
-    expect(postSrc).toContain('aa.applyFxaa(finishCapture(true), focus.center)');
+    expect(postSrc).toContain('aa.applyFxaa(finishCapture(true), center)');
     const fxaaIdx = postSrc.indexOf('aa.applyFxaa(src)');
     expect(chainIdx).toBeGreaterThan(-1);
     expect(stageIdx).toBeGreaterThan(chainIdx);

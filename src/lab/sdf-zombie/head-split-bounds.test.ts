@@ -522,20 +522,27 @@ describe('the region shell up close: the near accept reach', () => {
     // No boost: the far law, at the fade distance.
     expect(splitNearReach({ ...SHIPPED, near: 0 })).toBeCloseTo(GAME_AA_FADE_M * GAME_AA * SHIPPED.coneK * GAME_LAST_STEP_DEFAULT, 12);
   });
-  it('the game as it ships stays under REGION_MARGIN, at both resolution rungs, and under the range rule\'s bar', () => {
-    expect(splitNearReach(SHIPPED) / REGION_MARGIN).toBeGreaterThan(0.55);
-    expect(splitNearReach(SHIPPED) / REGION_MARGIN).toBeLessThan(0.65);
+  it('keeps Balanced inside the region shell at 600 and 480 rows', () => {
+    expect(splitNearReach(SHIPPED) / REGION_MARGIN).toBeCloseTo(0.782, 3);
     expect(splitNearReach(SHIPPED)).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
-    expect(splitNearReach({ ...SHIPPED, coneK: coneK(480) })).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);   // ?res=640
+    // At 480 rows the 71° pass reaches the shader cap tested above, still below the shell itself.
+    const low = splitNearReach({ ...SHIPPED, coneK: coneK(480) });
+    expect(low).toBeGreaterThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
+    expect(low).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, secant: 5 })).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, secant: 6 })).toBeGreaterThan(REGION_MARGIN);
   });
-  it('flags a last-step factor of 7 or more at the default resolution', () => {
-    expect(splitNearReach({ ...SHIPPED, secant: 6 })).toBeLessThan(REGION_MARGIN);
-    expect(splitNearReach({ ...SHIPPED, secant: 7 })).toBeGreaterThan(REGION_MARGIN);
+  it('keeps Close below the shader cap on both rungs and flags a last-step factor of 7', () => {
+    const close = { ...SHIPPED, coneK: coneK(600, 57) };
+    expect(splitNearReach(close) / REGION_MARGIN).toBeCloseTo(0.595, 3);
+    expect(splitNearReach({ ...close, coneK: coneK(480, 57) })).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
+    expect(splitNearReach({ ...close, secant: 6 })).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...close, secant: 7 })).toBeGreaterThan(REGION_MARGIN);
   });
   it('brackets the shell safety margin for Close and Standard', () => {
     // At 60% resolution the narrower Close lens stays inside the shell, while Standard crosses it.
-    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.60) })).toBeLessThan(REGION_MARGIN);
-    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.59) })).toBeGreaterThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.60, 57) })).toBeLessThan(REGION_MARGIN);
+    expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.59, 57) })).toBeGreaterThan(REGION_MARGIN);
     expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.62, 58) })).toBeLessThan(REGION_MARGIN);
     expect(splitNearReach({ ...SHIPPED, coneK: coneK(600 * 0.60, 58) })).toBeGreaterThan(REGION_MARGIN);
   });

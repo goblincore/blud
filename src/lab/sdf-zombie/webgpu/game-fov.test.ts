@@ -61,22 +61,24 @@ describe('field of view', () => {
     }
   });
 
-  it('starts new games on Close with Detailed center off and honors explicit lens choices', () => {
+  it('starts new games on Balanced with 59% extra detail and honors explicit lens choices', () => {
     const fresh = new URL(levelUrl('https://example.org/sdf-game.html?vhs=on', NEW_GAME_LEVEL));
     for (const dev of [true, false]) {
       const lens = initialLensFov(fresh.searchParams, dev);
-      expect(lens).toEqual({ renderFovDeg: 57, centerFovDeg: 35 });
-      expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('close');
+      expect(lens).toMatchObject({ renderFovDeg: 71, centerFovDeg: 42, focus: true, focusPct: 59 });
+      expect(fovControlScale(lens.centerFovDeg, lens.strafePct)).toBe(1);
+      expect(fovControlScale(lens.centerFovDeg, lens.turnPct)).toBe(1);
+      expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('balanced');
     }
-    expect(boot('fov=close')).toMatchObject(FISHEYE_DEFAULTS);
+    expect(boot('fov=close')).toMatchObject({ renderFovDeg: 57, centerFovDeg: 35 });
     expect(boot('fov=close').focus).toBeFalsy();
     expect(boot('fov=standard')).toMatchObject({ renderFovDeg: 58, centerFovDeg: 46 });
-    expect(boot('fov=57-35&fovDetail=1')).toEqual({ ...FISHEYE_DEFAULTS, focus: true });
+    expect(boot('fov=57-35&fovDetail=1')).toEqual({ renderFovDeg: 57, centerFovDeg: 35, focus: true });
   });
 
   it('preserves the Dream preview and other 4:3 playtest angles', () => {
-    expect(boot('')).toEqual(FISHEYE_DEFAULTS);
-    expect(initialLensFov(new URLSearchParams('dream=1'), false)).toEqual(FISHEYE_DEFAULTS);
+    expect(boot('')).toMatchObject(FISHEYE_DEFAULTS);
+    expect(initialLensFov(new URLSearchParams('dream=1'), false)).toEqual(boot('fov=balanced'));
     for (const [query, render, center, k, visible] of [
       ['dream=1', 47, 38, 0.09460326, 41.3031],
       ['fov=extreme', 40, 26, 0.20755018, 31.1553],
@@ -120,6 +122,27 @@ describe('field of view', () => {
     expect(boot('strafePct=33&turnPct=oops')).toEqual({ ...boot(''), strafePct: 33 });
   });
 
+  it('keeps explicit full, reduced and disabled detail across level changes at the default angles', () => {
+    for (const pct of [20, 59, 100]) {
+      const lens = boot('fov=balanced&focusPct=' + pct);
+      const url = fovUrl('https://example.org/?fov=close', lens);
+      const next = boot(new URL(levelUrl(url, 'night-train')).search);
+      expect(next.focus).toBe(true);
+      expect(next.focusPct ?? 100).toBe(pct);
+    }
+    expect(boot('fovDetail=0').focus).toBeFalsy();
+    expect(boot('fov=71-42').focus).toBeFalsy();
+  });
+
+  it('bounds extra detail and ignores it when the second draw is disabled', () => {
+    for (const pct of ['0', '9', '50.5', '100', '201', 'abc']) {
+      expect(boot('fov=wide&focusPct=' + pct).focusPct).toBeUndefined();
+    }
+    expect(boot('fov=close&focusPct=50').focusPct).toBeUndefined();
+    expect(boot('fov=dynamic&fovDetail=1&focusPct=50').focusPct).toBeUndefined();
+    expect(boot('fov=wide&focusPct=10').focusPct).toBe(10);
+  });
+
   it('switches live without the graphics menu and saves a custom pair', () => {
     let lens: LensFov = boot('dream=1');
     const canvas = document.createElement('canvas');
@@ -158,11 +181,21 @@ describe('field of view', () => {
       input.dispatchEvent(new Event('change'));
     };
     menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    const detail = menu.querySelector<HTMLInputElement>('[aria-label="Extra detail"]')!;
+    expect(detail.value).toBe('100');
+    tune('Extra detail', 50);
+    expect(boot(location.search)).toMatchObject({ focusPct: 50, focus: true });
+    menu.querySelector<HTMLButtonElement>('[data-setting=close]')!.click();
+    expect(detail.closest('label')!.hidden).toBe(true);
+    expect(location.search).not.toContain('focusPct');
+    menu.querySelector<HTMLButtonElement>('[data-setting=wide]')!.click();
+    expect(detail.value).toBe('50');
+    expect(detail.closest('label')!.hidden).toBe(false);
     tune('Render FOV', 98);
     tune('Center FOV', 52);
     expect(focus.getAttribute('aria-pressed')).toBe('true');
     expect(boot(location.search)).toMatchObject({ focus: true, renderFovDeg: 98, centerFovDeg: 52 });
-    expect(boot(new URL(levelUrl(location.href, 'night-train')).search)).toMatchObject({ focus: true });
+    expect(boot(new URL(levelUrl(location.href, 'night-train')).search)).toMatchObject({ focus: true, focusPct: 50 });
     focus.click();
     expect(boot(location.search)).toEqual({ renderFovDeg: 98, centerFovDeg: 52 });
     focus.click();

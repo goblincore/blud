@@ -28,7 +28,9 @@ Open **Esc → Graphics → SD relighting** while playing with **SD rework**. Th
 
 ### Rooms playtest
 
-Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. New games start on **Close** (`fov=close`, 57° / 35°, 43.3° visible vertically at 4:3). Detailed center stays off for the softer VHS look. **Standard** keeps the old 58° / 46° view. **Wide fisheye** (`fov=wide`, 110° / 47°) enables a second draw for a sharper center. Custom angles keep that option in the URL with `fovDetail=1`.
+Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. New games start on **Balanced** (`fov=balanced`, 71° / 42°, 53.4° visible vertically at 4:3) with Detailed center on and 59% extra detail. Weapon FOV is 60° and both strafe speed and turn sensitivity start at 100%. **Close** (`fov=close`, 57° / 35°) keeps Detailed center off for the softer VHS look. **Standard** keeps the old 58° / 46° view. **Wide fisheye** (`fov=wide`, 110° / 47°) enables a second draw for a sharper center. Custom angles keep that option in the URL with `fovDetail=1`.
+
+With **Detailed center** on, try **Extra detail** at 50% (`fov=wide&focusPct=50`). The slider scales the extra sampling density above the wide view. At 100% you get the original sharp center. Lower values crop the second draw and use the reconstructed checker surface directly when available. The wide view retains its neural upscale. Switch Detailed center off to skip the second draw entirely.
 
 Dream starts on **Claustrophobic** (47° / 38°). [Extreme fisheye](http://127.0.0.1:5581/sdf-game.html?dream=1&room=1&vhs=on&dreamSlow=0&dreamHybrid=1&god=1&dreamPatrol=soldier-grim&dreamPatrol=soldier-four&dreamPatrol=soldier-decayed&fov=extreme) uses 40° / 26° with 31.2° visible vertically at 4:3. Weapon framing defaults to 60°.
 

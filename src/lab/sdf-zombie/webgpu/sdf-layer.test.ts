@@ -628,6 +628,7 @@ describe('neural upscale stage in the layer (spec 2026-09-11-neural-upscale-espc
       autoClear: true,
       getRenderTarget: () => currentTarget,
       setRenderTarget: (t: THREE.RenderTarget | null) => { currentTarget = t; },
+      setMRT: vi.fn(),
       render: () => { calls.push({ target: currentTarget }); },
       clear: () => {},
       getClearAlpha: () => clearAlpha,
@@ -642,6 +643,30 @@ describe('neural upscale stage in the layer (spec 2026-09-11-neural-upscale-espc
     return { renderer: r as unknown as THREE.WebGPURenderer, calls };
   }
   const cfg = { model: 's8', layout: 'sp', inputs: 'rgb', seed: 1 } as const;
+
+  it('skips the neural pass only for a resolved soft center and restores the wide pass', () => {
+    const { renderer } = fakeRenderer();
+    const layer = createSdfLayer(renderer);
+    layer.setSize(800, 600);
+    layer.setScale(0.5);
+    layer.setUpscale({ ...cfg, model: 't16' });
+    const stage = layer.upscaleStage!;
+    const upscale = vi.spyOn(stage, 'render');
+    layer.withCheckerOutput(() => expect(layer.upscaleStage).toBe(stage));
+    layer.setCharacterSampling('two');
+    const draw = () => layer.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+    layer.withCheckerOutput(() => {
+      expect(layer.compositeSource).toBe('accum');
+      draw();
+    });
+    expect(upscale).not.toHaveBeenCalled();
+    expect(layer.upscaleStage).toBe(stage);
+    expect(() => layer.withCheckerOutput(() => { throw new Error('failed draw'); })).toThrow('failed draw');
+    expect(layer.compositeSource).toBe('upscale');
+    draw();
+    expect(upscale).toHaveBeenCalledOnce();
+    layer.dispose();
+  });
 
   it('changes the sampling pattern without replacing T16 or resizing its input', () => {
     const { renderer } = fakeRenderer();

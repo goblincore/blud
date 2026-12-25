@@ -22,7 +22,7 @@ export function fovControls(ctx: GameContext): FovControls {
     const renderFovDeg = seq?.start ? seq.fovBase : impact.fovApplied ? impact.fovBase : camera.fov;
     const { centerFovDeg, strafePct, turnPct, dynamicFov, viewmodelFovDeg } = ctx.player;
     const weaponFov = viewmodelFovDeg === VIEWMODEL_REFERENCE_FOV_DEG ? undefined : viewmodelFovDeg;
-    return { focus: ctx.render.focusLens, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic: !!dynamicFov, weaponFov, motion: dynamicFov?.tuning };
+    return { focus: ctx.render.focusLens, focusPct: ctx.render.focusPct, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic: !!dynamicFov, weaponFov, motion: dynamicFov?.tuning };
   };
   return {
     read,
@@ -40,8 +40,9 @@ export function fovControls(ctx: GameContext): FovControls {
     preview(active) {
       if (ctx.player.dynamicFov) ctx.player.dynamicFov.preview = active;
     },
-    change({ focus, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic, weaponFov, motion }) {
+    change({ focus, focusPct, renderFovDeg, centerFovDeg, strafePct, turnPct, dynamic, weaponFov, motion }) {
       ctx.render.focusLens = focus;
+      ctx.render.focusPct = focusPct;
       ctx.player.strafePct = strafePct;
       ctx.player.turnPct = turnPct;
       const current = read();
@@ -91,6 +92,7 @@ export function setupCameraAndMarch(ctx: GameContext, accumulating: boolean): vo
   ctx.player.turnPct = lens.turnPct;
   ctx.player.centerFovDeg = lens.centerFovDeg;
   ctx.render.focusLens = lens.focus;
+  ctx.render.focusPct = lens.focusPct;
   ctx.player.dynamicFov = lens.dynamic ? restingFov(lens.motion) : undefined;
   camera.fov = lens.renderFovDeg;
   camera.updateProjectionMatrix();

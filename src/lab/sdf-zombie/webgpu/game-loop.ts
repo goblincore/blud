@@ -139,6 +139,18 @@ export function updateStatus(ctx: GameContext): void {
   rt.el.status.innerHTML = `<span${low}>HEALTH ${rt.vitals.health}</span>${ammo}${rt.god ? '&nbsp;&nbsp; GOD' : ''}`;
 }
 
+/** The menu shares the damage gate with the HUD and the level's initial ?god setting. */
+export function godModeControls(ctx: GameContext) {
+  return {
+    read: () => !!ctx.world.loop?.god,
+    change(enabled: boolean) {
+      if (!ctx.world.loop) return;
+      ctx.world.loop.god = enabled;
+      updateStatus(ctx);
+    },
+  };
+}
+
 export function damagePlayer(ctx: GameContext, amount: number, kind: DamageKind): void {
   const rt = ctx.world.loop;
   if (!rt || rt.god || rt.done || ctx.world.sequence?.active) return;

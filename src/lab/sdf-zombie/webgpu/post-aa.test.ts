@@ -10,6 +10,8 @@
 // can prove (no redirect, no extra passes, the chain called exactly once).
 
 import { describe, it, expect, vi } from 'vitest';
+import { focusProjection, withFocusScissor } from './post-processing/focus';
+import { makeLens } from './fisheye';
 import aaSrc from './post-processing/antialias?raw';
 import pipelineSrc from './post-processing/pipeline?raw';
 import distortionSrc from './post-processing/distortion?raw';
@@ -672,6 +674,41 @@ describe('post-aa VHS stage (default OFF)', () => {
         expect(VHS_PRESETS[p][k]).toBeLessThanOrEqual(hi);
       }
     }
+  });
+});
+
+describe('adjustable center detail', () => {
+  it('keeps the same rays across the blend at every detail level', () => {
+    for (const [render, center, aspect] of [[110, 47, 4 / 3], [57, 35, 16 / 9]] as const) {
+      const lens = makeLens(render, center, aspect);
+      const full = focusProjection(lens);
+      expect(full.scale).toBe(1);
+      expect(full.zoom).toBeCloseTo(Math.tan(lens.renderFovDeg * Math.PI / 360) / Math.tan(center * Math.PI / 360));
+      for (const pct of [10, 50, 85, 100]) {
+        const { zoom, scale } = focusProjection(lens, pct);
+        expect(zoom - 1).toBeCloseTo((full.zoom - 1) * pct / 100);
+        expect(0.49 * scale / zoom).toBeCloseTo(0.49 / full.zoom);
+      }
+    }
+  });
+
+  it('crops only the extra draw and restores every scissor even on failure', () => {
+    const a = new THREE.RenderTarget(800, 600), b = new THREE.RenderTarget(201, 151);
+    b.scissor.set(10, 20, 30, 40);
+    b.scissorTest = true;
+    expect(() => withFocusScissor([a, b], 0.5, () => {
+      expect(a.scissorTest).toBe(true);
+      expect(a.scissor.toArray()).toEqual([192, 142, 416, 316]);
+      expect(b.scissor.toArray()).toEqual([42, 29, 117, 93]);
+      throw new Error('failed draw');
+    })).toThrow('failed draw');
+    expect(a.scissorTest).toBe(false);
+    expect(a.scissor.toArray()).toEqual([0, 0, 800, 600]);
+    expect(b.scissorTest).toBe(true);
+    expect(b.scissor.toArray()).toEqual([10, 20, 30, 40]);
+    withFocusScissor([a], 1, () => expect(a.scissorTest).toBe(false));
+    a.dispose();
+    b.dispose();
   });
 });
 

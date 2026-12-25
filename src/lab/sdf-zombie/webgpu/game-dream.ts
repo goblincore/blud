@@ -630,7 +630,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
       // The raw march contains intentional checkerboard holes. Match the resolved
       // surface used by the forward composite, or valid faces get split into tiles.
       const layerOutput = ctx.render.sdfLayer;
-      const flesh = layerOutput.upscaleStage?.output.texture ?? layerOutput.marchTarget.texture;
+      const flesh = layerOutput.upscaleStage?.output.texture ?? layerOutput.checkerTarget?.texture ?? layerOutput.marchTarget.texture;
       const settings = relighting ? levelLighting(relighting) : litPanel && previews[preview] === 'lit'
         ? { contrast, neural, hybrid, curve: litPanel.curve } : undefined;
       const lighting = settings && { uniforms: subjects[0]?.view.uniforms, ...settings };

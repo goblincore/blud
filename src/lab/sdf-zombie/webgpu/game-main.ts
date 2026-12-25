@@ -23,7 +23,7 @@ import { createEggSeams } from './game-egg';
 import { createEmergenceSeams } from './game-emergence';
 import { createDynamicLightSeams } from './game-dynamic-light';
 import { createSequenceSeams } from './game-sequence';
-import { createLoopSeams } from './game-loop';
+import { createLoopSeams, godModeControls } from './game-loop';
 import { installPassTiming, beginPassFrame } from './gpu-pass-timing';
 import { createDebugProbeSeams } from './game-seams-debug-probe';
 import { createBenchSeams } from './game-seams-bench';
@@ -412,7 +412,7 @@ async function main() {
   // Everything the draw callback reads now exists — let frames draw. See the
   // boot-frame gate's note at setDrawFn.
   ctx.boot.drawReady = true;
-  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx), fovControls(ctx));
+  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx), fovControls(ctx), godModeControls(ctx));
   (window as unknown as { __sdfGame: unknown }).__sdfGame = mergeSeams(
     // mergeSeams, NOT an object spread of the factories: a spread reads every getter
     // once and copies the value, which froze 95 seam getters at their boot
