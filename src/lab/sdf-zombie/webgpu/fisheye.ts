@@ -68,14 +68,13 @@ export interface Lens {
 }
 
 /**
- * Close, the new-game lens. Its single-pass magnification keeps the soft
- * VHS look from the 57° / 35° playtest (43.3° visible vertically at 4:3).
- * Standard in game-fov.ts retains the previous 58° / 46° framing.
+ * Balanced, the new-game lens (53.4° visible vertically at 4:3).
+ * game-fov.ts pairs these angles with 59% extra detail.
  * Weapon framing stays independent via viewmodelFovScale() in game-viewmodel.ts.
  */
 export const FISHEYE_DEFAULTS = {
-  renderFovDeg: 57,
-  centerFovDeg: 35,
+  renderFovDeg: 71,
+  centerFovDeg: 42,
 } as const;
 
 /** Half the screen diagonal, in half-height units. */
