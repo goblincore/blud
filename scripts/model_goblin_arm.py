@@ -430,6 +430,27 @@ def pose_key(hand, pose):
         dst.co = src.co
     bpy.data.objects.remove(pose, do_unlink=True)
 
+# blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pistol-poses
+# The service grip is deeper than a round haft. Reach into the guard with
+# the index alone, and keep the thumb high on the backstrap.
+if '--pistol-poses' in sys.argv:
+    def pistol_hand(name, index):
+        fingers = (
+            (+.0205, 5, (.035, .026, .018), index),
+            (+.0063, 1, (.026, .028, .024), (19, 80, 77)),
+            (-.0085, -2, (.025, .028, .023), (20, 79, 77)),
+            (-.023, -5, (.024, .027, .021), (22, 77, 76)),
+        )
+        thumb = ((.16, .97, .24), (-.14, .47, -.87), (-.05, .05, -.99))
+        return build_hand(1, 'R', None, fingers, thumb, name=name, bulk=1.39)
+
+    hand = pistol_hand('pistol_hand', (7, 62, 68))
+    hand.shape_key_add(name='Basis')
+    pose_key(hand, pistol_hand('pull', (10, 76, 72)))
+    path = os.path.join(os.path.dirname(OUT_GLB), 'pistol-hand.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_morph=True)
+    sys.exit(0)
+
 # blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses
 # Keep the normal bar grip and open belt pinch. For the hammer strike, curl
 # the claws toward the palm before wrapping the thumb outside the index.

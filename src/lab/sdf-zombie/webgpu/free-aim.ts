@@ -108,12 +108,12 @@ export function moveAim(aim: AimPoint, dxPx: number, dyPx: number): AimPoint {
 }
 
 /** Dead-zone half-extents for a 0..1 strafe envelope (see strafeDeadzoneScaleX). */
-export function deadzoneSize(strafe01 = 0): { x: number; y: number } {
+export function deadzoneSize(strafe01 = 0, scale = 1): { x: number; y: number } {
   const s = Math.min(1, Math.max(0, strafe01));
   const lerp = (scale: number) => 1 + (Math.max(0, scale) - 1) * s;
   return {
-    x: FREE_AIM.deadzoneX * lerp(FREE_AIM.strafeDeadzoneScaleX),
-    y: FREE_AIM.deadzoneY * lerp(FREE_AIM.strafeDeadzoneScaleY),
+    x: FREE_AIM.deadzoneX * scale * lerp(FREE_AIM.strafeDeadzoneScaleX),
+    y: FREE_AIM.deadzoneY * scale * lerp(FREE_AIM.strafeDeadzoneScaleY),
   };
 }
 
@@ -131,8 +131,8 @@ export function shotAim(steer: AimPoint, strafe01 = 0): AimPoint {
 
 /** How far past the dead zone the reticle is pushing, -1..1 per axis.
  *  `strafe01` shrinks the zone while the player moves sideways. */
-export function deadzonePush(aim: AimPoint, strafe01 = 0): { x: number; y: number } {
-  const dz = deadzoneSize(strafe01);
+export function deadzonePush(aim: AimPoint, strafe01 = 0, scale = 1): { x: number; y: number } {
+  const dz = deadzoneSize(strafe01, scale);
   const past = (v: number, dz: number) => {
     if (Math.abs(v) <= dz) return 0;
     const over = (Math.abs(v) - dz) / Math.max(1e-6, 1 - dz);
@@ -146,8 +146,8 @@ export function deadzonePush(aim: AimPoint, strafe01 = 0): { x: number; y: numbe
  * that flat region IS the mechanic. Squared response so the edge of the zone is
  * a gentle drift and only the extremes whip round.
  */
-export function turnFromAim(aim: AimPoint, dt: number, strafe01 = 0): { yaw: number; pitch: number } {
-  const p = deadzonePush(aim, strafe01);
+export function turnFromAim(aim: AimPoint, dt: number, strafe01 = 0, scale = 1): { yaw: number; pitch: number } {
+  const p = deadzonePush(aim, strafe01, scale);
   return {
     yaw: Math.sign(p.x) * p.x * p.x * FREE_AIM.turnRateX * dt,
     pitch: Math.sign(p.y) * p.y * p.y * FREE_AIM.turnRateY * dt,

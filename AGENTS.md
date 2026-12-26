@@ -20,8 +20,13 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
 - Run `npm run context -- fov` for live lens presets, Dynamic easing, weapon
   framing and movement. [Rooms](scripts/character-skin-lab/README.md#rooms-playtest)
   uses `&fov=dynamic` to opt in. Leave `res` unset for the trained upscaler.
-- For first-person weapons, run `npm run context -- pump-shotgun` for the
-  [slot 0 pump](assets-source/weapons/pump/README.md) and shared flashes.
+- For first-person weapons, run `npm run context -- weapon-settings` for
+  per-slot aim, markers, dead zone, round and speed. Edit defaults in
+  `webgpu/game-weapon-settings.ts` and verify via **Esc → Weapon settings**.
+  The opt-in pistol (`?pistol=1`) uses free aim at 75%, hidden markers and
+  hitscan Splash. G/C/E edit one weapon. Keep console overrides separate.
+  Run `npm run context -- pump-shotgun` for the
+  [slot 2 pump](assets-source/weapons/pump/README.md) and shared flashes.
   Use `npm run context -- goblin-arms` for the hand assets, arm solver and
   [weapon-specific grips](docs/architecture/repository-map.md#first-person-weapons-and-wrists).
 - **Active renderer:** WebGPU forward rendering, selected by default and named

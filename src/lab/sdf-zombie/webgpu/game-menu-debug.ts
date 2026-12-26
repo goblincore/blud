@@ -2,6 +2,7 @@
 //
 // Live playtest controls and the existing tuning panels inside the Esc menu.
 
+import { weaponControls } from './game-menu-weapons';
 import { ADRENALINE, applyAdrenalineTuning } from '../adrenaline';
 import type { GameContext } from './game-context';
 import { MG_MAX_RPM, MG_MIN_RPM, MG_RPM } from './machinegun-cycle';
@@ -29,6 +30,7 @@ export function debugControls(ctx: GameContext) {
     ['VHS', p.vhsPanel],
   ];
   return {
+    weapons: weaponControls(ctx),
     tools,
     recorder: ctx.telemetry.controls?.element,
     gun: ctx.weapon.machinegun,

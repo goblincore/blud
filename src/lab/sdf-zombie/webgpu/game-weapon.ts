@@ -11,6 +11,7 @@
 // and the player's pellets are denser, faster and flatter (PLAYER_GRAPESHOT). Break-open reload animation and muzzle
 // smoke are deliberately not here.
 
+import type { ProjectileSpeed } from './game-weapon-settings';
 import type { Vec3 } from '../types';
 import { clothifyWound, worldHitToWound, type ShotAim, type Wound } from '../damage';
 
@@ -150,6 +151,8 @@ export function spreadDirections(dir: Vec3, count: number, seed: number, spreadR
 }
 
 export interface Projectile {
+  /** Sweep the entire ray once and consume it even on a miss. */
+  hitscan?: true;
   shot?: import('../damage').ShotProvenance;
   pos: Vec3;
   vel: Vec3;
@@ -342,11 +345,29 @@ export function woundFromSplash(
   return clothifyWound(prims, w, 'heavy');
 }
 
+// Match the maximum straight flight distance of the stock player pellets.
+export const HITSCAN_RANGE = PLAYER_GRAPESHOT.speed * GRAPESHOT.lifeSec;
+
+/** Apply once at launch. Preserve the cone sample, wound provenance and native gravity for finite speeds. */
+export function setProjectileSpeed(p: Projectile, speed: ProjectileSpeed): Projectile {
+  if (speed === 'hitscan') p.hitscan = true;
+  else if (typeof speed === 'number') {
+    const scale = speed / Math.hypot(...p.vel);
+    p.vel = [p.vel[0] * scale, p.vel[1] * scale, p.vel[2] * scale];
+  }
+  return p;
+}
+
 /** Integrate one frame: ballistic arc + ageing. Mutates in place.
  *  Semi-implicit Euler — gravity first, THEN move — which is the stable
  *  order for the arc we want. Each round's own `gravity`, else GRAPESHOT's. */
 export function stepProjectiles(list: Projectile[], dt: number): void {
   for (const p of list) {
+    if (p.hitscan) {
+      const t = HITSCAN_RANGE / Math.hypot(...p.vel);
+      p.pos = [p.pos[0] + p.vel[0] * t, p.pos[1] + p.vel[1] * t, p.pos[2] + p.vel[2] * t];
+      continue;
+    }
     const vel: Vec3 = [p.vel[0], p.vel[1] + (p.gravity ?? GRAPESHOT.gravity) * dt, p.vel[2]];
     p.pos = [
       p.pos[0] + vel[0] * dt,

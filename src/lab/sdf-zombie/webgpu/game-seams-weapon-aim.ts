@@ -10,13 +10,12 @@
 import type { GameContext } from './game-context';
 import { updateHud } from './game-hud';
 import { MAGAZINE_CAPACITY, RELOAD } from './game-viewmodel';
-import { aimAtNearestSurface, aimDir, convergedDir, fire, muzzleWorld } from './game-weapon-rig';
+import { aimAtNearestSurface, aimDir, slugRay, fire, muzzleWorld } from './game-weapon-rig';
 import { ownsSlot } from './game-loop';
 import { eyeOf } from './game-player';
 import { standingFloor } from './level-ground';
-import { WEAPON_SLOTS, requestSlot, type WeaponSlot } from './game-weapon-slots';
+import { currentRound, selectRound, WEAPON_SLOTS, requestSlot, type WeaponSlot } from './game-weapon-slots';
 import { BOB, FREE_AIM } from './free-aim';
-import { SLOT_AIM_STYLE } from './aim-style';
 import { setFreeAimOverride } from './game-player-input';
 import { predictSlugHitNow } from './game-hit-trace';
 import { spawnSlug } from './game-weapon';
@@ -39,6 +38,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
     // GRAPESHOT — the weapon surface. fire(1|2) bypasses pointer lock so
     // the headless driver can shoot; aim with setPose(yaw, pitch).
     // ---------------------------------------------------------------
+    pistol: () => ctx.weapon.pistol?.state() ?? null,
     machinegun: () => ctx.weapon.machinegun?.state() ?? null,
     pump: () => ctx.weapon.pump?.state() ?? null,
     fire: (barrels: 1 | 2 = 1) => fire(ctx, barrels),
@@ -47,13 +47,19 @@ export function createWeaponAimSeams(ctx: GameContext) {
      *  with no shot, no ammo and no weapon ownership (Night Train's player has no shotgun at the
      *  coat check). Hand-step at dt 0 to hold it. */
     muzzleFlash: () => { ctx.weapon.flashAge = 0; return !!ctx.weapon.flashLight; },
-    /** Free aim on/off for EVERY weapon (the G session override), or null to hand it back to each weapon's own
-     *  style (aim-style.ts: the shotgun mouselook, the rest free aim). Re-centres the reticle. Returns the result. */
+    /** Free aim on/off for EVERY weapon, or null to hand it back to each weapon's own
+     *  style. Re-centres the reticle. Returns the result. */
     setFreeAim(on: boolean | null) { setFreeAimOverride(ctx, on); ctx.weapon.aim = { x: 0, y: 0 }; return ctx.player.freeAimOn; },
     /** The aim scheme in force: whether free aim is on, the session override, and each weapon's own style. */
-    aimStyle: () => ({ freeAim: ctx.player.freeAimOn, override: ctx.player.freeAimOverride, slot: ctx.weapon.slotState.target, styles: { ...SLOT_AIM_STYLE } }),
-    /** Show/hide the crosshair and the strafe steering cursor (key C). Aiming is unchanged. Returns the new visibility. */
-    setReticleVisible(on: boolean) { ctx.player.reticleHidden = !on; return !ctx.player.reticleHidden; },
+    aimStyle: () => ({ freeAim: ctx.player.freeAimOn, override: ctx.player.freeAimOverride, slot: ctx.weapon.slotState.target, styles: Object.fromEntries(WEAPON_SLOTS.map(s => [s, ctx.weapon.controls[s].aim])) }),
+    weaponSettings: () => Object.fromEntries(WEAPON_SLOTS.map(s => [s, {
+      ...ctx.weapon.controls[s], round: currentRound(ctx.weapon, s),
+    }])),
+    /** Force both markers across weapons, or pass null to follow each weapon. */
+    setReticleVisible(on: boolean | null) {
+      ctx.player.reticleHidden = on === null ? null : !on;
+      return on ?? ctx.weapon.controls[ctx.weapon.slotState.live].crosshair;
+    },
     setInfiniteAmmo: (on: boolean) => {
       ctx.weapon.infiniteAmmo = on;
       // Turning it OFF with 0 shells in the gun must not leave the player
@@ -68,20 +74,13 @@ export function createWeaponAimSeams(ctx: GameContext) {
      *  where it wants — the muzzle offset is ~0.6 m of view-space rig, which
      *  no hand-derived stance reproduces). Read-only. */
     muzzleWorld: () => muzzleWorld(ctx),
-    /** The EXACT ray a slug fired right now would take (chunk-bake gate):
-     *  origin = muzzleWorld(), dir = convergedDir(muzzleWorld()) — the same
-     *  two calls fire() makes. A driver can measure a ray-to-target miss
-     *  BEFORE spending the shot. Read-only. */
-    slugRay: () => {
-      const o = muzzleWorld(ctx);
-      const d = convergedDir(ctx, o);
-      return { origin: o, dir: d };
-    },
+    /** Initial ray before gravity. Hitscan starts on the eye's free-aim ray. */
+    slugRay: () => slugRay(ctx),
     /** WHERE THE PLAYER IS AIMING right now: the eye and the crosshair's ray (the reticle's under free aim), the
      *  two things a slug fired now would carry as its aim (game-weapon-rig.ts launchSlug). Read-only. */
     aimRay: () => ({ eye: eyeOf(ctx.player.player), dir: aimDir(ctx) }),
     setReloadSpeed(x: number) { ctx.weapon.reloadSpeed = Math.max(0.01, x); updateHud(ctx); },
-    setSlugMode(on: boolean) { ctx.weapon.slugMode = on; updateHud(ctx); },
+    setSlugMode(on: boolean) { selectRound(ctx.weapon, on ? 'slug' : 'standard'); updateHud(ctx); },
     /** Gun craters' wet red lip (torn-lips.ts, plan Task 35): off = the SAME craters render stock,
      *  for a same-boot A/B (every actor's wound upload is refreshed). Ships ON. Returns the state. */
     setWetLip(on: boolean) {
@@ -89,7 +88,12 @@ export function createWeaponAimSeams(ctx: GameContext) {
       for (const a of ctx.world.actors) a.refreshWoundUpload?.();
       return gunWetLipOn();
     },
-    fireSlug: () => { const keep = ctx.weapon.slugMode; ctx.weapon.slugMode = true; try { return fire(ctx, 1); } finally { ctx.weapon.slugMode = keep; } },
+    fireSlug: () => {
+      const keep = currentRound(ctx.weapon);
+      if (!keep) return false;
+      selectRound(ctx.weapon, 'slug');
+      try { return fire(ctx, 1); } finally { selectRound(ctx.weapon, keep); updateHud(ctx); }
+    },
     /** Diagnostics: one slug of the gun's own (game-weapon.ts spawnSlug) put in flight at the world point `origin`
      *  along `direction`, as if the muzzle were there. The projectile loop steps, traces and spends it like any
      *  other; the gun itself does nothing (no shell, no recoil, no flash). A gate lays an exact line with it. The
@@ -161,6 +165,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
       if (!WEAPON_SLOTS.includes(slot)) {
         return { ok: false, reason: `unknown-slot:${String(slot)}` };
       }
+      if (slot === 'pistol' && !ctx.weapon.pistol) return { ok: false, reason: 'use-?pistol=1' };
       if (slot === 'machinegun' && !ctx.weapon.machinegun) return { ok: false, reason: 'use-?machinegun=1' };
       if (slot === 'pump' && !ownsSlot(ctx, slot)) return { ok: false, reason: 'pump-unavailable' };
       if (slot === 'launcher' && !ctx.weapon.launcher) return { ok: false, reason: 'launcher-disabled:use-?launcher=1' };

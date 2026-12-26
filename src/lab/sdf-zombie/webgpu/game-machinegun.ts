@@ -13,10 +13,9 @@ import { slotLowerAmount, slotReady } from './game-weapon-slots';
 import { bindPumpWrist } from './game-wrist';
 import { createViewmodelLights } from './viewmodel-lights';
 import { viewmodelFovScale, VIEWMODEL_REFERENCE_FOV_DEG } from './game-viewmodel';
-import { convergedDir } from './game-weapon-rig';
+import { launchSingleRound } from './game-weapon-rig';
 import { triggerMuzzleFlash } from './game-muzzle-flash';
-import { rngStreams, seedFromUnit } from './rng';
-import { MACHINEGUN_ROUND, spawnRound } from './game-weapon';
+import { MACHINEGUN_ROUND } from './game-weapon';
 import {
   changeMachineRate,
   freshMachineGun,
@@ -133,11 +132,7 @@ export async function createMachineGun(ctx: GameContext, arms: GoblinArms, env: 
   }
 
   function shoot() {
-    const origin = muzzlePosition();
-    const p = spawnRound(origin, convergedDir(ctx, origin), seedFromUnit(rngStreams.misc()), MACHINEGUN_ROUND);
-    if (p.shot?.weapon === 'shotgun') p.shot.origin = origin;
-    ctx.weapon.pellets.push(p);
-    ctx.telemetry.telemetry.event('shot', { kind: 'pellet', barrels: 1 });
+    launchSingleRound(ctx, muzzlePosition(), MACHINEGUN_ROUND);
     ctx.weapon.shotAlert = true;
     ctx.weapon.recoilPitch += 0.0025;
     ctx.weapon.flashAge = 0;

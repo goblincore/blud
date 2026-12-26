@@ -14,7 +14,7 @@
 // `ctx.weapon.x = y` in place, and any accessor would change evaluation timing
 // around the pixel gate.
 //
-// Pure by construction: the only non-local imports are erased `import type`s,
+// Pure by construction: the defaults module has only type imports,
 // so this module carries no runtime Three.js/WebGPU dependency. Computed
 // initializers (`new THREE.Group()`, `makeWeaponSlotState(...)`,
 // `MAGAZINE_CAPACITY`, the `?ammo` / `?slug` URL reads) get a type-correct
@@ -41,7 +41,8 @@ import type { StickProp } from './fpv-view';
 import type { AimPoint } from './free-aim';
 import type { ArmRoll, GoblinArms } from './game-arms';
 import type { Projectile } from './game-weapon';
-import type { WeaponSlotState } from './game-weapon-slots';
+import { makeWeaponControls, WEAPON_DEFAULTS } from './game-weapon-settings';
+import type { RoundChoices, WeaponSlotState } from './game-weapon-slots';
 import type { RodHarness } from './game-rod';
 import type { MelterHarness } from './game-melter';
 import type { AxeHarness } from './game-axe';
@@ -125,6 +126,7 @@ export interface WeaponState {
   /** Opt-in slot 4 FPV prototype, absent unless ?launcher=1. */
   launcher: LauncherView | null;
   pump: import('./game-pump').Pump | null;
+  pistol: import('./game-pistol').Pistol | null;
   machinegun: import('./game-machinegun').MachineGun | null;
   /** The gun's own rig group; the codemod supplies the real group. */
   gunRig: THREE.Group;
@@ -239,6 +241,8 @@ export interface WeaponState {
   impact: { pitch: number; shake: [number, number, number]; fovDeg: number; fovApplied: number; fovBase: number };
   /** `?slug` — true when the single-slug round is selected. */
   slugMode: boolean;
+  roundChoices: RoundChoices;
+  controls: ReturnType<typeof makeWeaponControls>;
   /** The crown spike's splash round (march/crown-flag.ts, ?crown only): with slugMode, the slug fired is the splash. */
   splashMode: boolean;
   /** The shotgun/dynamite three-phase switch machine. */
@@ -275,6 +279,7 @@ export function makeWeaponState(): WeaponState {
     headShot: null,
     launcher: null,
     pump: null,
+    pistol: null,
     machinegun: null,
     gunRig: unbuilt<THREE.Group>(),
     hingePivot: null,
@@ -329,6 +334,12 @@ export function makeWeaponState(): WeaponState {
     recoilPitch: 0,
     impact: { pitch: 0, shake: [0, 0, 0], fovDeg: 0, fovApplied: 0, fovBase: 0 },
     slugMode: false,
+    controls: makeWeaponControls(),
+    roundChoices: {
+      pistol: WEAPON_DEFAULTS.pistol.round,
+      machinegun: WEAPON_DEFAULTS.machinegun.round,
+      pump: WEAPON_DEFAULTS.pump.round,
+    },
     splashMode: false,
     slotState: unbuilt<WeaponSlotState>(),
     heldProp: null,

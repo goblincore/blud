@@ -14,6 +14,7 @@
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { flamePixels, smokePixels } from './flash-sprite';
+import { PISTOL_IGNITION } from './pistol-cycle';
 import { flashEnvelope } from './game-viewmodel';
 import {
   MUZZLE_FLASH, bloomAlpha, bloomScale, coreAlpha, coreScale, jetFlameSides, sparkAlpha, sparkOffset,
@@ -44,7 +45,7 @@ interface Jet {
   spread: THREE.Vector3[];
   speed: number[];
 }
-interface FlashRig { jets: [Jet, Jet]; flame: THREE.DataTexture[]; shot: number }
+interface FlashRig { ignition?: { tip: THREE.Vector3; axis: THREE.Vector3 }; jets: [Jet, Jet]; flame: THREE.DataTexture[]; shot: number }
 
 const rigs = new WeakMap<THREE.Group, FlashRig>();
 
@@ -125,16 +126,17 @@ export function triggerMuzzleFlash(ctx: GameContext, barrels: 1 | 2): void {
   const rig = g ? rigs.get(g) : undefined;
   if (!g || !rig) return;
   const pump = ctx.weapon.slotState.live === 'pump';
-  const automatic = ctx.weapon.slotState.live === 'machinegun';
-  const sides = pump || automatic ? [true, false] : jetFlameSides(barrels, rig.shot++);
+  const compact = ctx.weapon.slotState.live === 'machinegun' || ctx.weapon.slotState.live === 'pistol';
+  rig.ignition = undefined;
+  const sides = pump || compact ? [true, false] : jetFlameSides(barrels, rig.shot++);
   rig.jets.forEach((jet, k) => {
     jet.on = sides[k]!;
     if (!jet.on) return;
-    // The automatic's sight and feed sit in front of the muzzle in screen
+    // The pistol and automatic sights sit in front of the muzzle in screen
     // space. Let them occlude the powder front. Keep the sparks as streaks.
     for (const mat of [jet.coreMat, jet.bloomMat, jet.tongueMat]) {
-      if (mat.depthTest !== automatic) {
-        mat.depthTest = automatic;
+      if (mat.depthTest !== compact) {
+        mat.depthTest = compact;
         mat.needsUpdate = true;
       }
     }
@@ -190,11 +192,12 @@ export function stepMuzzleFlash(ctx: GameContext): void {
   g.visible = live;
   if (!live) return;
   const aimRig = ctx.weapon.aimRig!;
-  const automatic = ctx.weapon.slotState.live === 'machinegun';
-  const single = automatic ? ctx.weapon.machinegun : ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
+  const { live: slot } = ctx.weapon.slotState;
+  const compact = slot === 'machinegun' || slot === 'pistol';
+  const single = compact || slot === 'pump' ? ctx.weapon[slot] : null;
   _light.setScalar(0);
   let active = 0;
-  const size = automatic ? 0.65 : single ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
+  const size = slot === 'pistol' ? 0.68 : compact ? 0.65 : single ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
   rig.jets.forEach((jet, k) => {
     const muzzle = single ? single.muzzleNode : ctx.weapon.muzzleNodes[k];
     if (!jet.on || !muzzle) { for (const m of [jet.core, jet.bloom, jet.tongueRoot, ...jet.sparks]) m.visible = false; return; }
@@ -209,13 +212,17 @@ export function stepMuzzleFlash(ctx: GameContext): void {
     // Keep the light itself on the always-visible aim rig.
     _light.add(_p).addScaledVector(_fwd, .12);
     active++;
-    const age = t * jet.rate * (automatic ? 1.45 : 1);
+    // Pistol powder is brightest on the ignition frame, spent before
+    // peak lift. Sparks keep their full lifetime and original trajectory.
+    const age = slot === 'pistol'
+      ? MUZZLE_FLASH.tongueRiseSec + (rig.ignition ? 4.5 * Math.max(0, t - PISTOL_IGNITION) : 0)
+      : t * jet.rate * (compact ? 1.45 : 1);
     const cA = coreAlpha(age), bA = bloomAlpha(age), tA = tongueAlpha(age);
     jet.core.visible = cA > 0.004;
     // Keep the jet rooted at the bore and push its bright front beyond
     // the sight along the same axis. The shotguns retain their short flare.
     const len = tongueLength(age);
-    const front = automatic ? Math.min(0.2, len * 0.45) : 0.035;
+    const front = compact ? Math.min(0.2, len * 0.45) : 0.035;
     jet.core.position.copy(_p).addScaledVector(_fwd, front);
     const span = coreScale(age) * size * jet.width * 1.25;
     jet.core.scale.set(span, span * jet.stretch, 1);
@@ -223,7 +230,7 @@ export function stepMuzzleFlash(ctx: GameContext): void {
     jet.coreMat.opacity = cA * cA;
 
     jet.bloom.visible = bA > 0.004;
-    jet.bloom.position.copy(_p).addScaledVector(_fwd, automatic ? front * 0.75 : 0.07);
+    jet.bloom.position.copy(_p).addScaledVector(_fwd, compact ? front * 0.75 : 0.07);
     jet.bloom.scale.setScalar(bloomScale(age) * size * 1.45 * jet.width);
     jet.bloomMat.opacity = bA;
 
@@ -233,6 +240,11 @@ export function stepMuzzleFlash(ctx: GameContext): void {
     for (const m of jet.tongues) m.scale.set(tongueWidth(age) * jet.width, 1, len);
     jet.tongueMat.opacity = tA * .53;
 
+    if (slot === 'pistol') {
+      rig.ignition ??= { tip: _p.clone(), axis: _fwd.clone() };
+      _p.copy(rig.ignition.tip);
+      _fwd.copy(rig.ignition.axis);
+    }
     const sA = sparkAlpha(t);
     jet.sparkMat.opacity = sA;
     for (let i = 0; i < jet.sparks.length; i++) {

@@ -6,6 +6,7 @@
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
+import { showWeaponMenu } from './game-menu-weapons';
 import { createDebugMenu, type DebugControls } from './game-menu-debug';
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { relightingMenu } from './level-relighting-menu';
@@ -39,6 +40,7 @@ const CSS = `
 #menu:is(.menu-tune, .menu-tool) { z-index: 10002; justify-content: flex-start; background: none; }
 #menu:is(.menu-tune, .menu-tool) .menu-panel { width: min(310px, 96vw); margin-left: 2vw; gap: 6px; padding: 14px 16px; }
 #menu.menu-tune [hidden] { display: none; }
+#menu.menu-tune select { width: 100%; background: #391920; color: #fff; border: 1px solid #85404b; font: inherit; padding: 6px; }
 #menu.menu-tune button { padding: 5px 8px; }
 #menu.menu-tune .menu-preview { text-align: center; touch-action: none; user-select: none; }
 #menu.menu-tune .menu-preview:active { background: #7d3540; }
@@ -131,6 +133,7 @@ export function mountGameMenu(
       button('New game', () => location.assign(levelUrl(location.href, NEW_GAME_LEVEL))),
       ...(graphics?.available() ? [button('Graphics', () => showGraphics(graphics))] : []),
       ...(fov ? [button('Field of view (FOV)', () => showFov(fov))] : []),
+      ...(debug ? [button('Weapon settings', () => showWeaponMenu(root, panel, note, debug.weapons, button, resume, showMain))] : []),
       ...(god ? [godToggle] : []),
       ...(debugMenu ? [button('Debug', debugMenu.show)] : []),
       button('Levels (dev)', showLevels),

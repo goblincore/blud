@@ -14,7 +14,7 @@ import { demoAsyncGate, describeRecordedWound } from './game-demo-record';
 import { skullPasses } from './game-skull-shots';
 import { eyeOf } from './game-player';
 import { triggerAdrenalineRush } from './game-bullet-time';
-import { expired, GRAPESHOT, segmentBoxHit, segmentPointDistance, stepProjectiles, traceProjectile } from './game-weapon';
+import { GRAPESHOT, segmentBoxHit, segmentPointDistance, stepProjectiles, traceProjectile } from './game-weapon';
 import { traceField } from '../body-field';
 import { sectorWorldHit } from './game-projectile-world';
 
@@ -24,7 +24,10 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
   drainGunGore(ctx);
   ctx.telemetry.telemetry.end('gore-spread', gs);
   const projectileTiming = ctx.telemetry.telemetry.begin();
-  const prevs = ctx.weapon.pellets.map(p => [...p.pos] as Vec3);
+  const prevs = ctx.weapon.pellets.map(p => {
+    if (p.hitscan) p.pos = eyeOf(ctx.player.player);
+    return [...p.pos] as Vec3;
+  });
   stepProjectiles(ctx.weapon.pellets, shotDt);
   // Hit batching: every actor hit this frame flushes its rig/repack/
   // wound-row tail ONCE after the loop (ZombieActor.beginHits).
@@ -35,58 +38,56 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
   for (let i = ctx.weapon.pellets.length - 1; i >= 0; i--) {
     const p = ctx.weapon.pellets[i]!;
     const sectorLevel = !!ctx.world.level.def?.sectors;
-    // Sector levels: a round's first step starts at the EYE, not the muzzle — the view-model muzzle
-    // can sit past a wall the player hugs (a segment starting in the void or on a wall line hits at
-    // t 0, and a body the muzzle overlaps behind the wall must not take the round). Every later step
-    // starts at the last frame's end, which was open. Room levels: the muzzle, as before. Fresh = its age is
-    // this frame's SHOT step (bullet time steps the player's pellets on shotDt, not the world's dt).
+    // A fresh sector shot starts at the eye in case the muzzle crossed a wall.
+    // Hitscan already starts at the eye in every level.
     const from = sectorLevel && p.ageSec - shotDt < 1e-6 ? eyeOf(ctx.player.player) : prevs[i]!;
-    let dead = expired(p, sectorLevel);
-    // Sector levels: the frame's segment against the sector walls, floors and ceilings, FIRST — before
-    // the gib-chunk tests below, so a slug that hits a wall cannot gib a piece lying behind it. A hit
-    // cuts the segment at the hit point (everything below tests the cut segment: a chunk or an actor
-    // in front of the wall still takes the round) and kills the round after the actor test. Room
-    // levels keep their order: chunks, then the y 0.02 floor kill (see the ORDER comments).
+    let dead = p.ageSec > GRAPESHOT.lifeSec;
+    // Clip the segment before testing bodies. Even a downhill ray that ends
+    // below the floor can hit a torso, a drum or a settled piece on the way.
     let wallHit = false;
+    if (!sectorLevel && p.pos[1] <= 0.02) {
+      const t = from[1] > 0.02 ? (from[1] - 0.02) / (from[1] - p.pos[1]) : 0;
+      p.pos = [from[0] + t * (p.pos[0] - from[0]), 0.02, from[2] + t * (p.pos[2] - from[2])];
+      wallHit = true;
+    }
     if (!dead && sectorLevel) {
       const st = ctx.telemetry.telemetry.begin();
       const h = sectorWorldHit(ctx, from, p.pos);
       ctx.telemetry.telemetry.end('hit:sector', st);
       if (h) { p.pos = [h.point[0], h.point[1], h.point[2]]; wallHit = true; }
     }
-    // BARRELS (plan 3b Task 14): the cut segment's first standing drum cuts it as the wall does, at the contact
-    // point on the drum's surface — everything below (chunks, actors) tests the segment up to the drum, so a body
-    // in front still takes the round; the drum takes it only if nothing in front did (after the actor test). The
-    // drum's box in ctx.world.colliders is not point-tested for this round (the drum test IS its collision), so a
-    // round hits a drum once, by kind, and is gone.
+    if (!dead) {
+      // Level geometry: the frame's SEGMENT against each box (segmentBoxHit), cut at the nearest entry. It
+      // was an end-point-in-box test, which a 35 m/s pellet's 0.58 m frame step mostly got away with; the
+      // player's 80 m/s pellets step 1.3 m a frame (2.7 m at 30 Hz), clean through a 0.3 m outer wall.
+      // The cut segment is what the actor test below reads, so a body behind the wall is not hit.
+      let boxHit: Vec3 | null = null, boxD2 = Infinity;
+      const bt = ctx.telemetry.telemetry.begin();
+      for (const b of ctx.world.colliders) {
+        if (pelletDrumBoxes?.has(b)) continue;        // a drum's box: the drum test above is its collision
+        const h = segmentBoxHit(from, p.pos, b.min, b.max);
+        if (!h) continue;
+        const d2 = (h[0] - from[0]) ** 2 + (h[1] - from[1]) ** 2 + (h[2] - from[2]) ** 2;
+        if (d2 < boxD2) { boxD2 = d2; boxHit = h; }
+      }
+      ctx.telemetry.telemetry.end('hit:boxes', bt);
+      if (boxHit) { p.pos = boxHit; wallHit = true; }
+    }
+    // Clip again at the first drum. Only damage it if nothing closer takes the shot.
     let barrelHit: { id: string; point: Vec3 } | null = null;
     if (!dead && ctx.world.barrels) {
       const bh = ctx.world.barrels.segmentHit(from, p.pos, p.radius);
       if (bh) { p.pos = [bh.point[0], bh.point[1], bh.point[2]]; barrelHit = bh; }
     }
+    // Defer the chunk effect until the actor trace. A long sweep can cross both.
+    let hitChunk: (() => void) | null = null;
     if (!dead && ctx.bake.chunks.length > 0) {
-      // ORDER: this MUST precede the floor kill below — a settled piece
-      // rests AT the y = 0.02 plane, so the slug that reaches it is
-      // always past y 0.02 by segment end, and a floor-first pre-check
-      // eats every such shot before the test can run (measured 2026-09-
-      // 05: the check log held first-segment entries only, and every
-      // overhead drop at a settled piece read as eaten by the floor).
-      // A BAKED piece is still hittable (close-up task 5 gate): the
-      // pre-bake page tested NOTHING against chunks, so the bake would
-      // have shipped floor pieces that silently ate slugs. A segment
-      // passing inside the piece's baked bounding sphere GIBS it —
-      // option 2 from the design: spawn fresh chunks and delete the
-      // mesh, no reverse path, no dual-representation invariant.
-      // ORDER: this runs BEFORE the floor kill below — a settled piece
-      // rests AT the y = 0.02 plane, so a slug that reaches it is always
-      // "at the floor" by segment end, and the old pre-check would have
-      // eaten every such shot before the test could run.
       const segX = p.pos[0] - from[0], segY = p.pos[1] - from[1], segZ = p.pos[2] - from[2];
       const segLen2 = segX * segX + segY * segY + segZ * segZ || 1;
+      let nearest = 1;
       for (let bi = ctx.bake.chunks.length - 1; bi >= 0; bi--) {
         const b = ctx.bake.chunks[bi]!;
-        const t = Math.max(0, Math.min(1,
-          ((b.centre[0] - from[0]) * segX + (b.centre[1] - from[1]) * segY + (b.centre[2] - from[2]) * segZ) / segLen2));
+        const t = ((b.centre[0] - from[0]) * segX + (b.centre[1] - from[1]) * segY + (b.centre[2] - from[2]) * segZ) / segLen2;
         const qx = from[0] + segX * t - b.centre[0];
         const qy = from[1] + segY * t - b.centre[1];
         const qz = from[2] + segZ * t - b.centre[2];
@@ -95,10 +96,15 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
         // point-probe would let a 5.5 cm slug overlap a piece without
         // hitting it — wrong at these scales.
         const hitR = b.radius + p.radius;
-        if (qx * qx + qy * qy + qz * qz > hitR * hitR) continue;
-        gibBakedPiece(ctx, b, p.pos);
-        dead = true;
-        break;
+        const d2 = qx * qx + qy * qy + qz * qz;
+        if (d2 > hitR * hitR) continue;
+        const half = Math.sqrt((hitR * hitR - d2) / segLen2);
+        if (t + half < 0) continue;
+        const entry = Math.max(0, t - half);
+        if (entry > nearest) continue;
+        nearest = entry;
+        p.pos = [from[0] + segX * entry, from[1] + segY * entry, from[2] + segZ * entry];
+        hitChunk = () => gibBakedPiece(ctx, b, p.pos);
       }
     }
     if (!dead && ctx.bake.enabled) {
@@ -120,32 +126,14 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
         const plane = c.state.slice && worldSlice(c.state, c.state.slice);
         const hp = traceProjectile(from, p.pos, q => (plane ? Math.max(field(q), signedSide(q, plane)) : field(q)) - p.radius);
         if (!hp) continue;
-        releaseLive(ctx, ci);
-        c.view.object.visible = false;
-        ctx.bake.spareViews.push(c.view);
-        gibChunkMeat(ctx, c.template, hp);
-        dead = true;
-        break;
+        p.pos = hp;
+        hitChunk = () => {
+          releaseLive(ctx, ci);
+          c.view.object.visible = false;
+          ctx.bake.spareViews.push(c.view);
+          gibChunkMeat(ctx, c.template, hp);
+        };
       }
-    }
-    // Room levels: the y 0.02 floor kill (sector levels stopped at their floors above).
-    if (!dead && !sectorLevel && p.pos[1] <= 0.02) dead = true;
-    if (!dead && !wallHit && !barrelHit) {
-      // Level geometry: the frame's SEGMENT against each box (segmentBoxHit), cut at the nearest entry. It
-      // was an end-point-in-box test, which a 35 m/s pellet's 0.58 m frame step mostly got away with; the
-      // player's 80 m/s pellets step 1.3 m a frame (2.7 m at 30 Hz), clean through a 0.3 m outer wall.
-      // The cut segment is what the actor test below reads, so a body behind the wall is not hit.
-      let boxHit: Vec3 | null = null, boxD2 = Infinity;
-      const bt = ctx.telemetry.telemetry.begin();
-      for (const b of ctx.world.colliders) {
-        if (pelletDrumBoxes?.has(b)) continue;        // a drum's box: the drum test above is its collision
-        const h = segmentBoxHit(from, p.pos, b.min, b.max);
-        if (!h) continue;
-        const d2 = (h[0] - from[0]) ** 2 + (h[1] - from[1]) ** 2 + (h[2] - from[2]) ** 2;
-        if (d2 < boxD2) { boxD2 = d2; boxHit = h; }
-      }
-      ctx.telemetry.telemetry.end('hit:boxes', bt);
-      if (boxHit) { p.pos = boxHit; wallHit = true; }
     }
     if (!dead) {
       // Actors: bounding-sphere reject on the frame segment, then a
@@ -222,12 +210,13 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
         dead = true;
       }
     }
+    if (!dead && hitChunk) { hitChunk(); dead = true; }
     // The drum takes the round only when no chunk or actor in front of it did (both set `dead` above).
     if (barrelHit && !dead) {
       ctx.world.barrels!.hit(barrelHit.id, p.kind === 'slug' ? 'slug' : 'pellet', barrelHit.point);
       dead = true;
     }
-    if (wallHit) dead = true;
+    if (wallHit || p.hitscan) dead = true;
     if (dead) ctx.weapon.pellets.splice(i, 1);
   }
   // ADRENALINE: a round on an actor this frame (not a drum, a gib or a wall) starts or refreshes the rush.

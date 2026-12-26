@@ -56,7 +56,7 @@ export interface PlayerState extends ControlTuning {
    *  camera; turning is a consequence of shoving the reticle past the dead zone. */
   freeAimOn: boolean;
   /** The session override of the per-weapon aim style (aim-style.ts): null = each weapon's own, true/false = free
-   *  aim on/off for every weapon (G, __sdfGame.setFreeAim). */
+   *  aim on/off for every weapon (__sdfGame.setFreeAim). */
   freeAimOverride: boolean | null;
   /** The slot the aim style was last resolved for; a switch to another re-resolves it (game-player-input.ts). */
   aimStyleSlot: WeaponSlot | null;
@@ -71,12 +71,12 @@ export interface PlayerState extends ControlTuning {
   prevPlayerPos: Vec3;
   /** Overlay element the free-aim reticle is drawn into, once created. */
   reticleEl: HTMLDivElement | null;
+  centreDot: HTMLElement | null;
   /** Faint steering cursor, shown while strafing pulls the crosshair to
    *  centre and the reticle is only steering the camera. */
   steerEl: HTMLDivElement | null;
-  /** C / `__sdfGame.setReticleVisible(false)`: hide the crosshair and the
-   *  steering cursor entirely. Aiming is unchanged, only the markers go. */
-  reticleHidden: boolean;
+  /** Console or sequence override for both markers. Null follows the live weapon. */
+  reticleHidden: boolean | null;
   /** Bench: pin the player pose for the whole leg (forced zero input). */
   holdPlayerPose: boolean;
   /** The `__sdfGame.placeMarker` debug sphere. */
@@ -125,8 +125,9 @@ export function makePlayerState(): PlayerState {
     strafeAmount: 0,
     prevPlayerPos: [0, 0, 0],
     reticleEl: null,
+    centreDot: null,
     steerEl: null,
-    reticleHidden: false,
+    reticleHidden: null,
     holdPlayerPose: false,
     marker: null,
     autopilot: null,
