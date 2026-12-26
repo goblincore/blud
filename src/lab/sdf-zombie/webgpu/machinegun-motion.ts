@@ -23,6 +23,6 @@ export function beltWave(shots: readonly { age: number }[], along: number) {
 // and leave slow movement or frozen frames completely sharp.
 export function boltExposure(previous: number, current: number, dt: number) {
   if (dt <= 0) return 0;
-  const span = (previous - current) * Math.min(0.85, 0.024 / dt);
-  return Math.abs(span) < 0.002 ? 0 : span;
+  const span = (previous - current) * Math.min(1, 0.032 / dt);
+  return Math.abs(span) < 0.003 ? 0 : span;
 }

@@ -4,7 +4,7 @@
 // Exercise hand contacts and joint limits on the exported goblin arm.
 // @ts-expect-error Node is only available in the test runner.
 import { readFileSync } from 'node:fs';
-import { Group, Quaternion, Vector3 } from 'three/webgpu';
+import { Group, Mesh, Quaternion, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { aimArm, seatOnBar } from './game-arms';
@@ -88,4 +88,15 @@ it('braces the hammer fist without moving the scaled heel off the joint', async 
     expect(pivot.quaternion.angleTo(identity)).toBeCloseTo(free * (1 - brace), 5);
     expect(wrist.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(1e-6);
   }
+});
+
+it('exports the same belt, curl and hammer controls on the automatic skin and claws', async () => {
+  const hand = await model('machinegun-hand');
+  const parts: string[] = [];
+  hand.traverse(node => {
+    if (!(node instanceof Mesh)) return;
+    expect(node.morphTargetDictionary).toMatchObject({ open: 0, curl: 1, hammer: 2 });
+    if (!Array.isArray(node.material)) parts.push(node.material.name);
+  });
+  expect(parts.sort()).toEqual(['Claw', 'Skin']);
 });

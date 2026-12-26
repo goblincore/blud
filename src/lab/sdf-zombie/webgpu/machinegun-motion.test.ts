@@ -19,7 +19,7 @@ it('only trails travel in the previous frame, shortening exposure on stalls', ()
   const travel = 0.06;
   const back = boltExposure(0, travel, 1 / 35);
   expect(back).toBeLessThan(0);
-  expect(back).toBeGreaterThan(-travel);
+  expect(back).toBe(-travel);
   expect(boltExposure(travel, 0, 1 / 35)).toBe(-back);
   expect(boltExposure(travel, 0, 0.2)).toBeLessThan(0.01);
   expect(boltExposure(0, travel, 0)).toBe(0);

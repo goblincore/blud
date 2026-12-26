@@ -125,10 +125,19 @@ export function triggerMuzzleFlash(ctx: GameContext, barrels: 1 | 2): void {
   const rig = g ? rigs.get(g) : undefined;
   if (!g || !rig) return;
   const pump = ctx.weapon.slotState.live === 'pump';
-  const sides = pump || ctx.weapon.slotState.live === 'machinegun' ? [true, false] : jetFlameSides(barrels, rig.shot++);
+  const automatic = ctx.weapon.slotState.live === 'machinegun';
+  const sides = pump || automatic ? [true, false] : jetFlameSides(barrels, rig.shot++);
   rig.jets.forEach((jet, k) => {
     jet.on = sides[k]!;
     if (!jet.on) return;
+    // The automatic's sight and feed sit in front of the muzzle in screen
+    // space. Let them occlude the powder front. Keep the sparks as streaks.
+    for (const mat of [jet.coreMat, jet.bloomMat, jet.tongueMat]) {
+      if (mat.depthTest !== automatic) {
+        mat.depthTest = automatic;
+        mat.needsUpdate = true;
+      }
+    }
     const textures = ctx.weapon.flashTextures;
     // Pick from all but the previous front, even on a repeated random draw.
     const skip = textures.length > 1 ? jet.variant : -1;
@@ -185,7 +194,7 @@ export function stepMuzzleFlash(ctx: GameContext): void {
   const single = automatic ? ctx.weapon.machinegun : ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
   _light.setScalar(0);
   let active = 0;
-  const size = automatic ? 0.54 : single ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
+  const size = automatic ? 0.65 : single ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
   rig.jets.forEach((jet, k) => {
     const muzzle = single ? single.muzzleNode : ctx.weapon.muzzleNodes[k];
     if (!jet.on || !muzzle) { for (const m of [jet.core, jet.bloom, jet.tongueRoot, ...jet.sparks]) m.visible = false; return; }
@@ -203,18 +212,21 @@ export function stepMuzzleFlash(ctx: GameContext): void {
     const age = t * jet.rate * (automatic ? 1.45 : 1);
     const cA = coreAlpha(age), bA = bloomAlpha(age), tA = tongueAlpha(age);
     jet.core.visible = cA > 0.004;
-    jet.core.position.copy(_p).addScaledVector(_fwd, 0.035);
+    // Keep the jet rooted at the bore and push its bright front beyond
+    // the sight along the same axis. The shotguns retain their short flare.
+    const len = tongueLength(age);
+    const front = automatic ? Math.min(0.2, len * 0.45) : 0.035;
+    jet.core.position.copy(_p).addScaledVector(_fwd, front);
     const span = coreScale(age) * size * jet.width * 1.25;
     jet.core.scale.set(span, span * jet.stretch, 1);
     jet.coreMat.color.setRGB(1.35, .85 + cA * .38, .62 + cA * .48);
     jet.coreMat.opacity = cA * cA;
 
     jet.bloom.visible = bA > 0.004;
-    jet.bloom.position.copy(_p).addScaledVector(_fwd, 0.07);
+    jet.bloom.position.copy(_p).addScaledVector(_fwd, automatic ? front * 0.75 : 0.07);
     jet.bloom.scale.setScalar(bloomScale(age) * size * 1.45 * jet.width);
     jet.bloomMat.opacity = bA;
 
-    const len = tongueLength(age);
     jet.tongueRoot.visible = tA > 0.004 && len > 0.002;
     jet.tongueRoot.position.copy(_p);
     jet.tongueRoot.quaternion.copy(_q.setFromUnitVectors(NEG_Z, _fwd));

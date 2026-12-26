@@ -293,13 +293,14 @@ export async function machineModel(env: T.Texture) {
   });
   const feed = mountBelt(cases);
 
-  // One transparent draw samples the swept bolt behind its solid leading
-  // edge. Receiver depth masks the trail without blurring the whole view.
+  // During travel replace the sharp bolt with a single instanced exposure.
+  // The opaque receiver still occludes the moving parts.
   const solid = bolt.children[0] as T.Mesh<T.BufferGeometry, T.Material>;
   const shutter = solid.material.clone();
   shutter.transparent = true;
   shutter.depthWrite = false;
-  const trail = new T.InstancedMesh(solid.geometry, shutter, 6);
+  shutter.opacity = 0.26;
+  const trail = new T.InstancedMesh(solid.geometry, shutter, 12);
   trail.frustumCulled = trail.visible = false;
   gun.add(trail);
   const sample = new T.Matrix4();
@@ -307,12 +308,13 @@ export async function machineModel(env: T.Texture) {
     const span = boltExposure(bolt.position.z, z, dt);
     bolt.position.z = z;
     trail.visible = span !== 0;
+    solid.visible = !trail.visible;
     if (!trail.visible) return;
-    // On the return stroke the samples sit between the handle and eye.
-    // Reduce their combined opacity so the brass cap still reads clearly.
-    trail.material.opacity = (span > 0 ? 0.095 : 0.17) * Math.min(1, Math.abs(span) / 0.018);
+    // Far to near in gun space, independent of the direction of travel.
+    const start = z + Math.min(0, span);
     for (let i = 0; i < trail.count; i++) {
-      trail.setMatrixAt(i, sample.makeTranslation(0, 0, z + (span * (i + 1)) / trail.count));
+      const offset = start + (Math.abs(span) * i) / (trail.count - 1);
+      trail.setMatrixAt(i, sample.makeTranslation(0, 0, offset));
     }
     trail.instanceMatrix.needsUpdate = true;
   }

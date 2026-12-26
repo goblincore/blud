@@ -172,3 +172,34 @@ it('tracks the pump muzzle, swaps the powder front each shot and preserves doubl
   triggerMuzzleFlash(ctx, 1);
   expect(firedSides(ctx)).toEqual([first[1], first[0]]);
 });
+
+it('anchors automatic fire to the recoiling bore and restores shotgun flash depth settings', async () => {
+  const { buildMuzzleFlash, stepMuzzleFlash, triggerMuzzleFlash } = await import('./game-muzzle-flash');
+  const { ctx } = page();
+  const textures = [new THREE.Texture()];
+  const group = buildMuzzleFlash(textures);
+  const aimRig = new THREE.Group(), barrel = new THREE.Group(), muzzleNode = new THREE.Object3D();
+  aimRig.add(barrel, group);
+  barrel.add(muzzleNode);
+  muzzleNode.position.z = -0.512;
+  Object.assign(ctx.weapon, { flashTextures: textures, flashGroup: group, aimRig, machinegun: { muzzleNode }, flashAge: .025 });
+  ctx.weapon.slotState.live = 'machinegun';
+  triggerMuzzleFlash(ctx, 1);
+  const core = group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const jet = group.children[2]!;
+  for (const kick of [0, .06]) {
+    barrel.rotation.set(.08 + kick, .25, 0);
+    barrel.position.set(.12, -.11, -.32 + kick);
+    stepMuzzleFlash(ctx);
+    const tip = muzzleNode.getWorldPosition(new THREE.Vector3());
+    const axis = tip.clone().sub(barrel.position).normalize();
+    const front = core.position.clone().sub(tip);
+    expect(jet.position.distanceTo(tip)).toBeLessThan(1e-6);
+    expect(front.dot(axis)).toBeGreaterThan(.1);
+    expect(front.cross(axis).length()).toBeLessThan(1e-6);
+    expect(core.material.depthTest).toBe(true);
+  }
+  ctx.weapon.slotState.live = 'shotgun';
+  triggerMuzzleFlash(ctx, 2);
+  expect(core.material.depthTest).toBe(false);
+});
