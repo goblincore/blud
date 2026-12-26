@@ -23,6 +23,7 @@ Run `npm run context -- post-processing` for game wiring and visual checks.
 - [contract.ts](contract.ts) — Describe the post-processing controls, output sinks and optional shutter capture stage.
 - [distortion.ts](distortion.ts) — Project blast and burn refraction into four bounded uniform slots for the final blit.
 - [fire-volume.ts](fire-volume.ts) — March fire capsules, resolve temporal fire history and supply the heat texture to the final blit.
+- [focus.ts](focus.ts) — Combine concentric wide and detail renders under the same fisheye before temporal effects.
 - [fullscreen.ts](fullscreen.ts) — Draw post-processing passes with one owned fullscreen quad geometry and orthographic camera.
 - [glow.ts](glow.ts) — Extract and blur bright pixels at half resolution and add the glow in working space.
 - [output.ts](output.ts) — Present a completed frame with lens correction, refraction, grading and optional rotation reprojection.

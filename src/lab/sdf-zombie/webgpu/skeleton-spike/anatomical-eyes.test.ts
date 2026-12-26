@@ -2,7 +2,7 @@
 //
 // THE EYES OF AN ANATOMICAL SKULL FITTED TO THE FLESH SIT IN ITS OWN ORBITS (skull-orbits.ts) and are sized from
 // them, measured here on the real asset: fitted to each of the eight ball-headed humanoids under its own fit
-// (skull-cast.ts), and to all thirteen under the plain `snug` fit, with rays of this file's own (not the module's
+// (skull-cast.ts), and to all humanoids under the plain `snug` fit, with rays of this file's own (not the module's
 // depth map): what shows of each eye past the bone is centred on the eye, the eye lies in a closed socket and inside
 // the intact flesh. Then the renderer: the seated eyes, the ejected ones and a split head's copies all come from
 // those seats; and a head on the envelope fit, a head the kit does not fit and a page with no kit keep the sculpted
@@ -121,8 +121,8 @@ function fleshOverEye(head: BoneFieldSource, body: ReturnType<typeof cast>['body
 const CENTRED = RAY_STEP;
 
 describe('the anatomical skull\'s eye seats, on the real asset', () => {
-  it('covers the thirteen humanoids', () => {
-    expect([...HUMANOID_SKULLS]).toHaveLength(13);
+  it('covers the registered humanoids', () => {
+    expect([...HUMANOID_SKULLS]).toHaveLength(14);
   });
 
   /** The eyes of `skull` on `character`'s head: seated, sized, centred, socketed and covered. */

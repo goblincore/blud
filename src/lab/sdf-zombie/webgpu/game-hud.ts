@@ -8,6 +8,7 @@
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
 import type { GameContext } from './game-context';
+import { TUBE } from './pump-cycle';
 import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { bodiesOnScreen } from './game-hit-trace';
 import { WOUND_STEP_MUL } from './march.wgsl';
@@ -18,8 +19,11 @@ export function updateHud(ctx: GameContext) {
   if (!ctx.boot.hudEl) return;
   const where = ctx.world.level.keyAt(ctx.player.player.pos[0], ctx.player.player.pos[2]);
   const S = ctx.weapon.slotState;
+  const pump = S.live === 'pump' ? ctx.weapon.pump?.state() : null;
   const slot = S.phase !== 'up'
     ? `switching ${S.target}`
+    : pump
+      ? `0 PUMP · ${pump.loaded}/${TUBE} · ${pump.phase} (R reload)`
     : S.live === 'flail'
       ? `1 FLAIL ${ctx.weapon.flail?.phase() ?? ''}`.trimEnd()
       : S.live === 'dynamite'

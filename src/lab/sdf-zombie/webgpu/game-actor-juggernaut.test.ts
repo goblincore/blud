@@ -7,26 +7,28 @@ import { buildBody } from '../build-body';
 import { compileBlob, compileFace } from '../blob-compile';
 import { parseBlob } from '../blob-parse';
 import src from '../characters/juggernaut.blob?raw';
-import { JUGGERNAUT_PROFILE } from '../motion-profile';
+import gunnerSrc from '../characters/chaingunner.blob?raw';
+import { CHAINGUNNER_PROFILE, JUGGERNAUT_PROFILE } from '../motion-profile';
 import { CHAINGUN_TUNING } from '../soldier-brain';
 import { JUGGERNAUT_ARMOR } from '../plate-armor';
 import { worldHitToWound } from '../damage';
 import { makeSoldierMind } from './enemy-mind';
 import { createZombieActor } from './game-actor';
 import type { Vec3 } from '../types';
+import { add, qRotate, scale } from '../vec';
 import { sdBody } from '../validate';
 
 const doc = parseBlob(src);
 const body = buildBody(compileBlob(doc, compileFace(doc)));
 const hp = (id: string) => JUGGERNAUT_ARMOR.plates.find(p => p.id === id)!.hp;
 
-function jug() {
+function jug(model = body, profile = JUGGERNAUT_PROFILE) {
   const actor = createZombieActor({
     id: 1, room: 1, seed: 7, start: [0, 0, 0],
     bounds: { minX: -30, maxX: 30, minZ: -30, maxZ: 30 }, furniture: [],
-    body,
+    body: model,
     view: { setRootShift() {}, update() {}, setHeadRotation() {}, setTime() {} } as any,
-    profile: JUGGERNAUT_PROFILE, mind: makeSoldierMind(CHAINGUN_TUNING),
+    profile, mind: makeSoldierMind(CHAINGUN_TUNING),
     character: { wounds: undefined, releaseProp() {} } as any,
   });
   // The player BEHIND him: no aim, no fire, he stands still.
@@ -118,5 +120,40 @@ describe('juggernaut plate armour (game actor)', () => {
     const left = hp('cuirass') - JUGGERNAUT_ARMOR.blastPlateDamage;
     for (let k = 0; k < left; k++) expect(pellet(j, 'chest')).toBeNull();
     expect(j.actor.armorView()!.shed.has('cuirass')).toBe(true);
+  });
+});
+
+describe('open-face chaingunner helmet', () => {
+  const gunnerDoc = parseBlob(gunnerSrc);
+  const gunner = () => jug(buildBody(compileBlob(gunnerDoc, compileFace(gunnerDoc))), CHAINGUNNER_PROFILE);
+
+  // Shoot along the posed skull's local axes. The marching head tilts far
+  // enough that a horizontal ray at its centre can hit the brim or the neck.
+  function headShot(j: J, axis: Vec3) {
+    const skull = primOn(j, 'skull');
+    const ray = qRotate(skull.orient!, axis);
+    let distance = 0.21;
+    for (let k = 0; k < 40; k++) {
+      const d = sdBody(add(skull.a, scale(ray, distance)), j.actor.posed());
+      if (d < 0.001) break;
+      distance -= d;
+    }
+    j.actor.beginHits();
+    const w = j.actor.hit(add(skull.a, scale(ray, distance)), scale(ray, -1),
+      { weapon: 'shotgun', shotId: ++shotId, barrels: 1, barrel: 0 });
+    j.actor.endHits();
+    return w;
+  }
+
+  it('leaves the face and chest exposed', () => {
+    expect(headShot(gunner(), [0, 0, 1])).not.toBeNull();
+    expect(pellet(gunner(), 'chest')).not.toBeNull();
+  });
+
+  it('absorbs crown and rear hits until the helmet comes off', () => {
+    const j = gunner();
+    for (let i = 0; i < 8; i++) expect(headShot(j, i % 2 ? [0, 0, -1] : [0, 1, 0])).toBeNull();
+    expect(j.actor.armorView()!.shed.has('helmet')).toBe(true);
+    expect(headShot(j, [0, 1, 0])).not.toBeNull();
   });
 });

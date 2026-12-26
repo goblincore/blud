@@ -368,6 +368,21 @@ export const JUGGERNAUT_PROFILE: MotionProfile = {
   armor: { spec: JUGGERNAUT_ARMOR, injury: JUGGERNAUT_INJURY_TUNING },
 };
 
+/** Same heavy grip and march. Only the dome protects flesh, leaving the face open. */
+export const CHAINGUNNER_PROFILE: MotionProfile = {
+  ...JUGGERNAUT_PROFILE,
+  name: 'chaingunner',
+  prop: { ...JUGGERNAUT_PROFILE.prop!, url: '/assets/lab/chaingunner-chaingun.glb' },
+  armor: {
+    spec: {
+      plates: [{ id: 'helmet', bones: ['skull'], hp: 8,
+        region: { center: [0, 2.204, -0.035], radius: 0.169 } }],
+      blastPlateDamage: 10,
+    },
+    injury: JUGGERNAUT_INJURY_TUNING,
+  },
+};
+
 /** The warbull: the cyber-minotaur (docs/superpowers/specs/2026-09-27-
  *  warbull-design.md). A soldier-family member, so the soldier's regional
  *  injury, collapse and footwork apply (his bones carry the soldier's names;
@@ -798,6 +813,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   'goblin-cinematic-home': GOBLIN_PROFILE,
   soldier: SOLDIER_PROFILE,
   juggernaut: JUGGERNAUT_PROFILE,
+  chaingunner: CHAINGUNNER_PROFILE,
   ogre: OGRE_PROFILE,
   cultist: CULTIST_PROFILE,
   bride: BRIDE_PROFILE,

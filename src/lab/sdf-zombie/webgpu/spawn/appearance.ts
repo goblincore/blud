@@ -2,6 +2,7 @@
 //
 // Apply character materials, face projection, room lighting and march defaults and refresh live flesh overrides.
 
+import { dreamSkins, photoSkin } from '../dream-skin.wgsl';
 import type { GameContext } from '../game-context';
 import { characterEntry } from '../../character-registry';
 import { LIGHT_PRESETS, type FleshMaterial } from '../../material';
@@ -95,8 +96,8 @@ export function applySpawnAppearance(ctx: GameContext, name: string, room: RoomD
     void loadBodyNormal(bodyNormalSpec).then(l => view.setBodyNormal(l.tex, bodyNormalMap(bodyNormalSpec, l.meta, placed, [start[0]!, start[1]!, start[2]!]) ?? undefined))
       .catch(err => console.error(`[sdf-game] ${name}: body normal map failed to load`, err));
   }
-  view.uniforms.faceCfg.value.x = 1;
-  view.uniforms.faceCfg.value.y = 1.0;
+  view.uniforms.faceCfg.value.x = dreamSkins && name === 'zombie' ? 4 : 1;
+  view.uniforms.faceCfg.value.y = dreamSkins && name === 'zombie' ? Number(photoSkin) : 1.0;
   // The character's OWN projection when its .blob declares a sheet block;
   // the zombie's hand-tuned default otherwise. Passing the zombie's numbers
   // to a body with its own bake is what strips a character's face.

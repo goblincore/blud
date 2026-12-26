@@ -38,6 +38,26 @@ describe('buildCharacterBody', () => {
     expect(setWounds.mock.calls[0]![2]).toEqual([1, -1]);
   });
 
+  it('gives soldier head shots a torn edge without doubling crowns or changing stored damage', () => {
+    const body = buildCharacterBody(characterEntry('soldier'), [0,0,0], []);
+    const primIdx = body.prims.findIndex(p => p.limb === 'head' && p.op === 'add');
+    const hit: Wound = { primIdx, local:[0,0,0], radius:.16, type:'blast', ageSec:0 };
+    const rows: Wound[] = [hit, { ...hit, crown: true }, { ...hit, rimScale: 0 }, { ...hit, type: 'burn' },
+      { ...hit, primIdx: body.prims.findIndex(p => p.limb === 'torso') }, { ...hit, decal: true }];
+    for (const name of ['soldier', 'zombie']) {
+      const ring = createWoundRing(name);
+      const setWounds = vi.fn();
+      ring.refresh({ setWounds } as any, body, 0, rows);
+      const args = setWounds.mock.calls[0]!;
+      expect(args[10]).toEqual([name === 'soldier', false, false, false, false, false]);
+      expect(args[4][2]).toBe(0);
+      expect(args[13][1]).toBe(true);
+      expect(hit.tear).toBeUndefined();
+      expect(hit.ragged).toBeUndefined();
+      ring.dispose();
+    }
+  });
+
   it('uploads the shoulder wound with arm ownership rather than a whole-body carve', () => {
     const body = buildCharacterBody(characterEntry('soldier'), [0,0,0], []);
     const primIdx = body.prims.findIndex(p => p.bone === 'upperarm.l');

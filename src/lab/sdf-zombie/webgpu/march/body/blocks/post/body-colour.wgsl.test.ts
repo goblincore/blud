@@ -4,10 +4,21 @@
 // band's reads are pinned from text. The GPU proof is docs/dev-notes/2026-12-01-generated-skins/ (check-skin.mjs
 // with ?bodycolour).
 import { describe, expect, it } from 'vitest';
+import { bodyColourEnabled } from '../../../body-colour-flag';
 import { BODY_COLOUR_WGSL, BODY_NORMAL_BLOCK, bodyNormalBlock } from './body-normal.wgsl';
 
 describe('body colour band', () => {
-  it('is left out of the shipped block (the flag is off unless ?bodycolour)', () => {
+  it('selects the colour band for chaingunner previews and explicit experiments', () => {
+    for (const query of ['?gunnerFace=deadpan', '?gunnerFace=decayed', '?gunnerFace=four',
+      '?spawn=chaingunner', '?character=chaingunner', '?bodycolour']) {
+      expect(bodyColourEnabled(query), query).toBe(true);
+    }
+    for (const query of ['', '?spawn=juggernaut', '?character=soldier', '?gunnerFace=unknown']) {
+      expect(bodyColourEnabled(query), query).toBe(false);
+    }
+  });
+
+  it('is left out of the default block', () => {
     expect(BODY_NORMAL_BLOCK).toBe(bodyNormalBlock(false));
     expect(BODY_NORMAL_BLOCK).not.toContain('nmapCol');
     expect(BODY_NORMAL_BLOCK).not.toContain('__BODY_COLOUR__');

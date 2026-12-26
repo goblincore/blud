@@ -5,6 +5,24 @@ import { loadHeldProp } from './held-prop';
 import { gunPoint, GUN_GRIP } from '../carry';
 import type { GunPose } from '../carry';
 
+it('disposes shared gun maps once and leaves the environment alone', async () => {
+  const scene = new THREE.Group();
+  const paint = new THREE.Texture(), packed = new THREE.Texture(), env = new THREE.Texture();
+  const material = new THREE.MeshStandardMaterial({
+    map: paint, metalnessMap: packed, roughnessMap: packed, envMap: env,
+  });
+  const barrels = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  barrels.name = 'Barrels';
+  scene.add(barrels, new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene } as any);
+  const dispose = [paint, packed, material, env].map(resource => vi.spyOn(resource, 'dispose'));
+  try {
+    const prop = await loadHeldProp('/stub.glb');
+    prop.dispose();
+    expect(dispose.map(spy => spy.mock.calls.length)).toEqual([1, 1, 1, 0]);
+  } finally { load.mockRestore(); }
+});
+
 it('reclaims the dropped gun on respawn and accepts the new held pose', async () => {
   const load=vi.spyOn(GLTFLoader.prototype,'loadAsync').mockResolvedValue({scene:new THREE.Group()} as any);
   try {

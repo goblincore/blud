@@ -66,10 +66,10 @@ export function createAntialias(screen: Fullscreen, targets: PostTargets) {
     setFxaa(on: boolean) { fxaaOn = on; },
     setSmear(v: number) { uSmear.value = Math.max(0, Math.min(POST_AA_SMEAR_MAX, v)); },
     resetHistory() { historyValid = false; },
-    applyFxaa(src: THREE.RenderTarget) {
+    applyFxaa(src: THREE.RenderTarget, dst = fxaaTarget) {
       fxaaSrcTex.value = src.texture;
-      draw('post:fxaa', fxaaScene, fxaaTarget);
-      return fxaaTarget;
+      draw('post:fxaa', fxaaScene, dst);
+      return dst;
     },
     blend(src: THREE.RenderTarget, srcIsDisplay: boolean, smear: number) {
       blendCurTex.value = src.texture;

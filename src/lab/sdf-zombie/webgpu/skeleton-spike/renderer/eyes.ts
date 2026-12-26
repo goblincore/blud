@@ -10,6 +10,7 @@ import type { SegmentMeshCache } from '../mesh';
 import { meshEyePlacements, meshEyeImpactIndices, type MeshEyePlacement } from '../mesh-eyes';
 import { PLAIN_SKULL_CHARACTERS } from '../sculpt-variant';
 import type { Vec3 } from '../../../types';
+import { eyeGlowRows } from './instances';
 import { ensureSegmentMatrices } from '../segment-instance';
 
 export function createEyes(cache: SegmentMeshCache, group: THREE.Group, layer: number, eyeMaterial: THREE.Material) {
@@ -20,6 +21,7 @@ export function createEyes(cache: SegmentMeshCache, group: THREE.Group, layer: n
   debrisEyeGeometry.setAttribute('iLights', new THREE.InstancedBufferAttribute(new Float32Array(4).fill(NO_OWNER_PICKS), 4));
   debrisEyeGeometry.setAttribute('iFill', new THREE.InstancedBufferAttribute(new Float32Array(1).fill(1), 1));
   ensureSegmentMatrices(debrisEyeGeometry, 1);
+  eyeGlowRows(debrisEyeGeometry, 1);
   let absent = new WeakMap<object, Set<number>>();
   const debris: { mesh: THREE.Mesh; velocity: THREE.Vector3; age: number; owner: object }[] = [];
   /** A head's eye seats, head-local: the sculpted skull's sockets (mesh-eyes.ts: none on a head whose bone has no

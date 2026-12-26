@@ -16,7 +16,7 @@ import { applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earl
 import { syncKitVisibility, updateVisibleActors } from './game-render-controls';
 import { nearestCrowdBody } from './game-crowd-queries';
 
-export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D[]): void {
+export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D[], beforeDraw?: () => void, detail = false): void {
   const { scene, camera } = ctx.boot.handle;
   // Front-to-back per-body passes (perf round 2 task 5): register this
   // frame's bodies and chunks. With the gate off the lists are not walked.
@@ -164,6 +164,7 @@ export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D
     if (ctx.boot.warmBackground.gibDraw() === 'draw') ctx.render.sdfLayer.render(scene, camera);
     else withHidden(chunkObjects(), () => ctx.render.sdfLayer.render(scene, camera));
   };
+  beforeDraw?.();
   const sdfRenderTiming = ctx.telemetry.telemetry.begin();
   if (ctx.goo.enabled && ctx.goo.layer) {
     // Fire/gib profiling: the goo layer's callback IS the SDF submit, so
@@ -184,6 +185,6 @@ export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D
   ctx.telemetry.telemetry.lap('region', 'draw:effects-tail');
   // BURNING BODIES' FLAME CARDS: pose the pool before the effects scene
   // draws. An uncreated pool (nothing has ever ignited) skips this.
-  ctx.vfx.burning.updateCards(camera);
+  ctx.vfx.burning.updateCards(camera, detail);
   ctx.vfx.characterEffects.render(camera);
 }

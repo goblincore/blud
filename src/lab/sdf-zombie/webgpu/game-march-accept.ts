@@ -3,8 +3,7 @@
 // THE MARCH'S ACCEPT LAW AS THE GAME SHIPS IT: the numbers game-main writes into every body view's aaCfg.y/z/w and
 // perfCfg.w, and the march's step settings beside it (marchCfg.y, woundCfg2.y, perfCfg.x/y/z; moved here from game-spawn.ts,
 // which re-exports them, so a lab page can run the game's march without importing the game). Pure constants, apart from main(), so that what depends on the law can be tested against the shipped
-// values and not a copy of them: the head split's region shell is a bound only while the accept reach stays under
-// REGION_MARGIN (head-split.ts splitDrawDistance, splitNearReach).
+// values and not a copy of them: the march caps acceptance below REGION_MARGIN for split heads (trace.wgsl.ts).
 
 /** Perf round 2, task 6: the footprint-AA strength (aaCfg.y). When > 0 the
  *  march may accept a sample once the field is within the ray's projected

@@ -155,8 +155,8 @@ are the starting points for a change that spans systems. The following modules l
   `actors/visibility.ts` selects bodies even on frozen frames.
   `actors/step.ts` coordinates the crowd. Follow [one enemy](#trace-one-enemy)
   for decisions, movement and damage.
-- `game-weapon-step.ts` handles aim and weapon clocks. `game-shotgun-pose.ts`
-  animates the reload and recoil. Player rounds use `game-pellet-hits.ts`,
+- `game-weapon-step.ts` handles aim and weapon clocks. The [two shotguns](#first-person-weapons-and-wrists)
+  have separate reloads and share muzzle effects. Player rounds use `game-pellet-hits.ts`,
   enemy rounds use `game-projectile-step.ts`, and `game-projectile-views.ts`
   updates the tracers after both.
 - `game-gib-step.ts` advances chunks before `game-blood-step.ts` reads their
@@ -365,6 +365,31 @@ for the pure region model.
    deduplicates shots and attaches scalp flaps. Both hit paths decline a head
    that the separate split system already has open.
 
+## First-person weapons and wrists
+
+Run `npm run context -- pump-shotgun` for the action and `npm run context -- goblin-arms`
+for the shared arm solver. Paths here are relative to `webgpu/`.
+
+| Change | Start here |
+| --- | --- |
+| Slot 0 pump | `game-pump.ts` applies the timing and shell transfers from `pump-cycle.ts`. The local scale gives 48° framing at the shared 60° weapon setting. |
+| Slot 2 double barrel | `game-shotgun-pose.ts` drives recoil and the break-action reload. `game-weapon-rig.ts` places the hands and handles firing for both shotguns. |
+| Shared flash | `game-muzzle-flash.ts` follows the live bore after posing. Keep the shared light on the aim rig so holstering a weapon keeps the light set stable. |
+| Shared arms | `game-arms.ts` loads the Blender rig and aims the forearm. `game-arms-math.ts` owns the node contract, arm basis and elbow solve. |
+
+The shared wrist is rigid. The pump attaches its own palm to the gun and
+`pump-hand.ts` blends the grip target `PumpWrist_L` toward `Wrist_L` while
+loading. The [pump hand export](../../assets-source/weapons/pump/README.md)
+only rebuilds `pump-hand.glb`. The saw takes another approach.
+[`bindSawGrip`](../../src/lab/sdf-zombie/webgpu/chainsaw/grip.ts) pivots
+the saw's forearm behind a fist fixed to the handle.
+
+For a wrist change, open `/sdf-game.html?room=1&pump=1&god=1&vhs=off`
+and leave `res` unset. At 60° weapon FOV, compare the thumb, wrist band
+and cuff at rest, under recoil, at full slide travel and during an **R**
+reload. Switch **0 → 2 → 0** and check the double's reload too. For shared
+rig changes also check the axe and both saw handles.
+
 ## Trace a chainsaw bite
 
 Start at [game-chainsaw.ts](../../src/lab/sdf-zombie/webgpu/game-chainsaw.ts)
@@ -503,6 +528,7 @@ With all effects off, the scene draws straight to the canvas.
 | [Explosion](#trace-an-explosion) | `webgpu/explosion-vfx.ts` | `webgpu/explosion/effect.ts`, `webgpu/explosion/pool.ts`, `webgpu/explosion/billboards.ts` |
 | [Impact splash](#trace-an-impact-splash) | `webgpu/impact-splash.ts` | `webgpu/splash/layer.ts`, `webgpu/splash/frame.ts`, `webgpu/splash/sheets.ts` |
 | [Post-processing](#trace-post-processing) | `webgpu/post-aa.ts` | `webgpu/post-processing/pipeline.ts`, `webgpu/post-processing/targets.ts`, `webgpu/post-processing/output.ts` |
+| [FOV and weapon framing](../../scripts/character-skin-lab/README.md#rooms-playtest) | `webgpu/game-fov.ts` | `webgpu/game-menu-dom.ts`, `webgpu/game-render-camera.ts`, `webgpu/game-weapon-step.ts`, `webgpu/game-render-controls.ts` |
 | [Goo](#trace-screen-space-blood) | `webgpu/goo-layer.ts` | `webgpu/goo/upload.ts`, `webgpu/goo/passes.ts`, `webgpu/goo/smooth.wgsl.ts` |
 | [Spike flail](#trace-a-flail-strike) | `webgpu/game-flail.ts` | `webgpu/flail/controller.ts`, `webgpu/flail/strike.ts`, `webgpu/flail/chain-pose.ts` |
 | [Head damage](#trace-head-damage) | `webgpu/game-head-damage.ts` | `head-damage.ts`, `webgpu/head-damage/melee.ts`, `webgpu/head-damage/burst.ts` |
@@ -516,6 +542,11 @@ With all effects off, the scene draws straight to the canvas.
 
 ## Authoring and assets
 
+- `npm run dev:skins` opens the development archive at `/dream-looks.html#archive`
+  (`webgpu/dream-review.ts`). [Rooms](../../scripts/character-skin-lab/README.md#rooms-playtest)
+  replays archived looks from `public/assets/character-skin-lab/` in the forward
+  FPS via `webgpu/game-dream.ts`. Run `npm run context -- character-skins` for
+  the path through patrol selection, equipment, pose and projection shaders.
 - `/sdf-lab-webgpu.html` uses `webgpu/lab-main.ts`. The separate WebGL lab
   (`/sdf-lab.html`) uses `lab-main.ts` and the `webgl/` renderer and effects.
 - Character definitions live in `characters/`. Start with [character authoring](../../AGENTS.md#making-a-character).

@@ -172,10 +172,23 @@ export function updateStatus(ctx: GameContext): void {
   const rt = ctx.world.loop;
   if (!rt) return;
   const low = rt.vitals.health <= 25 ? ' style="color:#ff5a3c"' : '';
-  const ammo = rt.finite && rt.inventory.weapons.includes('shotgun')
-    ? `&nbsp;&nbsp; SHELLS ${ctx.weapon.shells} | ${rt.inventory.shellsReserve}` : '';
+  const pump = rt.finite && ctx.weapon.pump && ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
+  const ammo = rt.finite && (pump || rt.inventory.weapons.includes('shotgun'))
+    ? `&nbsp;&nbsp; SHELLS ${pump?.state().loaded ?? ctx.weapon.shells} | ${rt.inventory.shellsReserve}` : '';
   const keys = rt.inventory.keys.map(k => `&nbsp;&nbsp;<span style="color:${KEY_CSS[k] ?? '#f2e6d0'}">${k.toUpperCase()} KEY</span>`).join('');
   rt.el.status.innerHTML = `<span${low}>HEALTH ${rt.vitals.health}</span>${ammo}${keys}${rt.god ? '&nbsp;&nbsp; GOD' : ''}`;
+}
+
+/** The menu shares the damage gate with the HUD and the level's initial ?god setting. */
+export function godModeControls(ctx: GameContext) {
+  return {
+    read: () => !!ctx.world.loop?.god,
+    change(enabled: boolean) {
+      if (!ctx.world.loop) return;
+      ctx.world.loop.god = enabled;
+      updateStatus(ctx);
+    },
+  };
 }
 
 export function damagePlayer(ctx: GameContext, amount: number, kind: DamageKind): void {
@@ -204,6 +217,8 @@ export function loopBlocksInput(ctx: GameContext): boolean {
  *  'melee' inventory item (the level format's name). The flare, the rod, the
  *  axe, the melter and the chainsaw are dev harnesses: always. */
 export function ownsSlot(ctx: GameContext, slot: WeaponSlot): boolean {
+  // Both shotguns unlock with the level's shotgun pickup and share its reserve.
+  if (slot === 'pump') return !!ctx.weapon.pump && ownsSlot(ctx, 'shotgun');
   if (slot === 'launcher') return ctx.weapon.launcher !== null;
   const rt = ctx.world.loop;
   const item = slot === 'flail' ? 'melee' : slot;

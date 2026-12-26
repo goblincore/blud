@@ -3,6 +3,7 @@
 // Prepare character textures, shared face data and wound settings before the first spawn.
 
 import * as THREE from 'three/webgpu';
+import { dreamSkins, grinSkin, teethSkin, teethPair } from '../dream-skin.wgsl';
 import { parseBlob } from '../../blob-parse';
 import { characterEntry } from '../../character-registry';
 import { compileFace, compilePalette } from '../../blob-compile';
@@ -14,6 +15,23 @@ import { GUT_DROPLET_SIZE, SPILL_CHANCE } from '../../entrails-spawn';
 import { defaultsFrom, WOUND_KEYS, type WoundTuningValues } from '../wound-panel';
 import type { GameContext } from '../game-context';
 
+// The crowd shares one sampler. Only the side-by-side lab needs two sheets.
+function comparisonTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1536;
+  canvas.height = 1254 + 2176;
+  const texture = new THREE.CanvasTexture(canvas);
+  const loader = new THREE.ImageLoader();
+  const sheet = (name: string) => loader.loadAsync('/assets/character-skin-lab/' + name + '.png');
+  void Promise.all([sheet('hollow-teeth'), sheet('dream-zombies')]).then(([clean, studio]) => {
+    const context = canvas.getContext('2d')!;
+    context.drawImage(clean, 0, 0);
+    context.drawImage(studio, 0, 1254);
+    texture.needsUpdate = true;
+  }).catch(error => console.error('Could not load Hollow comparison', error));
+  return texture;
+}
+
 export function setupActorDefaults(ctx: GameContext, probeWeight: number): void {
   // Zombies. One compiled .blob, ten bodies; seeds/headings vary, the
   // character does not (12 prims each — the cheap one, on purpose).
@@ -24,7 +42,9 @@ export function setupActorDefaults(ctx: GameContext, probeWeight: number): void 
   ctx.vfx.fleshLook = fleshLookFromQuery(location.search);
   // The zombie's own face, from its registry entry (its generated skull face since 2026-12-01; game-zombie-face.ts's
   // ZOMBIE_FLAT is the old shared sheet every no-sheet character still wears through the registry).
-  ctx.vfx.faceTex = new THREE.TextureLoader().load(characterEntry('zombie').face.url);
+  const skin = teethSkin ? 'hollow-teeth' : grinSkin ? 'pale' : 'dream-zombies';
+  ctx.vfx.faceTex = teethPair ? comparisonTexture() : new THREE.TextureLoader().load(dreamSkins
+    ? '/assets/character-skin-lab/' + skin + '.png' : characterEntry('zombie').face.url);
   ctx.vfx.faceTex.magFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.minFilter = THREE.NearestFilter;
   ctx.vfx.faceTex.generateMipmaps = false;

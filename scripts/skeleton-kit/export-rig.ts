@@ -1,6 +1,6 @@
 // The rig data the Blender kit script builds against: a character's rest joints, its skeleton segments (key, rest
 // origin, revision, bone prims in rest world space) and its flesh prims.
-// Usage: npx tsx scripts/skeleton-kit/export-rig.ts <character> <out.json>
+// Usage: npx tsx scripts/skeleton-kit/export-rig.ts <character> <out.json> [--studio]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseBlob } from '../../src/lab/sdf-zombie/blob-parse';
 import { compileBlob } from '../../src/lab/sdf-zombie/blob-compile';
@@ -10,9 +10,11 @@ import { createSkeletonSources } from '../../src/lab/sdf-zombie/webgpu/skeleton-
 import { extractSegmentMesh } from '../../src/lab/sdf-zombie/webgpu/skeleton-spike/mesh';
 import { sdPrimitive } from '../../src/lab/sdf-zombie/validate';
 import { kitRevisionOf } from '../../src/lab/sdf-zombie/webgpu/skeleton-spike/skeleton-kit';
+import { soldierStudioBody } from '../../src/lab/sdf-zombie/webgpu/dream-soldier';
 
 const name = process.argv[2] ?? 'zombie', out = process.argv[3]!;
-const body = buildBody(compileBlob(parseBlob(readFileSync(`src/lab/sdf-zombie/characters/${name}.blob`, 'utf8'))), DEFAULT_BUILD_OPTS);
+const src = readFileSync(`src/lab/sdf-zombie/characters/${name}.blob`, 'utf8');
+const body = buildBody(compileBlob(parseBlob(process.argv[4] === '--studio' ? soldierStudioBody(src) : src)), DEFAULT_BUILD_OPTS);
 const bound = bindRig(body);
 const sources = createSkeletonSources(body, bound, { character: name });
 const r = (v: readonly number[]) => v.map(x => Math.round(x * 1e5) / 1e5);

@@ -69,14 +69,14 @@ describe('the table is read-only, all the way down', () => {
 });
 
 describe('the eight ball-headed humanoids', () => {
-  it('are eight of the thirteen humanoids, and none of them is a character whose bone the sculpted skull is fitted to', () => {
+  it('are eight of the registered humanoids, and none of them is a character whose bone the sculpted skull is fitted to', () => {
     expect(Object.keys(BALL_HEADS)).toEqual(['cultist', 'cultist-cowled', 'bride', 'female', 'schoolgirl', 'schoolgirl-alt', 'schoolgirl-described', 'bonewalker']);
     for (const name of Object.keys(BALL_HEADS)) {
       expect(HUMANOIDS).toContain(name);
       expect(SECOND_PAINT_CHARACTERS.has(name)).toBe(false);
       expect(ballHeadFit(name)).toBe(BALL_HEADS[name]!.spec);
     }
-    for (const name of ['zombie', 'soldier', 'juggernaut', 'clown', 'clown-alt', 'ogre', 'toString']) expect(ballHeadFit(name)).toBeNull();
+    for (const name of ['zombie', 'soldier', 'juggernaut', 'chaingunner', 'clown', 'clown-alt', 'ogre', 'toString']) expect(ballHeadFit(name)).toBeNull();
   });
 
   it.each(Object.keys(BALL_HEADS))('%s: the fit measures what its entry says, under 6 mm of flesh, with the orbits where the entry puts them', character => {

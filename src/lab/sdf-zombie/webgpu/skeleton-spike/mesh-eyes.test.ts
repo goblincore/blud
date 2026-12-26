@@ -33,6 +33,16 @@ describe('meshEyePlacements', () => {
 const luminance = (c: readonly [number, number, number]) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
 
 describe('meshEyeShading glow', () => {
+  it('carries the red portrait glow across the exposed eye with a hotter centre and no emission at the back', () => {
+    const centre = meshEyeShading([0, 0, 1], true);
+    const rim = meshEyeShading([0.6, 0, 0.8], true);
+    expect(centre.emission[0]).toBeGreaterThan(1);
+    expect(rim.emission[0]).toBeGreaterThan(0.1);
+    expect(rim.emission[0]).toBeLessThan(centre.emission[0] / 5);
+    expect(rim.albedo[1]).toBeLessThan(meshEyeShading([0.6, 0, 0.8]).albedo[1] / 5);
+    expect(meshEyeShading([0, 0, -1], true).emission).toEqual([0, 0, 0]);
+  });
+
   it('puts a restrained red glow on the pupil and iris, none on the sclera', () => {
     const pupil = meshEyeShading([0, 0, 1]);
     const iris = meshEyeShading([0.32, 0, 1]);
@@ -122,7 +132,7 @@ describe('meshEyeVessels', () => {
   });
 });
 
-import { Vector3 } from 'three/webgpu';
+import { Mesh, Vector3 } from 'three/webgpu';
 import { parseBlob } from '../../blob-parse';
 import { compileBlob } from '../../blob-compile';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../../build-body';
@@ -132,6 +142,25 @@ import { createSkeletonSources } from './contract';
 import { meshBoneSource } from './mesh-skull';
 import { SegmentMeshCache } from './mesh';
 import { createSegmentMeshRenderer } from './mesh-renderer';
+
+it('keeps the glow on the selected owner as the shared batch grows and reorders', () => {
+  const body = buildBody(compileBlob(parseBlob(zombieSrc)), DEFAULT_BUILD_OPTS);
+  const head = createSkeletonSources(body, bindRig(body), { character: 'zombie' }).find(s => s.segment === 'head')!;
+  const renderer = createSegmentMeshRenderer(new SegmentMeshCache());
+  const owners = Array.from({ length: 9 }, () => ({}));
+  const selected = owners[8]!;
+  renderer.redEyes.add(selected);
+  const rows = (actors: object[]) => {
+    renderer.update(actors.map(() => [head]), actors);
+    const batch = renderer.object.getObjectByName('skeleton-fleshy-eyes') as Mesh;
+    return Array.from(batch.geometry.getAttribute('iEyeGlow').array).slice(0, actors.length * 2);
+  };
+  expect(rows(owners)).toEqual([...Array(16).fill(0), 1, 1]);
+  expect(rows([selected, owners[0]!])).toEqual([1, 1, 0, 0]);
+  renderer.redEyes.delete(selected);
+  expect(rows([selected])).toEqual([0, 0]);
+  renderer.dispose();
+});
 
 it('parents eyes to the real head pose and removes them with sever/revision/clear', () => {
   const body = buildBody(compileBlob(parseBlob(zombieSrc)), DEFAULT_BUILD_OPTS);

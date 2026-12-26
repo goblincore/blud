@@ -11,7 +11,7 @@
 import { type GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { woundEmitAnchorAndNormal } from '../bleed-registry';
-import { characterEntry } from '../character-registry';
+import { chaingunnerFace, characterEntry } from '../character-registry';
 import { type Wound } from '../damage';
 import { detachGutChain, makeGutChain } from '../entrails';
 import { shouldSpill } from '../entrails-spawn';
@@ -32,7 +32,9 @@ export function faceFor(ctx: GameContext, name: string) {
     console.error(`[sdf-game] ${name}: sheet block failed to compile, falling `
       + `back to the zombie face. Fix it:\n  ${sheet.error}`);
   }
-  const f = sheet.face;
+  const f = name === 'chaingunner' && import.meta.env?.DEV
+    ? chaingunnerFace(new URLSearchParams(location.search).get('gunnerFace')) ?? sheet.face
+    : sheet.face;
   const tex = new THREE.TextureLoader().load(f.url);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;

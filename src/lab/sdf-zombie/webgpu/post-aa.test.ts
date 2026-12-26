@@ -10,6 +10,8 @@
 // can prove (no redirect, no extra passes, the chain called exactly once).
 
 import { describe, it, expect, vi } from 'vitest';
+import { focusProjection, withFocusScissor } from './post-processing/focus';
+import { makeLens } from './fisheye';
 import aaSrc from './post-processing/antialias?raw';
 import pipelineSrc from './post-processing/pipeline?raw';
 import distortionSrc from './post-processing/distortion?raw';
@@ -378,6 +380,16 @@ describe('post-aa all-off parity (the hard gate)', () => {
     expect(calls.passes.slice(0, 3)).toEqual([
       'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
     ]);
+
+    // Both views need fresh fire, but only one owns temporal history.
+    post.setFxaa(true);
+    post.setLens(110, 47);
+    calls.passes.length = 0;
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:fire'))).toEqual([
+      'post:fire-march', 'post:fire-composite',
+      'post:fire-march', 'post:fire-resolve', 'post:fire-composite',
+    ]);
   });
 
   it('exposes the real capture target with sampleable depth (prewarm seam)', () => {
@@ -587,6 +599,23 @@ describe('post-aa VHS stage (default OFF)', () => {
     expect(calls.passes).not.toContain('post:vhs-input');
   });
 
+  it('resolves a captured center before VHS and never reuses it on an ordinary frame', () => {
+    const { renderer, calls } = stubRenderer();
+    const post = createPostAa(renderer);
+    post.setLens(110, 47);
+    post.setVhs('soft');
+    post.render(() => post.captureLensCenter());
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:fxaa', 'post:focus', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    calls.passes.length = 0;
+    post.render(() => {});
+    expect(calls.passes.filter(p => p.startsWith('post:'))).toEqual([
+      'post:fxaa', 'post:vhs-input', 'post:vhs', 'post:blit',
+    ]);
+    post.dispose();
+  });
+
   it("'soft': VHS runs after FXAA, skips smear, and the blit reads display space", () => {
     const { renderer, calls } = stubRenderer();
     const post = createPostAa(renderer);
@@ -648,6 +677,41 @@ describe('post-aa VHS stage (default OFF)', () => {
   });
 });
 
+describe('adjustable center detail', () => {
+  it('keeps the same rays across the blend at every detail level', () => {
+    for (const [render, center, aspect] of [[110, 47, 4 / 3], [57, 35, 16 / 9]] as const) {
+      const lens = makeLens(render, center, aspect);
+      const full = focusProjection(lens);
+      expect(full.scale).toBe(1);
+      expect(full.zoom).toBeCloseTo(Math.tan(lens.renderFovDeg * Math.PI / 360) / Math.tan(center * Math.PI / 360));
+      for (const pct of [10, 50, 85, 100]) {
+        const { zoom, scale } = focusProjection(lens, pct);
+        expect(zoom - 1).toBeCloseTo((full.zoom - 1) * pct / 100);
+        expect(0.49 * scale / zoom).toBeCloseTo(0.49 / full.zoom);
+      }
+    }
+  });
+
+  it('crops only the extra draw and restores every scissor even on failure', () => {
+    const a = new THREE.RenderTarget(800, 600), b = new THREE.RenderTarget(201, 151);
+    b.scissor.set(10, 20, 30, 40);
+    b.scissorTest = true;
+    expect(() => withFocusScissor([a, b], 0.5, () => {
+      expect(a.scissorTest).toBe(true);
+      expect(a.scissor.toArray()).toEqual([192, 142, 416, 316]);
+      expect(b.scissor.toArray()).toEqual([42, 29, 117, 93]);
+      throw new Error('failed draw');
+    })).toThrow('failed draw');
+    expect(a.scissorTest).toBe(false);
+    expect(a.scissor.toArray()).toEqual([0, 0, 800, 600]);
+    expect(b.scissorTest).toBe(true);
+    expect(b.scissor.toArray()).toEqual([10, 20, 30, 40]);
+    withFocusScissor([a], 1, () => expect(a.scissorTest).toBe(false));
+    a.dispose();
+    b.dispose();
+  });
+});
+
 describe('post-aa fisheye in the blit', () => {
   it('the blit takes a lens parameter', () => {
     expect(POST_AA_BLIT_WGSL).toMatch(/lens\s*:\s*vec3<f32>/);
@@ -683,8 +747,9 @@ describe('post-aa fisheye in the blit', () => {
     // against exactly that, which destroys the Jacobian-spread argument the
     // comment above makes.
     // (The adrenaline edge's two chromatic taps, fisheyeWarp(sr / sb, are their own single-point fetches, and the blast
-    // warp's depth lookups, fisheyeWarp(bp / uvIn / texCoord, map to the frustum: they fetch no colour.)
-    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|uvIn|texCoord)/g) ?? [];
+    // depth and heat lookups map back to the frustum without sampling scene color.)
+    expect(POST_AA_BLIT_WGSL).toContain('if (cfg.z < 0.0) { ft = fisheyeWarp(ft, lens); }');
+    const warpCalls = POST_AA_BLIT_WGSL.match(/fisheyeWarp\((?!s[rb],|ft,|uvIn|texCoord)/g) ?? [];
     expect(warpCalls.length).toBe(2);
 
     // The per-tap offset must be added to st BEFORE the warp call, not

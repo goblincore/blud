@@ -11,6 +11,7 @@ Each line is the first sentence of the module's header comment.
 
 | Page | Module |
 | --- | --- |
+| `/dream-looks.html` | `webgpu/dream-review.ts` |
 | `/explosion-vfx-spike.html` | `webgpu/explosion-vfx-spike-main.ts` |
 | `/humanoid-sdf-spike.html` | `webgpu/humanoid-spike-main.ts` |
 | `/normal-gradient-check.html` | `webgpu/normal-gradient-probe.ts` |
@@ -45,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
 | [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
 | [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
-| [webgpu/post-processing/](#webgpupost-processing) | 17 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
+| [webgpu/post-processing/](#webgpupost-processing) | 18 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
@@ -66,28 +67,28 @@ Each line is the first sentence of the module's header comment.
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
-| [Dev panels](#dev-panels) | 13 | Tuning panels for the labs and the game. |
+| [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
-| [Game: weapons](#game-weapons) | 27 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
+| [Game: weapons](#game-weapons) | 28 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 3 | Other gameplay features wired into the game loop. |
-| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
+| [Game: feature modules](#game-feature-modules) | 5 | Other gameplay features wired into the game loop. |
+| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 29 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 58 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 62 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 78 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 101 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -282,6 +283,7 @@ Scene capture, post-processing effects, temporal history and final output to the
 - `webgpu/post-processing/contract.ts` — Describe the post-processing controls, output sinks and optional shutter capture stage.
 - `webgpu/post-processing/distortion.ts` — Project blast and burn refraction into four bounded uniform slots for the final blit.
 - `webgpu/post-processing/fire-volume.ts` — March fire capsules, resolve temporal fire history and supply the heat texture to the final blit.
+- `webgpu/post-processing/focus.ts` — Combine concentric wide and detail renders under the same fisheye before temporal effects.
 - `webgpu/post-processing/fullscreen.ts` — Draw post-processing passes with one owned fullscreen quad geometry and orthographic camera.
 - `webgpu/post-processing/glow.ts` — Extract and blur bright pixels at half resolution and add the glow in working space.
 - `webgpu/post-processing/output.ts` — Present a completed frame with lens correction, refraction, grading and optional rotation reprojection.
@@ -497,7 +499,7 @@ WebGPU body, crowd and chunk views and their march bindings.
 - `webgpu/zombie-gpu/march-entries.ts` — Build shared WGSL entry nodes and lazily compile original, split and mesh compute variants.
 - `webgpu/zombie-gpu/march-material.ts` — Bind raymarch inputs by WGSL parameter name and route the resulting surface to the requested outputs.
 - `webgpu/zombie-gpu/material-contract.ts` — Describe march result swizzles, surface classes, shadow and segment-volume bindings.
-- `webgpu/zombie-gpu/tiles.ts` — Attach view bounds to the tile grid and diagnose near-plane reach.
+- `webgpu/zombie-gpu/tiles.ts` — Attach view bounds to the tile grid.
 - `webgpu/zombie-gpu/uniforms.ts` — Create the default march uniforms, blank maps and refine-tail bindings.
 - `webgpu/zombie-gpu/wound-packing.ts` — Allocate march data textures and pack wound rows, flags and conservative culling bounds.
 
@@ -735,6 +737,7 @@ Tuning panels for the labs and the game.
 
 - `panel.ts` — Dev panel helpers for the lab: per-character override storage and slider, select and button widgets.
 - `webgpu/bullet-time-panel.ts` — The BULLET TIME tuning panel: one slider per bullet-time.ts knob, live.
+- `webgpu/dream-lit-panel.ts` — Live Solo studio controls for the Lit preview, stored independently of captured looks.
 - `webgpu/dynamite-panel.ts` — The DYNAMITE / GIB tuning panel.
 - `webgpu/flame-panel.ts` — The flame lab's tuning panel.
 - `webgpu/game-panel-setup.ts` — Wire the live tuning panels and start loading the selected gib assets.
@@ -846,11 +849,12 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-hit-trace.ts` — Slug and melee hit tracing, ceiling and chunk collider queries, on-screen body count and level probe-room stamping.
 - `webgpu/game-launcher-view.ts` — Opt-in FPV art prototype.
 - `webgpu/game-melter.ts` — THE MELT IN THE GAME (2026-11-14), and WEAPON SLOT 8: THE MELTER TEST HARNESS.
-- `webgpu/game-muzzle-flash.ts` — The shotgun's per-barrel flame jets (timing and motion: muzzle-flash.ts).
+- `webgpu/game-muzzle-flash.ts` — Shared per-bore fire, sparks and flash lighting for the pump and break-action shotguns.
 - `webgpu/game-pellet-hits.ts` — Player projectile flight, collision and batched wound resolution.
 - `webgpu/game-projectile-step.ts` — Advance enemy rounds, rockets, barrels, bile and fireballs.
 - `webgpu/game-projectile-views.ts` — Synchronize muzzle smoke and the tracer pools with the surviving projectiles.
 - `webgpu/game-projectile-world.ts` — Sector collision shared by player rounds and enemy projectiles.
+- `webgpu/game-pump.ts` — Slot 0 pump shotgun, including goblin arm poses and the shared shell reserve.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
 - `webgpu/game-shotgun-pose.ts` — Advance the muzzle effects and pose the shotgun, shells and hands through reload and recoil.
 - `webgpu/game-shotgun-rest.ts` — Shared shotgun and hand rest poses set at load and read by the view model each tick.
@@ -1000,6 +1004,8 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 Other gameplay features wired into the game loop.
 
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
+- `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
+- `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 - `webgpu/game-lifts.ts` — LIFTS IN PLAY (2026-11-01): the level's `lifts` on ctx.world.lifts.
 - `webgpu/game-switches.ts` — GUN SWITCHES IN PLAY (2026-11-01): the level's `switches` on ctx.world.switches.
 
@@ -1026,6 +1032,12 @@ Weapon strikes, muzzle flash, held props, first-person view.
 - `webgpu/held-prop.ts` — A held polygon prop (the soldier's shotgun) on the DEFAULT layer, posed every frame from the motion frame's gun pose (carry.ts gunPoseFromArm, the…
 - `webgpu/muzzle-flash.ts` — The shotgun's muzzle flash as PER-BARREL FLAME JETS: pure timing and motion, no renderer.
 - `webgpu/pickups.ts` — PICKUPS AND INVENTORY. Pure. Classic rules: health and shells stay on the floor when you can't use them; a second copy of a weapon you own gives its…
+- `webgpu/pump-atlas.ts` — Shared strip order and texture coordinates for the pump viewmodel and its offline finish bake.
+- `webgpu/pump-cycle.ts` — Timing, shell transfers and normalized motion for the pump shotgun.
+- `webgpu/pump-hand.ts` — Pose the goblin fingers around the slide and shell, then solve the arm from the wrist.
+- `webgpu/pump-heart.ts` — Shot-driven pulse and fluid trajectories for the Reliquary in gun space.
+- `webgpu/pump-model.ts` — Single-barrel pump viewmodel in metres, facing down local -Z.
+- `webgpu/pump-relic.ts` — Sculpted reliquary furniture, beating heart and fluid spray for the pump.
 - `webgpu/recoil-carry.ts` — The support hands ride the gun through the kick.
 - `webgpu/shotgun-casings.ts` — Spent shotgun shell casings: the ejection cycle trigger and the instanced hull and brass meshes that fly out and settle.
 - `webgpu/tracer-sprite.ts` — The in-flight look of a shot: a blurry LIGHT STREAK, not a ball.
@@ -1146,11 +1158,15 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/kit-remains.ts` — WHO HOLDS A KIT AFTER ITS BODY IS GONE.
 - `webgpu/level-art.ts` — LEVEL ART (the mesh key, spec 2026-09-24-level-mesh-key-design.md) as pure decisions: where a level's art file lives, which room lights a mesh, the…
 - `webgpu/level-batch.ts` — LEVEL BATCHING, THE PURE CORE (draw-count pass, 2026-10-28).
+- `webgpu/level-chain.ts` — LEVEL CHAIN (2026-12-21, the Freedoom E1M1-E1M3 slice): a level's optional `next` names the level its exit leads to.
 - `webgpu/level-def.ts` — LEVEL FORMAT v1 — types and the generation rules.
 - `webgpu/level-events.ts` — LEVEL EVENTS. Triggers fire string events when the player walks in; gates open on events; a small vocabulary of events turns into commands the game…
 - `webgpu/level-ground.ts` — THE GROUND a body stands on (spec 2026-10-24-doom-sector-levels-design.md §6.1): the floor and ceiling under a point and the wall lines that block a…
 - `webgpu/level-json.ts` — LEVEL FORMAT v1 — parse, validate, filter to one state, derive capabilities.
 - `webgpu/level-list-node.ts` — THE CHEAP LEVEL TIER'S NODE (spec 2026-09-29-level-list-lighting-design.md).
+- `webgpu/level-relighting-menu.ts` — Build the live SD relighting panel for the Graphics menu.
+- `webgpu/level-relighting.ts` — Map the SD level lighting presets to the saved-skin compositor and the current game URL.
+- `webgpu/level-skins.ts` — Assign archived soldier and zombie looks to normal level spawns and group visible projections for playback.
 - `webgpu/level-tier.ts` — THE CHEAP LEVEL TIER (spec 2026-09-29-level-list-lighting-design.md).
 - `webgpu/portal.wgsl.ts` — The Void's portal, embers and glow pool, hand-written WGSL (spec 2026-09-24-void-portal-design.md §5).
 - `webgpu/sector-bounce.ts` — GLOW BOUNCE (hand-off 2026-10-24 item 2b): the green a nukage pool (lava, acid) throws on the room round it, baked once per vertex at mesh build.
@@ -1256,6 +1272,29 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
+- `webgpu/dream-arm.wgsl.ts` — Layer torn skin, muscle fibers and blood over the soldier's captured arms.
+- `webgpu/dream-crowd-gpu.ts` — Draw all saved skins in one pass with resident color layers and a shared depth/tag buffer.
+- `webgpu/dream-crowd-stage.ts` — Select and place the saved-look crowd in room one of the Ring.
+- `webgpu/dream-crowd.ts` — Prepare native color, depth and camera data for saved skin playback.
+- `webgpu/dream-face.ts` — Frame a character portrait from the original roll and feather its detail over visible head samples.
+- `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
+- `webgpu/dream-grip.ts` — Shape two closed, posed gloves around the Soldier Studio shotgun's grip locators.
+- `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated character projections.
+- `webgpu/dream-lit.ts` — Contrast curve controls for the Solo studio lighting preview.
+- `webgpu/dream-looks.ts` — Extract only visible generated character samples and rebuild a depth-checked projection for playback.
+- `webgpu/dream-motion.ts` — Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
+- `webgpu/dream-portrait.ts` — Repaint a single visible head from the last generation's color, depth and limb mask.
+- `webgpu/dream-reference.ts` — Save the matched diffusion input, generated painting and capture camera for level art.
+- `webgpu/dream-relight-capture.ts` — Capture a matched set of raw zombie renders under independent lamps in Solo Studio.
+- `webgpu/dream-relight.wgsl.ts` — Evaluate the trained 10 → 24 → 16 → 1 exposure network over visible painted skin.
+- `webgpu/dream-review.ts` — Review, pin, export and replay locally captured character projections.
+- `webgpu/dream-room.ts` — Draw a matching, unoccupied level for Dream's background and shadow reference.
+- `webgpu/dream-skin.wgsl.ts` — Map studio and archived zombie skins onto posed skulls and rest-space bodies.
+- `webgpu/dream-soldier-head.ts` — Pose the soldier's textured ears, flat-top shadow and optional liberty spikes.
+- `webgpu/dream-soldier.ts` — Set up Soldier Studio captures, facial expressions and per-look head styles and equipment.
+- `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
+- `webgpu/dream-studio.ts` — Render a portrait of the selected zombie at native resolution only when Solo studio requests a take.
+- `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 - `webgpu/emergence-camera.ts` — THE EMERGENCE'S CAMERAS IN THE FLAT, and the view the player takes over at the end (plan 2026-10-16-emergence-in-the-flat Task 7; spec…
 - `webgpu/emergence-expressions.ts` — THE GOBLIN'S FACE through the emergence (spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): which of the goblin's expression…
 - `webgpu/emergence-field.ts` — THE SCREEN EMERGENCE's field, CPU twin (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4).

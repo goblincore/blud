@@ -2,11 +2,11 @@
 //
 // The cast's skulls: which humanoids draw the anatomical skull in place of their sculpted head bone, and how it is fitted to each.
 //
-// THE THIRTEEN HUMANOIDS can each draw the anatomical skull (HUMANOIDS). By default eight of them do (BALL_HEADS):
+// The registered humanoids can each draw the anatomical skull (HUMANOIDS). By default eight of them do (BALL_HEADS):
 // the ones whose head bone was authored as a ball over a jaw ball, or a column of beads, 48 to 112 mm wide, for the
-// SDF bone tubes and not as a skull. With the face shot away their sculpted "skull" is those balls. The other five
-// have a skull-sized head bone and draw it, sculpted (sculpt-variant.ts): the zombie and the soldier carved, the
-// juggernaut and the two clowns under the second paint.
+// SDF bone tubes and not as a skull. With the face shot away their sculpted "skull" is those balls. The other six
+// have a skull-sized head bone and draw it, sculpted (sculpt-variant.ts): the zombie, soldier, juggernaut and chaingunner carved,
+// and the two clowns under the second paint.
 //
 // "PROPERLY FILLED" is judged per character, by numbers and by looking (docs/dev-notes/2026-10-07-sculpt-skull-2/
 // NOTES.md has the photographs and what still looks wrong). Each entry is the fit that was chosen and what it
@@ -21,7 +21,7 @@ import type { SkullFitSpec } from './skull-fit';
 /** The humanoids the anatomical skull can be fitted to. */
 export const HUMANOIDS = [
   'zombie', 'soldier', 'cultist', 'cultist-cowled', 'bride', 'female', 'schoolgirl', 'schoolgirl-alt', 'schoolgirl-described',
-  'clown', 'clown-alt', 'juggernaut', 'bonewalker',
+  'clown', 'clown-alt', 'juggernaut', 'chaingunner', 'bonewalker',
 ] as const;
 
 /** `value` and everything it holds, frozen: the table below is handed out by reference (a kit's plan answers with an

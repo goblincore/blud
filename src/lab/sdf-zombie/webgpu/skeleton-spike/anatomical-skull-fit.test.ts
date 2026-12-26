@@ -87,7 +87,7 @@ describe('the default fit is the envelope fit, as it was', () => {
   const PINNED: Record<string, string> = {
     zombie: '7521b803', soldier: '78bb2940', cultist: '207d306f', 'cultist-cowled': 'e2f91d15', bride: '65757b34', female: '65b544c',
     schoolgirl: '4fb56c07', 'schoolgirl-alt': '9b20ce99', 'schoolgirl-described': '934ac511', clown: '3400eaad', 'clown-alt': '3400eaad',
-    juggernaut: '4f191b22', bonewalker: 'a718fe24',
+    juggernaut: '4f191b22', chaingunner: '4f191b22', bonewalker: 'a718fe24',
   };
   it.each(CHARACTERS)('%s: bit for bit, under the old key, with or without the fit named', character => {
     const { head } = headOf(character);
@@ -230,7 +230,7 @@ describe('the asset\'s openings (SKULL_OPENINGS)', () => {
   });
 });
 
-// The four named fits on all thirteen humanoids, and THE FITS THE GAME SHIPS: each of the eight under its own.
+// The four named fits on all registered humanoids, and THE FITS THE GAME SHIPS: each of the eight under its own.
 const SUITE: { label: string; fit: FitOrShipped; characters: string[] }[] = [
   ...FLESH_FITS.map(fit => ({ label: `?skullfit=${fit}`, fit, characters: CHARACTERS })),
   { label: 'the shipped fits of the eight (skull-cast.ts BALL_HEADS: snug, to the skin, on the painted eye line)', fit: SHIPPED, characters: Object.keys(BALL_HEADS) },

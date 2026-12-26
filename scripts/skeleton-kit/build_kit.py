@@ -36,6 +36,7 @@ class Shells:
     """The closed shells of one segment's mesh."""
     def __init__(self):
         self.verts, self.faces = [], []
+        self.muscle_start = None
 
     def add(self, verts, faces):
         base = len(self.verts)
@@ -540,6 +541,172 @@ FRAMES = {
     'limb:armR:6-6': {'kind': 'aim', 'head': 2, 'tail': 6, 'restDir': vec((J[6] - J[2]).normalized())},
 }
 
+
+def soldier_kit(rig, studio):
+    """Fit the sculpt to the upright soldier. He has a separate lumbar segment,
+    a longer chest and independent hands. The two neck lengths need distinct
+    revisions, but can share every other piece."""
+    global SPINE_PTS
+    j = [Vector(p) for p in rig['joints']]
+    parts = {s['key']: s for s in rig['segments']}
+    frames = {}
+    pieces = {}
+
+    def fit(shells, fn):
+        out = Shells()
+        out.add([fn(p) for p in shells.verts], shells.faces)
+        return out
+
+    # Fold the sacrum onto the lumbar frame and leave the hips on their span.
+    def pelvis(v):
+        return j[1] + V(0.816 * v.x, v.y - J[1].y, 0.90 * v.z)
+
+    pieces['axial:0-1'] = fit(KIT['axial:0-1'], pelvis)
+    frames['axial:0-1'] = dict(kind='span', lat=[17, 19], up=[1, 2], restLat=vec(j[17]-j[19]),
+                               restUp=vec(j[2]-j[1]), restHold=vec((j[17]+j[19])/2))
+    waist, chest, shoulders = j[1].y - 0.025, j[2].y, j[4].y
+    SPINE_PTS, _ = catmull([V(0, y, z) for y, z in [
+        (waist, -0.045), (1.18, -0.036), (chest, -0.064), (1.40, -0.075),
+        (1.49, -0.060), (shoulders, -0.020), (1.65, -0.012), (1.78, -0.023)]], 12)
+
+    def stack(lo, hi, count, rx, rz, process):
+        s = Shells()
+        step = (hi-lo)/count
+        for i in range(count):
+            s.merge(vertebra(lo+(i+0.5)*step, step*0.79, rx, rz, process, 0.006, 0.011))
+        s.add(*column(lo-0.006, hi+0.006, rx*0.49))
+        return s
+
+    sacrum = Shells()
+    sacrum.add(*build_sacrum())
+    pieces['axial:1-2'] = stack(waist, chest, 5, 0.021, 0.016, 0.015).merge(fit(sacrum, pelvis))
+    cage = stack(chest, shoulders, 12, 0.016, 0.012, 0.012)
+    # Sweep out of the costovertebral joint, turn sharply at the back,
+    # then flatten and flare at the cartilage. The bottom two ribs meet
+    # the costal arch instead of all eight converging on the same point.
+    for i, width in enumerate([0.084, 0.109, 0.125, 0.134, 0.137, 0.135, 0.126, 0.112]):
+        y = shoulders - 0.026 - 0.030*i
+        root = spine_at(y)[0]
+        drop = 0.034 + 0.004*i
+        front = 0.089 + min(i, 4)*0.004
+        for sign in [-1, 1]:
+            x = sign * width
+            end = [0.025, 0.023, 0.017, 0.015, 0.015, 0.013, 0.039, 0.057][i]
+            rise = [1.543, 1.506, 1.472, 1.438, 1.404, 1.375, 1.352, 1.330][i]
+            path = [root, V(x*0.36, y-0.004, root.z-0.017), V(x*0.73, y-0.016, -0.066),
+                    V(x*0.95, y-drop*0.54, -0.038), V(x, y-drop*0.72, -0.008),
+                    V(x*0.97, y-drop*0.90, 0.024), V(x*0.87, y-drop, 0.054),
+                    V(x*0.68, y-drop+0.004, front-0.017), V(sign*end, rise, front)]
+            cage.add(*loft(path, [(0.006, 0.007), (0.010, 0.008), (0.011, 0.006), (0.010, 0.005),
+                                  (0.009, 0.005), (0.009, 0.005), (0.010, 0.0045), (0.009, 0.005), (0.012, 0.007)],
+                           sides=8, up=(0, 1, 0), per=3))
+    # Short ribs share cartilage at the lower costal margin.
+    for sign in [-1, 1]:
+        cage.add(*loft([V(sign*0.013,1.375,0.104), V(sign*0.039,1.352,0.105),
+                        V(sign*0.057,1.330,0.103), V(sign*0.073,1.309,0.094)],
+                       [(0.010,0.008), (0.008,0.006), (0.007,0.006), (0.005,0.004)], per=3))
+    # Wide notched manubrium, shallow facets down the body and tapered xiphoid.
+    sternum = [V(x,y,z) for x,y,z in [
+        (0.0,1.578,0.074), (0.028,1.587,0.073), (0.036,1.549,0.085),
+        (0.023,1.525,0.092), (0.026,1.503,0.094), (0.019,1.482,0.099),
+        (0.021,1.446,0.102), (0.017,1.421,0.105), (0.020,1.400,0.105),
+        (0.014,1.373,0.104), (0.004,1.343,0.101)]]
+    cage.add(*plate(sternum + [V(-v.x,v.y,v.z) for v in sternum[:0:-1]], 0.018, inset=0.16, smooth=2))
+    pieces['axial:2-3'] = fuse(cage, 3400, voxel=0.003, smooth=3)
+    for variant, key in [(rig, 'axial:4-5'), (studio, 'studio-neck')]:
+        parts[key] = next(s for s in variant['segments'] if s['key'] == 'axial:4-5')
+        neck = stack(shoulders, variant['joints'][5][1]+0.048, 7, 0.016, 0.012, 0.010)
+        piece = fuse(neck, 780, voxel=0.002, smooth=2)
+        # Exposed neck remnants share the cervical frame, but keep their
+        # own surface. Leave negative space around the vertebrae.
+        piece.muscle_start = len(piece.verts)
+        length = variant['joints'][5][1] - shoulders
+
+        def ribbon(side, knots):
+            # Lateral position and depth in mm, height relative to the neck.
+            path = [V(side*x*.001, shoulders + t*length, z*.001) for x,t,z,_,_ in knots]
+            radii = [(d*.001, w*.001) for _,_,_,d,w in knots]
+            piece.add(*loft(path, radii, sides=7, per=2, cap=0.45))
+
+        for side in [-1, 1]:
+            # Two roots at the collarbone converge behind the jaw. One side
+            # narrows almost to a thread, with a strip torn free above it.
+            waist = 2 if side < 0 else 9
+            ribbon(side, [(40,-.10,40,8,16), (29,.03,25,9,12), (27,.24,17,7,10),
+                          (18 if side < 0 else 29,.39,10,4,waist), (16 if side < 0 else 34,.58,6,4,waist*.60), (33,.75,4,8,8),
+                          (32,.89,6,10,10), (28,1.04,9,8,10), (30,1.30,18,8,12)])
+            ribbon(side, [(15,-.12,50,5,9), (17,.04,31,6,7), (20,.21,25,4,4),
+                          (22,.37,20,2,3), (28 if side > 0 else 19,.63,8,4,4)])
+            ribbon(side, [(31,1.19,10,7,8), (30,.92,12,7,6), (24,.79,20,4,6),
+                          (23,.70,20,4,3), (19,.46 if side < 0 else .62,22,1,1)])
+            ribbon(side, [(60,-.12,-21,10,17), (34,.10,-22,6,10), (29,.24,-19,6,6),
+                          (30,.34 if side > 0 else .20,-16,2,3), (36,.43 if side > 0 else .29,-12,1,1)])
+        # A torn sheet follows the underside of the jaw and frays into
+        # oblique strips. Keep the lower middle open to the vertebrae.
+        ribbon(1, [(4,1.37,28,8,24), (1,1.13,20,10,24), (-2,.96,11,9,22),
+                   (6,.84,10,6,12), (12,.72,13,5,7), (16,.60,14,2,3), (12,.50,12,1,1)])
+        ribbon(-1, [(24,1.16,24,7,10), (14,.96,18,5,8), (16,.81,15,4,5),
+                    (23,.69,12,4,5), (21,.52,18,1,1)])
+        ribbon(1, [(36,.91,3,5,7), (39,.75,7,5,6), (35,.60,9,4,5),
+                   (37,.43,5,3,4), (33,.36,6,1,1)])
+        ribbon(-1, [(54,-.11,16,11,22), (28,.03,19,10,16), (16,.18,20,7,9),
+                    (11,.31,16,4,5), (5,.41,14,2,2), (6,.55,14,1,1)])
+        pieces[key] = piece
+
+    def pair(l, r, shells):
+        pieces[l], pieces[r] = shells, shells.mirrored()
+
+    def limb(key, a, b, c, d, width=1):
+        before, after = J[b]-J[a], j[d]-j[c]
+        rot = before.rotation_difference(after)
+        def move(v):
+            t = (v-J[a]).dot(before) / before.length_squared
+            return j[c]+after*t + (rot @ (v-J[a]-before*t))*width
+        return fit(KIT[key], move)
+
+    # The upright soldier has square shoulders. Fit his girdle directly,
+    # keeping blade, socket and clavicle together on the existing aim frame.
+    shoulder = Shells()
+    # Clavicle: stout sternal head, forward bow and flattened lateral end.
+    shoulder.add(*loft([V(0.016,1.573,0.075), V(0.042,1.585,0.079), V(0.076,1.591,0.069),
+                        V(0.113,1.594,0.044), V(0.141,1.606,0.024), V(0.171,1.616,0.012)],
+                       [(0.015,0.013), (0.011,0.011), (0.008,0.009), (0.009,0.010),
+                        (0.009,0.012), (0.012,0.017)], up=(0,1,0), sides=9, per=4))
+    # Broad dished scapula tucked behind the upper ribs. Its spine sweeps
+    # round to become the acromion above the humeral head.
+    shoulder.add(*plate([V(0.053,1.577,-0.093), V(0.047,1.513,-0.111), V(0.064,1.428,-0.107),
+                         V(0.096,1.451,-0.093), V(0.129,1.511,-0.069), V(0.151,1.566,-0.030),
+                         V(0.143,1.589,-0.037), V(0.113,1.578,-0.068), V(0.078,1.582,-0.086)],
+                        0.012, bulge=-0.005, inset=0.20, smooth=3))
+    shoulder.add(*loft([V(0.053,1.529,-0.109), V(0.083,1.547,-0.105), V(0.115,1.570,-0.087),
+                        V(0.143,1.593,-0.058), V(0.163,1.610,-0.033), V(0.177,1.613,0.004)],
+                       [(0.005,0.006), (0.007,0.010), (0.009,0.013), (0.010,0.013),
+                        (0.009,0.016), (0.008,0.013)], sides=8, up=(0,1,0), per=3))
+    shoulder.add(*ellipsoid(V(0.148,1.578,-0.021), (0.015,0.022,0.019)))
+    shoulder.add(*loft([V(0.136,1.579,-0.030), V(0.132,1.592,-0.005), V(0.141,1.585,0.026)],
+                       [0.009,0.007,0.005], sides=7, per=3))
+    pair('limb:armL:8-8', 'limb:armR:10-10', fuse(shoulder, 620, voxel=0.003, smooth=3))
+    for side, n in [('L', 8), ('R', 10)]:
+        frames[f'limb:arm{side}:{n}-{n}'] = dict(kind='aim', head=4, tail=n, restDir=vec((j[n]-j[4]).normalized()))
+    # The rig gives the point of the elbow and the hip their own segments.
+    # Keep these on their actual joints as the forearm and thigh swing.
+    elbow, hip = Shells(), Shells()
+    elbow.add(*ellipsoid(j[11]+V(-0.004, 0, -0.015), (0.014, 0.016, 0.009)))
+    hip.add(*loft([j[17]+V(-0.02, -0.055, 0), j[17]+V(-0.012, -0.069, 0), j[17]+V(-0.003, -0.077, 0)],
+                  [(0.021, 0.011), (0.027, 0.013), (0.022, 0.009)], sides=10, up=(0, 0, 1)))
+    pair('limb:armL:11-11', 'limb:armR:12-12', elbow)
+    pair('limb:legL:17-17', 'limb:legR:19-19', hip)
+    pair('limb:armL:8-11', 'limb:armR:10-12', limb('limb:armL:5-7', 5, 7, 8, 11))
+    pair('limb:armL:11-13', 'limb:armR:12-14', limb('limb:armL:7-9', 7, 9, 11, 13))
+    pair('limb:armL:15-15', 'limb:armR:16-16', fit(KIT['limb:armL:9-9'], lambda v: j[13]+(v-J[9])*0.88))
+    pair('limb:legL:17-18', 'limb:legR:19-20', limb('limb:legL:11-12', 11, 12, 17, 18, 0.92))
+    pair('limb:legL:18-21', 'limb:legR:20-22', limb('limb:legL:12-15', 12, 15, 18, 21, 0.93))
+    return pieces, parts, frames
+
+
+if len(argv) >= 4:
+    KIT, SEG, FRAMES = soldier_kit(json.load(open(argv[2])), json.load(open(argv[3])))
+
 missing = [k for k in KIT if k not in SEG]
 if missing:
     raise RuntimeError(f'kit pieces with no segment in the rig data: {missing}')
@@ -563,9 +730,13 @@ for key, shells in KIT.items():
     bm.to_mesh(me); bm.free()
     for p in me.polygons:
         p.use_smooth = True
+    if shells.muscle_start is not None:
+        muscle = me.attributes.new('_MUSCLE', 'FLOAT', 'POINT')
+        for i in range(shells.muscle_start, len(me.vertices)):
+            muscle.data[i].value = 1.0
     ob = bpy.data.objects.new(key, me)
     seg = SEG[key]
-    ob['segment'] = key
+    ob['segment'] = seg['key']
     ob['revision'] = seg['revision']
     ob['origin'] = seg['origin']
     if key in FRAMES:
@@ -577,7 +748,7 @@ if OUT_PATH and bpy.app.background:
     for o in scene.objects:
         o.select_set(o.name in KIT)
     bpy.ops.export_scene.gltf(filepath=OUT_PATH, export_format='GLB', use_selection=True, export_yup=True, export_apply=True,
-                              export_extras=True, export_materials='NONE', export_texcoords=False, export_normals=True,
+                              export_extras=True, export_attributes=True, export_materials='NONE', export_texcoords=False, export_normals=True,
                               export_animations=False, export_skins=False, export_morph=False)
 REPORT['total'] = {'verts': sum(r['verts'] for r in REPORT.values()), 'tris': sum(r['tris'] for r in REPORT.values())}
 result = REPORT

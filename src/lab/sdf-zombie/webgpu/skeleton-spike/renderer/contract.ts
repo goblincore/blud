@@ -13,6 +13,8 @@ import type { SkullStrikes } from '../skull-split-hit';
 
 export interface SegmentMeshRenderer {
   object: THREE.Group;
+  /** Owners whose seated eyes carry the portrait's red glow. */
+  redEyes: WeakSet<object>;
   uniforms: BoneInstancerUniforms;
   /** Re-pose every actor's segments for this frame. `entries[i]` is actor
    *  i's CURRENT contract sources (rebuild the entry on sever re-derive).

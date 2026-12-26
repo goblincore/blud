@@ -4,6 +4,9 @@
 // MOVE-ONLY: spliced back into its parent string by interpolation, so the
 // joined WGSL is byte-identical. See docs/dev-notes/2026-09-18-march-split/.
 
+import { CROWN_MODE, CROWN_STAIN } from '../../../crown-flag';
+import { SAW_WALLS } from '../../../saw-walls';
+import { FLESH_NET, FLESH_SHADER, LIVE_FLESH } from '../../../flesh-net-flag';
 import { BEAM_WHITE_CLIP, BEAM_WHITE_LUM } from '../../../../light-shade';
 import { SKIN_POST, SKIN_PRE } from './skin-detail-proto';
 import { SPLIT_GLISTEN_BLOCK } from './split-glisten.wgsl';
@@ -13,6 +16,19 @@ import { ROW_PRIM_A, ROW_PRIM_CLIP, ROW_PRIM_QUAT, ROW_PRIM_SCALE, ROW_PRIM_SHEL
 
 /** A WGSL f32 literal (always a decimal point). */
 const f = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+
+// The torch can bleach the skin between flaps even after the albedo stain.
+// Filter the full light sum under a crown, before highlight compression.
+// Only the hit part takes blood (z). A neighbouring surface can fall in the
+// short contact shadow (x). Saw walls and the other flesh materials keep their lighting.
+const crownContact = CROWN_MODE === 'off' || (!LIVE_FLESH && (FLESH_NET || FLESH_SHADER)) ? '' : `
+  let crownDist = ${SAW_WALLS ? 'crwAtC' : 'crwAt'}.xz;
+  if (${LIVE_FLESH ? 'fleshMode < 0.5 && ' : ''}!crwHit && crownDist.x < ${f(CROWN_STAIN)}) {
+    let contact = 1.0 - smoothstep(0.004, 0.023, crownDist.x);
+    let soaked = 1.0 - smoothstep(0.006, ${f(CROWN_STAIN)}, crownDist.y);
+    let throughBlood = mix(vec3<f32>(1.0), vec3<f32>(0.85, 0.10, 0.08), soaked);
+    fleshLit = fleshLit * throughBlood * (1.0 - 0.65 * contact);
+  }`;
 
 export const COMPOSE_BLOCK = /* wgsl */ `  // HIGHLIGHT SHOULDER (spotCfg2.y). A body standing in the beam used to run
   // past 1.0 on every channel and hard-clip, which does not just look blown —
@@ -125,7 +141,7 @@ export const COMPOSE_BLOCK = /* wgsl */ `  // HIGHLIGHT SHOULDER (spotCfg2.y). A
   // regressions -- the zombie sits at 1.18x face/torso, contrast sd 41.4.
   fleshLit = mix(fleshLit,
                  albedo * (amb + 0.30 * lightCfg.x * keyColor),
-                 faceFlat * 0.85);
+                 faceFlat * 0.85);${crownContact}
   // SHROUD (cultist hood, 2026-10-27; PrimDef.shroud). The owner wanted "a loose hood that shrouds the face in
   // darkness". The main light is the player's torch, from the camera, so the hood can never shadow the face it holds;
   // this is that shadow, authored. A prim of a hooded body carries the hood's index in its strand lanes (pack.ts,

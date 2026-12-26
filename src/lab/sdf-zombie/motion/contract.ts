@@ -306,6 +306,9 @@ export interface MotionFrame {
   blend: number;
   /** The active gait profile's name ('shamble' | 'march' | 'run'). */
   gaitName: string;
+  /** Normalized progress of the current step cycle and melee swing. */
+  stridePhase: number;
+  swingPhase: number | null;
   /** The held gun's pose this frame, world; null when the profile has no carries. */
   gun: GunPose | null;
   /** The carry in effect, or null. */

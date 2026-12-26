@@ -4,6 +4,7 @@
 
 import type { RenderResources } from './setup';
 import * as THREE from 'three/webgpu';
+import { teethSkin } from '../../dream-skin.wgsl';
 import { splitsHead } from '../../../head-split';
 import { segmentBoundSphere } from '../organ-reach';
 import type { SegmentMeshRenderer } from './contract';
@@ -102,6 +103,10 @@ export function createFrame(resources: RenderResources, damage: Damage) {
         // a segment geometry of its own; whole, it is the one merged geometry `baked`.
         const fitted = cache.skullKitOf(s.character)?.head(s) ?? null;
         const missing = fitted ? damage.missingPlates(owner) : 0;
+        // The eye seats keep an intact skull live. Its outer plates can break
+        // through Hollow's temples in the turntable. Keep drawing the eyes.
+        const buried = teethSkin && s.character === 'zombie' && s.segment === 'head'
+          && !skull && exposed && !exposed.has(owner);
         if (fitted && missing) {
           for (let i = 0; i < fitted.pieces.length; i++) {
             if (missing & (1 << i)) continue;
@@ -109,7 +114,7 @@ export function createFrame(resources: RenderResources, damage: Damage) {
             prepareGeometry(plate.geometry, s);
             drawBone(plate.geometry, plate.min, plate.max, plate.geometry.getAttribute('position').count, plate.geometry.index!.count / 3, owner, skull, scale);
           }
-        } else {
+        } else if (!buried) {
           // The whole skull's box: the bone envelope holds the envelope fit, and a skull fitted to the flesh
           // (FittedSkull.fit) brings its own, which may stand outside it.
           const box = fitted?.fit ?? s.bounds;

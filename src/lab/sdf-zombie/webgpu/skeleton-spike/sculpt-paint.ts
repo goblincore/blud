@@ -20,8 +20,14 @@
 // Every WGSL function below has a TypeScript twin of the same name, and they must stay in lockstep. The WGSL is
 // written from the layout by sculptPaintWgsl, so a number changed in a table changes both.
 import type { Vec3 } from '../../types';
+import { scale } from '../../vec';
 import { boneHash3, boneNoise3 } from './mesh-appearance';
 import { SKULL2_FACE, skull2Nose, skull2Orbit, skull2Raise } from './mesh-skull-2';
+
+// meshFeature.w stays below the kit (0.25) and head (0.75) thresholds.
+// Each triangle has one material, even on the mixed cervical segment.
+export const SOLDIER_BONE = 0.125;
+export const SOLDIER_MUSCLE = 0.1875;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const smoothstep = (a: number, b: number, v: number) => {
@@ -70,7 +76,7 @@ export const SCULPT_TOOTH = { crown: 0.62, proud: 0.0014, ridge: 0.0006, fadeFro
 /** The height's other parts (m): the orbit's rim, a line's groove, the painted brow, cheekbone and hollows. */
 export const SCULPT_HEIGHT = { rim: 0.0008, groove: 0.0008, brow: 0.0025, malar: 0.002, temple: 0.003, underCheek: 0.003 } as const;
 /** The tilt fades between these footprints (m per pixel), and is scaled by `gain`. */
-export const SCULPT_BUMP = { fadeFrom: 0.0025, fadeTo: 0.007, gain: 1.0, eps: 0.004 } as const;
+export const SCULPT_BUMP = { fadeFrom: 0.0025, fadeTo: 0.007, gain: 1.0, eps: 0.004, fiber: 0.014, boneFiber: 0.007, boneScale: 5.4 } as const;
 
 /** One row's teeth at the normalized point: [crown, root ridge, dark, height (m)]. `crown` is 1 on enamel; `dark` 1
  *  in the wedges between crowns, in the notches between tips and on the gum line; the ridge is the root's swell above
@@ -158,7 +164,7 @@ export function sculptCavity(L: SculptPaintLayout, q: Vec3, headFlag: number): [
  *  noise thresholded into chunky islands, more of them the closer the wound and in the places flesh holds (the orbits, the
  *  nasal aperture and the stained halo round their rims). `cover` is the noise level at which a patch begins on plain bone
  *  with no wound near, lowered by `byExpo` at a wound's heart and by `byCavity` in the hollows; `soft` is the patch edge's
- *  width. Not a head, and not the soldier's (steel and his own stain): none. */
+ *  width. On soldiers the visible jaw keeps tissue even outside the wound's radial stain. */
 export const SCULPT_CLING = { cover: 0.62, byExpo: 0.12, byCavity: 0.22, soft: 0.04, from: 0.12, to: 0.4 } as const;
 
 /** The share of the point that is torn flesh stuck to the bone (0..1): the patches' mask. `expo` the wound exposure
@@ -169,8 +175,9 @@ export function sculptCling(L: SculptPaintLayout, pLocal: Vec3, q: Vec3, w: numb
     + boneNoise3([pLocal[0] * 61 + 3.3, pLocal[1] * 61 + 19.7, pLocal[2] * 61 + 6.1]) * 0.34;
   const cav = sculptCavity(L, q, headFlag);
   const hold = Math.max(cav[0], cav[1], cav[3]);
-  const t = SCULPT_CLING.cover - SCULPT_CLING.byExpo * expo - SCULPT_CLING.byCavity * hold;
-  return smoothstep(t, t + SCULPT_CLING.soft, n) * smoothstep(SCULPT_CLING.from, SCULPT_CLING.to, expo) * headFlag * (1 - soldierHead);
+  const coverage = Math.max(expo, soldierHead * (1 - smoothstep(-0.21, 0.18, q[1])) * 0.65);
+  const t = SCULPT_CLING.cover - SCULPT_CLING.byExpo * coverage - SCULPT_CLING.byCavity * hold - soldierHead * 0.06;
+  return smoothstep(t, t + SCULPT_CLING.soft, n) * smoothstep(SCULPT_CLING.from, SCULPT_CLING.to, coverage) * headFlag * (1 - soldierHead * Math.max(cav[0], cav[1], cav[2]));
 }
 
 /** The painted height (m) at the normalized point: the teeth's crowns and root ridges, a lip on the orbit's rim, a
@@ -202,11 +209,27 @@ export function sculptHeightGrad(L: SculptPaintLayout, q: Vec3, headFlag: number
  *  the two (no tangents needed). It fades out as the footprint grows past what the detail can stand. */
 export function sculptPaintNormal(
   L: SculptPaintLayout, n: Vec3, sigmaX: Vec3, sigmaY: Vec3, dqdx: Vec3, dqdy: Vec3, q: Vec3, headFlag: number,
+  /** Raw tissue slope in texture space. On the body dqdx/dqdy are
+   *  segment-local metres, on the face they are normalized head coordinates. */
+  tissueSlope?: readonly [number, number],
 ): [number, number, number, number] {
   const foot = Math.max(Math.hypot(...sigmaX), Math.hypot(...sigmaY));
-  const fade = (1 - smoothstep(SCULPT_BUMP.fadeFrom, SCULPT_BUMP.fadeTo, foot)) * SCULPT_BUMP.gain * headFlag;
+  const fade = (1 - smoothstep(SCULPT_BUMP.fadeFrom, SCULPT_BUMP.fadeTo, foot)) * SCULPT_BUMP.gain * (tissueSlope ? 1 : headFlag);
   if (fade <= 0) return [n[0], n[1], n[2], foot];
-  const g = sculptHeightGrad(L, q, headFlag);
+  const g: [number, number, number] = headFlag ? [...sculptHeightGrad(L, q, headFlag)] : [0, 0, 0];
+  if (tissueSlope && !headFlag) {
+    const [du, dv] = tissueSlope;
+    const amount = SCULPT_BUMP.boneFiber * SCULPT_BUMP.boneScale;
+    g[0] = du * amount;
+    g[1] = dv * amount;
+    g[2] = (0.57 * du - 0.43 * dv) * amount;
+  } else if (tissueSlope) {
+    const relief = SCULPT_BUMP.fiber * (1 - 0.85 * sculptTeeth(L, q)[0]);
+    const [du, dv] = tissueSlope;
+    g[0] -= 0.40 * dv * relief;
+    g[1] += 0.40 * du * relief;
+    g[2] += (0.06 * du + 0.07 * dv) * relief;
+  }
   const dhdx = g[0] * dqdx[0] + g[1] * dqdx[1] + g[2] * dqdx[2];
   const dhdy = g[0] * dqdy[0] + g[1] * dqdy[1] + g[2] * dqdy[2];
   const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -234,13 +257,29 @@ export interface SculptPaintSurface {
  *  fewer blood blotches than the first paint, shaded hollows, stained rims, the lines, the teeth and the cavities. */
 export function sculptPaintSurface(
   L: SculptPaintLayout, pLocal: Vec3, q: Vec3, w: number, boneColor: Vec3, deepColor: Vec3, expo: number, foot = 0,
-  /** The WGSL's woundNear: 1 within 15 cm of a wound's edge, 0 from 30 cm out. Only a skeleton-kit piece reads it. */
+  /** The WGSL's woundNear: 1 within 15 cm of a wound's edge, 0 from 30 cm out. Used by kit pieces and exposed soldier skulls. */
   near = expo > 0 ? 1 : 0,
+  /** Raw RGB from the segment-local tissue map, with a dark red fallback while loading. */
+  tissue: Vec3 = [0.50, 0.09, 0.10],
+  localNormal: Vec3 = [0, 1, 0],
 ): SculptPaintSurface {
   const headFlag = w >= 0.75 ? 1 : 0, soldierHead = w >= 1.5 ? 1 : 0;   // 0.5 is a skeleton-kit piece: not a head
   const noise = (s: number, o: Vec3) => boneNoise3([pLocal[0] * s + o[0], pLocal[1] * s + o[1], pLocal[2] * s + o[2]]);
   const blotch = noise(20, [4.2, 17.7, 2.9]), warp = noise(6, [11.5, 1.7, 23.3]);
   const weave = noise(44, [7.1, 3.3, 9.7]), grain = noise(110, [2, 5, 1]);
+  if (w === SOLDIER_BONE || w === SOLDIER_MUSCLE) {
+    const ridge = smoothstep(.48, .95, Math.abs(localNormal[2]));
+    const strand = 0.13 * ridge + weave * 0.32 + blotch * 0.13 + grain * 0.32 + tissue[0] * 0.23;
+    const bare = smoothstep(0.505, 0.665, strand + 0.035 * (1 - near));
+    const seam = 1 - 0.50 * (1 - smoothstep(0, 0.055, Math.abs(strand - 0.54)));
+    const raw: Vec3 = [0.012 + 0.46 * tissue[0] ** 2, 0.001 + 0.10 * tissue[1] ** 2, 0.003 + 0.08 * tissue[2] ** 2];
+    if (w === SOLDIER_MUSCLE) {
+      const sinew = smoothstep(0.58, 0.79, tissue[1] * 0.7 + grain * 0.3);
+      return { albedo: mix3(raw, [0.49, 0.20, 0.12], sinew), cavity: 0, crown: 0 };
+    }
+    const ivory = scale([0.46, 0.36, 0.245], 0.35 + 0.56 * grain);
+    return { albedo: scale(mix3(raw, ivory, bare), seam), cavity: 0, crown: 0 };
+  }
   const blood = smoothstep(0.50, 0.60, blotch * 0.72 + warp * 0.28);
   const connect = smoothstep(0.34, 0.48, weave * 0.68 + warp * 0.32) * (1 - blood * 0.85);
   // A skeleton-kit piece wears the skull's bone where no wound is near, and an extracted bone's meat where one is.
@@ -290,6 +329,33 @@ export function sculptPaintSurface(
   albedo = mix3(albedo, [0.42, 0.004, 0.008], soldierHead * stainW * 0.55);
   // Torn flesh stuck to the bone: raw red, clotted dark where the grain says, a darker seam where a patch ends.
   const cling = sculptCling(L, pLocal, q, w, expo) * (1 - crown * 0.9);
+  // A visible jaw is already uncovered. Keep a layer of tissue even if
+  // the hit was anchored in the neck, outside the skull's radial stain.
+  if (soldierHead) {
+    const raw = mul(tissue, tissue);
+    const flesh: Vec3 = [0.018 + raw[0] * (0.42 + 0.42 * cling), 0.002 + raw[1] * 0.13, 0.003 + raw[2] * 0.09];
+    const jaw = 1 - smoothstep(-0.21, 0.18, q[1]);
+    const exposed = Math.max(jaw, near, expo);
+    const fascia = smoothstep(0.53, 0.76, 0.46 * grain + 0.54 * tissue[1]) * (1 - crown);
+    const strands = mix3(flesh, [0.55, 0.31, 0.18], fascia * 0.82);
+    const crest = Math.max(rel[0], rel[1]) + 0.45 * cav[3];
+    const tear = 0.48 * weave + 0.30 * grain + 0.22 * blotch + 0.11 * crest - 0.085 * cling;
+    const bare = smoothstep(0.485, 0.615, tear) * (1 - shade);
+    const ivoryPatch = scale([0.55, 0.385, 0.235], 0.18 + 0.58 * grain + 0.48 * tissue[0]);
+    const enamel = crown * (0.44 + 0.48 * grain);
+    // Trace the arch under the lower roots and up the side of the jaw.
+    // Leave a dark groove below the enamel and tissue on the underside.
+    const angle = smoothstep(0.25, 0.48, Math.abs(q[0]));
+    const rim = smoothstep(0.55, 0.69, -q[1] + 0.20 * angle + 0.11 * (grain - 0.5))
+      * smoothstep(-0.08, 0.26, q[2]) * (1 - smoothstep(0.845, 0.92, -q[1]));
+    const arch = scale([0.82, 0.66, 0.47], 0.48 + 0.76 * grain + 0.28 * tissue[0]);
+    const edge = smoothstep(0.65, 0.80, -q[1] + 0.20 * angle);
+    const bone = mix3(mix3(strands, ivoryPatch, bare), arch, rim * (0.52 + 0.30 * edge + 0.18 * bare));
+    const revealed = mix3(bone, toothCol, enamel);
+    albedo = mix3(albedo, revealed, exposed * (1 - cavity) * (1 - steel * (1 - 0.72 * expo)));
+    albedo = mix3(albedo, [0.009, 0.002, 0.003], Math.max(cavity, toothDark) * exposed);
+    return { albedo, cavity, crown };
+  }
   const meat = mix3([0.46, 0.035, 0.04], [0.15, 0.012, 0.018], smoothstep(0.35, 0.85, grain) * 0.7);
   albedo = mix3(albedo, meat, cling * 0.92);
   albedo = mix3(albedo, [0.08, 0.004, 0.006], cling * (1 - cling) * 2.4);
@@ -303,12 +369,15 @@ export function sculptPaintWet(L: SculptPaintLayout, pLocal: Vec3, q: Vec3, w: n
   const w2 = boneNoise3([pLocal[0] * 70 + 19.3, pLocal[1] * 70 + 2.1, pLocal[2] * 70 + 27.4]);
   let wet = mix(smoothstep(0.30, 0.68, w1 * 0.62 + w2 * 0.38), 0.9, clamp01(expo) * 0.45);
   wet = mix(wet, 0.98, clamp01(expo) * soldierHead * 0.75);
+  if (w === SOLDIER_MUSCLE) return 0.12 + 0.31 * wet;
+  if (w === SOLDIER_BONE) return 0.08 + 0.23 * wet;
   // A head's dry bone is duller than a limb's: the sheen belongs to the teeth.
   let gloss = mix(0.05, mix(1, 0.55, headFlag), wet);
   const cav = sculptCavity(L, q, headFlag);
   const crown = sculptTeeth(L, q)[0] * smoothstep(0.05, 0.23, q[2]) * headFlag;
   gloss *= 1 - 0.97 * Math.max(cav[0], cav[1], cav[2] * (1 - crown));
   const cling = sculptCling(L, pLocal, q, w, expo) * (1 - crown * 0.9);
+  if (soldierHead) return Math.max(gloss * 0.44, crown * 0.68, cling * 0.48);
   return Math.max(gloss, crown * 0.85, cling * 0.8);
 }
 
@@ -427,8 +496,9 @@ export function sculptPaintWgsl(L: SculptPaintLayout): SculptPaintWgsl {
   let n = boneNoise(pLocal * 22.0 + vec3<f32>(8.3, 2.9, 14.1)) * 0.66 + boneNoise(pLocal * 61.0 + vec3<f32>(3.3, 19.7, 6.1)) * 0.34;
   let cav = sculptCavity(q, headFlag);
   let hold = max(max(cav.x, cav.y), cav.w);
-  let t = ${f(C.cover)} - ${f(C.byExpo)} * expo - ${f(C.byCavity)} * hold;
-  return smoothstep(t, t + ${f(C.soft)}, n) * smoothstep(${f(C.from)}, ${f(C.to)}, expo) * headFlag * (1.0 - soldierHead);
+  let coverage = max(expo, soldierHead * (1.0 - smoothstep(-0.21, 0.18, q.y)) * 0.65);
+  let t = ${f(C.cover)} - ${f(C.byExpo)} * coverage - ${f(C.byCavity)} * hold - soldierHead * 0.06;
+  return smoothstep(t, t + ${f(C.soft)}, n) * smoothstep(${f(C.from)}, ${f(C.to)}, coverage) * headFlag * (1.0 - soldierHead * max(max(cav.x, cav.y), cav.z));
 }`;
   const height = /* wgsl */ `fn sculptHeight(q: vec3<f32>, headFlag: f32) -> f32 {
   let front = smoothstep(0.05, 0.23, q.z) * headFlag;
@@ -448,30 +518,56 @@ export function sculptPaintWgsl(L: SculptPaintLayout): SculptPaintWgsl {
     sculptHeight(q + vec3<f32>(0.0, 0.0, e), headFlag) - h) / e;
 }`;
   // The derivatives are taken first, in uniform control flow: the gradient's branch follows them.
-  const normal = /* wgsl */ `fn sculptPaintNormal(p: vec3<f32>, n: vec3<f32>, feature: vec4<f32>) -> vec4<f32> {
+  // Use the same projection for pigment and relief. Body coordinates are in
+  // segment metres so the ribs and vertebrae get the same size fibres.
+  const bodyUV = `vec2<f32>(pLocal.x + pLocal.z * 0.57, pLocal.y - pLocal.z * 0.43) * ${f(U.boneScale)} + vec2<f32>(0.43, 0.32)`;
+  const faceUV = 'vec2<f32>(0.5) + vec2<f32>(q.y * 0.40 + q.z * 0.06, -q.x * 0.40 + q.z * 0.07)';
+  const normal = /* wgsl */ `fn sculptPaintNormal(p: vec3<f32>, pLocal: vec3<f32>, n: vec3<f32>, feature: vec4<f32>, tissueTex: texture_2d<f32>, tissueSampler: sampler) -> vec4<f32> {
   let sigmaX = dpdx(p);
   let sigmaY = dpdy(p);
   let dqdx = dpdx(feature.xyz);
   let dqdy = dpdy(feature.xyz);
   let headFlag = step(0.75, feature.w);   // 0.5 is a skeleton-kit piece: not a head
   let foot = max(length(sigmaX), length(sigmaY));
-  let fade = (1.0 - smoothstep(${f(U.fadeFrom)}, ${f(U.fadeTo)}, foot)) * ${f(U.gain)} * headFlag;
+  let body = abs(feature.w - ${SOLDIER_BONE}) < 0.01 || abs(feature.w - ${SOLDIER_MUSCLE}) < 0.01;
+  let q = feature.xyz;
+  let uv = select(${faceUV}, ${bodyUV}, body);
+  let uvX = dpdx(uv);
+  let uvY = dpdy(uv);
+  let fade = (1.0 - smoothstep(${f(U.fadeFrom)}, ${f(U.fadeTo)}, foot)) * ${f(U.gain)} * select(headFlag, 1.0, body);
   var out = n;
   if (fade > 0.0) {
-    let g = sculptHeightGrad(feature.xyz, headFlag);
-    let dhdx = dot(g, dqdx);
-    let dhdy = dot(g, dqdy);
+    var dh = vec2<f32>(0.0);
+    if (!body) {
+      let g = sculptHeightGrad(q, headFlag);
+      dh = vec2<f32>(dot(g, dqdx), dot(g, dqdy));
+    }
+    if ((feature.w > 1.5 || body) && textureDimensions(tissueTex).x > 1u) {
+      // Central differences of the fibres in the colour map. Filter to
+      // the pixel footprint before adding this slope to the sculpt.
+      let span = max(2.0, foot * select(1600.0, 2200.0, body));
+      let lod = log2(span);
+      let e = span / f32(textureDimensions(tissueTex).x);
+      let x = vec2<f32>(e, 0.0);
+      let y = vec2<f32>(0.0, e);
+      let du = textureSampleLevel(tissueTex, tissueSampler, uv + x, lod).r - textureSampleLevel(tissueTex, tissueSampler, uv - x, lod).r;
+      let dv = textureSampleLevel(tissueTex, tissueSampler, uv + y, lod).r - textureSampleLevel(tissueTex, tissueSampler, uv - y, lod).r;
+      var relief = ${f(U.boneFiber)};
+      if (!body) { relief = ${f(U.fiber)} * (1.0 - 0.85 * sculptTeeth(q).x); }
+      let slope = vec2<f32>(du, dv) * (relief / (2.0 * e));
+      dh += vec2<f32>(dot(slope, uvX), dot(slope, uvY));
+    }
     let r1 = cross(sigmaY, n);
     let r2 = cross(n, sigmaX);
     let det = dot(sigmaX, r1);
     let sg = select(1.0, -1.0, det < 0.0);
-    let tilted = abs(det) * n - sg * fade * (dhdx * r1 + dhdy * r2);
+    let tilted = abs(det) * n - sg * fade * (dh.x * r1 + dh.y * r2);
     let l = length(tilted);
     if (l > 1e-20) { out = tilted / l; }
   }
   return vec4<f32>(out, foot);
 }`;
-  const surface = /* wgsl */ `fn sculptPaintSurface(pWorld: vec3<f32>, pLocal: vec3<f32>, feature: vec4<f32>, boneColor: vec3<f32>, deepColor: vec3<f32>, foot: f32, woundTex: texture_2d<f32>, woundCount: f32) -> vec4<f32> {
+  const surface = /* wgsl */ `fn sculptPaintSurface(pWorld: vec3<f32>, pLocal: vec3<f32>, localNormal: vec3<f32>, feature: vec4<f32>, boneColor: vec3<f32>, deepColor: vec3<f32>, foot: f32, woundTex: texture_2d<f32>, woundCount: f32, tissueTex: texture_2d<f32>, tissueSampler: sampler) -> vec4<f32> {
   let headFlag = step(0.75, feature.w);   // 0.5 is a skeleton-kit piece: not a head
   let soldierHead = step(1.5, feature.w);
   let q = feature.xyz;
@@ -490,6 +586,29 @@ export function sculptPaintWgsl(L: SculptPaintLayout): SculptPaintWgsl {
   let warp = boneNoise(pLocal * 6.0 + vec3<f32>(11.5, 1.7, 23.3));
   let weave = boneNoise(pLocal * 44.0 + vec3<f32>(7.1, 3.3, 9.7));
   let grain = boneNoise(pLocal * 110.0 + vec3<f32>(2.0, 5.0, 1.0));
+  let muscle = abs(feature.w - ${SOLDIER_MUSCLE}) < 0.01;
+  if (abs(feature.w - ${SOLDIER_BONE}) < 0.01 || muscle) {
+    let uv = ${bodyUV};
+    var tissue = vec3<f32>(0.50, 0.09, 0.10);
+    if (textureDimensions(tissueTex).x > 1u) {
+      tissue = textureSampleLevel(tissueTex, tissueSampler, uv, log2(max(1.0, foot * 1650.0))).rgb;
+    }
+    // Tear through the muscle in broken patches. Keep a dark boundary
+    // between bare ivory and wet fibres even in direct flashlight.
+    // Leave more bone on the forward and rear ridges. Use the original
+    // mesh normal so the exposed patches stay put as the soldier turns.
+    let ridge = smoothstep(0.48, 0.95, abs(localNormal.z));
+    let strand = 0.13 * ridge + weave * 0.32 + blotch * 0.13 + grain * 0.32 + tissue.r * 0.23;
+    let bare = smoothstep(0.505, 0.665, strand + 0.035 * (1.0 - woundNear));
+    let seam = 1.0 - 0.50 * (1.0 - smoothstep(0.0, 0.055, abs(strand - 0.54)));
+    let raw = vec3<f32>(0.012, 0.001, 0.003) + tissue * tissue * vec3<f32>(0.46, 0.10, 0.08);
+    if (muscle) {
+      let sinew = smoothstep(0.58, 0.79, tissue.g * 0.7 + grain * 0.3);
+      return vec4<f32>(mix(raw, vec3<f32>(0.49, 0.20, 0.12), sinew), expo);
+    }
+    let ivory = vec3<f32>(0.46, 0.36, 0.245) * (0.35 + 0.56 * grain);
+    return vec4<f32>(mix(raw, ivory, bare) * seam, expo);
+  }
   let blood = smoothstep(0.50, 0.60, blotch * 0.72 + warp * 0.28);
   let connect = smoothstep(0.34, 0.48, weave * 0.68 + warp * 0.32) * (1.0 - blood * 0.85);
   // A skeleton-kit piece (feature.w 0.5, skeleton-kit.ts) seen with NO wound near it is a whole bone bare beside the
@@ -538,6 +657,38 @@ export function sculptPaintWgsl(L: SculptPaintLayout): SculptPaintWgsl {
   albedo = mix(albedo, mix(deepColor * 0.45, vec3<f32>(0.28, 0.012, 0.02), grain), stainW * stainStrength);
   albedo = mix(albedo, vec3<f32>(0.42, 0.004, 0.008), soldierHead * stainW * 0.55);
   let cling = sculptCling(pLocal, q, headFlag, soldierHead, expo) * (1.0 - crown * 0.9);
+  if (soldierHead > 0.5) {
+    // The fibres follow the head through animation and splits. Keep the edges of the non-tiling map out of view.
+    let uv = ${faceUV};
+    let lod = log2(max(1.0, foot * 960.0));
+    var tissue = vec3<f32>(0.50, 0.09, 0.10);
+    if (textureDimensions(tissueTex).x > 1u) {
+      tissue = textureSampleLevel(tissueTex, tissueSampler, uv, lod).rgb;
+    }
+    let flesh = vec3<f32>(0.018, 0.002, 0.003) + tissue * tissue * vec3<f32>(0.42 + 0.42 * cling, 0.13, 0.09);
+    let jaw = 1.0 - smoothstep(-0.21, 0.18, q.y);
+    let exposed = max(max(jaw, woundNear), expo);
+    // A few pale scraps on the fine fibres break up the red under the flashlight.
+    let fascia = smoothstep(0.53, 0.76, 0.46 * grain + 0.54 * tissue.g) * (1.0 - crown);
+    let strands = mix(flesh, vec3<f32>(0.55, 0.31, 0.18), fascia * 0.82);
+    // Bare high points and torn edges follow the sculpt, with blood in
+    // the valleys. Leave the holes dark even at full wound exposure.
+    let crest = max(rel.x, rel.y) + 0.45 * cav.w;
+    let tear = 0.48 * weave + 0.30 * grain + 0.22 * blotch + 0.11 * crest - 0.085 * cling;
+    let bare = smoothstep(0.485, 0.615, tear) * (1.0 - shade);
+    let ivoryPatch = vec3<f32>(0.55, 0.385, 0.235) * (0.18 + 0.58 * grain + 0.48 * tissue.r);
+    let enamel = crown * (0.44 + 0.48 * grain);
+    let angle = smoothstep(0.25, 0.48, abs(q.x));
+    let rim = smoothstep(0.55, 0.69, -q.y + 0.20 * angle + 0.11 * (grain - 0.5))
+      * smoothstep(-0.08, 0.26, q.z) * (1.0 - smoothstep(0.845, 0.92, -q.y));
+    let arch = vec3<f32>(0.82, 0.66, 0.47) * (0.48 + 0.76 * grain + 0.28 * tissue.r);
+    let edge = smoothstep(0.65, 0.80, -q.y + 0.20 * angle);
+    let bone = mix(mix(strands, ivoryPatch, bare), arch, rim * (0.52 + 0.30 * edge + 0.18 * bare));
+    let revealed = mix(bone, toothCol, enamel);
+    albedo = mix(albedo, revealed, exposed * (1.0 - cavity) * (1.0 - steel * (1.0 - 0.72 * expo)));
+    albedo = mix(albedo, vec3<f32>(0.009, 0.002, 0.003), max(cavity, toothDark) * exposed);
+    return vec4<f32>(albedo, expo);
+  }
   let meat = mix(vec3<f32>(0.46, 0.035, 0.04), vec3<f32>(0.15, 0.012, 0.018), smoothstep(0.35, 0.85, grain) * 0.7);
   albedo = mix(albedo, meat, cling * 0.92);
   albedo = mix(albedo, vec3<f32>(0.08, 0.004, 0.006), cling * (1.0 - cling) * 2.4);
@@ -550,11 +701,14 @@ export function sculptPaintWgsl(L: SculptPaintLayout): SculptPaintWgsl {
   let w2 = boneNoise(pLocal * 70.0 + vec3<f32>(19.3, 2.1, 27.4));
   var wet = mix(smoothstep(0.30, 0.68, w1 * 0.62 + w2 * 0.38), 0.9, clamp(expo, 0.0, 1.0) * 0.45);
   wet = mix(wet, 0.98, clamp(expo, 0.0, 1.0) * soldierHead * 0.75);
+  if (abs(feature.w - ${SOLDIER_MUSCLE}) < 0.01) { return 0.12 + 0.31 * wet; }
+  if (abs(feature.w - ${SOLDIER_BONE}) < 0.01) { return 0.08 + 0.23 * wet; }
   var gloss = mix(0.05, mix(1.0, 0.55, headFlag), wet);
   let cav = sculptCavity(feature.xyz, headFlag);
   let crown = sculptTeeth(feature.xyz).x * smoothstep(0.05, 0.23, feature.z) * headFlag;
   gloss = gloss * (1.0 - 0.97 * max(max(cav.x, cav.y), cav.z * (1.0 - crown)));
   let cling = sculptCling(pLocal, feature.xyz, headFlag, soldierHead, expo) * (1.0 - crown * 0.9);
+  if (soldierHead > 0.5) { return max(max(gloss * 0.44, crown * 0.68), cling * 0.48); }
   return max(max(gloss, crown * 0.85), cling * 0.8);
 }`;
   return { orbit, nose, teeth, lines, relief, cavity, cling, height, grad, normal, surface, wet };

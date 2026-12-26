@@ -193,6 +193,7 @@ export function boreFrameInRig(ctx: GameContext, out: THREE.Vector3, side: THREE
  * re-deriving the basis by hand with the sign wrong.
  */
 export function muzzleWorld(ctx: GameContext): Vec3 {
+  if (ctx.weapon.pump && ctx.weapon.slotState.live === 'pump') return ctx.weapon.pump.muzzle();
   const eye = eyeOf(ctx.player.player);
   if (ctx.weapon.gunReady && ctx.weapon.muzzleNodes.length === 2) {
     ctx.weapon.muzzleNodes[0]!.getWorldPosition(_muzA);
@@ -492,6 +493,19 @@ export const MUZZLE_VIEW = new THREE.Vector3(0.125, -0.105, -0.600);
 export const MUZZLE_VIEW_SIDES: [THREE.Vector3, THREE.Vector3] = [MUZZLE_VIEW.clone(), MUZZLE_VIEW.clone()];
 
 export function fire(ctx: GameContext, barrels: 1 | 2): boolean {
+  if (ctx.weapon.slotState.live === 'pump') {
+    const pump = ctx.weapon.pump;
+    if (!pump || !pump.fire()) return false;
+    ctx.telemetry.telemetry.event('shot', { kind: 'pellet', barrels: 1 });
+    ctx.weapon.shotAlert = true;
+    ctx.weapon.recoilPitch += GRAPESHOT.kickRadPerBarrel;
+    ctx.weapon.flashAge = 0;
+    triggerMuzzleFlash(ctx, 1);
+    const origin = pump.muzzle();
+    if (ctx.weapon.aimRig) releaseSmoke(ctx, 1, ctx.weapon.aimRig.worldToLocal(new THREE.Vector3(...origin)));
+    launchPellets(ctx, origin, 1);
+    return true;
+  }
   // SLOT GATE. The grapeshot only speaks while it is the live weapon and the
   // switch has settled — __sdfGame.fire()/fireSlug() go through here too, so
   // a driver cannot fire the shotgun through a lit bundle.
@@ -519,37 +533,42 @@ export function fire(ctx: GameContext, barrels: 1 | 2): boolean {
   ctx.weapon.fireBarrels = barrels;
   // The flame jets: which barrels, and a fresh look for each (game-muzzle-flash.ts).
   triggerMuzzleFlash(ctx, barrels);
-  // Release a few smoke puffs, from the bore(s) that flamed. Both barrels make more smoke.
-  {
-    let released = 0;
-    const want = barrels === 2 ? 5 : 3;
-    const sides = firedSides(ctx);
-    const bores = ([0, 1] as const).filter(k => sides[k]);
-    for (const puff of ctx.vfx.smokePuffs) {
-      if (released >= want) break;
-      if (puff.age !== Infinity) continue;
-      puff.age = 0;
-      puff.roll = rngStreams.fx() * Math.PI * 2;
-      const bore = MUZZLE_VIEW_SIDES[bores[released % bores.length] ?? 0];
-      puff.mesh.position.set(
-        bore.x + (rngStreams.fx() - 0.5) * 0.03,
-        bore.y + (rngStreams.fx() - 0.5) * 0.03,
-        bore.z - 0.02 - rngStreams.fx() * 0.05,
-      );
-      puff.vel.set(
-        (rngStreams.fx() - 0.5) * 0.25,
-        0.10 + rngStreams.fx() * 0.18,
-        -0.55 - rngStreams.fx() * 0.35,
-      );
-      puff.mesh.rotation.z = puff.roll;
-      released++;
-    }
-  }
+  releaseSmoke(ctx, barrels);
   if (ctx.weapon.slugMode) {
     ctx.weapon.pellets.push(launchSlug(ctx));
     return true;
   }
-  const muz = muzzleWorld(ctx);
+  launchPellets(ctx, muzzleWorld(ctx), barrels);
+  return true;
+}
+
+function releaseSmoke(ctx: GameContext, barrels: 1 | 2, pumpBore?: THREE.Vector3) {
+  let released = 0;
+  const want = barrels === 2 ? 5 : 3;
+  const sides = firedSides(ctx);
+  const bores = ([0, 1] as const).filter(k => sides[k]);
+  for (const puff of ctx.vfx.smokePuffs) {
+    if (released >= want) break;
+    if (puff.age !== Infinity) continue;
+    puff.age = 0;
+    puff.roll = rngStreams.fx() * Math.PI * 2;
+    const bore = pumpBore ?? MUZZLE_VIEW_SIDES[bores[released % bores.length] ?? 0];
+    puff.mesh.position.set(
+      bore.x + (rngStreams.fx() - 0.5) * 0.03,
+      bore.y + (rngStreams.fx() - 0.5) * 0.03,
+      bore.z - 0.02 - rngStreams.fx() * 0.05,
+    );
+    puff.vel.set(
+      (rngStreams.fx() - 0.5) * 0.25,
+      0.10 + rngStreams.fx() * 0.18,
+      -0.55 - rngStreams.fx() * 0.35,
+    );
+    puff.mesh.rotation.z = puff.roll;
+    released++;
+  }
+}
+
+function launchPellets(ctx: GameContext, muz: Vec3, barrels: 1 | 2): void {
   const dir = convergedDir(ctx, muz);
   // spawnPellets spreads around `dir`; convergence just re-centres the cone.
   // One `misc` draw per volley is the pellet seed (mulberry32 inside). The player's volley flies flatter, faster
@@ -559,7 +578,6 @@ export function fire(ctx: GameContext, barrels: 1 | 2): boolean {
   const origin: Vec3 = [muz[0], muz[1], muz[2]];
   for (const p of volley) if (p.shot?.weapon === 'shotgun') p.shot.origin = origin;
   ctx.weapon.pellets.push(...volley);
-  return true;
 }
 
 /**

@@ -17,6 +17,10 @@ import { bindSkeletonVolume, buildSkeletonSources } from './game-skeleton-actors
 import { boneExposedActors } from './game-crowd-queries';
 import { createForwardLighting } from './game-render-forward-lights';
 import { drawForward } from './game-render-forward';
+import { levelRelighting } from './level-relighting';
+import { levelSkinLayers, usesLevelSkins } from './level-skins';
+import { focusProjection, withFocusScissor } from './post-processing/focus';
+import { createDreamDraw } from './game-dream';
 
 export function installGameDraw(
   ctx: GameContext,
@@ -26,6 +30,12 @@ export function installGameDraw(
 ): void {
   const { camera } = ctx.boot.handle;
   const updateForwardLighting = createForwardLighting(ctx);
+  const query = new URLSearchParams(location.search);
+  const relighting = import.meta.env.DEV && !ctx.boot.deferredMode && usesLevelSkins(query)
+    ? levelRelighting(query) : undefined;
+  ctx.render.levelRelighting = relighting;
+  const studio = import.meta.env.DEV && query.get('dream') === '1';
+  let dream = studio ? createDreamDraw(ctx) : null;
 
   ctx.boot.handle.setDrawFn(() => {
     if (!ctx.boot.drawReady) return;
@@ -55,6 +65,7 @@ export function installGameDraw(
       ctx.weapon.flail?.syncFill();
       ctx.weapon.axe?.syncFill();
       ctx.weapon.chainsaw?.syncFill();
+      ctx.weapon.pump?.syncFill();
       syncHeldLights(ctx, camera);
       // The kit twin follows the flashlight's SWITCH like the spot and the bodies' beam do (night-train
       // starts dark until the coat-check pickup): ungated it lit kitted enemies at full strength first.
@@ -107,11 +118,6 @@ export function installGameDraw(
             : []),
         ]);
       }
-      // THE HEAD SPLIT AT RANGE: each split actor's view measures its split's draw distance from the eye this frame is
-      // drawn with (game-head-split.ts drawEye). Here, not in the tick: the render camera is final, also after a
-      // teleport and while the sim is paused. Before the skull meshes are posed (they follow each view's splitDrawn)
-      // and before the crowd's record flush (its sync, below).
-      ctx.weapon.headSplit?.drawEye(camera.position.toArray());
       // skeleton=mesh: re-pose this frame's segment meshes + crater exposure.
       // Sever re-derive: the actor's posed body reference changes — rebuild
       // the sources (revision changes, the cache extracts fresh geometry).
@@ -191,8 +197,6 @@ export function installGameDraw(
           else state.binding.update(state.sources);
         }
       }
-      refreshActorTiles();
-
       // ---- DEFERRED BRANCH (?renderer=deferred) -----------------------------
       // No per-body beam replay here BY DESIGN: the bodies are unlit surface
       // producers whose lighting comes from the deferred light stage, where the
@@ -202,13 +206,53 @@ export function installGameDraw(
       // depth presentation -> forward content; goo nests around it exactly as
       // it nests the legacy sdf render (both are post-aa output sinks).
       if (ctx.boot.deferredApi) {
+        refreshActorTiles();
         if (ctx.goo.enabled && ctx.goo.layer) ctx.goo.layer.render(camera, () => ctx.boot.deferredApi!.render(camera));
         else ctx.boot.deferredApi!.render(camera);
         return;
       }
 
       updateForwardLighting();
-      drawForward(ctx, chunkObjects);
+      // A hub or empty level shouldn't fetch the archive. Late spawns still opt in.
+      if (relighting && !dream && ctx.world.actors.some(a => levelSkinLayers.has(a))) {
+        dream = createDreamDraw(ctx, relighting);
+      }
+      const drawWorld = (detail = false) => {
+        refreshActorTiles();
+        if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw, detail));
+        else drawForward(ctx, chunkObjects, undefined, detail);
+      };
+      const { postAa, sdfLayer } = ctx.render;
+      // Run only the draw twice. Keep the wide view last so depth, capture
+      // and game state belong to the original projection. Studio generation
+      // and held frames cannot safely be replayed with another camera.
+      if (ctx.render.focusLens && postAa.fxaa && postAa.lens.k > 0 &&
+          !sdfLayer.halfRate && !studio && !ctx.render.simCamera) {
+        const wide = camera.fov;
+        const { zoom, scale } = focusProjection(postAa.lens, ctx.render.focusPct);
+        const project = (deg: number) => {
+          camera.fov = deg;
+          camera.updateProjectionMatrix();
+          sdfLayer.setConeGeometry(deg, sdfLayer.targetSize.height);
+          for (const a of ctx.world.actors) a.view.uniforms.aaCfg.value.x = sdfLayer.pixelConeK;
+          sdfLayer.resetTemporalAccum();
+          if (postAa.sscs) postAa.setSscsFrame(camera, ctx.lighting.flashlight.spot.position);
+        };
+        try {
+          project(Math.atan(Math.tan(wide * Math.PI / 360) / zoom) * 360 / Math.PI);
+          withFocusScissor([
+            postAa.captureTarget, sdfLayer.marchTarget, sdfLayer.occluderTarget,
+            sdfLayer.shellEntryTarget, sdfLayer.shellExitTarget, sdfLayer.depthPreTarget,
+          ], scale, () => {
+            if (scale < 1) sdfLayer.withCheckerOutput(() => drawWorld(true));
+            else drawWorld(true);
+          });
+          postAa.captureLensCenter(scale);
+        } finally {
+          project(wide);
+        }
+      }
+      drawWorld();
     });
   });
 }

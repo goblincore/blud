@@ -8,13 +8,14 @@ import { PLAYER, type PlayerState } from './game-player';
 import { stepPlayerMovement } from './game-player-movement';
 import { FLAT_GROUND } from './level-ground';
 
-function walkWithSaw({ held = [], frozen = false, dead = false, wall = false }: {
+function walkWithSaw({ held = [], frozen = false, dead = false, wall = false, centerFovDeg = 46, pull = SAW_CUT.pull, strafePct, turnPct }: {
   held?: string[]; frozen?: boolean; dead?: boolean; wall?: boolean;
+  centerFovDeg?: number; pull?: number; strafePct?: number; turnPct?: number;
 } = {}) {
   const player: PlayerState = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, grounded: true };
   const ctx = {
-    player: { player, holdPlayerPose: frozen, bulletTime: { intensity: 0 } },
-    weapon: { chainsaw: { pull: () => SAW_CUT.pull }, pellets: [] },
+    player: { player, centerFovDeg, strafePct, turnPct, holdPlayerPose: frozen, bulletTime: { intensity: 0 } },
+    weapon: { chainsaw: { pull: () => pull }, pellets: [] },
     world: {
       loop: { vitals: { dead } }, actors: [], level: { ground: FLAT_GROUND },
       colliders: wall ? [{ min: [-2, 0, -2], max: [2, 2, -1] }] : [],
@@ -23,6 +24,23 @@ function walkWithSaw({ held = [], frozen = false, dead = false, wall = false }: 
   for (let i = 0; i < 60; i++) stepPlayerMovement(ctx, 1 / 60, held);
   return player;
 }
+
+describe('extreme fisheye movement', () => {
+  it('eases both strafe directions without changing forward or backward speed', () => {
+    for (const held of [['KeyW'], ['KeyS'], ['KeyA'], ['KeyD'], ['KeyW', 'KeyD'], ['KeyS', 'KeyA']]) {
+      const walk = (centerFovDeg: number) => walkWithSaw({ held, centerFovDeg, pull: 0 }).vel;
+      const normal = walk(46);
+      expect(walk(38)).toEqual(normal);
+      const extreme = walk(26);
+      expect(extreme[0]).toBeCloseTo(normal[0] * 0.5);
+      expect(extreme[2]).toBeCloseTo(normal[2]);
+      const tuned = walkWithSaw({ held, centerFovDeg: 26, strafePct: 32, turnPct: 71, pull: 0 }).vel;
+      expect(tuned[0]).toBeCloseTo(normal[0] * 0.32);
+      expect(tuned[2]).toBeCloseTo(normal[2]);
+    }
+    expect(walkWithSaw({ centerFovDeg: 26 }).vel).toEqual(walkWithSaw().vel);
+  });
+});
 
 describe('chainsaw pull', () => {
   it('adds forward intent that the player can counter without exceeding walk speed', () => {

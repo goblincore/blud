@@ -21,10 +21,11 @@ import type { WeaponSlot } from './game-weapon-slots';
 
 export type AimStyle = 'free' | 'mouselook';
 
-/** Each slot's style. The shotgun is a conventional FPS gun; every other weapon keeps the free-aim default. */
+/** Each slot's style. Both shotguns use mouselook; every other weapon keeps the free-aim default. */
 export const SLOT_AIM_STYLE: Readonly<Record<WeaponSlot, AimStyle>> = {
   flail: 'free',
   shotgun: 'mouselook',
+  pump: 'mouselook',
   dynamite: 'free',
   launcher: 'free',
   flare: 'free',

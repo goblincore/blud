@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blud · Relighting study</title>
+<style>
+*{box-sizing:border-box}
+body{color:#f0e8d8;background:#0c0b0a;font:15px/1.5 system-ui,sans-serif;margin:0}
+main{width:min(1160px,94%);margin:3vh auto}
+header,nav,section,figure{display:flex;gap:12px}
+header{align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #413834;padding-bottom:14px}
+h1{letter-spacing:-.04em;font-size:clamp(22px,3.2vw,35px);margin:0}
+b,figcaption,small{font:600 11px/1.6 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+b,small{color:#edba7d}
+button,select{background:#231e1a;color:inherit;font:inherit;border:1px solid #50433b;border-radius:5px;cursor:pointer;padding:6px 12px}
+button:hover,select:hover{border-color:#edba7d}button[aria-pressed=true]{background:#f3c384;color:#201507}
+nav{gap:6px;flex-wrap:wrap;margin:16px 0}
+section{gap:8px}
+figure{flex:1;min-width:0;margin:0;flex-direction:column;background:#121010;border:1px solid #382e28;gap:0}
+figcaption{border-bottom:1px solid #382e28;padding:10px 12px;color:#bfb4a8}
+figure:nth-child(2) figcaption{color:#edba7d}
+img{display:block;width:100%;height:clamp(290px,59vh,660px);object-fit:contain;image-rendering:auto;padding:12px 0}
+p{color:#c7beb2;max-width:78ch;margin:14px 0;font-size:14px}
+[hidden]{display:none}
+@media(max-width:700px){section{gap:3px}img{height:52vw;padding:0}figcaption{font-size:9px;letter-spacing:0;padding:5px}button{font-size:13px;padding:6px 9px}}
+</style>
+<main>
+<header><div><b>Blud &nbsp; / &nbsp; Skin lab</b><h1>Neural relighting</h1></div>
+<select aria-label="Subject"></select></header>
+<nav aria-label="Light direction and strength"></nav>
+<section>
+<figure><figcaption>Frontal input</figcaption><img alt="Original front lighting"></figure>
+<figure><figcaption>Prediction</figcaption><img alt="Learned relighting"></figure>
+<figure><figcaption>Game render</figcaption><img alt="Native reference under the same light"></figure>
+</section>
+<p id="notes"></p>
+<small>Fixed camera &nbsp; / &nbsp; 681 parameters &nbsp; / &nbsp; Precomputed views</small>
+</main>
+<script>
+const data = /* DATA */{};
+const select = document.querySelector('select'), nav = document.querySelector('nav');
+const [front, predicted, actual] = document.images;
+let light = 'left';
+function render(){
+  const obj = data[select.value];
+  front.src = obj.front;
+  predicted.src = obj.pred[light];
+  const reference = obj.target[light];
+  actual.parentElement.hidden = !reference;
+  if(reference) actual.src = reference;
+  document.querySelector('#notes').textContent = reference ?
+  'Hollow was held out of training. Compare the prediction with the game render at the cheek, collarbone and ribs. Diagonal also tests an unseen light direction.' :
+  'This is a saved diffusion roll. The model assumes a frontal light. There is no matching game render to score, so watch for baked shadows and highlights that stay put.';
+  for(const b of nav.children) b.setAttribute('aria-pressed', String(light === b.value));
+}
+for(const key of Object.keys(data)) select.add(new Option(key,key));
+select.onchange = render;
+for(const [key,title] of Object.entries({left:'Left',diagonal:'Diagonal',high:'Above',right:'Right',low:'Below',dim:'Dim',off:'Off'})){
+  const b = document.createElement('button');
+  b.textContent = title; b.value = key;
+  b.onclick = () => {light = key; render()};
+  nav.append(b);
+}
+if(select.length) render();
+</script>
+</html>

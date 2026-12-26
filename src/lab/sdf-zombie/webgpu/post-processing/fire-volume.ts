@@ -150,6 +150,18 @@ export function createFireVolume(screen: Fullscreen, targets: PostTargets) {
     get enabled() { return fireOn; },
     get resolutionScale() { return fireResolutionScale; },
     resetHistory() { fireHistValid = false; },
+    // The narrow draw supplies its own inverse VP. Use its fresh march
+    // without sampling or advancing the wide camera's history.
+    renderCenter() {
+      const prev = fireResolvedTex.value;
+      try {
+        draw('post:fire-march', fireMarchScene, fireTarget);
+        fireResolvedTex.value = fireTarget.texture;
+        composite('post:fire-composite', fireCompositeScene, sceneTarget);
+      } finally {
+        fireResolvedTex.value = prev;
+      }
+    },
     render() {
       draw('post:fire-march', fireMarchScene, fireTarget);
       fireHistReadTex.value = fireHistRead.texture;

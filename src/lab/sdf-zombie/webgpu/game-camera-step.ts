@@ -55,7 +55,8 @@ export function stepCamera(ctx: GameContext, aimDt: number): void {
     if (imp.fovApplied === 0) imp.fovBase = ctx.boot.handle.camera.fov;
     ctx.boot.handle.camera.fov = imp.fovDeg === 0 ? imp.fovBase : imp.fovBase + imp.fovDeg;
     ctx.boot.handle.camera.updateProjectionMatrix();
-    ctx.render.postAa.setLens(ctx.boot.handle.camera.fov, ctx.player.centerFovDeg + imp.fovDeg);
+    const center = ctx.player.dynamicFov?.center ?? ctx.player.centerFovDeg;
+    ctx.render.postAa.setLens(ctx.boot.handle.camera.fov, center + imp.fovDeg);
     imp.fovApplied = imp.fovDeg;
   }
   // The train's roll and bob ride on the view only (never the player or collision).

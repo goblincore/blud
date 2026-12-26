@@ -8,6 +8,7 @@ import type { GameContext } from './game-context';
 import type { RoomDef } from './game-level';
 import { FLAT_GROUND } from './level-ground';
 import { spawnAll, spawnEnemy, rebuildCast } from './game-spawn';
+import { levelSkinLayers } from './level-skins';
 import { decapitationRule } from '../head-burst';
 
 const { build, create, crowdType, release } = vi.hoisted(() => ({
@@ -63,7 +64,7 @@ function fixture() {
   });
   create.mockImplementation((o: ActorOptions) => {
     opts.push(o);
-    return { id: o.id, view: o.view, character: o.character, posed: () => o.body };
+    return { id: o.id, characterName: () => o.characterName, view: o.view, character: o.character, posed: () => o.body };
   });
   return { ctx, opts, gpuInputs };
 }
@@ -84,6 +85,22 @@ describe('enemy spawning', () => {
     ctx.world.colliders = [];
     expect(opts[0]!.colliders!()).toBe(ctx.world.colliders);
     expect(opts[0]!.view.uniforms.normalGradientCfg.value.set).toHaveBeenCalledWith(1, 2, 0, 0);
+  });
+
+  it('binds the archived layer and matching kit to the original level slots and late spawns', () => {
+    const { ctx, opts } = fixture();
+    const previous = location.href;
+    try {
+      history.replaceState(null, '', '?enemySkins=sd');
+      spawnAll(ctx, []);
+      ctx.world.actors.push(spawnEnemy(ctx, 'soldier', room, [1, 0, 3], []));
+      expect(opts.map(o => o.characterName)).toEqual(['zombie', 'soldier', 'soldier']);
+      expect(ctx.world.actors.map(a => levelSkinLayers.get(a))).toEqual([3, 0, 1]);
+      expect(build.mock.calls.map(([view]) => view.equipment?.kit))
+        .toEqual([undefined, '/assets/lab/soldier-salvage.glb', '/assets/lab/soldier-undead.glb']);
+    } finally {
+      history.replaceState(null, '', previous);
+    }
   });
 
   it('applies the override only to zombie slots and wires damage and firing by character', () => {

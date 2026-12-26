@@ -1,0 +1,9 @@
+# Python 3.12, Apple Silicon
+diffusers==0.43.0
+transformers==5.27.1
+accelerate==1.16.0
+safetensors==0.8.0
+torch==2.16.0
+numpy==2.5.5
+Pillow==13.0.0
+huggingface-hub==2.8.0

@@ -3,7 +3,7 @@
 // Packed-channel checks for the noise root shift (motion-polish). The anchor
 // itself is guarded by tripwires in march.wgsl.test.ts; these pin the CPU side:
 // WHICH channel carries it, what its default is, and who overwrites it.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { CROWN_MODE, crownReachK } from './march/crown-flag';
 // @ts-expect-error — node:fs available in vitest via happy-dom/node
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { ROW_CLUSTER_BOUNDS, ROW_GROUP_BOUNDS, ROW_PRIM_A, ROW_PRIM_BEND } from 
 import { REC_ANCHOR_BAND, REC_COUNTS, REC_GORE, REC_HALF_REV, REC_HEAD_AXES, REC_LIGHTS, REC_SPLIT_A, REC_SPLIT_N, REC_SPLIT_R, REC_VEC4S, createCrowdRecords } from './crowd-records';
 import { createCrowdPrimAtlas } from './crowd-atlas';
 import {
-  SPLIT_REOPEN_FRAC, forcedSplit, headFrameOf, splitBound, splitDrawDistance, splitFrame, splitHoldBall, splitWarpOf,
+  forcedSplit, headFrameOf, splitBound, splitFrame, splitHoldBall, splitWarpOf,
   type SplitWarp,
 } from '../head-split';
 import { packBody } from '../pack';
@@ -256,7 +256,6 @@ describe('the head split in the view\'s bounds', () => {
     return { min: [c.x - h.x, c.y - h.y, c.z - h.z], max: [c.x + h.x, c.y + h.y, c.z + h.z] };
   };
 
-  const at = (d: number): [number, number, number] => [warp.h[0], warp.h[1], warp.h[2] + d];
   /** The game's accept law on a view (game-march-accept.ts; one pixel of the default 600-row SDF pass). */
   const setGameAccept = (view: ReturnType<typeof createZombieGpuView>) => {
     view.uniforms.aaCfg.value.set(Math.tan(FISHEYE_DEFAULTS.renderFovDeg * Math.PI / 360) / 600, GAME_AA, GAME_AA_NEAR, GAME_AA_FADE_M);
@@ -385,135 +384,24 @@ describe('the head split in the view\'s bounds', () => {
     view.dispose();
   });
 
-  it('AT RANGE the record is written closed and the bounds stay open: setSplitEye past the split\'s draw distance', () => {
-    const lanes = (f: Float32Array) => Array.from(f.subarray(REC_SPLIT_N * 4, (REC_SPLIT_R + 1) * 4));
-    const ZERO = new Array(16).fill(0);
+  it('keeps the flesh and skull split together across changes in footprint and pose uploads', () => {
     const view = createZombieGpuView(body, {});
     setGameAccept(view);
+    const lanes = () => Array.from(view.records.floats.subarray(REC_SPLIT_N * 4, (REC_SPLIT_R + 1) * 4));
     view.update({ ...body, split: warp });
-    const open = view.getTileGroups().map(g => ({ ...g })), head = row(view, ROW_CLUSTER_BOUNDS, HEAD);
-    const far = splitDrawDistance(warp, { coneK: view.uniforms.aaCfg.value.x, strength: GAME_AA, secant: GAME_LAST_STEP_DEFAULT });
-    expect(far).toBeGreaterThan(12);
-    expect(far).toBeLessThan(13);
-    // No eye yet: drawn.
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    view.setSplitEye(at(far - 0.01));
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    view.setSplitEye(at(far + 0.01));
-    expect(lanes(view.records.floats)).toEqual(ZERO);
-    // Every later record write keeps it closed (the setters, the next pose), and the bounds are still the open head's.
-    view.setTime(2);
-    view.update({ ...body, split: warp });
-    expect(lanes(view.records.floats)).toEqual(ZERO);
-    expect(view.getTileGroups()).toEqual(open);
-    expect(row(view, ROW_CLUSTER_BOUNDS, HEAD)).toEqual(head);
-    // Well inside: open again at once, without a new pose.
-    view.setSplitEye(at(2));
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    // The distance is the view's own accept law: a pixel twice as coarse closes it at this eye; no secant opens it.
-    view.setSplitEye(at(far * 0.7));
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    view.uniforms.aaCfg.value.x *= 2;
-    view.syncRecord();
-    expect(lanes(view.records.floats)).toEqual(ZERO);
-    view.uniforms.perfCfg.value.w = 0;
-    view.syncRecord();
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    // No eye: drawn at any distance (the labs, a view nobody feeds).
-    setGameAccept(view);
-    view.setSplitEye(at(500));
-    expect(lanes(view.records.floats)).toEqual(ZERO);
-    view.setSplitEye(null);
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    view.dispose();
-  });
-
-  it('a split closed for range opens again only inside SPLIT_REOPEN_FRAC of the distance: a hovering eye does not flip it', () => {
-    const view = createZombieGpuView(body, {});
-    setGameAccept(view);
-    view.update({ ...body, split: warp });
-    const far = splitDrawDistance(warp, { coneK: view.uniforms.aaCfg.value.x, strength: GAME_AA, secant: GAME_LAST_STEP_DEFAULT });
-    expect(SPLIT_REOPEN_FRAC * far).toBeLessThan(far - 0.3);
-    // From inside, an eye going +-0.3 m round the cut-off: it closes on the first step out and stays closed.
-    view.setSplitEye(at(far - 0.3));
-    expect(view.splitDrawn).toBe(warp);
-    const seen: boolean[] = [];
-    for (let i = 0; i < 12; i++) {
-      view.setSplitEye(at(far + (i % 2 === 0 ? 0.3 : -0.3)));
-      if (i % 3 === 0) view.setTime(i);   // any record write asks again
-      seen.push(view.splitDrawn !== null);
+    const open = lanes();
+    expect(open[0]).toBe(warp.n[0]);
+    for (const cone of [.001, .01, .1, .001]) {
+      view.uniforms.aaCfg.value.x = cone;
+      view.setTime(2);
+      view.update({ ...body, split: warp });
+      expect(view.splitDrawn).toBe(warp);
+      expect(lanes()).toEqual(open);
     }
-    expect(seen).toEqual(new Array(12).fill(false));
-    // It opens again once well inside, and then holds up to the cut-off.
-    view.setSplitEye(at(SPLIT_REOPEN_FRAC * far + 0.01));
-    expect(view.splitDrawn).toBeNull();
-    view.setSplitEye(at(SPLIT_REOPEN_FRAC * far - 0.01));
-    expect(view.splitDrawn).toBe(warp);
-    view.setSplitEye(at(far - 0.01));
-    expect(view.splitDrawn).toBe(warp);
-    // The range is forgotten with the split or the eye: a head split afresh just inside the cut-off is drawn.
-    view.setSplitEye(at(far + 0.3));
-    expect(view.splitDrawn).toBeNull();
     view.update(body);
-    view.setSplitEye(at(far - 0.3));
-    view.update({ ...body, split: warp });
-    expect(view.splitDrawn).toBe(warp);
-    view.setSplitEye(at(far + 0.3));
-    view.setSplitEye(null);
-    view.setSplitEye(at(far - 0.3));
-    expect(view.splitDrawn).toBe(warp);
+    expect(view.splitDrawn).toBeNull();
+    expect(lanes()).toEqual(new Array(16).fill(0));
     view.dispose();
-  });
-
-  it('splitDrawn is the split the record carries: the pose\'s, or null for a closed pose or one closed for range', () => {
-    const lanes = (f: Float32Array) => Array.from(f.subarray(REC_SPLIT_N * 4, (REC_SPLIT_R + 1) * 4));
-    const view = createZombieGpuView(body, {});
-    setGameAccept(view);
-    expect(view.splitDrawn).toBeNull();
-    view.update({ ...body, split: warp });
-    expect(view.splitDrawn).toBe(warp);
-    view.setSplitEye(at(40));
-    expect(view.splitDrawn).toBeNull();
-    expect(lanes(view.records.floats)).toEqual(new Array(16).fill(0));
-    view.setSplitEye(at(1));
-    expect(view.splitDrawn).toBe(warp);
-    expect(lanes(view.records.floats)[0]).toBe(warp.n[0]);
-    view.update(body);
-    expect(view.splitDrawn).toBeNull();
-    // Built from an open pose: drawn from the start. The eye the view keeps is a copy.
-    const eye: [number, number, number] = [warp.h[0], warp.h[1], warp.h[2] + 1];
-    const born = createZombieGpuView({ ...body, split: warp }, {});
-    setGameAccept(born);
-    expect(born.splitDrawn).toBe(warp);
-    born.setSplitEye(eye);
-    eye[2] = warp.h[2] + 100;
-    born.syncRecord();
-    expect(born.splitDrawn).toBe(warp);
-    view.dispose(); born.dispose();
-  });
-
-  it('warns once when the live accept law makes the near reach pass REGION_MARGIN under a drawn split', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const view = createZombieGpuView(body, {});
-      setGameAccept(view);
-      view.update({ ...body, split: warp });
-      view.uniforms.perfCfg.value.w = 6;
-      view.syncRecord();
-      expect(warn).not.toHaveBeenCalled();
-      // A closed head does not care.
-      view.update(body);
-      view.uniforms.perfCfg.value.w = 7;
-      view.syncRecord();
-      expect(warn).not.toHaveBeenCalled();
-      view.update({ ...body, split: warp });
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0]![0])).toMatch(/near accept reach is \d+ mm, over REGION_MARGIN/);
-      view.syncRecord();
-      view.update({ ...body, split: warp });
-      expect(warn).toHaveBeenCalledTimes(1);
-      view.dispose();
-    } finally { warn.mockRestore(); }
   });
 
   it('a view built from an open pose is bounded for it from the start', () => {

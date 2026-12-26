@@ -38,15 +38,13 @@ afterEach(() => { for (const r of made.splice(0)) r.dispose(); });
  *  head re-poses observable. `character`: a registry character in its place, on its own motion profile and under its
  *  own name, as game-spawn.ts makes it. */
 function freshActor(id = 7, character?: string) {
-  // The view takes every call and keeps the eyes the split leaf hands it (setSplitEye; null takes the eye back).
-  const eyes: (Vec3 | null)[] = [];
-  const view = new Proxy({}, { get: (_t, k) => (k === 'setSplitEye' ? (e: Vec3 | null) => { eyes.push(e); } : () => {}) });
+  const view = new Proxy({}, { get: () => () => {} });
   const entry = character ? characterEntry(character) : null;
   const a = createZombieActor({ id, room: 0, view: view as never,
     body: entry ? buildBody(compileBlob(parseBlob(entry.src)), DEFAULT_BUILD_OPTS) : buildBody(makeZombie(), DEFAULT_BUILD_OPTS, {}),
     ...(entry ? { profile: entry.profile, characterName: entry.name } : {}),
     start: [0, 0, 0], seed: 3, bounds: { minX: -5, maxX: 5, minZ: -5, maxZ: 5 }, furniture: [] });
-  const seen = { blasts: [] as ActorBlastEffect[], reposes: 0, hook: null as ((p: BuildResult) => SplitWarp | null) | null, eyes };
+  const seen = { blasts: [] as ActorBlastEffect[], reposes: 0, hook: null as ((p: BuildResult) => SplitWarp | null) | null };
   const blast = a.blast, repose = a.reposeHead, setHook = a.setHeadSplit;
   a.blast = (e) => { seen.blasts.push(e); blast(e); };
   a.reposeHead = () => { seen.reposes++; repose(); };
@@ -322,46 +320,10 @@ describe('the leaf: the per-frame tick', () => {
     expect(g.a.drawnBody().split).toBe(g.a.posed().split);
   });
 
-  it('drawEye hands the frame\'s eye to the view of each actor it holds a split for, and the tick hands none', () => {
-    const f = fixture();
-    f.split.drawEye([9, 9, 9]);
-    f.ticks(3);
-    expect(f.seen.eyes).toEqual([]);
-    f.open(X, f.skinFrom(f.view.eye));
-    f.ticks(2);
-    expect(f.seen.eyes).toEqual([]);
-    f.split.drawEye([1, 2, 3]);
-    f.split.drawEye([4, 5, 6]);
-    expect(f.seen.eyes).toEqual([[1, 2, 3], [4, 5, 6]]);
-    // The pose keeps its split wherever the eye is: every strike and trace reads it there.
-    f.split.drawEye([0, 0, 500]);
-    f.ticks(300);
-    expect(f.a.posed().split).toBeTruthy();
-  });
-
-  it('an actor the leaf drops gets its eye taken back: closed by the seam, gone from the cast, or reset', () => {
-    for (const how of ['force', 'gone', 'reset'] as const) {
-      const f = fixture();
-      f.open(X, f.skinFrom(f.view.eye));
-      f.split.drawEye([1, 2, 3]);
-      if (how === 'force') f.split.force(7, 'middle', 0, 0, 0);
-      else if (how === 'gone') { f.ctx.world.actors.length = 0; f.ticks(1); }
-      else f.split.reset();
-      expect(f.seen.eyes, how).toEqual([[1, 2, 3], null]);
-      // And a later frame's eye passes it by.
-      f.split.drawEye([7, 7, 7]);
-      expect(f.seen.eyes, how).toHaveLength(2);
-    }
-  });
-
-  it('the draw stage feeds it: game-render-frame calls drawEye with the render camera before the skull meshes and the crowd\'s sync', () => {
-    const iEye = frameSrc.indexOf('ctx.weapon.headSplit?.drawEye(camera.position.toArray());');
-    expect(iEye).toBeGreaterThan(frameSrc.indexOf("ctx.telemetry.telemetry.lap('region', 'draw:probe-gather-lights');"));
-    // The skull follows view.splitDrawn, which this call settles for the frame.
+  it('the draw stage takes the skull warp from the same record as the flesh', () => {
     const iSkull = frameSrc.indexOf('ctx.render.segMeshRenderer.update(');
-    expect(iSkull).toBeGreaterThan(iEye);
+    expect(iSkull).toBeGreaterThan(0);
     expect(frameSrc.slice(iSkull, frameSrc.indexOf("ctx.telemetry.telemetry.end('skeleton-mesh', meshTiming);"))).toContain("warp: (owner, segment) => (segment === 'head' ? (owner as ZombieActor).view.splitDrawn : null),");
-    expect(iEye).toBeLessThan(frameSrc.indexOf('refreshActorTiles();', iEye));
   });
 
   it('a FROZEN actor\'s split asks for the frozen hull build again whenever it changes (the hulls follow the pose\'s split)', () => {

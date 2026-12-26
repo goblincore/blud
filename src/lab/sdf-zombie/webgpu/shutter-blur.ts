@@ -710,15 +710,20 @@ export function createShutterResolve(
       uCfg2.value.set(tex ? 1 : 0, 0);
     },
     render(renderer, target) {
-      const outW = target ? target.width : renderer.domElement.width;
-      const outH = target ? target.height : renderer.domElement.height;
       const prevAutoClear = renderer.autoClear;
       renderer.autoClear = false;
       renderer.setRenderTarget(target);
-      renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, outW, outH);
-      void renderer.render(scene, cam);
-      renderer.autoClear = prevAutoClear;
+      // Three uses target.viewport for offscreen draws. setViewport changes
+      // the canvas itself and would clip the later upscaled blit to this target.
+      if (!target) {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height);
+      }
+      try {
+        void renderer.render(scene, cam);
+      } finally {
+        renderer.autoClear = prevAutoClear;
+      }
     },
     dispose() {
       quad.geometry.dispose();

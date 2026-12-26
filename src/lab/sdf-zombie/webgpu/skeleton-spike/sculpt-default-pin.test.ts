@@ -72,10 +72,12 @@ const DEFAULT = {
   // paint reads feature.w 0.5 as a skeleton-kit piece and gives it the skull's bone base (boneFlag), and a head's flag
   // is step(0.75, w) where it was min(w, 1): the same 0 / 1 for the 0, 1 and 2 a head or an extracted bone carries,
   // so no head and no extracted bone changed. The head meshes above did not move. Before: wgsl ed73609fd46628d7.
-  wgsl: '8c1e4f8199000945',
+  // 2026-12-23: soldier neck muscle, exposed jaw arch, skull patches and dark cavities under tissueLight.
+  // Only the second paint and its material changed. Both head meshes and classic stay pinned.
+  wgsl: 'f82017f714e9d453',
   // Every WGSL text the default page's bone material reaches (the second paint, the bone hash and noise, the shade).
   // MOVED 2026-11-15 with both paints' text (see CLASSIC.wgsl and wgsl above). Before: a6c2599add05ffc5.
-  material: 'a3be7b0aae7cea78',
+  material: '3c81f220daa4c02e',
 };
 /** The name a WGSL source declares first. */
 const nameOf = (src: string): string => /\bfn (\w+)/.exec(src)![1]!;
@@ -179,7 +181,7 @@ describe('the default skull is pinned: the sculpted skull, full', () => {
     // (sculpt-renderer.test.ts holds the calls); they are part of the text it received, and of this pin.
     const carried = [MESH_TOOTH_ROW_WGSL, MESH_SKULL_CAVITY_WGSL, MESH_SOCKET_VESSEL_WGSL, MESH_BONE_SURFACE_WGSL, MESH_BONE_WET_WGSL];
     for (const src of carried) expect(code.get(nameOf(src)), nameOf(src)).toBe(src);
-    expect([...code.keys()].sort()).toEqual([...pinned, ...shared, ...carried].map(nameOf).sort());
+    expect([...code.keys()].sort()).toEqual([...pinned, ...shared, ...carried].map(nameOf).concat('tissueLight').sort());
     // The pin: every one of those texts, in the order of their names.
     expect(hash(...[...code.keys()].sort().map(k => code.get(k)!))).toBe(DEFAULT.material);
     renderer.dispose(); cache.dispose();

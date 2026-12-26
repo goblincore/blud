@@ -25,6 +25,10 @@ export function createRenderQualitySeams(ctx: GameContext) {
   return {
     setRenderFov: (deg: number) => {
       if (Number.isFinite(deg)) {
+        if (ctx.player.dynamicFov) {
+          ctx.player.dynamicFov = undefined;
+          applyViewmodelFovScale(ctx);
+        }
         camera.fov = clampFovDeg(deg);
         camera.updateProjectionMatrix();
         ctx.render.postAa.setLens(camera.fov, ctx.player.centerFovDeg);
@@ -142,6 +146,7 @@ export function createRenderQualitySeams(ctx: GameContext) {
     // ---------------------------------------------------------------
     setFisheye: (deg: number) => {
       if (Number.isFinite(deg)) {
+        ctx.player.dynamicFov = undefined;
         ctx.player.centerFovDeg = clampFovDeg(deg);
         ctx.render.postAa.setLens(camera.fov, ctx.player.centerFovDeg);
         // The world FOV moved, so the view model's compensation has to move
@@ -165,6 +170,9 @@ export function createRenderQualitySeams(ctx: GameContext) {
     setViewmodelFov: (deg: number) => {
       if (Number.isFinite(deg)) {
         ctx.player.viewmodelFovDeg = clampFovDeg(deg);
+        if (ctx.player.dynamicFov?.tuning) {
+          ctx.player.dynamicFov.tuning = { ...ctx.player.dynamicFov.tuning, weaponMovingFov: undefined };
+        }
         applyViewmodelFovScale(ctx);
       }
       return fisheyeReport(ctx);

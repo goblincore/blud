@@ -427,7 +427,7 @@ export const WOUND_RING_CAP: number = WOUND_GRID ? WG_MAX_WOUNDS : MAX_WOUNDS;
 /** Baked wounds a ring remembers for the rules that read wounds (WoundRing.baked). */
 export const MAX_BAKED_RECORD = 256;
 
-export function createWoundRing(): WoundRing {
+export function createWoundRing(character?: string): WoundRing {
   let wounds: Wound[] = [];
   let nextEventId = 1;
   let mergeMax: number = MERGE.maxRadius;
@@ -527,7 +527,19 @@ export function createWoundRing(): WoundRing {
         xf ? xf(v, w.primIdx, dir) : v;
       // Torn wounds (Wound.tear, torn-lips.ts): a raised ragged fraction, a taller lip pushed
       // outward, and flags bit 3. tear absent/0 = the stock values exactly.
-      const torn = rows.map(w => tearUpload(w.tear, w.ragged));
+      const torn = rows.map(w => {
+        // Give a shot through a soldier's face an uneven, everted edge.
+        // Keep the authored crown, sever suppression and gameplay wound intact.
+        if (character === 'soldier' && posed.prims[w.primIdx]?.limb === 'head' && w.type !== 'burn'
+          && !w.decal && !w.cloth && !w.shape && !w.crown && w.tear === undefined && w.rimScale !== 0 && !('presetCut' in w && w.presetCut)) {
+          const lip = tearUpload(0.65, w.ragged);
+          // Cap the height at a 10 cm crater's lip. A slug would otherwise
+          // push a continuous overhang past the eyes.
+          lip.splayMul *= Math.min(1, 0.10 / w.radius);
+          return lip;
+        }
+        return tearUpload(w.tear, w.ragged);
+      });
       // One cut condition for every cut upload: META.w sag, ROW_WOUND_CUT and flag bit 32 must agree.
       const isCut = rows.map(w => w.shape === 'cut' && !!w.cutDir);
       gpu.setWounds(
@@ -604,6 +616,8 @@ export interface CharacterView {
   readonly kit: KitOverlay | null;
   /** The held prop once its glTF resolves; null until then. */
   readonly prop: HeldProp | null;
+  /** Staged actors frozen before their first frame can pose late arrivals. */
+  onEquipmentLoaded?: () => void;
   /** Drive kit and prop from one rig solve. The BODY argument is the
    *  character's REST body — boneFrames reads its bones (rig-frames.ts
    *  header) — which is the caller's current body, not this view's birth
@@ -680,6 +694,9 @@ export interface CharacterViewOpts {
    *  saved override and its face-seeded params; the game passes neither and
    *  gets the .blob's own face with no overrides. */
   face?: FaceParams;
+  /** Visual variants keep the profile's grip locators, scale and effects. */
+  bodySource?: string;
+  equipment?: { kit: string; prop: string };
   override?: BodyOverride;
   /** Bone-thickness ratio override — see buildCharacterBody. Game-only today
    *  (the wound panel drives it); undefined leaves the .blob's own value. */
@@ -715,7 +732,8 @@ export interface CharacterViewOpts {
  * its setDrawFn/gooLayer ordering is bit-identical either way.
  */
 export function createCharacterView(opts: CharacterViewOpts): CharacterView {
-  const entry = characterEntry(opts.name);
+  const base = characterEntry(opts.name);
+  const entry = opts.bodySource ? { ...base, src: opts.bodySource } : base;
   const out = { palette: null as FleshMaterial | null };
   const body = buildCharacterBody(
     entry, opts.start, opts.errors, opts.face, opts.override, out, opts.boneRatio,
@@ -737,7 +755,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
   let equipmentRetired = false;
   /** Sim seconds this view has posed, for the default idle heartbeat. */
   let lightsClock = 0;
-  const wounds = createWoundRing();
+  const wounds = createWoundRing(opts.name);
   const armed = opts.unarmed !== true;
   const muzzleFlash = armed && entry.profile.prop && opts.effectsScene ? createMuzzleFlash() : null;
   const armorSparks = entry.armoured === true && opts.effectsScene ? createArmorSparks() : null;
@@ -753,7 +771,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
   const ejection = createEjectionCycle();
   const ejectOrigin = new THREE.Vector3(), ejectRight = new THREE.Vector3();
   if (casings) opts.scene.add(casings.object);
-  const kitUrl = entry.kit;
+  const kitUrl = opts.equipment?.kit ?? entry.kit;
   if (kitUrl) {
     // Breakable: the kit leaves with the anatomy under it (character-registry.ts kitSheds); armour also takes hits.
     const breakable = entry.armoured === true ? 'armour' : entry.kitSheds === true ? 'sheds' : false;
@@ -763,16 +781,19 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       .then(k => {
         if (disposed || equipmentRetired) { k.dispose(); return; }
         kit = k; opts.dressKitFlesh?.(k.object, out.palette); applyKitBeam(k.object); opts.scene.add(k.object, k.debris);
+        view.onEquipmentLoaded?.();
       })
       .catch(e => console.error(`[kit] ${kitUrl} failed to load; rendering the body undressed`, e));
   }
   if (armed && entry.profile.prop) {
-    loadHeldProp(entry.profile.prop.url, opts.renderer, entry.profile.prop.muzzle)
+    const propUrl = opts.equipment?.prop ?? entry.profile.prop.url;
+    loadHeldProp(propUrl, opts.renderer, entry.profile.prop.muzzle)
       .then(p => {
         if (disposed || equipmentRetired) { p.dispose(); return; }
         heldProp = p; applyKitBeam(p.object); opts.scene.add(p.object);
+        view.onEquipmentLoaded?.();
       })
-      .catch(e => console.error(`[prop] ${entry.profile.prop!.url} failed to load; rendering unarmed`, e));
+      .catch(e => console.error(`[prop] ${propUrl} failed to load; rendering unarmed`, e));
   }
 
   function surrenderEquipment(launch: (key: string, centre: Vec3) => Vec3, torso: Vec3, seed: number): SurrenderedEquipment | null {
@@ -811,7 +832,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
     casings?.dispose();
   }
 
-  return {
+  const view: CharacterView = {
     entry,
     body,
     gpu,
@@ -834,7 +855,7 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       }
       // kitFrames = boneFrames, but a jaw bone takes the `on jaw` prims' own transform (rig-bind.ts; the cinematic goblin's lower
       // teeth): pass the bound applyRig was given, gape included.
-      const frames = kitFrames(body, bound, bodyYaw);
+      const frames = kitFrames(body, bound, bodyYaw, entry.name === 'chaingunner');
       const armorSpec = entry.profile.armor?.spec;
       const events=kit?.pose(frames, { body: damageBody ?? body, wounds: wounds.all(), bodyYaw, dt,
         armor: armor && armorSpec ? { spec: armorSpec, shed: armor.shed, hits: armor.hits } : null,
@@ -891,4 +912,5 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       gpu.dispose();
     },
   };
+  return view;
 }

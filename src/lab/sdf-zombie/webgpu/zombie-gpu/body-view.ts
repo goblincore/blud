@@ -11,7 +11,7 @@ import { uniform } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { defaultUniforms, blankFaceTexture, blankBodyNormalTexture } from './uniforms';
 import { createFallbackHandVolumeTexture } from '../hand-volume';
-import { type SplitWarp, splitDrawDistance, SPLIT_REOPEN_FRAC, splitFrame, splitBound } from '../../head-split';
+import { type SplitWarp, splitFrame, splitBound } from '../../head-split';
 import type { Vec3 } from '../../types';
 import { packBody } from '../../pack';
 import { type WoundGridStats, type WoundGridKey, woundGridFresh, writeWoundGrid, woundGridKey } from '../../wound-grid';
@@ -28,7 +28,6 @@ import {
 import { boundsSplit, SPLIT_BOUND, splitAblate } from '../split-ablate';
 import { withCullSphere } from '../tile-cull';
 import { createBodyPasses } from './body-passes';
-import { warnNearReach } from './tiles';
 import { writeViewRecord } from './crowd-material';
 import { writeWounds, woundReachBound, crownGridFloors } from './wound-packing';
 import { CROWN_MODE, crownReachK } from '../march/crown-flag';
@@ -82,20 +81,6 @@ export function createZombieGpuView(
   // (REC_SPLIT_*), and the setters' syncRecord() re-writes it unchanged. The prims are the closed head's either way.
   // The BOUNDS do not read this: upload() and fit() take the split of the body they are handed.
   let headSplit: SplitWarp | null = body.split ?? null;
-  // The split the RECORD carries: the pose's, or none while the eye (setSplitEye) is past the split's draw distance,
-  // where the march's accept reach would take the region shell for a surface (head-split.ts splitDrawDistance).
-  // Closed for range, it opens again only inside SPLIT_REOPEN_FRAC of that distance. A new eye-less or split-less
-  // state forgets the range, so a split that first appears just inside the distance is drawn.
-  let splitEye: Vec3 | null = null;
-  let rangeClosed = false;
-  const recordSplit = (): SplitWarp | null => {
-    if (!headSplit || !splitEye) { rangeClosed = false; return headSplit; }
-    const h = headSplit.h, d = Math.hypot(h[0] - splitEye[0], h[1] - splitEye[1], h[2] - splitEye[2]);
-    const far = splitDrawDistance(headSplit, { coneK: u.aaCfg.value.x, strength: u.aaCfg.value.y, secant: u.perfCfg.value.w });
-    if (d > far) rangeClosed = true;
-    else if (d < SPLIT_REOPEN_FRAC * far) rangeClosed = false;
-    return rangeClosed ? null : headSplit;
-  };
   let splitDrawn: SplitWarp | null = headSplit;
   // Each view owns its packing scratch. writeRow copies into the atlas before
   // the next upload, so the temporary rows need not allocate every frame.
@@ -367,8 +352,7 @@ export function createZombieGpuView(
    *  kernel reads. The uniform nodes stay authoritative for the per-TYPE
    *  block; this is the bridge for the per-INSTANCE half. */
   function syncRecord() {
-    splitDrawn = recordSplit();
-    if (splitDrawn) warnNearReach(u);
+    splitDrawn = headSplit;
     writeViewRecord(records, slot, u, mesh.position, undefined, splitDrawn);
     if (ownRecords) ownRecords.flush();
   }
@@ -427,11 +411,6 @@ export function createZombieGpuView(
     setSkinDetail(k) { u.meltCfg.value.z = k; syncRecord(); },
     setMotionOut(on) { u.meltCfg.value.y = on ? 1 : 0; syncRecord(); },
     setGoreStrength(v) { u.lodCfg.value.w = v; syncRecord(); },
-    setSplitEye(eye) {
-      splitEye = eye ? [eye[0], eye[1], eye[2]] : null;
-      // The eye moves every frame: the record is re-written only when the answer changes.
-      if (recordSplit() !== splitDrawn) syncRecord();
-    },
     get splitDrawn() { return splitDrawn; },
     update(next, rest) {
       headSplit = next.split ?? null;

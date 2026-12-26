@@ -612,12 +612,18 @@ export async function loadKit(
     for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
       mat.side = THREE.DoubleSide;
       const std = mat as THREE.MeshStandardMaterial;
-      const look = breakable === 'armour' && mat.name === 'plate'
+      const look = std.userData.salvagePlate
+        ? { metalness: .43, roughness: .52, envIntensity: .56 }
+        : breakable === 'armour' && mat.name === 'plate'
         ? { metalness: 0.70, roughness: 0.24, envIntensity: 0.90 }
         : LOOK[mat.name] ?? LOOK_DEFAULT;
       if (std.isMeshStandardMaterial || (std as unknown as { isMeshStandardNodeMaterial?: boolean }).isMeshStandardNodeMaterial) {
-        std.metalness = look.metalness;
-        std.roughness = look.roughness;
+        // An authored metal/roughness atlas already includes the finish of
+        // each surface, from bare steel to paint chips and leather.
+        if (!std.userData.authoredPBR) {
+          std.metalness = look.metalness;
+          std.roughness = look.roughness;
+        }
         setMaterialEnvironment(std, env);
         std.envMapIntensity = look.envIntensity;
         const em = (look as { emissive?: [number, number, number] }).emissive;

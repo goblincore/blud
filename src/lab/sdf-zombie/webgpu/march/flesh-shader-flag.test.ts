@@ -31,6 +31,25 @@ describe('the plain flesh shader in the game and standalone comparisons', () => 
     expect(body.match(/shadeFleshNet\(nfX, fleshMode\)/g)).toHaveLength(2);
   });
 
+  it('shades splash roots on original flesh with separate proximity and own-part stain distances', async () => {
+    const { body } = await boot('', '/sdf-game.html');
+    expect(body).toContain('let crownDist = crwAtC.xz;');
+    expect(body).toContain('if (fleshMode < 0.5 && !crwHit && crownDist.x <');
+    expect(body.indexOf('let crownDist')).toBeGreaterThan(body.indexOf('fleshLit = fleshLit + (listDiff'));
+    expect(body.indexOf('let crownDist')).toBeLessThan(body.indexOf('softShoulder(fleshLit.x'));
+    expect(body).toContain('let soaked = 1.0 - smoothstep(0.006, 0.04, crownDist.y);');
+  });
+
+  it('uses the crown distance directly when saw walls are disabled', async () => {
+    const plain = await boot('?saw=plain');
+    expect(plain.body).toContain('let crownDist = crwAt.xz;');
+    expect(plain.body).not.toContain('fleshMode < 0.5');
+  });
+
+  it.each(['?crown=off', '?crown=off&saw=plain', '?fleshnet=lite', '?fleshshader=corpse'])('omits crown contact in the static %s shader', async query => {
+    expect((await boot(query)).body).not.toContain('let crownDist');
+  });
+
   it('retains the neural comparison and lab shader paths', async () => {
     for (const [path, query] of [['/sdf-game.html', '?fleshnet=1&fleshshader=corpse'],
       ['/sdf-game.html', '?fleshnet=wax'], ['/sdf-lab-webgpu.html', '?fleshshader=1']]) {

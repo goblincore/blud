@@ -30,6 +30,7 @@
 //     tile. Its UVs come out of Blender in its tile (0..1) and are remapped here into the atlas; the PNG is copied
 //     beside the kit as <character>-kit-n.png and becomes the normalTexture of every material with a baked part.
 //     Parts of such a material without a tile point at the atlas's flat block.
+//     Optional surface maps use the same tiles. Both must cover every part.
 //   * a part MAY carry a float `_glow` attribute (Blender: a POINT attribute
 //     named `_glow`, exported with export_attributes): baked light from a
 //     glowing part onto its neighbours, 0..1. It passes through as `_glow`;
@@ -91,7 +92,10 @@ const bin = glb.subarray(binStart, binStart + glb.readUInt32LE(20 + jsonLen));
 // The normal atlas, if the kit has one (Blender pixel rects, origin bottom left).
 const atlasJson = glbPath.replace(/-parts\.glb$/, '-normal.json');
 const atlas = glbPath !== atlasJson && existsSync(atlasJson)
-  ? JSON.parse(readFileSync(atlasJson, 'utf8')) as { size: number; flat: number[]; tiles: Record<string, number[]>; parts: Record<string, string> }
+  ? JSON.parse(readFileSync(atlasJson, 'utf8')) as {
+    size: number; flat: number[]; tiles: Record<string, number[]>; parts: Record<string, string>;
+    surface?: { color: string; metalRough: string };
+  }
   : null;
 const NCOMP: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 function read(acc: number): { data: number[]; n: number; comps: number } {
@@ -160,6 +164,7 @@ function walk(ni: number, parent: M4) {
       // A tile in the normal atlas: Blender's glTF UVs (v flipped: v_gltf = 1 - v_blender) into the atlas.
       const tileName = atlas?.parts[nm];
       const rect = tileName ? atlas!.tiles[tileName] : undefined;
+      if (atlas?.surface && !rect) die(`${nm}: no surface tile in ${atlasJson}`);
       if (tileName && !rect) die(`${nm}: normal tile "${tileName}" is not in ${atlasJson}`);
       const UV = rect && p.attributes.TEXCOORD_0 !== undefined ? read(p.attributes.TEXCOORD_0) : null;
       const TN = UV && p.attributes.TANGENT !== undefined ? read(p.attributes.TANGENT) : null;
@@ -240,7 +245,10 @@ for (const [mname, b] of [...batches].sort(([a], [c]) => a.localeCompare(c))) {
   const GLOW = b.hasGlow ? acc(push(f32(b.glow), 34962), 5126, n, 'SCALAR') : undefined;
   const TEXCOORD_0 = b.hasUv ? acc(push(f32(b.uv), 34962), 5126, n, 'VEC2') : undefined;
   const TANGENT = b.hasUv ? acc(push(f32(b.tan), 34962), 5126, n, 'VEC4') : undefined;
-  materials.push({ name: mname, pbrMetallicRoughness: { baseColorFactor: b.color, metallicFactor: 0.7, roughnessFactor: 0.3 },
+  materials.push({ name: mname, pbrMetallicRoughness: atlas?.surface
+    ? { baseColorTexture: { index: 1 }, metallicRoughnessTexture: { index: 2 } }
+    : { baseColorFactor: b.color, metallicFactor: 0.7, roughnessFactor: 0.3 },
+    ...(atlas?.surface ? { extras: { authoredPBR: true } } : {}),
     ...(b.hasUv ? { normalTexture: { index: 0 } } : {}) });
   primitives.push({ attributes: { ...(b.hasUv ? { TEXCOORD_0, TANGENT } : {}), POSITION, NORMAL, JOINTS_0, WEIGHTS_0, ...(COLOR_0 !== undefined ? { COLOR_0 } : {}), ...(GLOW !== undefined ? { _glow: GLOW } : {}) }, indices, material: materials.length - 1 });
 }
@@ -258,7 +266,17 @@ const roots = order.filter(k => !parentOf.get(k)).map(k => 1 + jointIndex.get(k)
 // The atlas ships beside the kit; the .gltf names it relatively.
 const anyUv = [...batches.values()].some(b => b.hasUv);
 const atlasOut = outPath.replace(/\.gltf$/, '-n.png');
-if (anyUv) copyFileSync(atlasJson.replace(/\.json$/, '.png'), atlasOut);
+const images = [];
+if (anyUv) {
+  copyFileSync(atlasJson.replace(/\.json$/, '.png'), atlasOut);
+  images.push({ uri: basename(atlasOut) });
+  if (atlas?.surface) {
+    for (const source of [atlas.surface.color, atlas.surface.metalRough]) {
+      copyFileSync(resolve(dirname(atlasJson), source), resolve(dirname(outPath), basename(source)));
+      images.push({ uri: basename(source) });
+    }
+  }
+}
 const gltf = {
   asset: { version: '2.0', generator: `blud scripts/blender-kit.ts (${name})` },
   scene: 0, scenes: [{ nodes: [0, ...roots] }],
@@ -266,8 +284,8 @@ const gltf = {
   meshes: [{ primitives }],
   skins: [{ joints: order.map(k => 1 + jointIndex.get(k)!), inverseBindMatrices, skeleton: roots[0] }],
   materials,
-  ...(anyUv ? { images: [{ uri: basename(atlasOut) }], samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }],
-    textures: [{ source: 0, sampler: 0 }] } : {}),
+  ...(anyUv ? { images, samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }],
+    textures: images.map((_, source) => ({ source, sampler: 0 })) } : {}),
   buffers: [{ byteLength: offset, uri: `data:application/octet-stream;base64,${Buffer.concat(chunks).toString('base64')}` }],
   bufferViews, accessors,
 };

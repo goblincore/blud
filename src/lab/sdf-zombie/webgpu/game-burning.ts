@@ -73,7 +73,7 @@ export interface GameBurning {
   /** One tick of the burn sim, after the bodies have stepped. */
   step(dt: number): void;
   /** The draw-side half: pose the card pool against the frame's camera. */
-  updateCards(camera: THREE.Camera): void;
+  updateCards(camera: THREE.Camera, detail?: boolean): void;
   /** Push each alight body into the bodyFlash source list. */
   pushFlashes(out: { pos: Vec3; intensity: number; fire?: boolean }[]): void;
   /** Push the ROOM's gather light slots for the burning bodies in `room`.
@@ -159,7 +159,7 @@ export function createGameBurning(ctx: GameContext): GameBurning {
     }
   }
   /** Feed (or switch off) the volumetric pass for this frame. */
-  function updateVolume(camera: THREE.Camera): void {
+  function updateVolume(camera: THREE.Camera, detail: boolean): void {
     const postAa = ctx.render.postAa;
     fireBodies.length = 0;
     // LOD SELECTION: the nearest maxBodies burners (with hysteresis) get the
@@ -218,7 +218,8 @@ export function createGameBurning(ctx: GameContext): GameBurning {
     postAa.setFireVolumeData(packed.data);
     fireFrame.tuning = volume;
     fireFrame.time = clock();
-    fireFrame.frame = fireFrameIndex++;
+    fireFrame.frame = fireFrameIndex;
+    if (!detail) fireFrameIndex++;
     fireFrame.invViewProj.copy(_fireVp).invert();
     // First frame after enabling: the history reprojects through the CURRENT
     // view, an identity, rather than a stale matrix.
@@ -230,8 +231,10 @@ export function createGameBurning(ctx: GameContext): GameBurning {
     fireFrame.boundsMax = packed.boundsMax;
     fireFrame.resetHistory = !fireWasOn;
     postAa.setFireVolume(true, fireFrame);
-    _firePrevVp.copy(_fireVp);
-    fireWasOn = true;
+    if (!detail) {
+      _firePrevVp.copy(_fireVp);
+      fireWasOn = true;
+    }
   }
   let cards: FlameCards | null = null;
   /** The LOD pool: full card set for burners outside the volume. */
@@ -436,10 +439,10 @@ export function createGameBurning(ctx: GameContext): GameBurning {
       });
       if (any) writeCrowdScalars();
     },
-    updateCards(camera) {
+    updateCards(camera, detail = false) {
       // The volume first: it is a post pass fed per frame, and must switch
       // itself off once nothing burns.
-      updateVolume(camera);
+      updateVolume(camera, detail);
       // An uncreated pool (nothing has ever ignited) skips this entirely.
       const c = cards;
       if (!c) return;

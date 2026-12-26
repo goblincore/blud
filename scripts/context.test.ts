@@ -80,6 +80,8 @@ describe('feature and source discovery', () => {
     expect(json('change how a chainsaw bite bleeds').query).toBe('chainsaw');
     expect(json('enemy losing a limb').query).toBe('dismemberment');
     expect(json('actor damage').query).toBe('actor-damage');
+    expect(json('undead soldier elf ears').query).toBe('character-skins');
+    expect(lookup('webgpu/dream-soldier-head.ts').features).toContain('character-skins');
     expect(lookup('webgpu/chainsaw/drift.ts').features).toContain('chainsaw');
     const results = json('--search', 'blood landing on walls');
     expect(results[0].target).toBe('blood');
@@ -365,6 +367,28 @@ describe('feature and source discovery', () => {
     expect(sheets.tests).toContain(ROOT + '/blood-sheet-cards.test.ts');
     expect(sheets.tests).not.toContain(gpu + '/impact-mist.wgsl.test.ts');
     expect(lookup('splash/upload').tests).toContain(gpu + '/impact-mist.wgsl.test.ts');
+  });
+
+  it('routes pump and wrist work to the weapon and shared arm guides', () => {
+    const pump = json('reliquary shotgun reload');
+    expect(pump.query).toBe('pump-shotgun');
+    expect(pump.entry).toBe('webgpu/game-pump.ts');
+    expect(pump.tests).toContain(gpu + '/pump-cycle.test.ts');
+    expect(pump.tests).toContain(gpu + '/game-weapon-rig.test.ts');
+    const arms = json('goblin wrist joints');
+    expect(arms.query).toBe('goblin-arms');
+    expect(arms.entry).toBe('webgpu/game-arms.ts');
+    expect(arms.tests).toContain(gpu + '/game-arms-math.test.ts');
+    expect(arms.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/chainsaw/grip.ts' }));
+    expect(lookup('pump-hand').features).toEqual(expect.arrayContaining(['pump-shotgun', 'goblin-arms']));
+  });
+
+  it('traces the Dynamic FOV menu through motion and weapon framing', () => {
+    const result = json('dynamic fisheye weapon FOV');
+    expect(result.query).toBe('fov');
+    expect(result.entry).toBe('webgpu/game-fov.ts');
+    expect(result.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/game-render-controls.ts' }));
+    expect(result.tests).toContain(gpu + '/game-fov.test.ts');
   });
 
   it.each([

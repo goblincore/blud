@@ -3,12 +3,14 @@
 Run: /Applications/Blender.app/Contents/MacOS/Blender -b -t 2 -P scripts/model-soldier-shotgun.py
 All authored measurements below use the runtime frame: X right, Y up, Z forward.
 The origin is the receiver bore; the barrel ends at Muzzle, Z=.410 metres.
+Pass -- --maw for the Soldier Studio variant.
 No textures, skeleton, animated parts, or FPV-only mechanisms are exported.
 """
 import json
 import math
 import os
 import struct
+import sys
 
 import bmesh
 import bpy
@@ -16,7 +18,12 @@ from mathutils import Vector
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT = os.path.join(ROOT, "public/assets/lab/soldier-shotgun.glb")
+maw = "--maw" in sys.argv
+if maw:
+    OUTPUT = os.path.join(ROOT, "public/assets/lab/soldier-maw.glb")
 PREVIEW = os.path.join(ROOT, "docs/dev-notes/2026-09-06-soldier-bulk/model.png")
+if maw:
+    PREVIEW = os.path.join(ROOT, ".lab-tmp/soldier-maw.png")
 LOCATORS = {"Grip_Hand": (0, -.074, -.074),
             "Fore_Hand": (0, -.045, .155), "Muzzle": (0, 0, .410)}
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -39,9 +46,9 @@ def material(name, color, metallic, roughness):
     return mat
 
 
-steel = material("Soldier gun | satin steel", (.255, .285, .31), .62, .38)
-olive = material("Soldier gun | olive furniture", (.235, .255, .145), .05, .7)
-dark = material("Soldier gun | rubber and recesses", (.033, .039, .042), .1, .8)
+steel = material("Soldier gun | satin steel", (.068,.073,.078) if maw else (.255, .285, .31), .62, .38)
+olive = material("Soldier gun | olive furniture", (.078,.064,.036) if maw else (.235, .255, .145), .05, .7)
+dark = material("Soldier gun | rubber and recesses", (.009,.008,.007) if maw else (.033, .039, .042), .1, .8)
 
 
 def mesh(name, vertices, faces, mat, bevel=0):
@@ -161,7 +168,58 @@ profile("Rubber shoulder pad", [(-.267,.018), (-.280,.012), (-.280,-.086),
                                (-.269,-.092)], .056, dark, .0015)
 box("Stock cheek strip", (0, .014, -.205), (.036, .007, .095), dark, .0015)
 
-# Join disconnected solids into ONE draw mesh with only three material groups.
+if maw:
+    # A toothed shroud over a single recessed bore. The lugs rake inward,
+    # keeping the tips just behind Muzzle, clear of the muzzle flash.
+    bone = material("Worn nickel", (.31,.245,.16), .73, .39)
+    oxide = material("Oxide red", (.22,.024,.009), .37, .56)
+    tube("Bore shadow", .377,.379,0,.01375,dark)
+    tube("Cooling jacket", .071,.367,0,.024,dark,inner=.019)
+    for i in range(7):
+        z = .090 + i*.037
+        tube("Heat rib", z,z+.013,0,.028,steel,inner=.023)
+    tube("Heat seal", .333,.349,0,.031,oxide,inner=.023)
+    tube("Crown", .35,.38,0,.036,steel,inner=.023)
+    tube("Wear band", .373,.38,0,.037,bone,inner=.025)
+    for i in range(8):
+        angle = i*math.tau/8
+        verts = []
+        for z,r,w,h in [(.353,.032,.009,.005),(.38,.038,.011,.006),
+                        (.394,.034,.009,.006),(.409,.024,.004,.002)]:
+            for dx,dy in [(-w,-h),(w,-h),(w,h),(-w,h)]:
+                verts.append((math.cos(angle)*(r+dy)-math.sin(angle)*dx,
+                              math.sin(angle)*(r+dy)+math.cos(angle)*dx,z))
+        faces = [(0,1,2,3),(12,13,14,15)]
+        for j in (0,4,8):
+            faces += [(j+k,j+(k+1)%4,j+4+(k+1)%4,j+4+k) for k in range(4)]
+        mesh("Crown fang", verts, faces, bone if i%2 else steel, .0008)
+    # Forked sight with a dark gap down its centre and a crest over the action.
+    for side in (-1,1):
+        cheek = profile("Sight horn", [(.295,.018),(.336,.051),(.361,.066),
+                                      (.354,.041),(.367,.017)], .009, steel)
+        cheek.location.x = side*.016
+        rail = profile("Serrated receiver cheek", [(-.096,.015),(-.07,.032),(.062,.025),
+                      (.089,.009),(.03,.01),(-.075,.014)],.009,olive)
+        rail.location.x = side*.031
+        for j in range(4):
+            fin = profile("Cooling vane",[(.07+j*.037,.007),(.087+j*.037,.009),
+                           (.068+j*.037,.036),(.057+j*.037,.039)],.008,steel,.001)
+            fin.location.x = side*.019
+    tube("Magazine knuckle",.319,.352,-.043,.021,dark)
+    tube("Scored cap",.344,.348,-.043,.022,bone,inner=.019)
+    tube("Red plug",.357,.361,-.043,.010,oxide)
+    for i in range(5):
+        box("Receiver rail",(0,.034,-.018+i*.016),(.041,.01,.009),steel)
+        # Red cartridge rack on the left, clear of the ejection port.
+        z = -.075+i*.027
+        for y, length, material_ in [(0,.054,oxide),(.026,.009,bone),(-.01,.013,dark)]:
+            shell = tube("Rack", -length/2,length/2,0,.012,material_)
+            shell.rotation_euler.x = math.pi/2
+            shell.location = coord((-.042,y,z))
+    for i in range(3):
+        box("Stock binding",(0,-.028,-.190-.024*i),(.054,.088,.012),dark,.002)
+
+# Join solids into a single mesh grouped by material.
 bpy.ops.object.select_all(action="DESELECT")
 for obj in parts:
     obj.select_set(True)
@@ -202,15 +260,15 @@ def glb_info(path):
 
 
 doc, stats = glb_info(OUTPUT)
-assert stats["triangles"] <= 2500, stats
-assert stats["meshes"] == 1 and stats["primitives"] == 3, stats
+assert stats["triangles"] <= (6500 if maw else 2500), stats
+assert stats["meshes"] == 1 and stats["primitives"] == (5 if maw else 3), stats
 assert not doc.get("animations") and not doc.get("skins")
 nodes = {n["name"]: n for n in doc["nodes"]}
 for name, expected in LOCATORS.items():
     actual = nodes[name].get("translation", [0, 0, 0])
     assert all(abs(a-b) < 1e-6 for a, b in zip(actual, expected)), (name, actual)
 print("SOLDIER_SHOTGUN", json.dumps(stats))
-print("SHORTY_DOUBLE", json.dumps(glb_info(os.path.join(ROOT, "public/assets/lab/shorty-double.glb"))[1]))
+if not maw: print("SHORTY_DOUBLE", json.dumps(glb_info(os.path.join(ROOT, "public/assets/lab/shorty-double.glb"))[1]))
 
 # Reproducible three-quarter QA image, camera and lighting excluded from GLB.
 scene = bpy.context.scene

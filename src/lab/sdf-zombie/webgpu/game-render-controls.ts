@@ -12,6 +12,7 @@ import { bodyMaySee, guardHiddenMatrices } from './game-zone-cull';
 import { type GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { visibleFovDeg } from './fisheye';
+import { restingFov, stepDynamicFov, weaponFovAt } from './game-fov';
 import { VIEWMODEL_REFERENCE_FOV_DEG, viewmodelFovScale } from './game-viewmodel';
 import { type GibBlurSubject } from './gib-shutter-layer';
 import { SDF_LAYER } from './sdf-layer';
@@ -38,24 +39,22 @@ import { resolveScaleWithUpscaler, upscaleMarchScale } from './upscale/upscale-s
  *  the camera: the lens is what the blit actually applied, so this is
  *  what tells a console user their setRenderFov(500) landed on 179. */
 export function fisheyeReport(ctx: GameContext) {
+  const centerFovDeg = ctx.player.dynamicFov?.center ?? ctx.player.centerFovDeg;
+  const viewmodelFovDeg = weaponFovAt(ctx.player.viewmodelFovDeg, ctx.player.dynamicFov);
   return {
     renderFovDeg: ctx.render.postAa.lens.renderFovDeg,
-    centerFovDeg: ctx.player.centerFovDeg,
+    centerFovDeg,
     visibleFovDeg: visibleFovDeg(ctx.render.postAa.lens),
     k: ctx.render.postAa.lens.k,
-    // The view model's own FOV and the scale it currently costs, reported
-    // alongside the world's so a console user tuning `setFisheye` can see at
-    // a glance that the weapon did NOT move with it — which is the whole
-    // point of the split and otherwise invisible until you look at the gun.
-    viewmodelFovDeg: ctx.player.viewmodelFovDeg,
-    viewmodelScale: viewmodelFovScale(ctx.player.centerFovDeg, ctx.player.viewmodelFovDeg),
+    // Report the live weapon angle so previews and console probes agree.
+    viewmodelFovDeg,
+    viewmodelScale: viewmodelFovScale(centerFovDeg, viewmodelFovDeg),
   };
 }
 
 /**
- * Push the current centre FOV onto the view model's compensation rig, so the
- * weapons stay framed at `player.viewmodelFovDeg` while the world renders at
- * `player.centerFovDeg`.
+ * Compensate for the current centre FOV using the independent weapon angle.
+ * Both angles can change during the same Dynamic transition.
  *
  * CALL THIS WHENEVER EITHER FOV MOVES. `setFisheye` and `setViewmodelFov`
  * both do; `setRenderFov` deliberately does NOT need to, because the scale is
@@ -72,9 +71,24 @@ export function fisheyeReport(ctx: GameContext) {
  * view model has not been built, not that the scale was lost.
  */
 export function applyViewmodelFovScale(ctx: GameContext): number {
-  const s = viewmodelFovScale(ctx.player.centerFovDeg, ctx.player.viewmodelFovDeg);
+  const { dynamicFov, centerFovDeg, viewmodelFovDeg } = ctx.player;
+  const s = viewmodelFovScale(dynamicFov?.center ?? centerFovDeg, weaponFovAt(viewmodelFovDeg, dynamicFov));
   ctx.weapon.fovRig?.scale.set(s, s, 1);
   return s;
+}
+
+// Only the final warp changes. The projection, march cone and input speeds
+// stay fixed. Update before aiming the weapon and placing the reticle.
+export function updateDynamicLens(ctx: GameContext, strafe: number, dt: number) {
+  const prev = ctx.player.dynamicFov;
+  if (!prev) return;
+  const { yaw, pitch } = ctx.player.player;
+  const next = ctx.world.sequence?.started ? restingFov(prev.tuning) : stepDynamicFov(prev, yaw, pitch, strafe, dt);
+  ctx.player.dynamicFov = next;
+  if (prev.center !== next.center) {
+    ctx.render.postAa.setLens(ctx.boot.handle.camera.fov, next.center + ctx.weapon.impact.fovApplied);
+  }
+  if (prev.center !== next.center || prev.blend !== next.blend) applyViewmodelFovScale(ctx);
 }
 
 /** Re-exported so game-main's boot and the seams share ONE default rather

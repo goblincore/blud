@@ -15,6 +15,8 @@ export type FieldStyle = 'off' | 'sdf' | 'bodies' | 'frame';
 export interface SdfLayer {
   /** Draws the polygonal scene, then the SDF layer, then composites. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  /** Use resolved checker pixels directly during a soft center draw, if available. */
+  withCheckerOutput(draw: () => void): void;
   /** Transparent effects drawn AFTER the flesh composite, depth-tested against it (steam,
    *  later haze), so they can hang in front of a body. No lights: it never renders a shadow map.
    *  Takes the main scene's fog each frame. */

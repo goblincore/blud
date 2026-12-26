@@ -745,6 +745,30 @@ describe('fire signal', () => {
     expect(calm.frame.kicks).toEqual([]);
   });
 
+  it('rocks the shotgun soldier back behind the grip after ignition and recovers over planted hips', () => {
+    const j = soldierJoints();
+    const cfg = { ...CFG, forceSpeed: 0, carryOverride: SOLDIER_PROFILE.carries!.fire };
+    const at = (i: number, fired: boolean) =>
+      run(j, makeMotionState(3, [0,0,0]), cfg, 31+i, fired ? fireAt(30) : NO_SIGNALS).frame;
+    expect(at(0,true).gun).toEqual(at(0,false).gun);
+    const kick = at(5,true), rest = at(5,false);
+    const back = (k: number) => dot(sub(rest.restPose[k]!,kick.restPose[k]!),headingDir(kick.bodyYaw));
+    expect(back(j.index.chest!)).toBeGreaterThan(.03);
+    expect(back(j.index.shoulderR!)).toBeGreaterThan(.035);
+    expect(back(j.index.head!)).toBeGreaterThan(back(j.index.chest!));
+    const delta = (joint: number) =>
+      rotateYaw(sub(kick.restPose[joint]!, rest.restPose[joint]!), -kick.bodyYaw);
+    const r = j.index.shoulderR!, l = j.index.shoulderL!;
+    expect(delta(r)[1] - delta(l)[1]).toBeGreaterThan(.025);
+    expect(Math.abs(delta(j.index.chest!)[0])).toBeGreaterThan(.02);
+    const headDepth = (frame: typeof kick) => dot(headingDir(frame.bodyYaw),
+      sub(frame.restPose[j.index.head!]!, frame.restPose[j.index.neck!]!));
+    expect(headDepth(at(8,true)) - headDepth(at(8,false))).toBeLessThan(headDepth(kick) - headDepth(rest));
+    expect(kick.restPose[j.index.hips!]).toEqual(rest.restPose[j.index.hips!]);
+    kick.gun!.quat.forEach((v, i) => expect(v).toBeCloseTo(rest.gun!.quat[i]!, 12));
+    expect(at(29,true).restPose[j.index.chest!]).toEqual(at(29,false).restPose[j.index.chest!]);
+  });
+
   it('cuts the stride while holding', () => {
     const j = soldierJoints();
     const lift = (fire: boolean) => {
@@ -1047,6 +1071,21 @@ describe('shoulder socket clamp (2026-09-09 shadow continuity)', () => {
 
 describe('soldier aimed movement', () => {
   const cfg: MotionConfig = { enabled: true, wander: false, profile: SOLDIER_PROFILE, forceSpeed: 0 };
+
+  it('keeps a shallow chin tuck while tracking with the shotgun at the ready', () => {
+    const j = soldierJoints();
+    const start = makeMotionState(3, [0, 0, 0]);
+    start.bodyYaw = start.wander.heading = 0;
+    for (const carryOverride of ['aim', 'low'] as const) {
+      const { frame } = run(j, start, { ...cfg, faceHeading: 0, carryOverride }, 60);
+      const axis = (pose: readonly Vec3[]) => sub(pose[j.index.head!]!, pose[j.index.neck!]!);
+      const pitch = (v: Vec3) => Math.atan2(v[2], v[1]);
+      const tuck = pitch(axis(frame.restPose)) - pitch(axis(j.base));
+      expect(tuck).toBeGreaterThan(.05);
+      expect(tuck).toBeLessThan(.20);
+      expect(len(axis(frame.restPose))).toBeCloseTo(len(axis(j.base)), 4);
+    }
+  });
 
   it('aims the barrel level along body facing, with both hands attached at natural arm lengths', () => {
     const j = soldierJoints();

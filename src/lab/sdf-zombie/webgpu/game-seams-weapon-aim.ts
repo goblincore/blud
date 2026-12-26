@@ -11,6 +11,7 @@ import type { GameContext } from './game-context';
 import { updateHud } from './game-hud';
 import { MAGAZINE_CAPACITY, RELOAD } from './game-viewmodel';
 import { aimAtNearestSurface, aimDir, convergedDir, fire, muzzleWorld } from './game-weapon-rig';
+import { ownsSlot } from './game-loop';
 import { eyeOf } from './game-player';
 import { standingFloor } from './level-ground';
 import { WEAPON_SLOTS, requestSlot, type WeaponSlot } from './game-weapon-slots';
@@ -38,6 +39,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
     // GRAPESHOT — the weapon surface. fire(1|2) bypasses pointer lock so
     // the headless driver can shoot; aim with setPose(yaw, pitch).
     // ---------------------------------------------------------------
+    pump: () => ctx.weapon.pump?.state() ?? null,
     fire: (barrels: 1 | 2 = 1) => fire(ctx, barrels),
     /** The muzzle flash alone (shared light list gate, Task 11): restarts the flash clock that
      *  fire() restarts, so the flash light joins this frame's directFlashes and the light list,
@@ -158,6 +160,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
       if (!WEAPON_SLOTS.includes(slot)) {
         return { ok: false, reason: `unknown-slot:${String(slot)}` };
       }
+      if (slot === 'pump' && !ownsSlot(ctx, slot)) return { ok: false, reason: 'pump-unavailable' };
       if (slot === 'launcher' && !ctx.weapon.launcher) return { ok: false, reason: 'launcher-disabled:use-?launcher=1' };
       ctx.weapon.slotState = requestSlot(ctx.weapon.slotState, slot);
       updateHud(ctx);

@@ -14,6 +14,7 @@ import { bindRig } from '../../rig-bind';
 import { sdBody } from '../../validate';
 import { BONE_GROUPS, groupOf } from '../../melt-bones';
 import type { Vec3 } from '../../types';
+import { soldierStudioBody } from '../dream-soldier';
 import zombieSrc from '../../characters/zombie.blob?raw';
 import soldierSrc from '../../characters/soldier.blob?raw';
 import butcherSrc from '../../characters/butcher.blob?raw';
@@ -256,4 +257,51 @@ describe('the game\'s cache and the kit', () => {
     expect(cache.bodyKit).toBeNull();
     expect(asked).toBe(0);
   });
+});
+
+describe('the soldier skeleton', () => {
+  const fitted = parseSkeletonKit(readFileSync('public/assets/lab/soldier-skeleton.glb'));
+  for (const [name, src] of [['stock', soldierSrc], ['studio', soldierStudioBody(soldierSrc)]] as const) {
+    it(`fits every ${name} body segment with the skull left to its own renderer`, () => {
+      const soldier = buildBody(compileBlob(parseBlob(src)), DEFAULT_BUILD_OPTS);
+      const rig = bindRig(soldier);
+      const made = createSkeletonSources(soldier, rig, { character: 'soldier' });
+      const kit = new SkeletonKit([...pieces, ...fitted]);
+      const live = kitSources(made, kit, () => rig.rig.points, () => 0);
+      const bodyBones = live.filter(s => s.kind === 'bone' && s.segment !== 'head');
+      expect(bodyBones).toHaveLength(20);
+      for (const s of bodyBones) {
+        const piece = kit.pieceOf(s)!;
+        expect(piece?.segment).toBe(s.segment);
+        expect(Math.hypot(...piece.origin.map((x, i) => x - s.pose().origin[i]!))).toBeLessThan(1e-4);
+        let worst = -Infinity;
+        const p = piece.positions;
+        for (let i = 0; i < p.length; i += 3) {
+          worst = Math.max(worst, sdBody([p[i]!, p[i+1]!, p[i+2]!], soldier));
+        }
+        expect(worst, s.segment).toBeLessThan(-0.004);
+      }
+      for (const segment of ['limb:armL:8-8', 'limb:armR:10-10']) {
+        const p = kit.pieceOf(bodyBones.find(s => s.segment === segment)!)!.positions;
+        // Raised lateral collarbone in front and the lower scapular tip behind the ribs.
+        expect(p.some((x, i) => i % 3 === 0 && Math.abs(x) > .15 && p[i+1]! > 1.61 && p[i+2]! > 0)).toBe(true);
+        expect(p.some((x, i) => i % 3 === 0 && Math.abs(x) < .09 && p[i+1]! < 1.45 && p[i+2]! < -.09)).toBe(true);
+      }
+      const neck = kit.pieceOf(bodyBones.find(s => s.segment === 'axial:4-5')!)!;
+      const muscle = neck.muscle!;
+      expect(muscle).toHaveLength(neck.positions.length / 3);
+      expect(muscle).toContain(0); // cervical bone
+      // No interpolation of the material tag across a triangle.
+      expect(neck.index.every((v, i) => muscle[v] === muscle[neck.index[i - i % 3]!])).toBe(true);
+      for (const side of [-1, 1]) {
+        const strip = neck.positions.filter((_, i) => i % 3 === 1 && muscle[(i - 1) / 3] === 1
+          && side * neck.positions[i - 1]! > .015);
+        expect(Math.min(...strip)).toBeLessThan(rig.rig.points[4]!.pos[1]);
+        expect(Math.max(...strip)).toBeGreaterThan(rig.rig.points[5]!.pos[1] + .02);
+      }
+      const heights = neck.positions.filter((_, i) => i % 3 === 1);
+      expect(Math.min(...heights)).toBeLessThan(rig.rig.points[4]!.pos[1]);
+      expect(Math.max(...heights)).toBeGreaterThan(rig.rig.points[5]!.pos[1] + .035);
+    });
+  }
 });
