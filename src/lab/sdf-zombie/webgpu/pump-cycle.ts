@@ -73,7 +73,25 @@ export function pumpMotion(s: PumpState) {
     back = phase === 'return',
     push = phase === 'insert';
   const u = push ? t / PUMP_SECONDS.insert : 0;
-  const kick = shot ? ease(t, 0, 0.065) * (1 - ease(t, 0.09, 0.49)) : 0;
+  // The barrel bottoms out first. Hold it against the stop through the
+  // flash, then let the ram and the hand on the slide take up the slack.
+  // Sampling shot age keeps the stagger intact at different frame rates.
+  const barrelTravel = shot
+    ? 0.052 * ease(t, 0, 0.042) * (1 - ease(t, 0.105, 0.21))
+      - 0.006 * ease(t, 0.195, 0.225) * (1 - ease(t, 0.225, 0.29))
+      + 0.002 * ease(t, 0.26, 0.30) * (1 - ease(t, 0.30, 0.35))
+    : 0;
+  const kick = shot ? ease(t, 0.032, 0.10) * (1 - ease(t, 0.12, 0.48)) : 0;
+  const boltTravel = shot
+    ? 0.032 * ease(t, 0.055, 0.115) * (1 - ease(t, 0.155, 0.24))
+      + 0.006 * ease(t, 0.24, 0.265) * (1 - ease(t, 0.265, 0.32))
+    : 0;
+  const slideTravel = shot
+    ? 0.016 * ease(t, 0.09, 0.16) * (1 - ease(t, 0.17, 0.33))
+    : 0;
+  // The stop jars the sight line, then the counter needle rings down.
+  const knock = shot ? ease(t, 0.19, 0.235) * (1 - ease(t, 0.235, 0.31)) : 0;
+  const needle = shot && t < 0.46 ? 0.24 * Math.sin(60 * t) * Math.exp(-8 * t) * (1 - ease(t, 0.36, 0.46)) : 0;
   const rack = shot || back ? ease(t, 0.48, 0.73) * (1 - ease(t, 0.78, back ? 0.97 : 1.08)) : 0;
   const roll = phase === 'lift' ? ease(t, 0, PUMP_SECONDS.lift) : push ? 1 : back ? 1 - ease(t, 0, 0.53) : 0;
   // Release the slide before rolling over, then reacquire it before the rack.
@@ -88,5 +106,8 @@ export function pumpMotion(s: PumpState) {
   const caseZ = -0.082 - 0.111 * seat;
   const carrying = push && t < SEATED;
   const eject = shot ? t - 0.76 : -1;
-  return { kick, rack, roll, release, reach, align, seat, withdraw, caseY, caseZ, carrying, eject };
+  return {
+    kick, barrelTravel, boltTravel, slideTravel, knock, needle,
+    rack, roll, release, reach, align, seat, withdraw, caseY, caseZ, carrying, eject,
+  };
 }

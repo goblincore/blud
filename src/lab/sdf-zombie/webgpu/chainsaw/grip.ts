@@ -1,28 +1,19 @@
 // src/lab/sdf-zombie/webgpu/chainsaw/grip.ts
 //
 // Seats the goblin fists on the saw's two fixed handles and articulates the arms behind the wrists.
-import { Group, Quaternion, Vector3, type Object3D } from 'three/webgpu';
+import { Quaternion, Vector3, type Object3D } from 'three/webgpu';
+import { swingWrist, wristPivot } from '../game-wrist';
 
-const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
-const MAX_BEND = Math.tan(36 * Math.PI / 180);
+const X = new Vector3(1, 0, 0);
 
 /** The arm asset has a separate wrist ball, but its forearm is normally rigid with the palm.
  *  Give the saw's own instance a joint there. The closed fist never has to find its roll by
  *  projecting a handle onto the forearm (a singularity when the two are parallel). */
 export function bindSawGrip(arm: Object3D, side: 'L' | 'R') {
   const front = side === 'L';
-  const wrist = arm.getObjectByName('Wrist_' + side)!;
   const upper = arm.getObjectByName('Upper_' + side)!;
   const curl = arm.getObjectByName(front ? 'GripBar_L' : 'Grip_R') ?? arm.getObjectByName('Grip_' + side)!;
-  const pivot = new Group();
-  pivot.name = 'saw-wrist-' + side;
-  pivot.position.copy(wrist.position);
-  for (const part of [...arm.children]) {
-    if (/^(hand|Hand|Grip|Wrist|wrist)/.test(part.name)) continue;
-    part.position.sub(pivot.position);
-    pivot.add(part);
-  }
-  arm.add(pivot);
+  const pivot = wristPivot(arm, side, 'saw-wrist-' + side);
 
   // Overhand, thumbs inwards. +Y points back to the elbow, +Z is the back of the hand.
   const overhand = new Quaternion().setFromAxisAngle(X, Math.PI / 2 + (front ? 0.16 : 0.26))
@@ -38,9 +29,6 @@ export function bindSawGrip(arm: Object3D, side: 'L' | 'R') {
     fore.copy(toShoulder);
     fore.x += front ? 0.11 : -0.14;
     fore.z -= 0.085;
-    fore.y = Math.max(0.08, fore.y, Math.hypot(fore.x, fore.z) / MAX_BEND);
-    pivot.quaternion.setFromUnitVectors(Y, fore.normalize());
-    toShoulder.applyQuaternion(inverse.copy(pivot.quaternion).invert()).sub(upper.position);
-    upper.quaternion.setFromUnitVectors(Y, toShoulder.normalize());
+    swingWrist(pivot, upper, fore, toShoulder);
   };
 }

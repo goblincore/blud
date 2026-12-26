@@ -4,7 +4,8 @@
 
 import * as T from 'three/webgpu';
 import type { GameContext } from './game-context';
-import { aimArm, type GoblinArms } from './game-arms';
+import { bindPumpWrist } from './game-wrist';
+import type { GoblinArms } from './game-arms';
 import { loopBlocksInput, ownsSlot, updateStatus } from './game-loop';
 import { updateHud } from './game-hud';
 import { slotLowerAmount, slotReady } from './game-weapon-slots';
@@ -18,7 +19,7 @@ import type { Vec3 } from '../types';
 export type Pump = Awaited<ReturnType<typeof createPump>>;
 
 export async function createPump(ctx: GameContext, arms: GoblinArms, env: T.Texture) {
-  const { rig, gun, slide, bolt, muzzle, shells, setLoaded, heart } = await pumpModel(env, pumpStyle(location.search));
+  const { rig, gun, barrel, slide, bolt, muzzle, shells, setLoaded, heart } = await pumpModel(env, pumpStyle(location.search));
   const left = arms.left.clone(),
     right = arms.right.clone();
   const support = await pumpHand(left, gun, arms.skin);
@@ -36,8 +37,7 @@ export async function createPump(ctx: GameContext, arms: GoblinArms, env: T.Text
   lights.ownLights(rig);
   const shoulderR = new T.Vector3(0.26, -0.3, 0.06);
   const bendR = new T.Vector3(1, -0.4, 0);
-  const world = new T.Vector3(),
-    dorsal = new T.Vector3();
+  const world = new T.Vector3();
   const fist = right.getObjectByName('hand_R')!;
   const rear = new T.Group();
   // The fist's local X is the grip axis and +Y points back to the wrist.
@@ -47,8 +47,7 @@ export async function createPump(ctx: GameContext, arms: GoblinArms, env: T.Text
     .sub(right.getObjectByName('Grip_R')!.position.clone().applyQuaternion(rear.quaternion));
   rear.add(fist);
   gun.add(rear);
-  const wrist = right.getObjectByName('Wrist_R')!;
-  const contact = wrist.position.clone().applyQuaternion(rear.quaternion).add(rear.position);
+  const poseWrist = bindPumpWrist(right, 'R', shoulderR, bendR);
   let s = freshPump();
   const equipped = () =>
     ctx.weapon.slotState.live === 'pump' &&
@@ -68,19 +67,17 @@ export async function createPump(ctx: GameContext, arms: GoblinArms, env: T.Text
       -0.288 + 0.058 * kick - 0.066 * roll,
     );
     gun.rotation.set(
-      0.052 + 0.205 * kick + 0.31 * roll + 0.082 * reach - (0.028 + tilt * 0.008) * rack,
+      0.052 + 0.205 * kick - 0.021 * motion.knock + 0.31 * roll + 0.082 * reach - (0.028 + tilt * 0.008) * rack,
       0.111 + 0.205 * roll + 0.064 * reach + tilt * 0.037 * kick,
       -0.081 - 1.66 * roll + tilt * 0.026 * rack + tilt * 0.092 * kick,
       'YXZ',
     );
-    slide.position.z = rack * 0.101;
-    bolt.position.z = rack * 0.086;
-    setLoaded(s.loaded);
+    barrel.position.z = motion.barrelTravel;
+    slide.position.z = rack * 0.101 + motion.slideTravel;
+    bolt.position.z = rack * 0.086 + motion.boltTravel;
+    setLoaded(s.loaded, motion.needle);
     gun.updateMatrix();
-    right.position.copy(contact).applyMatrix4(gun.matrix);
-    dorsal.set(1, 0, 0).applyQuaternion(gun.quaternion);
-    aimArm(right, shoulderR, bendR, null, dorsal);
-    right.position.sub(world.copy(wrist.position).applyQuaternion(right.quaternion));
+    poseWrist(rear, gun);
     round.visible = motion.carrying;
     round.position.copy(support(motion, slide.position.z));
 

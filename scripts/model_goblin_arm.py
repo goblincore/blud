@@ -241,13 +241,17 @@ def seg_part(p0, p1, r0, r1, name, mat, parent, segs=8):
     rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
     return put(frustum(r0, r1, d.length, segs), name, mat, parent, loc=(a + b) / 2, rot=rot, uv=True)
 
-def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None):
+def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None, bulk=1.0):
     from mathutils import Quaternion
     P = lambda v: Vector((sx * v[0], v[1], v[2]))
     parts = []
     from mathutils import Matrix
+    # Keep the curl centreline and fingertip contacts fixed as the grip thickens.
+    extra = bulk - 1.0
+    joint = [r * bulk for r in JOINT_R]
+    digit = [r * bulk for r in DIGIT_R]
     pm = sphere(1.0, 20, 14)
-    pm.transform(Matrix.Diagonal((PALM[0], PALM[1], PALM[2], 1.0)))
+    pm.transform(Matrix.Diagonal((PALM[0] * (1 + .65 * extra), PALM[1] * bulk, PALM[2] * (1 + .35 * extra), 1.0)))
     palm = put(pm, name or f'hand_{tag}', 'Skin', root, uv=True)
     i = 0
     for (kx, splay, lens, curls) in fingers:
@@ -256,21 +260,21 @@ def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None):
         p = Vector((kx, -0.002, -PALM[2] * 0.86))
         q = Quaternion((0, 1, 0), math.radians(-splay))      # fan in the palm plane
         lateral = q @ Vector((1, 0, 0))
-        parts.append(put(sphere(JOINT_R[0], 10, 7), f'k{i}0_{tag}', 'Skin', root, loc=P(p), uv=True))
+        parts.append(put(sphere(joint[0], 10, 7), f'k{i}0_{tag}', 'Skin', root, loc=P(p), uv=True))
         # Metacarpal ridge: a thin bone under the skin from the wrist end of
         # the palm to this knuckle, on the dorsal face -- the bony back.
-        m0 = Vector((kx * 0.55, -PALM[1] * 0.80, PALM[2] * 0.55))
+        m0 = Vector((kx * 0.55, -PALM[1] * bulk * 0.80, PALM[2] * 0.55))
         parts.append(seg_part(P(m0), P(p + Vector((0, -0.002, 0))), 0.0034, 0.0046, f'm{i}_{tag}', 'Skin', root, segs=6))
         for j, (ln, c) in enumerate(zip(lens, curls)):
             q = Quaternion(lateral, math.radians(c)) @ q      # curl toward the palm (+Y)
             nxt = p + q @ Vector((0, 0, -ln))
-            parts.append(seg_part(P(p), P(nxt), DIGIT_R[j], DIGIT_R[j + 1], f'f{i}{j}_{tag}', 'Skin', root))
+            parts.append(seg_part(P(p), P(nxt), digit[j], digit[j + 1], f'f{i}{j}_{tag}', 'Skin', root))
             if j < 2:
-                parts.append(put(sphere(JOINT_R[j + 1], 8, 6), f'k{i}{j + 1}_{tag}', 'Skin', root, loc=P(nxt), uv=True))
+                parts.append(put(sphere(joint[j + 1], 8, 6), f'k{i}{j + 1}_{tag}', 'Skin', root, loc=P(nxt), uv=True))
             p = nxt
         q = Quaternion(lateral, math.radians(CLAW_CURL)) @ q
         tip = p + q @ Vector((0, 0, -CLAW_LEN))
-        parts.append(seg_part(P(p), P(tip), DIGIT_R[3] * 0.95, 0.0005, f'c{i}_{tag}', 'Claw', root, segs=8))
+        parts.append(seg_part(P(p), P(tip), digit[3] * 0.95, 0.0005, f'c{i}_{tag}', 'Claw', root, segs=8))
         i += 1
     # THUMB: rooted low on the palmar side at the thumbward edge, it swings
     # across the front of the grip and hooks over the curled index.
@@ -278,11 +282,19 @@ def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None):
     t1 = t0 + Vector(thumb[0]).normalized() * 0.030
     t2 = t1 + Vector(thumb[1]).normalized() * 0.024
     t3 = t2 + Vector(thumb[2]).normalized() * CLAW_LEN
-    parts.append(put(sphere(0.0095, 10, 8), f't0_{tag}', 'Skin', root, loc=P(t0), uv=True))
-    parts.append(seg_part(P(t0), P(t1), 0.0078, 0.0062, f't1_{tag}', 'Skin', root))
-    parts.append(put(sphere(JOINT_R[1], 10, 8), f'tk_{tag}', 'Skin', root, loc=P(t1), uv=True))
-    parts.append(seg_part(P(t1), P(t2), 0.0062, DIGIT_R[3], f't2_{tag}', 'Skin', root))
-    parts.append(seg_part(P(t2), P(t3), DIGIT_R[3] * 0.95, 0.0005, f'tc_{tag}', 'Claw', root, segs=8))
+    parts.append(put(sphere(0.0095 * bulk, 10, 8), f't0_{tag}', 'Skin', root, loc=P(t0), uv=True))
+    parts.append(seg_part(P(t0), P(t1), 0.0078 * bulk, 0.0062 * bulk, f't1_{tag}', 'Skin', root))
+    parts.append(put(sphere(joint[1], 10, 8), f'tk_{tag}', 'Skin', root, loc=P(t1), uv=True))
+    parts.append(seg_part(P(t1), P(t2), 0.0062 * bulk, digit[3], f't2_{tag}', 'Skin', root))
+    parts.append(seg_part(P(t2), P(t3), digit[3] * 0.95, 0.0005, f'tc_{tag}', 'Claw', root, segs=8))
+    if extra > 0:
+        # Thumb pad and heel bridge the thumb root to the cuff. All pump
+        # poses need identical topology for the shell-carry morphs.
+        for label, centre, radii in [('thenar', (.019, .003, .010), (.015, .015, .020)),
+                                     ('heel', (.002, -.001, .021), (.026, .017, .018))]:
+            pad = sphere(1.0, 14, 10)
+            pad.transform(Matrix.Diagonal((*radii, 1.0)))
+            parts.append(put(pad, label, 'Skin', root, loc=P(centre), uv=True))
     # One mesh (`hand_<tag>`, or the pose's own name): the verify gate and the runtime see one fist.
     with bpy.context.temp_override(active_object=palm, object=palm,
                                    selected_objects=[palm] + parts,
@@ -419,7 +431,7 @@ if '--pump-poses' in sys.argv:
     def hand_pose(name, angles, thumb):
         fingers = [(x, spread, lengths, curl) for (x, _, lengths, _), (spread, curl)
                    in zip(FINGERS_FORE, angles, strict=True)]
-        return build_hand(-1, 'L', None, fingers, thumb, name=name)
+        return build_hand(-1, 'L', None, fingers, thumb, name=name, bulk=1.36)
 
     hand = hand_pose('pump_hand',
                      [(5, (22, 68, 23)), (1, (20, 70, 27)), (-2, (22, 68, 26)), (-6, (20, 63, 32))],

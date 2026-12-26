@@ -19,6 +19,10 @@ export const ARM_NODES = [
   'Grip_L', 'Grip_R',
 ] as const;
 
+/** The bend floor, radians (~34 deg): the forearm always leaves the hand at
+ *  least this far off the hand-shoulder line, toward the hint. */
+export const ARM_MIN_BEND_RAD = 0.6;
+
 /** Forearm (hand -> elbow) and upper arm (elbow -> shoulder) lengths the IK
  *  uses, metres. The forearm is the asset's ELBOW_Z; the upper arm is the
  *  asset's UPPER_IK_LEN (its mesh overshoots so the far end stays behind the
