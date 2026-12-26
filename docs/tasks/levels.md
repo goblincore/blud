@@ -9,6 +9,7 @@ Owner: convert Freedoom Phase 1's first three maps (`~/Downloads/freedoom-0.13.0
 - [x] Chain: a level's `next` (level-chain.ts); the complete screen loads it by page navigation (the browser frees the old level), health carried in sessionStorage. E1M3 leads back to E1M1. `npm run dev:freedoom`, or the menu.
 - [ ] **Owner playthrough** of the three in a row (`npm run dev:freedoom`).
 - [ ] Monster cast: today's tables (zombieman → deadeye/butcher/flayer, shotgun guy → soldier, imp → imp/zombie, demon and spectre → butcher). Refine after the playthrough; per-map recasts go in `scripts/levels/overrides/freedoom1-e1m<N>.json`.
+- [ ] **E1M3's start is slow** (one browser-pane reading, 2026-12-26, just after load): about 36 ms a frame (tick 10.8, draw 17.7, GPU fence 7.9) with 0 bodies drawn. The portal flood from the start sector reaches 208 of 328 sectors, so 64 of 97 enemies update at full rate. Measure properly, then look at the cull. E1M2 not measured.
 - [ ] Level loading in-game (no page load): needs a teardown of everything a level builds, and a check that memory returns. Open question, see the hand-off.
 
 ## Sector levels + the E1M1 experiment — design approved 2026-10-24
