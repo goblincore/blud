@@ -69,3 +69,39 @@ it('keeps the bolt open through release and never ejects during the reload rack'
   expect(returning.eject).toBeLessThan(-0.18);
   expect(returning.release).toBe(0);
 });
+
+it('stages the barrel, stock, bolt and slide in that order before the rack', () => {
+  const fired = triggerPump(freshPump(), Infinity);
+  const pose = (age: number) => pumpMotion({ ...fired, age });
+  expect(pose(0).barrelTravel).toBe(0);
+  expect(pose(1 / 35).barrelTravel).toBeGreaterThan(0.035);
+  expect(pose(1 / 35).kick).toBe(0);
+  expect(pose(0.05)).toMatchObject({ barrelTravel: 0.052, boltTravel: 0, slideTravel: 0 });
+  expect(pose(0.05).kick).toBeGreaterThan(0);
+  expect(pose(0.08).boltTravel).toBeGreaterThan(0);
+  expect(pose(0.08).slideTravel).toBe(0);
+  expect(pose(0.12)).toMatchObject({ kick: 1, boltTravel: 0.032, rack: 0 });
+  expect(pose(0.16).slideTravel).toBe(0.016);
+  expect(pose(0.225).barrelTravel).toBeCloseTo(-0.006, 5);
+  expect(pose(0.265).boltTravel).toBeCloseTo(0.006, 5);
+  expect(pose(0.30).barrelTravel).toBeCloseTo(0.002, 5);
+  expect(pose(0.76)).toMatchObject({ barrelTravel: 0, rack: 1, kick: 0 });
+});
+
+it('settles all secondary motion before extraction and leaves manual loads alone', () => {
+  const settled = { barrelTravel: 0, boltTravel: 0, slideTravel: 0, knock: 0, needle: 0 };
+  for (const phase of ['ready', 'lift', 'insert', 'return'] as const) {
+    expect(pumpMotion({ ...freshPump(), phase, age: 0.12 })).toMatchObject(settled);
+  }
+  for (const hz of [30, 35, 60, 144]) {
+    const fired = triggerPump(freshPump(), Infinity);
+    for (let i = 0; i <= hz; i++) {
+      const pose = pumpMotion(stepPump(fired, i / hz, Infinity, true));
+      expect(pose.barrelTravel).toBeLessThanOrEqual(0.052);
+      expect(pose.barrelTravel).toBeGreaterThanOrEqual(-0.006);
+      if (pose.rack > 0) {
+        expect(pose).toMatchObject(settled);
+      }
+    }
+  }
+});

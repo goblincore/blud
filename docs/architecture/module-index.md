@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 2 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 3 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 29 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -1005,6 +1005,7 @@ Other gameplay features wired into the game loop.
 
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
+- `webgpu/game-wrist.ts` — Articulate the forearm behind a planted goblin fist, with a swing limit and no axial twist.
 
 ## Weapons and viewmodel (render)
 

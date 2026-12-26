@@ -377,18 +377,23 @@ for the shared arm solver. Paths here are relative to `webgpu/`.
 | Shared flash | `game-muzzle-flash.ts` follows the live bore after posing. Keep the shared light on the aim rig so holstering a weapon keeps the light set stable. |
 | Shared arms | `game-arms.ts` loads the Blender rig and aims the forearm. `game-arms-math.ts` owns the node contract, arm basis and elbow solve. |
 
-The shared wrist is rigid. The pump attaches its own palm to the gun and
-`pump-hand.ts` blends the grip target `PumpWrist_L` toward `Wrist_L` while
-loading. The [pump hand export](../../assets-source/weapons/pump/README.md)
-only rebuilds `pump-hand.glb`. The saw takes another approach.
-[`bindSawGrip`](../../src/lab/sdf-zombie/webgpu/chainsaw/grip.ts) pivots
-the saw's forearm behind a fist fixed to the handle.
+[`game-wrist.ts`](../../src/lab/sdf-zombie/webgpu/game-wrist.ts) pivots the
+forearm behind a planted fist with a 36° swing limit. The chainsaw fixes the
+fists to its handles. For the double barrel, axe and flail, `seatOnBar` seats
+the curl and `aimArm` takes up the remaining handle slope at the wrist.
+Unseated arms retain their original pose solver.
+
+Both pump hands use `bindPumpWrist`. The support hand in `pump-hand.ts`
+blends the heel marker `PumpWrist_L` toward `Wrist_L` with the carry and
+press poses. The [pump hand export](../../assets-source/weapons/pump/README.md)
+only rebuilds `pump-hand.glb`. In both finishes the sight and muzzle follow
+the short barrel stroke inside the fixed shroud, independently of the slide.
 
 For a wrist change, open `/sdf-game.html?room=1&pump=1&god=1&vhs=off`
 and leave `res` unset. At 60° weapon FOV, compare the thumb, wrist band
 and cuff at rest, under recoil, at full slide travel and during an **R**
 reload. Switch **0 → 2 → 0** and check the double's reload too. For shared
-rig changes also check the axe and both saw handles.
+rig changes also check the axe, flail and both saw handles.
 
 ## Trace a chainsaw bite
 
