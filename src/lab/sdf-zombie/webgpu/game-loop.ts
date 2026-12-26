@@ -134,8 +134,9 @@ export function updateStatus(ctx: GameContext): void {
   const rt = ctx.world.loop;
   if (!rt) return;
   const low = rt.vitals.health <= 25 ? ' style="color:#ff5a3c"' : '';
-  const ammo = rt.finite && rt.inventory.weapons.includes('shotgun')
-    ? `&nbsp;&nbsp; SHELLS ${ctx.weapon.shells} | ${rt.inventory.shellsReserve}` : '';
+  const pump = rt.finite && ctx.weapon.pump && ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
+  const ammo = rt.finite && (pump || rt.inventory.weapons.includes('shotgun'))
+    ? `&nbsp;&nbsp; SHELLS ${pump?.state().loaded ?? ctx.weapon.shells} | ${rt.inventory.shellsReserve}` : '';
   rt.el.status.innerHTML = `<span${low}>HEALTH ${rt.vitals.health}</span>${ammo}${rt.god ? '&nbsp;&nbsp; GOD' : ''}`;
 }
 
@@ -177,6 +178,8 @@ export function loopBlocksInput(ctx: GameContext): boolean {
  *  'melee' inventory item (the level format's name). The flare, the rod, the
  *  axe, the melter and the chainsaw are dev harnesses: always. */
 export function ownsSlot(ctx: GameContext, slot: WeaponSlot): boolean {
+  // Both shotguns unlock with the level's shotgun pickup and share its reserve.
+  if (slot === 'pump') return !!ctx.weapon.pump && ownsSlot(ctx, 'shotgun');
   if (slot === 'launcher') return ctx.weapon.launcher !== null;
   const rt = ctx.world.loop;
   const item = slot === 'flail' ? 'melee' : slot;

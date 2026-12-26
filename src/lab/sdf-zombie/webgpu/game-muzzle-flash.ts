@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/game-muzzle-flash.ts
 //
-// The shotgun's per-barrel flame jets (timing and motion: muzzle-flash.ts).
+// Shared per-bore fire, sparks and flash lighting for the pump and break-action shotguns.
 // Built once, never added or removed at runtime, driven by ctx.weapon.flashAge.
 //
 // WHY THE JETS ARE PLACED EVERY FRAME. The old flash sat at a fixed point on the
@@ -23,10 +23,14 @@ import { rngStreams } from './rng';
 
 const FLAME_VARIANTS = 3;
 /** The point light's peak at the shot. It was 55 for the single-star flash, 95 for the first jets. */
-const FLASH_LIGHT_PEAK = 100;
+const FLASH_LIGHT_PEAK = 14;
 
 interface Jet {
   on: boolean;
+  variant: number;
+  width: number;
+  stretch: number;
+  rate: number;
   core: THREE.Mesh;
   bloom: THREE.Mesh;
   tongueRoot: THREE.Group;
@@ -74,9 +78,9 @@ function overlay(m: THREE.Mesh): THREE.Mesh {
 }
 
 /** Build the flash group (both jets) and return it. The caller stores it as
- *  ctx.weapon.flashGroup and adds it to the gun rig. `starTextures` are the
- *  existing ragged-star sprites the core reuses. */
-export function buildMuzzleFlash(starTextures: THREE.Texture[]): THREE.Group {
+ *  ctx.weapon.flashGroup and adds it to the aim rig. `burstTextures` are the
+ *  seeded fronts of the burning powder cloud. */
+export function buildMuzzleFlash(burstTextures: THREE.Texture[]): THREE.Group {
   const group = new THREE.Group();
   group.name = 'muzzle-flash';
   group.visible = false;
@@ -85,11 +89,12 @@ export function buildMuzzleFlash(starTextures: THREE.Texture[]): THREE.Group {
   const soft = tex(smokePixels(64), 64);
   const quad = new THREE.PlaneGeometry(1, 1);
   const tongueGeo = tongueGeometry();
-  const sparkGeo = new THREE.PlaneGeometry(0.011, 0.06);
+  const sparkGeo = new THREE.PlaneGeometry(0.008, 0.044);
 
   const makeJet = (): Jet => {
-    const coreMat = additive(starTextures[0]!, new THREE.Color().setRGB(1.7, 1.5, 1.1));
-    const bloomMat = additive(soft, new THREE.Color().setRGB(2.2, 0.95, 0.22));
+    const coreMat = additive(burstTextures[0]!, 0xffffff);
+    coreMat.blending = THREE.NormalBlending;
+    const bloomMat = additive(soft, new THREE.Color().setRGB(1.5, 1.16, 0.62));
     const tongueMat = additive(flame[0]!, new THREE.Color().setRGB(1.8, 1.8, 1.8));
     const sparkMat = additive(flame[1]!, new THREE.Color().setRGB(2.2, 1.6, 0.7));
     const core = overlay(new THREE.Mesh(quad, coreMat));
@@ -104,7 +109,7 @@ export function buildMuzzleFlash(starTextures: THREE.Texture[]): THREE.Group {
     const sparks = Array.from({ length: MUZZLE_FLASH.sparkCount }, () => overlay(new THREE.Mesh(sparkGeo, sparkMat)));
     for (const m of [core, bloom, tongueRoot, ...sparks]) { m.visible = false; group.add(m); }
     return {
-      on: false, core, bloom, tongueRoot, tongues, sparks, coreMat, bloomMat, tongueMat, sparkMat,
+      on: false, variant: -1, width: 1, stretch: 1, rate: 1, core, bloom, tongueRoot, tongues, sparks, coreMat, bloomMat, tongueMat, sparkMat,
       spread: sparks.map(() => new THREE.Vector3()), speed: sparks.map(() => 0),
     };
   };
@@ -113,18 +118,26 @@ export function buildMuzzleFlash(starTextures: THREE.Texture[]): THREE.Group {
 }
 
 /** The pull of the trigger: choose the barrels that flame and re-roll each
- *  one's look so repeat fire never strobes one silhouette. `starTextures` are
+ *  one's look so repeat fire never strobes one silhouette. `burstTextures` are
  *  ctx.weapon.flashTextures. Only touches data -- nothing is added to the scene. */
 export function triggerMuzzleFlash(ctx: GameContext, barrels: 1 | 2): void {
   const g = ctx.weapon.flashGroup;
   const rig = g ? rigs.get(g) : undefined;
   if (!g || !rig) return;
-  const sides = jetFlameSides(barrels, rig.shot++);
+  const pump = ctx.weapon.slotState.live === 'pump';
+  const sides = pump ? [true, false] : jetFlameSides(barrels, rig.shot++);
   rig.jets.forEach((jet, k) => {
     jet.on = sides[k]!;
     if (!jet.on) return;
-    const star = ctx.weapon.flashTextures[Math.floor(rngStreams.fx() * ctx.weapon.flashTextures.length)];
-    if (star && jet.coreMat.map !== star) { jet.coreMat.map = star; jet.coreMat.needsUpdate = true; }
+    const textures = ctx.weapon.flashTextures;
+    // Pick from all but the previous front, even on a repeated random draw.
+    const skip = textures.length > 1 ? jet.variant : -1;
+    const pick = Math.floor(rngStreams.fx() * (textures.length - Number(skip >= 0)));
+    jet.variant = skip >= 0 && pick >= skip ? pick + 1 : pick;
+    jet.coreMat.map = textures[jet.variant] ?? null;
+    jet.width = .84 + rngStreams.fx() * .32;
+    jet.stretch = .66 + rngStreams.fx() * .56;
+    jet.rate = 1.05 + rngStreams.fx() * .45;
     jet.core.rotation.z = rngStreams.fx() * Math.PI * 2;
     jet.bloom.rotation.z = rngStreams.fx() * Math.PI * 2;
     const flameTex = rig.flame[Math.floor(rngStreams.fx() * rig.flame.length)]!;
@@ -144,6 +157,7 @@ export function firedSides(ctx: GameContext): [boolean, boolean] {
   return rig ? [rig.jets[0].on, rig.jets[1].on] : [true, true];
 }
 
+const _light = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
@@ -166,35 +180,45 @@ export function stepMuzzleFlash(ctx: GameContext): void {
   const live = t >= 0 && t <= Math.max(MUZZLE_FLASH.windowSec, MUZZLE_FLASH.sparkLifeSec);
   g.visible = live;
   if (!live) return;
-  const gunRig = ctx.weapon.gunRig;
+  const aimRig = ctx.weapon.aimRig!;
+  const pump = ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
+  _light.setScalar(0);
+  let active = 0;
+  const size = pump ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
   rig.jets.forEach((jet, k) => {
-    const muzzle = ctx.weapon.muzzleNodes[k];
+    const muzzle = pump ? pump.muzzleNode : ctx.weapon.muzzleNodes[k];
     if (!jet.on || !muzzle) { for (const m of [jet.core, jet.bloom, jet.tongueRoot, ...jet.sparks]) m.visible = false; return; }
     muzzle.getWorldPosition(_p);
-    gunRig.worldToLocal(_p);
+    aimRig.worldToLocal(_p);
     // The bore direction: breech -> muzzle, in the same space. A gun without
     // breech locators fires straight down the view.
-    const breech = ctx.weapon.breechNodes[k];
-    if (breech) { breech.getWorldPosition(_b); gunRig.worldToLocal(_b); _fwd.copy(_p).sub(_b).normalize(); }
+    const breech = pump ? pump.muzzleNode.parent : ctx.weapon.breechNodes[k];
+    if (breech) { breech.getWorldPosition(_b); aimRig.worldToLocal(_b); _fwd.copy(_p).sub(_b).normalize(); }
     else _fwd.copy(NEG_Z);
 
-    const cA = coreAlpha(t), bA = bloomAlpha(t), tA = tongueAlpha(t);
+    // Keep the light itself on the always-visible aim rig.
+    _light.add(_p).addScaledVector(_fwd, .12);
+    active++;
+    const age = t * jet.rate;
+    const cA = coreAlpha(age), bA = bloomAlpha(age), tA = tongueAlpha(age);
     jet.core.visible = cA > 0.004;
     jet.core.position.copy(_p).addScaledVector(_fwd, 0.035);
-    jet.core.scale.setScalar(coreScale(t));
-    jet.coreMat.opacity = cA;
+    const span = coreScale(age) * size * jet.width * 1.25;
+    jet.core.scale.set(span, span * jet.stretch, 1);
+    jet.coreMat.color.setRGB(1.35, .85 + cA * .38, .62 + cA * .48);
+    jet.coreMat.opacity = cA * cA;
 
     jet.bloom.visible = bA > 0.004;
     jet.bloom.position.copy(_p).addScaledVector(_fwd, 0.07);
-    jet.bloom.scale.setScalar(bloomScale(t));
+    jet.bloom.scale.setScalar(bloomScale(age) * size * 1.45 * jet.width);
     jet.bloomMat.opacity = bA;
 
-    const len = tongueLength(t);
+    const len = tongueLength(age);
     jet.tongueRoot.visible = tA > 0.004 && len > 0.002;
     jet.tongueRoot.position.copy(_p);
     jet.tongueRoot.quaternion.copy(_q.setFromUnitVectors(NEG_Z, _fwd));
-    for (const m of jet.tongues) m.scale.set(tongueWidth(t), 1, len);
-    jet.tongueMat.opacity = tA;
+    for (const m of jet.tongues) m.scale.set(tongueWidth(age) * jet.width, 1, len);
+    jet.tongueMat.opacity = tA * .53;
 
     const sA = sparkAlpha(t);
     jet.sparkMat.opacity = sA;
@@ -212,4 +236,5 @@ export function stepMuzzleFlash(ctx: GameContext): void {
       s.rotation.z = Math.atan2(ahead[1] - off[1], ahead[0] - off[0]) + Math.PI / 2;
     }
   });
+  if (active) ctx.weapon.flashLight?.position.copy(_light).divideScalar(active);
 }

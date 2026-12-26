@@ -412,6 +412,45 @@ def build_arm(sx, tag, watch):
     locator(f'Elbow_{tag}', root, (0, 0, ELBOW_Z))
     return root
 
+# blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pump-poses
+# Standalone shape keys leave the other weapons' arm asset untouched. Each
+# pose uses the original knuckles, finger lengths, claw taper and skin UVs.
+if '--pump-poses' in sys.argv:
+    def hand_pose(name, angles, thumb):
+        fingers = [(x, spread, lengths, curl) for (x, _, lengths, _), (spread, curl)
+                   in zip(FINGERS_FORE, angles, strict=True)]
+        return build_hand(-1, 'L', None, fingers, thumb, name=name)
+
+    hand = hand_pose('pump_hand',
+                     [(5, (22, 68, 23)), (1, (20, 70, 27)), (-2, (22, 68, 26)), (-6, (20, 63, 32))],
+                     ((.82, .57, .03), (.52, .85, .22), (.49, .69, .53)))
+    # Sweep the heel back toward the elbow. Only the slide grip bends here,
+    # so bake this before adding the straight carry and press poses. The
+    # wrist marker drives the matching arm target during the same blend.
+    heel = Vector((0.035, -0.006, -0.009))
+    for vertex in hand.data.vertices:
+        t = max(0.0, min(1.0, (vertex.co.z - 0.009) / (WRIST_Z - 0.009)))
+        vertex.co.y *= 1.0 + 0.38 * t
+        vertex.co += heel * (t * t * (3.0 - 2.0 * t))
+    locator('PumpWrist_L', None, Vector((0, 0, WRIST_Z)) + heel)
+    hand.shape_key_add(name='Basis')
+
+    def pose_key(pose):
+        key = hand.shape_key_add(name=pose.name, from_mix=False)
+        for dst, src in zip(key.data, pose.data.vertices, strict=True):
+            dst.co = src.co
+        bpy.data.objects.remove(pose, do_unlink=True)
+
+    pose_key(hand_pose('carry',
+                       [(4, (15, 66, 50)), (0, (14, 68, 47)), (-4, (14, 68, 49)), (-7, (17, 62, 54))],
+                       ((.75, -.04, -.66), (-.05, .47, -.88), (.20, .70, -.68))))
+    pose_key(hand_pose('press',
+                       [(-6, (8, 45, 35)), (-12, (7, 43, 38)), (-17, (9, 44, 42)), (-23, (11, 50, 47))],
+                       ((-.68, .22, -.70), (-.48, .71, -.55), (.15, .52, -.83))))
+    path = os.path.join(os.path.dirname(OUT_GLB), 'pump-hand.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_morph=True)
+    sys.exit(0)
+
 ARM_L = build_arm(-1, 'L', watch=True)
 ARM_R = build_arm(+1, 'R', watch=False)
 bpy.context.view_layer.update()

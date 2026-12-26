@@ -124,6 +124,7 @@ export interface WeaponState {
   headShot: HeadShotLeaf | null;
   /** Opt-in slot 4 FPV prototype, absent unless ?launcher=1. */
   launcher: LauncherView | null;
+  pump: import('./game-pump').Pump | null;
   /** The gun's own rig group; the codemod supplies the real group. */
   gunRig: THREE.Group;
   /** The top-lever hinge pivot, or null before it is built. */
@@ -272,6 +273,7 @@ export function makeWeaponState(): WeaponState {
     headSplit: null,
     headShot: null,
     launcher: null,
+    pump: null,
     gunRig: unbuilt<THREE.Group>(),
     hingePivot: null,
     muzzleNodes: [],

@@ -37,6 +37,7 @@ export function applyMouseButton(ctx: GameContext, ev: string): 0 | 1 | 2 {
     if (ctx.weapon.chainsaw?.onMouseDown(button)) return 0;
     // SLOT 4 (opt-in launcher prototype): acts only while it is the live slot.
     if (ctx.weapon.launcher?.onMouseDown(button)) return 0;
+    if (ctx.weapon.slotState.live === 'pump') return button === 0 ? 1 : 0;
     // GRAPESHOT. Left = both barrels (owner, 2026-10-25), right = one.
     return button === 0 ? 2 : button === 2 ? 1 : 0;
   }
