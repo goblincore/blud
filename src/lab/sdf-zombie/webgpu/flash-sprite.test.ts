@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flashPixels, smokePixels } from './flash-sprite';
+import { flashPixels, powderPixels, smokePixels } from './flash-sprite';
 
 const alphaAt = (px: Uint8Array, size: number, x: number, y: number) =>
   px[(y * size + x) * 4 + 3] ?? 0;
@@ -70,4 +70,16 @@ describe('smokePixels', () => {
     }
     expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(2);
   });
+});
+
+it('gives powder bursts distinct silhouettes with a hot core and transparent corners', () => {
+  const shapes = new Set<string>();
+  for (let i = 0; i < 8; i++) {
+    const pixels = powderPixels(64, 17 + i * 31);
+    expect(alphaAt(pixels, 64, 0, 0)).toBe(0);
+    const center = (32 * 64 + 32) * 4;
+    expect(Math.min(...pixels.slice(center, center + 4))).toBeGreaterThan(235);
+    shapes.add(pixels.filter((_, j) => j % 4 === 3).map(a => Number(a > 128)).join(''));
+  }
+  expect(shapes.size).toBe(8);
 });

@@ -71,7 +71,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 13 | Tick order, input, movement, bullet time, health and HUD. |
-| [Game: weapons](#game-weapons) | 27 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
+| [Game: weapons](#game-weapons) | 28 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
@@ -79,7 +79,7 @@ Each line is the first sentence of the module's header comment.
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
 | [Game: feature modules](#game-feature-modules) | 2 | Other gameplay features wired into the game loop. |
-| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 23 | Weapon strikes, muzzle flash, held props, first-person view. |
+| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 29 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
@@ -849,11 +849,12 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-hit-trace.ts` — Slug and melee hit tracing, ceiling and chunk collider queries, on-screen body count and level probe-room stamping.
 - `webgpu/game-launcher-view.ts` — Opt-in FPV art prototype.
 - `webgpu/game-melter.ts` — THE MELT IN THE GAME (2026-11-14), and WEAPON SLOT 8: THE MELTER TEST HARNESS.
-- `webgpu/game-muzzle-flash.ts` — The shotgun's per-barrel flame jets (timing and motion: muzzle-flash.ts).
+- `webgpu/game-muzzle-flash.ts` — Shared per-bore fire, sparks and flash lighting for the pump and break-action shotguns.
 - `webgpu/game-pellet-hits.ts` — Player projectile flight, collision and batched wound resolution.
 - `webgpu/game-projectile-step.ts` — Advance enemy rounds, rockets, barrels, bile and fireballs.
 - `webgpu/game-projectile-views.ts` — Synchronize muzzle smoke and the tracer pools with the surviving projectiles.
 - `webgpu/game-projectile-world.ts` — Sector collision shared by player rounds and enemy projectiles.
+- `webgpu/game-pump.ts` — Slot 0 pump shotgun, including goblin arm poses and the shared shell reserve.
 - `webgpu/game-rod.ts` — WEAPON SLOT 6: THE ROD (cut wounds M1, spec docs/superpowers/specs/2026-10-03-cut-wounds-design.md §5).
 - `webgpu/game-shotgun-pose.ts` — Advance the muzzle effects and pose the shotgun, shells and hands through reload and recoil.
 - `webgpu/game-shotgun-rest.ts` — Shared shotgun and hand rest poses set at load and read by the view model each tick.
@@ -1028,6 +1029,12 @@ Weapon strikes, muzzle flash, held props, first-person view.
 - `webgpu/held-prop.ts` — A held polygon prop (the soldier's shotgun) on the DEFAULT layer, posed every frame from the motion frame's gun pose (carry.ts gunPoseFromArm, the…
 - `webgpu/muzzle-flash.ts` — The shotgun's muzzle flash as PER-BARREL FLAME JETS: pure timing and motion, no renderer.
 - `webgpu/pickups.ts` — PICKUPS AND INVENTORY. Pure. Classic rules: health and shells stay on the floor when you can't use them; a second copy of a weapon you own gives its…
+- `webgpu/pump-atlas.ts` — Shared strip order and texture coordinates for the pump viewmodel and its offline finish bake.
+- `webgpu/pump-cycle.ts` — Timing, shell transfers and normalized motion for the pump shotgun.
+- `webgpu/pump-hand.ts` — Pose the goblin fingers around the slide and shell, then solve the arm from the wrist.
+- `webgpu/pump-heart.ts` — Shot-driven pulse and fluid trajectories for the Reliquary in gun space.
+- `webgpu/pump-model.ts` — Single-barrel pump viewmodel in metres, facing down local -Z.
+- `webgpu/pump-relic.ts` — Sculpted reliquary furniture, beating heart and fluid spray for the pump.
 - `webgpu/recoil-carry.ts` — The support hands ride the gun through the kick.
 - `webgpu/shotgun-casings.ts` — Spent shotgun shell casings: the ejection cycle trigger and the instanced hull and brass meshes that fly out and settle.
 - `webgpu/tracer-sprite.ts` — The in-flight look of a shot: a blurry LIGHT STREAK, not a ball.

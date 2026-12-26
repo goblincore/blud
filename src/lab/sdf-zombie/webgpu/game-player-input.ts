@@ -106,7 +106,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     if (ctx.probes.weight > 0) { ctx.player.parked = ctx.probes.weight; pushProbeWeight(ctx, 0); }
     else pushProbeWeight(ctx, ctx.player.parked);
   }
-  if (pressed('KeyE')) {
+  if (pressed('KeyE') && ctx.weapon.slotState.live !== 'pump') {
     // With ?crown (march/crown-flag.ts) E cycles pellet -> slug -> splash -> pellet; without it, pellet <-> slug.
     if (CROWN_MODE !== 'off') {
       if (!ctx.weapon.slugMode) { ctx.weapon.slugMode = true; ctx.weapon.splashMode = false; }
@@ -144,7 +144,8 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
   // Launcher R demonstrates a live-round reload; its reserve is unlimited.
   // Shotgun R still requires a partial finite magazine.
   if (pressed('KeyR')) {
-    if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
+    if (ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+    else if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
     else if (ctx.weapon.slotState.live === 'shotgun' && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   }
   if (pressed('KeyF')) toggleFlashlight(ctx);          // the flashlight, once the player has it
@@ -206,6 +207,7 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   ctx.weapon.launcher?.consumeEdge();
   // The KeyR edge above already covers a live press; this covers a recorded
   // frame whose reload was folded into the flag rather than the keys.
-  if (f.reload && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
+  if (f.reload && ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+  else if (f.reload && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   ctx.player.prevInputKeys = next;
 }

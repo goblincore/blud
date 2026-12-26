@@ -132,3 +132,38 @@ export function flamePixels(size: number, seed: number): Uint8Array {
   }
   return px;
 }
+
+// Shotguns face the viewer almost head-on. Give the expanding gas a
+// turbulent front with lobes, hot fragments and wispy gaps between them.
+// Straight alpha lets the cooler edges stay warm over a lit wall.
+export function powderPixels(size: number, seed: number): Uint8Array {
+  const pixels = new Uint8Array(size * size * 4);
+  const saturate = (a: number) => Math.max(0, Math.min(1, a));
+  const smooth = (a: number) => a * a * (3 - 2 * a);
+  function noise(x: number, y: number) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const u = smooth(x - ix), v = smooth(y - iy), k = ix + 251 * iy;
+    return (1-v) * ((1-u)*hash1(k,seed) + u*hash1(k+1,seed)) +
+      v * ((1-u)*hash1(k+251,seed) + u*hash1(k+252,seed)) - .5;
+  }
+  const phase = hash1(13,seed)*6.28;
+  // Alternate narrow forks with wider, broken fans.
+  const forks = 3 + seed % 5;
+  const reach = .13 + .12 * hash1(29,seed);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const x = (i+.5)*2/size-1, y = (j+.5)*2/size-1;
+    const r = Math.hypot(x,y);
+    if (r >= 1) continue;
+    const grain = noise(7*x,7*y)*.45 + noise(17*x,17*y)*.28 + noise(39*x,39*y)*.18;
+    const a = Math.atan2(y,x)+phase+grain*.36;
+    const lobes = Math.sin(forks*a)*reach + Math.sin((forks+3)*a+phase)*.11 + Math.cos(17*a)*.06;
+    const density = .48-r+lobes+grain+noise(3*x,3*y)*.29;
+    const heat = Math.max(1-r*2.55, saturate(density*1.7));
+    const p = (j*size+i)*4;
+    pixels[p] = 255;
+    pixels[p+1] = 255*saturate(.46+heat*1.05);
+    pixels[p+2] = 255*saturate(.14+heat*heat*1.6);
+    pixels[p+3] = 255*saturate((1-r)*6)*Math.max(saturate(1.8-6*r), smooth(saturate((density+.07)*3.7)));
+  }
+  return pixels;
+}

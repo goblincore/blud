@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import { GOBLIN_ARM_GLB, loadGoblinArms, seatOnBar } from './game-arms';
-import { flashPixels, smokePixels } from './flash-sprite';
+import { powderPixels, smokePixels } from './flash-sprite';
 import type { GameContext } from './game-context';
 import { headShape } from './game-zombie-face';
 import { ownsSlot } from './game-loop';
@@ -212,7 +212,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
   ctx.weapon.arms = null;
   /** Gun body materials, kept so the finish is tunable at runtime. */
   ctx.weapon.gunMaterials = [];
-  const FLASH_VARIANTS = 4;
+  const FLASH_VARIANTS = 8;
   ctx.weapon.flashTextures = [];
   const SMOKE_COUNT = 7;
   ctx.vfx.smokePuffs = [];
@@ -368,6 +368,13 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     // off the gun's locators go straight onto it, and aimArm() swings the arm
     // behind the hand toward a fixed elbow without moving the hand.
     ctx.weapon.arms = await loadGoblinArms(GOBLIN_ARM_GLB, { env, envMapIntensity: 1.1 });
+    // Clone the poses before aimArm caches scene nodes in userData.
+    try {
+      const { createPump } = await import('./game-pump');
+      ctx.weapon.pump = await createPump(ctx, ctx.weapon.arms, env);
+    } catch (error) {
+      console.error('[sdf-game] Pump unavailable, keeping the regular loadout', error);
+    }
     ctx.weapon.handMaterial = ctx.weapon.arms.skin;
     ctx.weapon.gripHandGroup = ctx.weapon.arms.right;
     ctx.weapon.foreHandGroup = ctx.weapon.arms.left;
@@ -436,12 +443,10 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
       }
     }
 
-    // MUZZLE FLASH -- geometry half. Textured, not flat quads: the first pass
-    // used untextured PlaneGeometry and read as a bright RECTANGLE (the owner's
-    // report). flash-sprite.ts generates a ragged star with real alpha, and a
-    // few seeds are pre-baked so repeat fire does not strobe one silhouette.
+    // Both shotguns share a pool under the aim rig, independent of which
+    // weapon is holstered. Each burst follows the active bore through recoil.
     for (let i = 0; i < FLASH_VARIANTS; i++) {
-      const tex = new THREE.DataTexture(flashPixels(128, 17 + i * 31), 128, 128, THREE.RGBAFormat);
+      const tex = new THREE.DataTexture(powderPixels(128, 17 + i * 31), 128, 128, THREE.RGBAFormat);
       tex.needsUpdate = true;
       ctx.weapon.flashTextures.push(tex);
     }
@@ -450,7 +455,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     // they ride the recoil. The group is overlay-sorted on top of the gun and
     // draws with depthTest off, like the single star it replaces.
     ctx.weapon.flashGroup = buildMuzzleFlash(ctx.weapon.flashTextures);
-    ctx.weapon.gunRig.add(ctx.weapon.flashGroup);
+    ctx.weapon.aimRig.add(ctx.weapon.flashGroup);
     ctx.weapon.flashMaterial = null;
 
     // SMOKE. A small pool of soft puffs released at the muzzle, drifting up and
@@ -468,7 +473,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
       );
       m.visible = false;
       ctx.vfx.smokePuffs.push({ mesh: m, age: Infinity, vel: new THREE.Vector3(), roll: 0 });
-      ctx.weapon.gunRig.add(m);
+      ctx.weapon.aimRig.add(m);
     }
 
     // MUZZLE FLASH -- level half. Allocated ONCE at intensity 0 and only ever
@@ -476,7 +481,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     // recompile, which would hitch on every trigger pull. Range and power are
     // both up from the first pass, which the owner reported as barely lighting
     // its surroundings.
-    ctx.weapon.flashLight = new THREE.PointLight(0xffcf95, 0, 16, 1.7);
+    ctx.weapon.flashLight = new THREE.PointLight(0xffe7bb, 0, 16, 1.7);
     // The deferred coordinator's muzzle candidate reads this (live closure) —
     // its own light entry, never a replay into the body flashlight uniforms.
     ctx.weapon.muzzleLight = ctx.weapon.flashLight;
@@ -488,8 +493,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     // drops this light from the VISIBLE set — which re-keys the LightsNode and
     // rebuilds every lit material's pipeline (the explosion-pool trap again).
     // A gameplay recording showed a 115-445 ms frame exactly 166 ms after every
-    // switch to/from the shotgun. gunRig rests at the identity whenever the gun
-    // can fire, so the aim rig gives the same world position at every flash.
+    // switch to/from the shotgun. stepMuzzleFlash tracks the live bore in aim space.
     ctx.weapon.aimRig.add(ctx.weapon.flashLight);
     // The level's light lists were built before this light existed.
     refreshLevelLights(ctx);
@@ -497,6 +501,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     ctx.weapon.flail?.refreshLights();
     ctx.weapon.axe?.refreshLights();
     ctx.weapon.chainsaw?.refreshLights();
+    ctx.weapon.pump?.refreshLights();
     // …and the gun, the arms and the shells take the near-light list from here on (viewmodel-lights.ts).
     lightHeldMeshes(ctx);
     ctx.weapon.gunReady = true;
@@ -518,5 +523,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     ctx.weapon.launcher = await createLauncherView(ctx);
     ctx.weapon.slotState = makeWeaponSlotState('launcher');
     ctx.weapon.launcher.updateRig();
+  } else if (new URLSearchParams(location.search).get('pump') === '1' && ownsSlot(ctx, 'pump')) {
+    ctx.weapon.slotState = makeWeaponSlotState('pump');
   }
 }

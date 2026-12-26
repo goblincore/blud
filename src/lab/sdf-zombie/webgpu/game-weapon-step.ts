@@ -121,6 +121,7 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   // not care where the rig is — but the burst sprites the dynamite spawns are
   // world-space and want the frame's final camera).
   stepWeaponSlots(ctx, fireDt);
+  ctx.weapon.pump?.tick(fireDt, reloadDt * ctx.weapon.reloadSpeed);
   // The flail, after the rig AND the holster are placed (game-flail.ts).
   ctx.weapon.flail?.tick(fireDt);
   // The head damage model after the flail (actors stepped earlier this frame,

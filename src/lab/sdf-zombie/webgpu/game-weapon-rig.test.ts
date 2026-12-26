@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameContext } from './game-context';
 import { aimDir, weaponAimPoint, convergedDir, fire, launchSlug, muzzleWorld } from './game-weapon-rig';
+import { ownsSlot } from './game-loop';
 import { eyeOf } from './game-player';
 import { SLUG, type Projectile } from './game-weapon';
 import type { Vec3 } from '../types';
@@ -111,4 +112,63 @@ describe('a fired slug carries the aim it was fired with', () => {
     expect(fire(p.ctx, 1)).toBe(false);
     expect(p.pellets).toHaveLength(0);
   });
+});
+
+it('a pump shot uses its own muzzle and one pellet volley even with the double set to slugs', () => {
+  const { ctx, pellets } = page({ slug: true });
+  const muzzle: Vec3 = [1.1, 1.5, 1.2];
+  ctx.weapon.slotState.live = 'pump';
+  expect(fire(ctx, 1)).toBe(false);
+  Object.assign(ctx.weapon, { pump: { muzzle: () => muzzle, fire: () => true } });
+  expect(fire(ctx, 2)).toBe(true);
+  expect(pellets).toHaveLength(10);
+  expect(pellets[0]?.pos).toEqual(muzzle);
+  expect(ctx.weapon.shells).toBe(2);
+  expect(ctx.weapon.shotAlert).toBe(true);
+});
+
+it('makes the pump a regular slot with the same unlock as the double', () => {
+  const { ctx } = page();
+  expect(ownsSlot(ctx, 'pump')).toBe(false);
+  Object.assign(ctx.weapon, { pump: {} });
+  expect(ownsSlot(ctx, 'pump')).toBe(true);
+  const weapons = ['melee'];
+  Object.assign(ctx.world, { loop: { inventory: { weapons } } });
+  expect(ownsSlot(ctx, 'pump')).toBe(false);
+  weapons.push('shotgun');
+  expect(ownsSlot(ctx, 'pump')).toBe(true);
+});
+
+it('tracks the pump muzzle, swaps the powder front each shot and preserves double-barrel alternation', async () => {
+  const { buildMuzzleFlash, firedSides, stepMuzzleFlash, triggerMuzzleFlash } = await import('./game-muzzle-flash');
+  const { ctx } = page();
+  const textures = Array.from({ length: 8 }, () => new THREE.Texture());
+  const group = buildMuzzleFlash(textures);
+  const aimRig = new THREE.Group();
+  const muzzleNode = new THREE.Object3D();
+  aimRig.position.x = 2;
+  aimRig.add(muzzleNode, group);
+  Object.assign(ctx.weapon, { flashTextures: textures, flashGroup: group, aimRig, pump: { muzzleNode }, flashAge: .025 });
+  triggerMuzzleFlash(ctx, 1);
+  const first = firedSides(ctx);
+  ctx.weapon.slotState.live = 'pump';
+  const core = group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  let previous = null;
+  for (let i = 0; i < 15; i++) {
+    muzzleNode.position.z = -.7 + i * .01;
+    triggerMuzzleFlash(ctx, 1);
+    stepMuzzleFlash(ctx);
+    expect(firedSides(ctx)).toEqual([true, false]);
+    expect(core.visible).toBe(true);
+    expect(core.position.z).toBeCloseTo(muzzleNode.position.z - .035);
+    expect(core.position.x).toBeCloseTo(0);
+    expect(core.material.map).not.toBe(previous);
+    previous = core.material.map;
+  }
+  ctx.weapon.flashAge = .3;
+  stepMuzzleFlash(ctx);
+  expect(group.visible).toBe(false);
+  ctx.weapon.slotState.live = 'shotgun';
+  triggerMuzzleFlash(ctx, 1);
+  expect(firedSides(ctx)).toEqual([first[1], first[0]]);
 });
