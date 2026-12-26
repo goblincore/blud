@@ -155,8 +155,8 @@ are the starting points for a change that spans systems. The following modules l
   `actors/visibility.ts` selects bodies even on frozen frames.
   `actors/step.ts` coordinates the crowd. Follow [one enemy](#trace-one-enemy)
   for decisions, movement and damage.
-- `game-weapon-step.ts` handles aim and weapon clocks. `game-shotgun-pose.ts`
-  animates the reload and recoil. Player rounds use `game-pellet-hits.ts`,
+- `game-weapon-step.ts` handles aim and weapon clocks. The [two shotguns](#first-person-weapons-and-wrists)
+  have separate reloads and share muzzle effects. Player rounds use `game-pellet-hits.ts`,
   enemy rounds use `game-projectile-step.ts`, and `game-projectile-views.ts`
   updates the tracers after both.
 - `game-gib-step.ts` advances chunks before `game-blood-step.ts` reads their
@@ -364,6 +364,31 @@ for the pure region model.
    [Burst handling](../../src/lab/sdf-zombie/webgpu/head-damage/burst.ts)
    deduplicates shots and attaches scalp flaps. Both hit paths decline a head
    that the separate split system already has open.
+
+## First-person weapons and wrists
+
+Run `npm run context -- pump-shotgun` for the action and `npm run context -- goblin-arms`
+for the shared arm solver. Paths here are relative to `webgpu/`.
+
+| Change | Start here |
+| --- | --- |
+| Slot 0 pump | `game-pump.ts` applies the timing and shell transfers from `pump-cycle.ts`. The local scale gives 48° framing at the shared 60° weapon setting. |
+| Slot 2 double barrel | `game-shotgun-pose.ts` drives recoil and the break-action reload. `game-weapon-rig.ts` places the hands and handles firing for both shotguns. |
+| Shared flash | `game-muzzle-flash.ts` follows the live bore after posing. Keep the shared light on the aim rig so holstering a weapon keeps the light set stable. |
+| Shared arms | `game-arms.ts` loads the Blender rig and aims the forearm. `game-arms-math.ts` owns the node contract, arm basis and elbow solve. |
+
+The shared wrist is rigid. The pump attaches its own palm to the gun and
+`pump-hand.ts` blends the grip target `PumpWrist_L` toward `Wrist_L` while
+loading. The [pump hand export](../../assets-source/weapons/pump/README.md)
+only rebuilds `pump-hand.glb`. The saw takes another approach.
+[`bindSawGrip`](../../src/lab/sdf-zombie/webgpu/chainsaw/grip.ts) pivots
+the saw's forearm behind a fist fixed to the handle.
+
+For a wrist change, open `/sdf-game.html?room=1&pump=1&god=1&vhs=off`
+and leave `res` unset. At 60° weapon FOV, compare the thumb, wrist band
+and cuff at rest, under recoil, at full slide travel and during an **R**
+reload. Switch **0 → 2 → 0** and check the double's reload too. For shared
+rig changes also check the axe and both saw handles.
 
 ## Trace a chainsaw bite
 

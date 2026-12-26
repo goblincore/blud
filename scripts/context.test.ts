@@ -369,6 +369,20 @@ describe('feature and source discovery', () => {
     expect(lookup('splash/upload').tests).toContain(gpu + '/impact-mist.wgsl.test.ts');
   });
 
+  it('routes pump and wrist work to the weapon and shared arm guides', () => {
+    const pump = json('reliquary shotgun reload');
+    expect(pump.query).toBe('pump-shotgun');
+    expect(pump.entry).toBe('webgpu/game-pump.ts');
+    expect(pump.tests).toContain(gpu + '/pump-cycle.test.ts');
+    expect(pump.tests).toContain(gpu + '/game-weapon-rig.test.ts');
+    const arms = json('goblin wrist joints');
+    expect(arms.query).toBe('goblin-arms');
+    expect(arms.entry).toBe('webgpu/game-arms.ts');
+    expect(arms.tests).toContain(gpu + '/game-arms-math.test.ts');
+    expect(arms.modules).toContainEqual(expect.objectContaining({ path: 'webgpu/chainsaw/grip.ts' }));
+    expect(lookup('pump-hand').features).toEqual(expect.arrayContaining(['pump-shotgun', 'goblin-arms']));
+  });
+
   it('traces the Dynamic FOV menu through motion and weapon framing', () => {
     const result = json('dynamic fisheye weapon FOV');
     expect(result.query).toBe('fov');
