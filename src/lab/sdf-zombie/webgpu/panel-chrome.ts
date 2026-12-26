@@ -8,12 +8,8 @@
 // is how the two drift apart. vhs-panel.ts is that third panel, and it cost no
 // chrome at all — which is the point.
 //
-// SHIPS COLLAPSED. The panels ship VISIBLE on purpose -- the owner asked twice,
-// "the sliders could not be found" and "it should be default on tbh" -- but
-// between them they cover most of the viewport, which made every visual capture
-// useless (see c6bffc7: ten shots that "all passed their booleans and all
-// showed the owner nothing"). Collapsing keeps the title bar on screen, so the
-// panels stay findable, and closes only the part that occludes.
+// The FPS opens tools from Esc → Debug. H restores the floating layout,
+// where each shell starts collapsed. Labs choose visibility separately.
 //
 // The collapse state is deliberately NOT persisted. A remembered state is
 // exactly the sort of per-profile variation that makes a capture reproduce

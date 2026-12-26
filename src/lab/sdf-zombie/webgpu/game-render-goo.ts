@@ -182,10 +182,8 @@ export function setupGoo(ctx: GameContext): void {
     ctx.gibs.shutter.prewarm(ctx.render.postAa.captureTarget);
     void ctx.panels.shutterGame.precompile();
     // Player-facing controls: separate blood/gib switches, SHARED exposure (ms)
-    // and max-trail length. Ships visible like its sibling panels; debug seams
-    // stay on the API.
+    // and max-trail length. Open from Esc → Debug.
     ctx.panels.shutterPanel = createShutterPanel(shutterPanelHost(ctx.panels.shutterGame, ctx.gibs.shutter));
-    ctx.panels.shutterPanel.setVisible(true);
     const disposeShutter = (): void => {
       ctx.render.postAa.setCaptureStage(null);
       ctx.panels.shutterGame?.dispose();
@@ -320,11 +318,5 @@ export function applyInitialGooVisibility(ctx: GameContext): void {
   if (ctx.goo.enabled) {
     ctx.vfx.bloodView.setBeadsVisible(false);
     ctx.vfx.bloodView.setMistVisible(true);
-    // ...AND show the panel. It used to appear only via setGoo(true), which
-    // this boot path deliberately does not call — so the panel that exists to
-    // make the goo tunable was invisible on the page where goo ships ON, and
-    // the owner had to toggle the layer off and on to get at it (owner ask,
-    // 2026-09-01: "it should be default on tbh").
-    ctx.panels.gooPanel?.setVisible(true);
   }
 }

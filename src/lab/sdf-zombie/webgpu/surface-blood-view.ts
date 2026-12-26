@@ -65,6 +65,7 @@ export interface SurfaceBloodView {
   stats(): { enabled: boolean; stains: number; vertices: number; receivers: number; triangles: number; merged: number; evicted: number; clipped: number; clock: number; look: StainLook; paint: SurfacePaintStats | null };
   snapshot(): { id: number; receiver: string; pos: Vec3; normal: Vec3; look: string }[];
   precompile(camera: THREE.Camera): Promise<void>;
+  readonly panel: HTMLDetailsElement;
   panelVisible(on: boolean): void;
   dispose(): void;
 }
@@ -214,6 +215,7 @@ export function createSurfaceBloodView(opts: {
   const panel = document.createElement('details');
   panel.style.cssText = 'position:fixed;left:12px;bottom:85px;z-index:30;background:#171416e8;color:#ddd;padding:8px 10px;font:12px monospace;border:1px solid #653039;max-width:245px';
   panel.innerHTML = '<summary>Surface blood · candidate</summary><label style="display:block;margin:8px 0"><input type="checkbox"> Persistent stains</label><label>Look <select><option value="auto">Impact-driven</option><option value="wet">Wet splatter</option><option value="dry">Dry stain</option><option value="smear">Smear</option></select></label><div style="margin-top:8px"><button>Clear stains</button></div>';
+  panel.style.display = 'none';
   document.body.append(panel);
   const checkbox = panel.querySelector('input')!, select = panel.querySelector('select')!;
   const view: SurfaceBloodView = {
@@ -348,6 +350,7 @@ export function createSurfaceBloodView(opts: {
       try { await opts.renderer.compileAsync(warmScene, camera); } finally { g.dispose(); }
       await paint?.precompile(camera);
     },
+    panel,
     panelVisible(on) { panel.style.display = on ? '' : 'none'; },
     dispose() {
       paint?.dispose(); panel.remove(); group.removeFromParent(); for (const r of receivers) r.decal.geometry.dispose();

@@ -64,3 +64,28 @@ it('keeps the wrist centred on the changing heel as the pump rolls over', async 
     expect(joint.quaternion.angleTo(identity)).toBeLessThan(limit);
   }
 });
+
+it('braces the hammer fist without moving the scaled heel off the joint', async () => {
+  const arm = (await model('goblin-arm')).getObjectByName('Arm_L')!.removeFromParent();
+  const wrist = arm.getObjectByName('Wrist_L')!;
+  const gun = new Group(), hand = new Group();
+  gun.add(hand);
+  gun.position.set(0.14, -0.14, -0.32);
+  gun.rotation.set(-0.16, 0.4, 0.2, 'YXZ');
+  gun.updateMatrix();
+  hand.scale.set(1.34, 1.23, 1.3);
+  hand.position.set(-0.05, 0.12, -0.18);
+  hand.quaternion.set(-0.5, 0.5, 0.5, 0.5);
+  const pose = bindPumpWrist(arm, 'L', new Vector3(-0.165, -0.35, 0.01), new Vector3(-0.36, -1, 0));
+  const pivot = arm.getObjectByName('pump-wrist-L')!;
+  const heel = wrist.position.clone().multiply(hand.scale);
+  const contact = hand.localToWorld(wrist.position.clone());
+  pose(hand, gun, heel);
+  const free = pivot.quaternion.angleTo(identity);
+  expect(free).toBeGreaterThan(0.1);
+  for (const brace of [0.5, 0.9, 1, 0]) {
+    pose(hand, gun, heel, brace);
+    expect(pivot.quaternion.angleTo(identity)).toBeCloseTo(free * (1 - brace), 5);
+    expect(wrist.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(1e-6);
+  }
+});

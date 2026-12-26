@@ -125,7 +125,7 @@ export function triggerMuzzleFlash(ctx: GameContext, barrels: 1 | 2): void {
   const rig = g ? rigs.get(g) : undefined;
   if (!g || !rig) return;
   const pump = ctx.weapon.slotState.live === 'pump';
-  const sides = pump ? [true, false] : jetFlameSides(barrels, rig.shot++);
+  const sides = pump || ctx.weapon.slotState.live === 'machinegun' ? [true, false] : jetFlameSides(barrels, rig.shot++);
   rig.jets.forEach((jet, k) => {
     jet.on = sides[k]!;
     if (!jet.on) return;
@@ -181,25 +181,26 @@ export function stepMuzzleFlash(ctx: GameContext): void {
   g.visible = live;
   if (!live) return;
   const aimRig = ctx.weapon.aimRig!;
-  const pump = ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
+  const automatic = ctx.weapon.slotState.live === 'machinegun';
+  const single = automatic ? ctx.weapon.machinegun : ctx.weapon.slotState.live === 'pump' ? ctx.weapon.pump : null;
   _light.setScalar(0);
   let active = 0;
-  const size = pump ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
+  const size = automatic ? 0.54 : single ? 1.16 : rig.jets[0].on && rig.jets[1].on ? .88 : 1;
   rig.jets.forEach((jet, k) => {
-    const muzzle = pump ? pump.muzzleNode : ctx.weapon.muzzleNodes[k];
+    const muzzle = single ? single.muzzleNode : ctx.weapon.muzzleNodes[k];
     if (!jet.on || !muzzle) { for (const m of [jet.core, jet.bloom, jet.tongueRoot, ...jet.sparks]) m.visible = false; return; }
     muzzle.getWorldPosition(_p);
     aimRig.worldToLocal(_p);
     // The bore direction: breech -> muzzle, in the same space. A gun without
     // breech locators fires straight down the view.
-    const breech = pump ? pump.muzzleNode.parent : ctx.weapon.breechNodes[k];
+    const breech = single ? single.muzzleNode.parent : ctx.weapon.breechNodes[k];
     if (breech) { breech.getWorldPosition(_b); aimRig.worldToLocal(_b); _fwd.copy(_p).sub(_b).normalize(); }
     else _fwd.copy(NEG_Z);
 
     // Keep the light itself on the always-visible aim rig.
     _light.add(_p).addScaledVector(_fwd, .12);
     active++;
-    const age = t * jet.rate;
+    const age = t * jet.rate * (automatic ? 1.45 : 1);
     const cA = coreAlpha(age), bA = bloomAlpha(age), tA = tongueAlpha(age);
     jet.core.visible = cA > 0.004;
     jet.core.position.copy(_p).addScaledVector(_fwd, 0.035);

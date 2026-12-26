@@ -25,15 +25,15 @@ import type { BloodMixPending } from './game-blood-mix';
 export interface PanelsState {
   /** The goo tuning panel (goo-panel.ts). Created during init. */
   gooPanel: GooPanel | null;
-  /** The wound panel (wound-panel.ts). Ships VISIBLE but COLLAPSED. */
+  /** The wound panel (wound-panel.ts). */
   woundPanel: WoundPanel | null;
-  /** The DYNAMITE / GIB panel (dynamite-panel.ts). Ships VISIBLE but COLLAPSED. */
+  /** The DYNAMITE / GIB panel (dynamite-panel.ts). */
   dynamitePanel: DynamitePanel | null;
   /** The VHS tuning panel (vhs-panel.ts). */
   vhsPanel: VhsPanel | null;
   /** LIGHT LAYERS (light-layers-panel.ts): the body-lighting switches since the melee branch. */
   lightLayersPanel: LightLayersPanel | null;
-  /** True while every dev panel is hidden by the visibility hotkey. */
+  /** The floating tuning layout is hidden until H is pressed. */
   hidden: boolean;
   /** Supplementary procedural impact crown; off unless `?impactsplash=1`. */
   impactSplashEnabled: boolean;
@@ -67,7 +67,7 @@ export function makePanelsState(): PanelsState {
     dynamitePanel: null,
     vhsPanel: null,
     lightLayersPanel: null,
-    hidden: false,
+    hidden: true,
     impactSplashEnabled: false,
     impactSplashLayer: null,
     bloodMix: { enabled: false, override: null },

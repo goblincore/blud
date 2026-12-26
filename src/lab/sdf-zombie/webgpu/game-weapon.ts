@@ -243,14 +243,25 @@ export const CHAINGUN_ROUND = {
   radius: 0.035,
 } as const;
 
-export function spawnRound(origin: Vec3, aimDir: Vec3, seed: number): Projectile {
-  const d = spreadDirections(aimDir, 1, seed, CHAINGUN_ROUND.spreadRad)[0]!;
+/** A single shot with player travel time and a narrower cone than the enemy stream. */
+export const MACHINEGUN_ROUND = {
+  speed: PLAYER_GRAPESHOT.speed,
+  gravity: PLAYER_GRAPESHOT.gravity,
+  spreadRad: 0.018,
+} as const;
+
+export function spawnRound(
+  origin: Vec3, aimDir: Vec3, seed: number,
+  ballistics: { speed: number; spreadRad: number; gravity?: number } = CHAINGUN_ROUND,
+): Projectile {
+  const d = spreadDirections(aimDir, 1, seed, ballistics.spreadRad)[0]!;
   return {
     shot: { weapon: 'shotgun' as const, shotId: nextShotId++, barrels: 1, barrel: 0 },
     pos: [...origin] as Vec3,
-    vel: [d[0] * CHAINGUN_ROUND.speed, d[1] * CHAINGUN_ROUND.speed, d[2] * CHAINGUN_ROUND.speed],
+    vel: [d[0] * ballistics.speed, d[1] * ballistics.speed, d[2] * ballistics.speed],
     ageSec: 0,
     radius: CHAINGUN_ROUND.radius,
+    ...(ballistics.gravity === undefined ? {} : { gravity: ballistics.gravity }),
     kind: 'pellet',
   };
 }

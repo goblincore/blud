@@ -39,12 +39,10 @@
  *  placeholder prop whose only verb is melting the body it hits.
  *  `chainsaw` is the hold-to-grind saw (game-chainsaw.ts, 2026-12-06): hold fire to rev and push the bar out at the
  *  reticle. */
-export type WeaponSlot = 'flail' | 'shotgun' | 'dynamite' | 'launcher' | 'flare' | 'rod' | 'axe' | 'melter' | 'chainsaw' | 'pump';
+export type WeaponSlot = 'flail' | 'shotgun' | 'dynamite' | 'launcher' | 'flare' | 'rod' | 'axe' | 'melter' | 'chainsaw' | 'pump' | 'machinegun';
 
-/** Slot order, which is ALSO the number-key order (1 → flail, 2 → shotgun,
- *  3 → dynamite, 4 → opt-in launcher prototype, 5 → flare, 6 → rod, the cut-wound stand-in blade, 7 → axe, 8 → melter, 9 → chainsaw, 0 → pump shotgun). Melee on 1, as in
- *  Blood; the launcher keeps main's key 4, so the flare dev harness moved to 5. */
-export const WEAPON_SLOTS: readonly WeaponSlot[] = ['flail', 'shotgun', 'dynamite', 'launcher', 'flare', 'rod', 'axe', 'melter', 'chainsaw', 'pump'];
+/** Stable inventory order. The shotguns share 2 and the optional automatic takes 0 when loaded. */
+export const WEAPON_SLOTS: readonly WeaponSlot[] = ['flail', 'shotgun', 'dynamite', 'launcher', 'flare', 'rod', 'axe', 'melter', 'chainsaw', 'pump', 'machinegun'];
 
 /** `event.code` → slot. Only these keys select a weapon; every other key falls
  *  through to the existing handlers untouched. */
@@ -59,10 +57,13 @@ export const SLOT_BY_KEY: Readonly<Record<string, WeaponSlot>> = {
   Digit8: 'melter',
   Digit9: 'chainsaw',
   Digit0: 'pump',
+  KeyX: 'machinegun',
 };
 
-/** Slot for a keydown code, or null when the key is not a slot key. */
-export function slotForKey(code: string): WeaponSlot | null {
+/** Cycle against the requested slot so a second tap during lowering counts. */
+export function slotForKey(code: string, target?: WeaponSlot, hasAutomatic = false, hasPump = true): WeaponSlot | null {
+  if (code === 'Digit0' && hasAutomatic) return 'machinegun';
+  if (code === 'Digit2' && target === 'shotgun' && hasPump) return 'pump';
   return SLOT_BY_KEY[code] ?? null;
 }
 

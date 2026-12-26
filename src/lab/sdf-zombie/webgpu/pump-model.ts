@@ -36,26 +36,8 @@ async function pumpFinish(envMap: T.Texture) {
   });
 }
 
-// Empty is on the left, full on the right.
-function counterAngle(loaded: number) {
-  return (0.5 - loaded / TUBE) * Math.PI * 1.06;
-}
-
-export function pumpStyle(search: string) {
-  return new URLSearchParams(search).get('pumpStyle') === 'plain' ? 'plain' : 'relic';
-}
-
-export async function pumpModel(envMap: T.Texture, style: 'plain' | 'relic' = 'relic') {
-  const relic = style === 'relic';
-  const rig = new T.Group(),
-    gun = new T.Group(),
-    barrel = new T.Group(),
-    slide = new T.Group(),
-    bolt = new T.Group();
-  rig.name = 'pump-shotgun';
-  rig.add(gun);
-  barrel.name = 'pump-barrel';
-  gun.add(slide, bolt, barrel);
+/** Batch the worn-metal atlas once per rigid part on both first-person guns. */
+export async function weaponKit(gun: T.Group, envMap: T.Texture) {
   const finish = await pumpFinish(envMap);
   const batches = new Map<T.Group, T.BufferGeometry[]>();
   function part(parent: T.Group, mat: Finish, g: T.BufferGeometry, x: number, y: number, z: number) {
@@ -65,7 +47,9 @@ export async function pumpModel(envMap: T.Texture, style: 'plain' | 'relic' = 'r
     const box = g instanceof RoundedBoxGeometry;
     const length = box ? g.parameters.depth : g instanceof T.CylinderGeometry ? g.parameters.height : 0.024;
     const span =
-      mat === 'paint' || mat === 'sinew' || mat === 'gilt' ? 1 : Math.min(1, Math.max(0.065, length / 0.23));
+      mat === 'paint' || mat === 'sinew' || mat === 'gilt' || g instanceof T.ExtrudeGeometry
+        ? 1
+        : Math.min(1, Math.max(0.065, length / 0.23));
     const start = (1 - span) * (Math.abs(z * 13 + x * 9 + y * 4) % 1);
     for (let i = 0; i < uv.count; i++) {
       const face = Math.floor((i * 6) / uv.count);
@@ -103,6 +87,36 @@ export async function pumpModel(envMap: T.Texture, style: 'plain' | 'relic' = 'r
     }
     part(gun, 'black', new T.BoxGeometry(0.001, 0.0015, radius * 1.65).rotateX(z * 61), x - 0.0026, y, z);
   }
+  function bake() {
+    for (const [root, parts] of batches) {
+      root.add(new T.Mesh(mergeGeometries(parts), finish));
+      parts.forEach((p) => p.dispose());
+    }
+  }
+  return { part, block, tube, screw, bake };
+}
+
+// Empty is on the left, full on the right.
+function counterAngle(loaded: number) {
+  return (0.5 - loaded / TUBE) * Math.PI * 1.06;
+}
+
+export function pumpStyle(search: string) {
+  return new URLSearchParams(search).get('pumpStyle') === 'plain' ? 'plain' : 'relic';
+}
+
+export async function pumpModel(envMap: T.Texture, style: 'plain' | 'relic' = 'relic') {
+  const relic = style === 'relic';
+  const rig = new T.Group(),
+    gun = new T.Group(),
+    barrel = new T.Group(),
+    slide = new T.Group(),
+    bolt = new T.Group();
+  rig.name = 'pump-shotgun';
+  rig.add(gun);
+  barrel.name = 'pump-barrel';
+  gun.add(slide, bolt, barrel);
+  const { part, block, tube, screw, bake } = await weaponKit(gun, envMap);
   // Forged receiver, spine, recessed loading gate, breech and sliding bolt.
   // Leave a 32 mm channel under the receiver and an open top-right
   // extraction window. The slide covers the latter at battery.
@@ -296,10 +310,7 @@ export async function pumpModel(envMap: T.Texture, style: 'plain' | 'relic' = 'r
     gun.add(shell);
     return shell;
   });
-  for (const [root, parts] of batches) {
-    root.add(new T.Mesh(mergeGeometries(parts), finish));
-    parts.forEach((p) => p.dispose());
-  }
+  bake();
   const muzzle = new T.Group();
   muzzle.position.z = -0.646;
   barrel.add(muzzle);

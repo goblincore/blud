@@ -424,6 +424,35 @@ def build_arm(sx, tag, watch):
     locator(f'Elbow_{tag}', root, (0, 0, ELBOW_Z))
     return root
 
+def pose_key(hand, pose):
+    key = hand.shape_key_add(name=pose.name, from_mix=False)
+    for dst, src in zip(key.data, pose.data.vertices, strict=True):
+        dst.co = src.co
+    bpy.data.objects.remove(pose, do_unlink=True)
+
+# blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses
+# Keep the normal bar grip and open belt pinch. For the hammer strike, curl
+# the claws toward the palm before wrapping the thumb outside the index.
+if '--machinegun-poses' in sys.argv:
+    def belt_hand(name, fingers, thumb):
+        return build_hand(-1, 'L', None, fingers, thumb, name=name, bulk=1.24)
+
+    hand = belt_hand('machinegun_hand', FINGERS_FIST, THUMB)
+    hand.shape_key_add(name='Basis')
+    pose_key(hand, belt_hand('open', FINGERS_HOLD, THUMB_HOLD))
+    fist = [(x, fan, lengths, curl) for (x, _, lengths, _), fan, curl in zip(
+        FINGERS_FIST, (-2, 0, 1, 3),
+        ((67, 107, 84), (68, 108, 84), (69, 108, 83), (74, 102, 82)), strict=True)]
+    # Take the thumb around the side first. A direct blend cuts through
+    # the index knuckle as the fingers close.
+    out = ((.57, .80, -.18), (-.09, .92, -.38), (-.40, .80, -.45))
+    wrap = ((.41, .90, -.09), (-.79, .61, -.11), (-.98, .13, -.12))
+    pose_key(hand, belt_hand('curl', fist, out))
+    pose_key(hand, belt_hand('hammer', fist, wrap))
+    path = os.path.join(os.path.dirname(OUT_GLB), 'machinegun-hand.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_morph=True)
+    sys.exit(0)
+
 # blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pump-poses
 # Standalone shape keys leave the other weapons' arm asset untouched. Each
 # pose uses the original knuckles, finger lengths, claw taper and skin UVs.
@@ -447,16 +476,10 @@ if '--pump-poses' in sys.argv:
     locator('PumpWrist_L', None, Vector((0, 0, WRIST_Z)) + heel)
     hand.shape_key_add(name='Basis')
 
-    def pose_key(pose):
-        key = hand.shape_key_add(name=pose.name, from_mix=False)
-        for dst, src in zip(key.data, pose.data.vertices, strict=True):
-            dst.co = src.co
-        bpy.data.objects.remove(pose, do_unlink=True)
-
-    pose_key(hand_pose('carry',
+    pose_key(hand, hand_pose('carry',
                        [(4, (15, 66, 50)), (0, (14, 68, 47)), (-4, (14, 68, 49)), (-7, (17, 62, 54))],
                        ((.75, -.04, -.66), (-.05, .47, -.88), (.20, .70, -.68))))
-    pose_key(hand_pose('press',
+    pose_key(hand, hand_pose('press',
                        [(-6, (8, 45, 35)), (-12, (7, 43, 38)), (-17, (9, 44, 42)), (-23, (11, 50, 47))],
                        ((-.68, .22, -.70), (-.48, .71, -.55), (.15, .52, -.83))))
     path = os.path.join(os.path.dirname(OUT_GLB), 'pump-hand.glb')
