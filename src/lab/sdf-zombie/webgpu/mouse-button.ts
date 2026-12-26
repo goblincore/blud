@@ -41,7 +41,7 @@ export function applyMouseButton(ctx: GameContext, ev: string): 0 | 1 | 2 {
       if (button === 0) ctx.weapon.machinegun?.trigger('press');
       return 0;
     }
-    if (ctx.weapon.slotState.live === 'pump') return button === 0 ? 1 : 0;
+    if (ctx.weapon.slotState.live === 'pump' || ctx.weapon.slotState.live === 'pistol') return button === 0 ? 1 : 0;
     // GRAPESHOT. Left = both barrels (owner, 2026-10-25), right = one.
     return button === 0 ? 2 : button === 2 ? 1 : 0;
   }

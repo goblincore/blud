@@ -375,6 +375,14 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     } catch (error) {
       console.error('[sdf-game] Pump unavailable, keeping the regular loadout', error);
     }
+    if (new URLSearchParams(location.search).get('pistol') === '1') {
+      try {
+        const { createPistol } = await import('./game-pistol');
+        ctx.weapon.pistol = await createPistol(ctx, ctx.weapon.arms, env);
+      } catch (error) {
+        console.error('[sdf-game] Pistol unavailable', error);
+      }
+    }
     if (new URLSearchParams(location.search).get('machinegun') === '1') {
       try {
         const { createMachineGun } = await import('./game-machinegun');
@@ -510,6 +518,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     ctx.weapon.axe?.refreshLights();
     ctx.weapon.chainsaw?.refreshLights();
     ctx.weapon.pump?.refreshLights();
+    ctx.weapon.pistol?.refreshLights();
     ctx.weapon.machinegun?.refreshLights();
     // …and the gun, the arms and the shells take the near-light list from here on (viewmodel-lights.ts).
     lightHeldMeshes(ctx);
@@ -532,6 +541,8 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     ctx.weapon.launcher = await createLauncherView(ctx);
     ctx.weapon.slotState = makeWeaponSlotState('launcher');
     ctx.weapon.launcher.updateRig();
+  } else if (ctx.weapon.pistol) {
+    ctx.weapon.slotState = makeWeaponSlotState('pistol');
   } else if (ctx.weapon.machinegun) {
     ctx.weapon.slotState = makeWeaponSlotState('machinegun');
   } else if (new URLSearchParams(location.search).get('pump') === '1' && ownsSlot(ctx, 'pump')) {

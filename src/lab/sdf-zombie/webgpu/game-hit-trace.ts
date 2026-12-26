@@ -12,11 +12,11 @@ import { type GameContext } from './game-context';
 import { levelMatchedGain } from './probe-lighting-node';
 import { type Vec3 } from '../types';
 import { sdBody } from '../validate';
-import { SLUG, traceProjectile } from './game-weapon';
+import { HITSCAN_RANGE, SLUG, traceProjectile } from './game-weapon';
 import { levelCeilingM } from './game-level-rooms';
 import { roomCeilingM } from './level-def';
 import { type Chunk, type ChunkColliders } from '../gib-chunks';
-import { convergedDir, muzzleWorld } from './game-weapon-rig';
+import { slugRay } from './game-weapon-rig';
 import type { DebrisGround } from '../debris-ground';
 import { clampSpawnInsideMap, seatBlastProbe, seatBurstInsideMap, seatSpawnInsideMap, sectorDebrisGround } from './sector-debris';
 import { WOUND_SPAWN_OFFSET } from '../blood-sim';
@@ -88,7 +88,7 @@ export function segmentNearAnySphere(
   return false;
 }
 
-export function traceSlugHitFrom(ctx: GameContext, origin: Vec3, dir: Vec3): { actorId: number; hit: Vec3 | null } {
+export function traceSlugHitFrom(ctx: GameContext, origin: Vec3, dir: Vec3, speed: number = SLUG.speed): { actorId: number; hit: Vec3 | null } {
     let bestD = Infinity;
     let hitActorId = -1;
     let hitPoint: Vec3 | null = null;
@@ -97,7 +97,7 @@ export function traceSlugHitFrom(ctx: GameContext, origin: Vec3, dir: Vec3): { a
     // which the placement gate duly failed (2026-08-27).
     const pos: [number, number, number] = [origin[0], origin[1], origin[2]];
     const d0: [number, number, number] = [dir[0], dir[1], dir[2]];
-    const vel: [number, number, number] = [d0[0] * SLUG.speed, d0[1] * SLUG.speed, d0[2] * SLUG.speed];
+    const vel: [number, number, number] = [d0[0] * speed, d0[1] * speed, d0[2] * speed];
     const dt = 1 / 120;
     for (const a of ctx.world.actors) {
       const c = a.posed().clusters.find(cc => cc.limb === 'torso')?.center;
@@ -112,7 +112,7 @@ export function traceSlugHitFrom(ctx: GameContext, origin: Vec3, dir: Vec3): { a
       // narrow phase is unchanged, so every hit point is the one it was.
       const spheres = posedA.clusters.filter(cc => cc.alive);
       pos[0] = origin[0]; pos[1] = origin[1]; pos[2] = origin[2];
-      vel[0] = d0[0] * SLUG.speed; vel[1] = d0[1] * SLUG.speed; vel[2] = d0[2] * SLUG.speed;
+      vel[0] = d0[0] * speed; vel[1] = d0[1] * speed; vel[2] = d0[2] * speed;
       for (let i = 0; i < 240; i++) {
         const next: Vec3 = [
           pos[0] + vel[0] * dt,
@@ -301,9 +301,11 @@ export function seatBloodSpawn(
  *  with the same code the placement gate uses, rather than trusting a
  *  cluster centre. No state mutated. */
 export function predictSlugHitNow(ctx: GameContext): { origin: Vec3; dir: Vec3; actorId: number; hit: Vec3 | null } {
-    const origin = muzzleWorld(ctx);
-    const dir = convergedDir(ctx, origin);
-    return { origin, dir, ...traceSlugHitFrom(ctx, origin, dir) };
+    const { origin, dir } = slugRay(ctx);
+    const speed = ctx.weapon.controls[ctx.weapon.slotState.live].speed;
+    const hit = speed === 'hitscan' ? traceMeleeHitFrom(ctx, origin, dir, HITSCAN_RANGE)
+      : traceSlugHitFrom(ctx, origin, dir, speed === 'native' ? SLUG.speed : speed);
+    return { origin, dir, ...hit };
 }
 
 /** The silhouette-noise amplitude the hull must budget for (marchCfg.z).

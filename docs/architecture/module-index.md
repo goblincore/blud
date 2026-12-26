@@ -70,16 +70,16 @@ Each line is the first sentence of the module's header comment.
 | [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
-| [Game: loop and player](#game-loop-and-player) | 14 | Tick order, input, movement, bullet time, health and HUD. |
-| [Game: weapons](#game-weapons) | 29 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
+| [Game: loop and player](#game-loop-and-player) | 15 | Tick order, input, movement, bullet time, health and HUD. |
+| [Game: weapons](#game-weapons) | 31 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
 | [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 3 | Other gameplay features wired into the game loop. |
-| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 33 | Weapon strikes, muzzle flash, held props, first-person view. |
+| [Game: feature modules](#game-feature-modules) | 4 | Other gameplay features wired into the game loop. |
+| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
@@ -827,6 +827,7 @@ Tick order, input, movement, bullet time, health and HUD.
 - `webgpu/game-loop.ts` — THE GAME LOOP in the game (docs/superpowers/plans/2026-09-26-game-loop.md): health and damage, death and restart, pickups and loadout, finite ammo,…
 - `webgpu/game-menu-debug.ts` — Live playtest controls and the existing tuning panels inside the Esc menu.
 - `webgpu/game-menu-dom.ts` — The Esc menu overlay. Esc already releases pointer lock (the browser does that); this shows a panel whenever the pointer is free after the first…
+- `webgpu/game-menu-weapons.ts` — Edit one weapon in the Esc menu without equipping it or disturbing another slot's controls.
 - `webgpu/game-menu.ts` — The Esc menu's decisions, as pure functions: where New game starts, which levels the dev picker offers, the URL that starts one, and when the menu…
 - `webgpu/game-player-input.ts` — Player input helpers: mouse look, key-edge handling, per-frame input application and the player's current room.
 - `webgpu/game-player-movement.ts` — Player movement, autopilot and carrying freshly fired shots along with the player.
@@ -853,6 +854,7 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-melter.ts` — THE MELT IN THE GAME (2026-11-14), and WEAPON SLOT 8: THE MELTER TEST HARNESS.
 - `webgpu/game-muzzle-flash.ts` — Shared per-bore fire, sparks and flash lighting for the pump and break-action shotguns.
 - `webgpu/game-pellet-hits.ts` — Player projectile flight, collision and batched wound resolution.
+- `webgpu/game-pistol.ts` — Starting pistol playtest, from recorded trigger edges to the viewmodel and single-round wound path.
 - `webgpu/game-projectile-step.ts` — Advance enemy rounds, rockets, barrels, bile and fireballs.
 - `webgpu/game-projectile-views.ts` — Synchronize muzzle smoke and the tracer pools with the surviving projectiles.
 - `webgpu/game-projectile-world.ts` — Sector collision shared by player rounds and enemy projectiles.
@@ -863,6 +865,7 @@ Loadout, aim, firing, thrown weapons, melee, hands and viewmodel.
 - `webgpu/game-viewmodel.ts` — View-model TIMING for sdf-game.html's sawed-off: the reload state machine, the hinge curve, the muzzle-flash envelope and the magazine.
 - `webgpu/game-weapon-ammo.ts` — Initialize the projectile pools, tracer texture, weapon cooldowns and ammunition.
 - `webgpu/game-weapon-rig.ts` — The gun in the view rig: view-to-rig transforms, muzzle and aim math, reload, firing, tracers, burst stand-ins and weapon slots.
+- `webgpu/game-weapon-settings.ts` — Per-weapon aim, reticle, dead zone and player round defaults for the Esc menu and gameplay.
 - `webgpu/game-weapon-setup.ts` — Build the first-person rigs, attach weapons and load the shotgun and hands.
 - `webgpu/game-weapon-slots.ts` — WEAPON SLOTS for sdf-game.html — numbers and state only, no Three.js import, for the same reason game-viewmodel.ts is pure: the switch is a timing…
 - `webgpu/game-weapon-step.ts` — Weapon cooldowns, melee strikes, switching, aim, bob and reticle updates.
@@ -1007,6 +1010,7 @@ Other gameplay features wired into the game loop.
 
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
+- `webgpu/game-wrist-skin.ts` — Taper the goblin palm into the forearm and spread the wrist bend across a continuous skin surface.
 - `webgpu/game-wrist.ts` — Articulate the forearm behind a planted goblin fist, with a swing limit and no axial twist.
 
 ## Weapons and viewmodel (render)
@@ -1036,6 +1040,9 @@ Weapon strikes, muzzle flash, held props, first-person view.
 - `webgpu/machinegun-reload.ts` — Synchronize the box, belt and cover with the support hand on the automatic.
 - `webgpu/muzzle-flash.ts` — The shotgun's muzzle flash as PER-BARREL FLAME JETS: pure timing and motion, no renderer.
 - `webgpu/pickups.ts` — PICKUPS AND INVENTORY. Pure. Classic rules: health and shells stay on the floor when you can't use them; a second copy of a weapon you own gives its…
+- `webgpu/pistol-cycle.ts` — A semi-automatic sidearm with a locking slide and a detachable magazine on player time.
+- `webgpu/pistol-grip.ts` — Shade contact between the two pistol hands and under the back of the slide.
+- `webgpu/pistol-model.ts` — Worn service pistol with a scalloped slide, raked steel backplate and removable magazine.
 - `webgpu/pump-atlas.ts` — Shared strip order and texture coordinates for the pump viewmodel and its offline finish bake.
 - `webgpu/pump-cycle.ts` — Timing, shell transfers and normalized motion for the pump shotgun.
 - `webgpu/pump-hand.ts` — Pose the goblin fingers around the slide and shell, then solve the arm from the wrist.
@@ -1258,7 +1265,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 
 - `webgpu/actor-lod.ts` — ENEMY UPDATE LOD (occlusion pass, 2026-10-28; owner: "not rendering or updating enemies that aren't visible").
 - `webgpu/adaptive-checker.wgsl.ts` — Selects the experimental adaptive checker reconstruction for the forward SDF layer.
-- `webgpu/aim-style.ts` — PER-WEAPON AIM STYLE (owner 2026-10-27): "the dead-zone free look (inspired by Realms of the Haunting) will be a per-weapon setting.
+- `webgpu/aim-style.ts` — Resolve each slot's aim style and handle mouselook, replay pinning and recentering on switch.
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
 - `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…

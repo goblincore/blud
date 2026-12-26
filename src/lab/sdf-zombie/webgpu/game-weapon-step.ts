@@ -43,7 +43,8 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   const strafeScale = fovControlScale(ctx.player.centerFovDeg, ctx.player.strafePct);
   if (ctx.player.freeAimOn) {
     const turnScale = fovControlScale(ctx.player.centerFovDeg, ctx.player.turnPct);
-    const turn = turnFromAim(ctx.weapon.aim, aimDt * turnScale, ctx.player.strafeAmount);
+    const zone = ctx.weapon.controls[ctx.weapon.slotState.target].deadzonePct / 100;
+    const turn = turnFromAim(ctx.weapon.aim, aimDt * turnScale, ctx.player.strafeAmount, zone);
     ctx.player.player.yaw += turn.yaw;
     ctx.player.player.pitch = Math.min(PLAYER.pitchLimit,
       Math.max(-PLAYER.pitchLimit, ctx.player.player.pitch + turn.pitch));
@@ -121,6 +122,7 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   // not care where the rig is — but the burst sprites the dynamite spawns are
   // world-space and want the frame's final camera).
   stepWeaponSlots(ctx, fireDt);
+  ctx.weapon.pistol?.tick(fireDt, reloadDt * ctx.weapon.reloadSpeed);
   ctx.weapon.machinegun?.tick(fireDt, reloadDt * ctx.weapon.reloadSpeed);
   ctx.weapon.pump?.tick(fireDt, reloadDt * ctx.weapon.reloadSpeed);
   // The flail, after the rig AND the holster are placed (game-flail.ts).
@@ -130,8 +132,10 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   ctx.weapon.headDamage?.tick(dt);
   stepDynamite(ctx, dt);
   if (ctx.player.reticleEl) {
-    // Shown in mouselook too (a conventional centre crosshair; it rides the reticle home after a switch).
-    ctx.player.reticleEl.style.display = !ctx.player.reticleHidden && !ctx.world.sequence?.started ? 'block' : 'none';
+    const crosshair = ctx.weapon.controls[ctx.weapon.slotState.live].crosshair;
+    const visible = !(ctx.player.reticleHidden ?? !crosshair) && !ctx.world.sequence?.started;
+    if (ctx.player.centreDot && ctx.player.centreDot.hidden === visible) ctx.player.centreDot.hidden = !visible;
+    ctx.player.reticleEl.style.display = visible ? 'block' : 'none';
     {
       // Position against the CANVAS, not the window. Percent-of-viewport put
       // the reticle outside the render area whenever the canvas did not fill
@@ -159,7 +163,7 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
         const apart = Math.hypot(ctx.weapon.aim.x - raw.x, ctx.weapon.aim.y - raw.y);
         const alpha = Math.min(1, apart / 0.08) * 0.6;
         const q = reticleNdc(ctx.weapon.aim, ctx.render.postAa.lens);
-        ctx.player.steerEl.style.display = alpha > 0.01 && !ctx.player.reticleHidden && !ctx.world.sequence?.started ? 'block' : 'none';
+        ctx.player.steerEl.style.display = alpha > 0.01 && visible ? 'block' : 'none';
         ctx.player.steerEl.style.opacity = alpha.toFixed(3);
         ctx.player.steerEl.style.left = `${r.left + r.width * (0.5 + q.x * 0.5)}px`;
         ctx.player.steerEl.style.top = `${r.top + r.height * (0.5 - q.y * 0.5)}px`;

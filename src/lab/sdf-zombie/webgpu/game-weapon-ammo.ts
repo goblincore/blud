@@ -6,6 +6,9 @@ import * as THREE from 'three/webgpu';
 import { emberPixels, tracerPixels } from './tracer-sprite';
 import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import type { GameContext } from './game-context';
+import { defaultRound } from './game-weapon-settings';
+import { selectRound, WEAPON_SLOTS } from './game-weapon-slots';
+import { CROWN_MODE } from './march/crown-flag';
 import { resolveInfiniteAmmo } from './pickups';
 
 export function setupAmmo(ctx: GameContext): void {
@@ -97,5 +100,9 @@ export function setupAmmo(ctx: GameContext): void {
    *  barely-visible 5.5 cm craters gave no signal about placement or look.
    *  Reachable three ways: ?slug URL param at boot, KeyE in-page toggle, or
    *  __sdfGame.fireSlug(). The HUD shows which mode is live. */
-  ctx.weapon.slugMode = new URLSearchParams(location.search).has('slug');
+  const slug = new URLSearchParams(location.search).has('slug');
+  for (const slot of WEAPON_SLOTS) {
+    const mode = defaultRound(slot, CROWN_MODE !== 'off', slug);
+    if (mode) selectRound(ctx.weapon, mode, slot);
+  }
 }

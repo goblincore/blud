@@ -62,12 +62,19 @@ export function makeSkinMaterial(env: THREE.Texture, envMapIntensity: number): T
   const rough = new THREE.DataTexture(goblinRoughnessPixels(256), 256, 256, THREE.RGBAFormat);
   rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
   rough.needsUpdate = true;
+  // Filter the fine pores at distance so they do not drown out the knuckles.
+  for (const map of [albedo, normal, rough]) {
+    map.generateMipmaps = true;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+  }
   // Darker, rougher, less env than the first build (owner: "too pale and
   // bright versus the goblin character... better dark and rougher"): the
   // albedo already carries fpvExposure; roughness and the env share are the
   // other two levers, and the normal map is pushed so the texture reads.
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff,               // the map carries the colour
+    vertexColors: true, // painted hand anatomy, absent on the unpainted arm meshes
     map: albedo,
     normalMap: normal,
     normalScale: new THREE.Vector2(GOBLIN_SKIN.fpvNormalScale, GOBLIN_SKIN.fpvNormalScale),
