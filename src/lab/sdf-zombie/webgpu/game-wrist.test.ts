@@ -8,6 +8,7 @@ import { Group, Mesh, Quaternion, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { aimArm, seatOnBar } from './game-arms';
+import { bindPistolArm, bindWristSkin } from './game-wrist-skin';
 import { bindPumpWrist } from './game-wrist';
 
 async function model(name: string) {
@@ -99,4 +100,82 @@ it('exports the same belt, curl and hammer controls on the automatic skin and cl
     if (!Array.isArray(node.material)) parts.push(node.material.name);
   });
   expect(parts.sort()).toEqual(['Claw', 'Skin']);
+});
+
+it.each(['L', 'R'] as const)('bends the %s pistol wrist between a fixed palm and a moving cuff', async side => {
+  const source = (await model('goblin-arm')).getObjectByName('Arm_' + side)!;
+  const arm = source.clone();
+  bindPumpWrist(arm, side, new Vector3(), new Vector3(0, -1, 0));
+  const update = bindWristSkin(arm, side, side === 'L' ? 1.19 : 1);
+  const pivot = arm.getObjectByName('pump-wrist-' + side)!;
+  const skin = arm.getObjectByName('wrist-skin-' + side) as Mesh;
+  const pos = skin.geometry.getAttribute('position');
+  const point = (i: number) => new Vector3().fromBufferAttribute(pos, i);
+  const palm = point(0), elbow = point(pos.count - 1);
+  expect(arm.getObjectByName('wrist_' + side)?.visible).toBe(false);
+  expect(source.getObjectByName('wrist_' + side)?.visible).toBe(true);
+  expect(arm.getObjectByName('forearm_' + side)?.visible).toBe(false);
+  for (const angle of [-limit, 0, limit]) {
+    pivot.rotation.x = angle;
+    update();
+    expect(point(0).distanceTo(palm)).toBeLessThan(1e-6);
+    expect(point(pos.count - 1).distanceTo(elbow.clone().applyQuaternion(pivot.quaternion))).toBeLessThan(1e-6);
+    expect(skin.geometry.getAttribute('normal').array.every(Number.isFinite)).toBe(true);
+  }
+});
+
+it.each(['goblin-arm', 'machinegun-hand', 'pump-hand', 'pistol-hand'])('keeps the painted creases on %s', async name => {
+  const asset = await model(name);
+  let hands = 0;
+  asset.traverse(o => {
+    if (!(o instanceof Mesh) || o.material.name !== 'Skin') return;
+    if (!o.parent?.children.some(m => m instanceof Mesh && m.material.name === 'Claw')) return;
+    const color = o.geometry.getAttribute('color');
+    expect(color.count).toBe(o.geometry.getAttribute('position').count);
+    const green = Array.from({ length: color.count }, (_, i) => color.getY(i));
+    expect(Math.max(...green) - Math.min(...green)).toBeGreaterThan(.4);
+    hands++;
+  });
+  expect(hands).toBeGreaterThan(0);
+});
+
+it('exports matching slide and trigger poses on the skin and claws', async () => {
+  const asset = await model('pistol-hand');
+  for (const [name, poses] of [['pistol_hand', ['pull', 'index']], ['pistol_support', ['magazine', 'open', 'catch']]] as const) {
+    const meshes: Mesh[] = [];
+    asset.getObjectByName(name)!.traverse(o => { if (o instanceof Mesh) meshes.push(o); });
+    expect(meshes).toHaveLength(2);
+    for (const m of meshes) expect(Object.keys(m.morphTargetDictionary!)).toEqual(poses);
+  }
+});
+
+it.each(['L', 'R'] as const)('keeps the %s pistol shoulder behind the eye at free-aim extremes', async side => {
+  const arm = (await model('goblin-arm')).getObjectByName('Arm_' + side)!.removeFromParent();
+  const aim = new Group(), rig = new Group(), gun = new Group(), hand = new Group();
+  aim.add(rig);
+  rig.add(arm, gun);
+  rig.scale.set(1.18, 1.18, 1);
+  gun.add(hand);
+  gun.position.set(0, -0.032, -0.319);
+  const left = side === 'L';
+  hand.position.set(left ? -0.041 : 0.017, left ? -0.090 : -0.084, left ? 0.022 : 0.045);
+  hand.quaternion.set(0.5, left ? -0.5 : 0.5, left ? -0.5 : 0.5, 0.5);
+  hand.rotateOnWorldAxis(new Vector3(1, 0, 0), -0.19);
+  hand.rotateOnWorldAxis(new Vector3(0, 1, 0), left ? 0.13 : -0.33);
+  hand.scale.setScalar(left ? 1.19 : 1);
+  const wrist = arm.getObjectByName('Wrist_' + side)!;
+  const end = arm.getObjectByName('shoulder_' + side)!;
+  const pose = bindPistolArm(arm, side, rig, hand, wrist.position.clone().multiply(hand.scale));
+  const pivot = new Vector3(0.038, -0.115, -0.3);
+  for (const pitch of [-1, 0, 1]) for (const yaw of [-1.12, 0, 1.12]) {
+    aim.rotation.set(pitch, yaw, 0);
+    aim.position.copy(pivot).applyQuaternion(aim.quaternion).negate().add(pivot);
+    aim.position.x -= yaw * 0.1;
+    aim.position.y += pitch * 0.06;
+    gun.updateMatrix();
+    pose(gun);
+    expect(end.getWorldPosition(new Vector3()).z).toBeGreaterThan(0.06);
+    const contact = hand.localToWorld(wrist.position.clone());
+    expect(wrist.getWorldPosition(new Vector3()).distanceTo(contact)).toBeLessThan(1e-6);
+  }
 });

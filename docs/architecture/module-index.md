@@ -78,8 +78,8 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 3 | Other gameplay features wired into the game loop. |
-| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 35 | Weapon strikes, muzzle flash, held props, first-person view. |
+| [Game: feature modules](#game-feature-modules) | 4 | Other gameplay features wired into the game loop. |
+| [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
@@ -1010,6 +1010,7 @@ Other gameplay features wired into the game loop.
 
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
+- `webgpu/game-wrist-skin.ts` — Taper the goblin palm into the forearm and spread the wrist bend across a continuous skin surface.
 - `webgpu/game-wrist.ts` — Articulate the forearm behind a planted goblin fist, with a swing limit and no axial twist.
 
 ## Weapons and viewmodel (render)
@@ -1040,6 +1041,7 @@ Weapon strikes, muzzle flash, held props, first-person view.
 - `webgpu/muzzle-flash.ts` — The shotgun's muzzle flash as PER-BARREL FLAME JETS: pure timing and motion, no renderer.
 - `webgpu/pickups.ts` — PICKUPS AND INVENTORY. Pure. Classic rules: health and shells stay on the floor when you can't use them; a second copy of a weapon you own gives its…
 - `webgpu/pistol-cycle.ts` — A semi-automatic sidearm with a locking slide and a detachable magazine on player time.
+- `webgpu/pistol-grip.ts` — Shade contact between the two pistol hands and under the back of the slide.
 - `webgpu/pistol-model.ts` — Worn service pistol with a scalloped slide, raked steel backplate and removable magazine.
 - `webgpu/pump-atlas.ts` — Shared strip order and texture coordinates for the pump viewmodel and its offline finish bake.
 - `webgpu/pump-cycle.ts` — Timing, shell transfers and normalized motion for the pump shotgun.

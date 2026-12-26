@@ -8,6 +8,13 @@ import { GOBLIN_SKIN } from './goblin-skin';
 describe('makeSkinMaterial', () => {
   const env = new THREE.Texture();
   const m = makeSkinMaterial(env, 1.1);
+  it('combines painted hand colours with filtered skin grain', () => {
+    expect(m.vertexColors).toBe(true);
+    for (const map of [m.map, m.normalMap, m.roughnessMap]) {
+      expect(map!.generateMipmaps).toBe(true);
+      expect(map!.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+    }
+  });
   it('has NO emissive — the glow was what flattened the hands', () => {
     expect(m.emissiveIntensity).toBe(0);
   });

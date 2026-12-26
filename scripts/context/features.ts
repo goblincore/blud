@@ -506,12 +506,17 @@ export const features: Record<string, Feature> = {
     note: 'The pump and double share slot 2, unlock and reserve. Credit each shell when the rim clears the gate. Test /sdf-game.html?room=1&pump=1&god=1 with the default Reliquary and &pumpStyle=plain. Check both weapons after shared flash edits. See assets-source/weapons/pump/README.md.',
   },
   'goblin-arms': {
-    keywords: 'goblin FPV first person hands wrist joint elbow shoulder IK aimArm palm fingers thumb claw grip cuff bracer forearm articulation',
+    keywords: 'goblin FPV first person hands wrist joint elbow shoulder IK aimArm palm fingers thumb claw grip cuff bracer forearm articulation knuckles hand skin texture vertex colours pistol rack',
     steps: {
       Arms: 'webgpu/game-arms.ts',
+      SkinMaps: 'webgpu/goblin-skin.ts',
       Solver: 'webgpu/game-arms-math.ts',
       Setup: 'webgpu/game-weapon-setup.ts',
       Wrist: 'webgpu/game-wrist.ts',
+      WristSkin: 'webgpu/game-wrist-skin.ts',
+      PistolPose: 'webgpu/game-pistol.ts',
+      GripShading: 'webgpu/pistol-grip.ts',
+      PistolTiming: 'webgpu/pistol-cycle.ts',
       PumpGrip: 'webgpu/pump-hand.ts',
       PumpPose: 'webgpu/game-pump.ts',
       DoubleGrip: 'webgpu/game-weapon-rig.ts',
@@ -521,7 +526,7 @@ export const features: Record<string, Feature> = {
       SawPivot: 'webgpu/chainsaw/grip.ts',
       Saw: 'webgpu/chainsaw/rig.ts',
     },
-    note: 'scripts/model_goblin_arm.py builds the shared arms. Its --pump-poses export only writes pump-hand.glb. The pump blends PumpWrist_L back to Wrist_L for loading. The saw, pump and seatOnBar grips share wristPivot and swingWrist. At 60° weapon FOV compare the pump and double through recoil and reload. Check axe, flail and saw grips after shared changes.',
+    note: 'scripts/model_goblin_arm.py builds the arms. Its paint_hand vertex colours complement the shared skin maps. Revisit hand texture separately from the accepted pistol pose. Check the stacked thumbs from above and the side. Use --pistol-poses for the grip, first draw and reload. The pistol alone uses the tapered wrist skin. Use --pump-poses for pump-hand.glb. The pump blends PumpWrist_L back to Wrist_L for loading. The saw, pump and seatOnBar grips share wristPivot and swingWrist. At 60° weapon FOV compare the pump and double through recoil and reload. Check axe, flail and saw grips after shared changes.',
   },
   'weapon-settings': {
     keywords: 'weapon settings pistol free aim deadzone dead zone crosshair reticle projectile speed hitscan splash slug wound mode',

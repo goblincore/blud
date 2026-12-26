@@ -25,6 +25,8 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
   `webgpu/game-weapon-settings.ts` and verify via **Esc → Weapon settings**.
   The opt-in pistol (`?pistol=1`) uses free aim at 75%, hidden markers and
   hitscan Splash. G/C/E edit one weapon. Keep console overrides separate.
+  Allow 0.9 s of player control for the first draw to finish racking before
+  testing shots. Check `__sdfGame.pistol().rack` for time remaining.
   Run `npm run context -- pump-shotgun` for the
   [slot 2 pump](assets-source/weapons/pump/README.md) and shared flashes.
   Use `npm run context -- goblin-arms` for the hand assets, arm solver and

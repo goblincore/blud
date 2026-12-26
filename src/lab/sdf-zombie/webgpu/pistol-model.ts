@@ -57,7 +57,9 @@ export async function pistolModel(env: T.Texture) {
   tube(barrel, 'worn', 0, (tip - 0.034) / 2, 0.015, -tip - 0.034);
   // A flush nose at rest. The plain barrel only emerges during recoil.
   // Fixed dust cover, rails and hooked trigger guard.
-  block(gun, 'black', 0, -0.026, -0.096, 0.045, 0.034, 0.278, 0.01);
+  block(gun, 'black', 0, -0.026, -0.104, 0.045, 0.034, 0.262, 0.01);
+  // Narrow the overhang where the web of the hand cups the frame.
+  block(gun, 'black', 0, -0.023, 0.025, 0.033, 0.025, 0.036, 0.01);
   block(gun, 'blue', 0, -0.04, -0.181, 0.036, 0.024, 0.153, 0.008);
   const guard = new T.CatmullRomCurve3(
     [
@@ -79,15 +81,16 @@ export async function pistolModel(env: T.Texture) {
   );
   const grip = new T.Group();
   gun.add(grip);
-  grip.scale.set(0.79, 1, 0.96);
-  magazine.scale.set(0.79, 1, 0.96);
+  // Match the magazine to the slimmer handle and preserve its travel axis.
+  grip.scale.set(0.69, 1, 0.82);
+  magazine.scale.copy(grip.scale);
   grip.rotation.x = -0.19;
   grip.position.set(0, -0.036, 0);
-  block(grip, 'black', 0, -0.064, 0, 0.039, 0.134, 0.064, 0.011);
+  block(grip, 'black', 0, -0.064, 0, 0.039, 0.134, 0.064, 0.015);
   for (const side of [-1, 1]) {
-    block(grip, 'walnut', side * 0.019, -0.065, 0, 0.014, 0.111, 0.056, 0.007);
-    for (const y of [-0.029, -0.101])
-      part(grip, 'brass', new T.CylinderGeometry(0.005, 0.005, 0.003, 12).rotateZ(Math.PI / 2), side * 0.026, y, 0);
+    block(grip, 'walnut', side * 0.018, -0.074, 0, 0.012, 0.094, 0.052, 0.006);
+    for (const y of [-0.042, -0.104])
+      part(grip, 'brass', new T.CylinderGeometry(0.005, 0.005, 0.003, 12).rotateZ(Math.PI / 2), side * 0.024, y, 0);
   }
   block(magazine, 'worn', 0, 0.063, 0, 0.031, 0.123, 0.047, 0.004);
   block(magazine, 'black', 0, 0, 0, 0.047, 0.014, 0.065, 0.005);
