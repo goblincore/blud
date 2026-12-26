@@ -39,6 +39,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
     // GRAPESHOT — the weapon surface. fire(1|2) bypasses pointer lock so
     // the headless driver can shoot; aim with setPose(yaw, pitch).
     // ---------------------------------------------------------------
+    machinegun: () => ctx.weapon.machinegun?.state() ?? null,
     pump: () => ctx.weapon.pump?.state() ?? null,
     fire: (barrels: 1 | 2 = 1) => fire(ctx, barrels),
     /** The muzzle flash alone (shared light list gate, Task 11): restarts the flash clock that
@@ -160,6 +161,7 @@ export function createWeaponAimSeams(ctx: GameContext) {
       if (!WEAPON_SLOTS.includes(slot)) {
         return { ok: false, reason: `unknown-slot:${String(slot)}` };
       }
+      if (slot === 'machinegun' && !ctx.weapon.machinegun) return { ok: false, reason: 'use-?machinegun=1' };
       if (slot === 'pump' && !ownsSlot(ctx, slot)) return { ok: false, reason: 'pump-unavailable' };
       if (slot === 'launcher' && !ctx.weapon.launcher) return { ok: false, reason: 'launcher-disabled:use-?launcher=1' };
       ctx.weapon.slotState = requestSlot(ctx.weapon.slotState, slot);

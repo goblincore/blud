@@ -42,14 +42,6 @@ export function setupPanels(ctx: GameContext, mark: (name: string) => void): voi
       },
     ],
   });
-  // Visible on boot, for the same reason the goo panel is (owner ask,
-  // 2026-09-02: the sliders could not be found). `woundPanel(true)` was the
-  // only way in, and a tuning panel nobody can find is a panel that does not
-  // exist — the owner played a whole session against defaults without knowing
-  // the knobs were there. `__sdfGame.woundPanel(false)` dismisses it, and
-  // capture scripts already guard the seam typeof-style.
-  ctx.panels.woundPanel?.setVisible(true);
-
   // `?goreparts=1` lays the gore-part bench out in front of the spawn (see
   // spawnGoreShowcase). It needs a live actor for the palette, so it runs here
   // rather than at the top of boot, and it is idempotent: the seam re-lays it
@@ -100,11 +92,7 @@ export function setupPanels(ctx: GameContext, mark: (name: string) => void): voi
     });
   }
 
-  // DYNAMITE / GIB (dynamite-panel.ts). Same contract as the other three: ships
-  // VISIBLE but COLLAPSED at the fourth slot, so its title bar is findable while
-  // it covers nothing. The two presets are the comparison the owner asked for —
-  // the split piece set with a pool wide enough not to degrade it, and the
-  // one-chunk-per-limb shape he rejected, one click apart.
+  // The shared shells start hidden. Esc → Debug opens them individually and H toggles the floating set.
   ctx.panels.dynamitePanel = createDynamitePanel({
     get: (...a) => dynamiteTuningValues(ctx, ...a),
     set: (key, v) => applyDynamiteTuning(ctx, { [key]: v } as Partial<DynamiteTuningValues>),
@@ -116,19 +104,16 @@ export function setupPanels(ctx: GameContext, mark: (name: string) => void): voi
       { label: 'ball (old)', values: { plume: 0 } },
     ],
   });
-  ctx.panels.dynamitePanel.setVisible(true);
 
   // VHS tuning panel. The rows are derived from VHS_TERM_RANGES and every
   // emitted call is keyed by a `keyof VhsTerms`, so unlike the setBeam bug the
-  // COPY text cannot name a key the setter ignores. Ships visible+collapsed
-  // like its siblings; capture scripts dismiss it with __sdfGame.vhsPanel(false).
+  // COPY text cannot name a key the setter ignores.
   ctx.panels.vhsPanel = createVhsPanel({
     setVhs: (preset) => { ctx.render.postAa.setVhs(preset); return ctx.render.postAa.vhs; },
     setVhsTerm: (name, value) => ctx.render.postAa.setVhsTerm(name, value),
     get vhs() { return ctx.render.postAa.vhs; },
     get vhsTerms() { return ctx.render.postAa.vhsTerms; },
   });
-  ctx.panels.vhsPanel.setVisible(true);
   // LIGHT LAYERS (light-layers.ts): the body-lighting switches since the melee branch, all off by
   // default. Most are read where they apply each frame; these three hold state and are pushed here.
   onLayerChange((key) => {
@@ -137,9 +122,5 @@ export function setupPanels(ctx: GameContext, mark: (name: string) => void): voi
     if (key === 'skinDetail') for (const a of ctx.world.actors) a.view.setSkinDetail?.(layerOn('skinDetail') ? skinDetailFor(a.profileName()) : 0);
   });
   ctx.panels.lightLayersPanel = createLightLayersPanel();
-  ctx.panels.lightLayersPanel.setVisible(true);
-  // BULLET TIME (bullet-time-panel.ts): the mode's time scales as sliders, beside LIGHT LAYERS. Visible+collapsed
-  // like its siblings; __sdfGame.bulletTimePanel(false) dismisses it.
   ctx.panels.bulletTimePanel = createBulletTimePanel();
-  ctx.panels.bulletTimePanel.setVisible(true);
 }

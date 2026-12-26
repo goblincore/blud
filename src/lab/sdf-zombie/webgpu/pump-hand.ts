@@ -24,15 +24,17 @@ export async function pumpHand(left: T.Group, gun: T.Group, skin: T.Material) {
   source.visible = left.getObjectByName('handhold_L')!.visible = false;
   palm.name = 'pump-palm';
   gun.add(palm);
+  palm.scale.set(1.16, 1.1, 1.14);
   // The thumb runs forward on the wood, then turns towards the brass
   // as the empty hand drops below frame. The wrist stays joined throughout.
   const under = new T.Quaternion(0.5, -0.5, 0.5, 0.5);
   const cant = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.19);
   const cradle = cant.clone().multiply(under);
-  const grip = new T.Vector3(-0.034, -0.046, 0.03).applyQuaternion(cant);
+  // In both poses, local Y spans the grip, Z its height and X its length.
+  const grip = new T.Vector3(-0.034 * palm.scale.y, -0.046 * palm.scale.z, 0.03 * palm.scale.x).applyQuaternion(cant);
   const load = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI).multiply(under);
   const shoulder = new T.Vector3(-0.195, -0.32, 0.01),
-    bend = new T.Vector3(-0.85, -0.82, 0);
+    bend = new T.Vector3(-0.7, -1, 0);
   const poseWrist = bindPumpWrist(left, 'L', shoulder, bend);
   const heel = new T.Vector3(),
     offset = new T.Vector3(),
@@ -59,14 +61,14 @@ export async function pumpHand(left: T.Group, gun: T.Group, skin: T.Material) {
       .copy(grip)
       .lerp(
         offset.set(
-          0.042 - 0.006 * seat,
-          -0.025 - 0.009 * align - 0.01 * seat - 0.065 * withdraw,
-          -0.018 + 0.07 * seat + 0.046 * withdraw,
+          (0.042 - 0.006 * seat) * palm.scale.y,
+          (-0.025 - 0.009 * align - 0.01 * seat) * palm.scale.z - 0.065 * withdraw,
+          (-0.018 + 0.07 * seat) * palm.scale.x + 0.046 * withdraw,
         ),
         roll,
       )
       .add(axis);
-    poseWrist(palm, gun, heel.copy(gripWrist).lerp(wrist.position, roll));
+    poseWrist(palm, gun, heel.copy(gripWrist).lerp(wrist.position, roll).multiply(palm.scale));
     return axis;
   };
 }

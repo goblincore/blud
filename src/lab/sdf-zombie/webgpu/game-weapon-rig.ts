@@ -193,6 +193,7 @@ export function boreFrameInRig(ctx: GameContext, out: THREE.Vector3, side: THREE
  * re-deriving the basis by hand with the sign wrong.
  */
 export function muzzleWorld(ctx: GameContext): Vec3 {
+  if (ctx.weapon.machinegun && ctx.weapon.slotState.live === 'machinegun') return ctx.weapon.machinegun.muzzle();
   if (ctx.weapon.pump && ctx.weapon.slotState.live === 'pump') return ctx.weapon.pump.muzzle();
   const eye = eyeOf(ctx.player.player);
   if (ctx.weapon.gunReady && ctx.weapon.muzzleNodes.length === 2) {
@@ -493,6 +494,7 @@ export const MUZZLE_VIEW = new THREE.Vector3(0.125, -0.105, -0.600);
 export const MUZZLE_VIEW_SIDES: [THREE.Vector3, THREE.Vector3] = [MUZZLE_VIEW.clone(), MUZZLE_VIEW.clone()];
 
 export function fire(ctx: GameContext, barrels: 1 | 2): boolean {
+  if (ctx.weapon.slotState.live === 'machinegun') return ctx.weapon.machinegun?.fire() ?? false;
   if (ctx.weapon.slotState.live === 'pump') {
     const pump = ctx.weapon.pump;
     if (!pump || !pump.fire()) return false;

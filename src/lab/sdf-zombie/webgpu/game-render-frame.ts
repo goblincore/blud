@@ -66,6 +66,7 @@ export function installGameDraw(
       ctx.weapon.axe?.syncFill();
       ctx.weapon.chainsaw?.syncFill();
       ctx.weapon.pump?.syncFill();
+      ctx.weapon.machinegun?.syncFill();
       syncHeldLights(ctx, camera);
       // The kit twin follows the flashlight's SWITCH like the spot and the bodies' beam do (night-train
       // starts dark until the coat-check pickup): ungated it lit kitted enemies at full strength first.

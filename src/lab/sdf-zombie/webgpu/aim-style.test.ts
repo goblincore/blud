@@ -3,10 +3,11 @@ import { AIM_CENTRE_RATE, SLOT_AIM_STYLE, easeAimToCentre, freeAimFor, mouselook
 import { WEAPON_SLOTS } from './game-weapon-slots';
 
 describe('freeAimFor (per-weapon aim style)', () => {
-  it('both shotguns use conventional mouselook; every other weapon keeps free aim', () => {
+  it('both shotguns and the machine gun use conventional mouselook; every other weapon keeps free aim', () => {
     expect(freeAimFor('shotgun', null)).toBe(false);
     expect(freeAimFor('pump', null)).toBe(false);
-    for (const s of WEAPON_SLOTS) if (s !== 'shotgun' && s !== 'pump') expect(freeAimFor(s, null), s).toBe(true);
+    expect(freeAimFor('machinegun', null)).toBe(false);
+    for (const s of WEAPON_SLOTS) if (s !== 'shotgun' && s !== 'pump' && s !== 'machinegun') expect(freeAimFor(s, null), s).toBe(true);
   });
   it('every slot has a style', () => {
     for (const s of WEAPON_SLOTS) expect(['free', 'mouselook']).toContain(SLOT_AIM_STYLE[s]);

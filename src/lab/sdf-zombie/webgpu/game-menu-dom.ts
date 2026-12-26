@@ -6,6 +6,7 @@
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
+import { createDebugMenu, type DebugControls } from './game-menu-debug';
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { relightingMenu } from './level-relighting-menu';
 import { relightingModes } from './level-relighting';
@@ -35,27 +36,33 @@ const CSS = `
 #menu .menu-skins button { min-width: 122px; }
 #menu .menu-note { color: #c46a72; font-size: 11px; min-height: 1em; }
 /* The live tuning panel overlaps the Rooms recorder and demo HUD at 720p. */
-#menu.menu-tune { z-index: 10002; justify-content: flex-start; background: none; }
-#menu.menu-tune .menu-panel { width: min(310px, 96vw); margin-left: 2vw; gap: 6px; padding: 14px 16px; }
+#menu:is(.menu-tune, .menu-tool) { z-index: 10002; justify-content: flex-start; background: none; }
+#menu:is(.menu-tune, .menu-tool) .menu-panel { width: min(310px, 96vw); margin-left: 2vw; gap: 6px; padding: 14px 16px; }
 #menu.menu-tune [hidden] { display: none; }
 #menu.menu-tune button { padding: 5px 8px; }
 #menu.menu-tune .menu-preview { text-align: center; touch-action: none; user-select: none; }
 #menu.menu-tune .menu-preview:active { background: #7d3540; }
-#menu.menu-tune .menu-title { font-size: 18px; letter-spacing: 3px; }
+#menu:is(.menu-tune, .menu-tool) .menu-title { font-size: 18px; letter-spacing: 3px; }
 #menu.menu-tune button[data-setting] { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; }
 #menu.menu-tune button[aria-pressed=true]::after { margin: 0; text-align: right; }
 #menu.menu-tune small { color: #ceaaa9; }
 #menu.menu-tune label { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
 #menu.menu-tune input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #c46a72; }
 #menu.menu-tune .menu-sub { color: #c6b6b6; line-height: 1.5; white-space: pre-line; }
-#menu.menu-tune .menu-actions { display: flex; gap: 8px; }
-#menu.menu-tune .menu-actions button { flex: 1; text-align: center; }
+#menu:is(.menu-tune, .menu-tool) .menu-actions { display: flex; gap: 8px; }
+#menu:is(.menu-tune, .menu-tool) .menu-actions button { flex: 1; text-align: center; }
 /* Anchor the choices while switching between modes with different controls. */
 #menu.menu-tune .menu-panel:has(.menu-sliders) { --top: clamp(2vh, 50vh - 265px, 16vh);
   align-self: flex-start; margin-top: var(--top); max-height: calc(98vh - var(--top)); }
 #menu.menu-tune summary { color: #efacaa; cursor: pointer; padding: 5px 0; }
 #menu.menu-tune details label, #menu.menu-tune .menu-sliders label { margin-top: 6px; }
-#menu.menu-tune .menu-note:empty { display: none; }
+#menu.menu-tune .menu-note:empty, #menu.menu-tool .menu-note:empty { display: none; }
+/* Keep the game visible beside the original tuning widgets. Their inline
+   floating coordinates apply again when returned to the page. */
+#menu.menu-tool :is([data-panel], details) { position: static !important; width: 100% !important;
+  max-width: 100% !important; box-sizing: border-box; padding: 0 !important; border: none !important;
+  background: transparent !important; overflow-y: auto; }
+#menu.menu-tool [data-panel] > :first-child, #menu.menu-tool details > summary { display: none !important; }
 `;
 
 // A tuning shortcut can free the cursor for a single interaction. The next
@@ -72,7 +79,7 @@ export function releasePointerForTuning(canvas: HTMLElement) {
 /** Mounts the menu; `currentLevel` is `ctx.world.level.id` ('ring' for the testbed). */
 export function mountGameMenu(
   canvas: HTMLElement, currentLevel: string, graphics?: GraphicsControls, fov?: FovControls,
-  god?: { read(): boolean; change(enabled: boolean): void },
+  god?: { read(): boolean; change(enabled: boolean): void }, debug?: DebugControls,
 ): void {
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -125,10 +132,12 @@ export function mountGameMenu(
       ...(graphics?.available() ? [button('Graphics', () => showGraphics(graphics))] : []),
       ...(fov ? [button('Field of view (FOV)', () => showFov(fov))] : []),
       ...(god ? [godToggle] : []),
+      ...(debugMenu ? [button('Debug', debugMenu.show)] : []),
       button('Levels (dev)', showLevels),
       note,
     );
   };
+  const debugMenu = debug && createDebugMenu(root, panel, note, debug, button, resume, showMain);
   const tuningByPreset = new Map<string, LensTuning>();
   const showFov = (controls: FovControls): void => {
     root.classList.add('menu-tune');
@@ -404,7 +413,7 @@ export function mountGameMenu(
   let everLocked = false;
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
-    if (locked) fov?.preview?.(false);
+    if (locked) { fov?.preview?.(false); debugMenu?.closeTool(); }
     everLocked ||= locked;
     const open = tuningCanvas !== canvas && shouldShowMenu({ locked, everLocked });
     if (tuningCanvas === canvas) tuningCanvas = undefined;

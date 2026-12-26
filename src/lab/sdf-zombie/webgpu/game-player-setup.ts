@@ -35,7 +35,14 @@ export function setupPlayer(ctx: GameContext, probeWeight: number): void {
   ctx.boot.canvas.addEventListener('click', () => {
     if (document.pointerLockElement !== ctx.boot.canvas) ctx.boot.canvas.requestPointerLock();
   });
+  // Queue the release through the demo input seam, including a down edge
+  // still waiting for its first tick when focus went away.
+  const stopAutomatic = () => {
+    if (ctx.weapon.slotState?.live === 'machinegun' && !ctx.demo.replayActive) ctx.weapon.pendingMouse.push('x0');
+  };
+  window.addEventListener('blur', stopAutomatic);
   document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== ctx.boot.canvas) stopAutomatic();
     ctx.boot.hud.lockHint = document.pointerLockElement !== ctx.boot.canvas;
   });
 

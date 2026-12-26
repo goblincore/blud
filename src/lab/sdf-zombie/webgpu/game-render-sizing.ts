@@ -21,28 +21,10 @@ export function setupRenderSizing(ctx: GameContext, mark: (name: string) => void
   // __sdfGame at all). Assigned once the actors give it a light rig.
   ctx.goo.layer = null;
   ctx.panels.gooPanel = null;
-  /** The wound panel (wound-panel.ts). Ships VISIBLE, like the goo panel, but
-   *  COLLAPSED (panel-chrome.ts) — only its title bar shows, so it stays
-   *  findable without covering the frame the way both panels did fully
-   *  expanded (see c6bffc7). Every existing look-capture script
-   *  (gallery-look, shadow-ab, the canary) keeps framing the room undisturbed
-   *  as a result. __sdfGame.woundPanelCollapsed(false) expands it; that seam
-   *  is guarded typeof-style in capture scripts like gooPanel. Not persisted
-   *  across reloads — a remembered state would make a capture reproduce
-   *  differently machine to machine. */
+  // Esc → Debug opens the existing controls. H still toggles the floating layout.
   ctx.panels.woundPanel = null;
-  /** The DYNAMITE / GIB panel (dynamite-panel.ts). Fourth slot (right:782px),
-   *  ships VISIBLE but COLLAPSED like the other three. */
   ctx.panels.dynamitePanel = null;
-  /** The VHS panel (vhs-panel.ts). Same contract as the other two: ships
-   *  VISIBLE but COLLAPSED, at the third slot (right:524px) so all three
-   *  title bars sit side by side. The shipped 'blud' preset IS a sweep made
-   *  in this panel — the club-mutant three are the far ends of the term space
-   *  and none of them was the look; keeping the panel is how the next one
-   *  gets found.
-   *  __sdfGame.vhsPanel(false) / vhsPanelCollapsed(false) are the seams. */
   ctx.panels.vhsPanel = null;
-  ctx.panels.hidden = false;
   // SHIPS ON (owner call, 2026-08-31: "set goo mode to default always to true
   // so i dont have to toggle it on each time"). setGoo(false) stays the kill
   // switch; mode 'depth' vs 'overlay' stays a separate toggle.

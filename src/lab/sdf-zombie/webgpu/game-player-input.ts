@@ -88,8 +88,9 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
   // the recording would diverge from the live run at the first slot press.
   for (const code of next) {
     if (ctx.player.prevInputKeys.has(code)) continue;
-    const wantSlot = slotForKey(code);
+    const wantSlot = slotForKey(code, ctx.weapon.slotState.target, !!ctx.weapon.machinegun, !!ctx.weapon.pump);
     if (wantSlot === null) continue;
+    if (code === 'KeyX' && (next.has('ShiftLeft') || next.has('ShiftRight') || next.has('AltLeft') || next.has('AltRight'))) continue;
     if (!ownsSlot(ctx, wantSlot)) continue;   // the game loop: only weapons the player has found
     if (ctx.vfx.cook.phase === 'cooking') {
       ctx.telemetry.telemetry.event('weapon-switch-refused', { slot: wantSlot, reason: 'cooking' });
@@ -106,7 +107,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     if (ctx.probes.weight > 0) { ctx.player.parked = ctx.probes.weight; pushProbeWeight(ctx, 0); }
     else pushProbeWeight(ctx, ctx.player.parked);
   }
-  if (pressed('KeyE') && ctx.weapon.slotState.live !== 'pump') {
+  if (pressed('KeyE') && ctx.weapon.slotState.live !== 'pump' && ctx.weapon.slotState.live !== 'machinegun') {
     // With ?crown (march/crown-flag.ts) E cycles pellet -> slug -> splash -> pellet; without it, pellet <-> slug.
     if (CROWN_MODE !== 'off') {
       if (!ctx.weapon.slugMode) { ctx.weapon.slugMode = true; ctx.weapon.splashMode = false; }
@@ -140,11 +141,13 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     ctx.panels.dynamitePanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.shutterPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.bulletTimePanel?.setVisible(!ctx.panels.hidden);
+    ctx.vfx.surfaceBlood?.panelVisible(!ctx.panels.hidden);
   }
   // Launcher R demonstrates a live-round reload; its reserve is unlimited.
   // Shotgun R still requires a partial finite magazine.
   if (pressed('KeyR')) {
-    if (ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+    if (ctx.weapon.slotState.live === 'machinegun') ctx.weapon.machinegun?.reload();
+    else if (ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
     else if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
     else if (ctx.weapon.slotState.live === 'shotgun' && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   }
@@ -207,7 +210,8 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   ctx.weapon.launcher?.consumeEdge();
   // The KeyR edge above already covers a live press; this covers a recorded
   // frame whose reload was folded into the flag rather than the keys.
-  if (f.reload && ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+  if (f.reload && ctx.weapon.slotState.live === 'machinegun') ctx.weapon.machinegun?.reload();
+  else if (f.reload && ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
   else if (f.reload && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   ctx.player.prevInputKeys = next;
 }

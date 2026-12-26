@@ -3,8 +3,7 @@
 // The LIGHT LAYERS panel (owner 2026-09-28): one checkbox per body-lighting layer added since the
 // melee branch (light-layers.ts), all off by default, toggled live. "all off" is the melee branch's
 // body lighting; "all on" is the look shipped before the switches. The URL line reproduces the
-// current state in a fresh boot (?layers=...). Ships visible and collapsed, like its siblings,
-// top-left under the HUD line.
+// current state in a fresh boot (?layers=...).
 
 import { createPanelShell, type PanelShell } from './panel-chrome';
 import { DEFAULT_LAYERS, LIGHT_LAYERS, layerState, onLayerChange, setLayer, type LightLayerKey } from './light-layers';

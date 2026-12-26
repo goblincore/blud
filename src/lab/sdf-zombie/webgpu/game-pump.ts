@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/game-pump.ts
 //
-// Slot 0 pump shotgun, including goblin arm poses and the shared shell reserve.
+// Single-barrel pump shotgun, including goblin arm poses and the shared shell reserve.
 
 import * as T from 'three/webgpu';
 import type { GameContext } from './game-context';

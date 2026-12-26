@@ -25,7 +25,21 @@ function run(state: WeaponSlotState, sec: number, press?: WeaponSlot): WeaponSlo
 }
 
 describe('slot mapping', () => {
-  it('maps the ten digits and nothing else', () => {
+  it('uses 0 for the automatic when loaded and keeps the pump fallback', () => {
+    expect(slotForKey('Digit0', 'pump', true)).toBe('machinegun');
+    expect(slotForKey('Digit0', 'shotgun', false)).toBe('pump');
+    expect(slotForKey('Digit2', 'shotgun', true, false)).toBe('shotgun');
+  });
+  it('cycles shotguns even when the first selection is still lowering', () => {
+    let state = makeWeaponSlotState('machinegun');
+    for (const want of ['shotgun', 'pump', 'shotgun']) {
+      state = requestSlot(state, slotForKey('Digit2', state.target, true)!);
+      state = stepWeaponSlot(state, STEP);
+      expect(state.target).toBe(want);
+      expect(state.live).toBe('machinegun');
+    }
+  });
+  it('maps the ten digits and the optional machine gun', () => {
     expect(slotForKey('Digit1')).toBe('flail');
     expect(slotForKey('Digit2')).toBe('shotgun');
     expect(slotForKey('Digit3')).toBe('dynamite');
@@ -37,8 +51,9 @@ describe('slot mapping', () => {
     expect(slotForKey('Digit9')).toBe('chainsaw');
     expect(slotForKey('Digit0')).toBe('pump');
     expect(slotForKey('KeyE')).toBeNull();
-    expect(Object.keys(SLOT_BY_KEY)).toHaveLength(10);
-    expect(WEAPON_SLOTS).toEqual(['flail', 'shotgun', 'dynamite', 'launcher', 'flare', 'rod', 'axe', 'melter', 'chainsaw', 'pump']);
+    expect(slotForKey('KeyX')).toBe('machinegun');
+    expect(Object.keys(SLOT_BY_KEY)).toHaveLength(11);
+    expect(WEAPON_SLOTS).toEqual(['flail', 'shotgun', 'dynamite', 'launcher', 'flare', 'rod', 'axe', 'melter', 'chainsaw', 'pump', 'machinegun']);
   });
 });
 

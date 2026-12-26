@@ -1,9 +1,7 @@
 // src/lab/sdf-zombie/webgpu/dynamite-panel.ts
 //
 // The DYNAMITE / GIB tuning panel. See panel-chrome.ts for the shared shell
-// (title bar, collapse caret, close button) — this ships VISIBLE but COLLAPSED
-// like the other three, at the fourth slot (right:782px) so all four title bars
-// sit side by side and stay clickable.
+// (title bar, collapse caret, close button).
 //
 // WHY IT EXISTS: the agent that built the gib could not see it. Every claim in
 // the dev-notes is a measurement — the piece set is split, the skeleton is

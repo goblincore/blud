@@ -13,9 +13,7 @@
 //
 // ADRENALINE (adrenaline.ts, the automatic rush on a hit) has its own section below, the same way: rows from
 // ADRENALINE_RANGES plus its two switches, writes through applyAdrenalineTuning, read back from ADRENALINE.
-//
-// Ships visible and collapsed beside LIGHT LAYERS (top-left; the top-right row
-// is full).
+
 
 import { createPanelShell } from './panel-chrome';
 import {
