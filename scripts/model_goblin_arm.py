@@ -437,12 +437,16 @@ if '--machinegun-poses' in sys.argv:
     def belt_hand(name, fingers, thumb):
         return build_hand(-1, 'L', None, fingers, thumb, name=name, bulk=1.24)
 
-    hand = belt_hand('machinegun_hand', FINGERS_FIST, THUMB)
+    # Leave space for the box and keep the index claw clear of the thumb pad.
+    bar = [(x, fan, lengths, (70, 95, 103) if i == 0 else curl)
+           for i, (x, fan, lengths, curl) in enumerate(FINGERS_FIST)]
+    thumb = ((.51, .85, -.12), (.14, .78, -.61), (-.12, .52, -.85))
+    hand = belt_hand('machinegun_hand', bar, thumb)
     hand.shape_key_add(name='Basis')
     pose_key(hand, belt_hand('open', FINGERS_HOLD, THUMB_HOLD))
     fist = [(x, fan, lengths, curl) for (x, _, lengths, _), fan, curl in zip(
         FINGERS_FIST, (-2, 0, 1, 3),
-        ((67, 107, 84), (68, 108, 84), (69, 108, 83), (74, 102, 82)), strict=True)]
+        ((67, 107, 94), (68, 108, 84), (69, 108, 83), (74, 102, 82)), strict=True)]
     # Take the thumb around the side first. A direct blend cuts through
     # the index knuckle as the fingers close.
     out = ((.57, .80, -.18), (-.09, .92, -.38), (-.40, .80, -.45))
