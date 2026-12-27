@@ -370,10 +370,16 @@ for the pure region model.
 Run `npm run context -- pump-shotgun` for the action and `npm run context -- goblin-arms`
 for the shared arm solver. Paths here are relative to `webgpu/`.
 
+Dev playtests load the pistol and machine gun automatically and keep the level’s normal
+starting weapon. In `game-weapon-slots.ts`, `playtestFirearm` distinguishes availability
+from starting selection. `game-weapon-setup.ts` uses that choice for each gun.
+Set `pistol=1` or `machinegun=1` to start with it, or set either to `0` to exclude it.
+Production builds require an explicit `1` for each of these weapons.
+
 | Change | Start here |
 | --- | --- |
 | 0 or X machine gun | Open `/sdf-game.html?room=1&machinegun=1&god=1`. Hold left to fire, R to reload. The test has a 60-round magazine and unlimited refills. Esc → Debug adjusts the rate live (180–900 RPM, default 525 before time scaling). |
-| Slot 1 pistol | Open `/sdf-game.html?room=1&pistol=1&god=1` to start with the pistol. Press 1 to alternate with the flail when owned. Each click fires once. R or an empty click reloads from unlimited reserves. Without the flag, 1 keeps its melee binding. |
+| Slot 1 pistol | Open `/sdf-game.html?room=1&pistol=1&god=1` to start with the pistol. Press 1 to alternate with the flail when owned. Each click fires once. R or an empty click reloads from unlimited reserves. With the pistol disabled, 1 keeps its melee binding. |
 | Slot 2 shotguns | Press 2 for the double, then 2 again for the pump. Without the machine gun, 0 still selects the pump. `game-pump.ts` applies the timing and shell transfers from `pump-cycle.ts`. The local scale gives 48° framing at the shared 60° weapon setting. |
 | Slot 2 double barrel | `game-shotgun-pose.ts` drives recoil and the break-action reload. `game-weapon-rig.ts` places the hands and handles firing for both shotguns. |
 | Shared flash | `game-muzzle-flash.ts` follows the live bore after posing. Keep the shared light on the aim rig so holstering a weapon keeps the light set stable. |
@@ -424,7 +430,7 @@ its contact shadow in `pistol-grip.ts` with the new pose.
 
 The pistol starts on Splash for a heavier impact. `game-weapon-rig.ts` routes standard pistol and automatic rounds through `spawnRound` and both heavier modes through `launchSlug`. The pistol fires at most once every 380 ms of player time. `pistol-cycle.ts` holds the muzzle steady for ignition, then drives slide travel, kick, recovery and the magazine swap. `game-pistol.ts` seats both hands on the grip and moves the support hand to the magazine during reload. The steel slide in `pistol-model.ts` carries the sights and ejection window. Inspect the magazine with `__sdfGame.pistol()`. Rebuild both hands with `blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pistol-poses`.
 
-The opt-in automatic uses `machinegun-cycle.ts` for timing and `game-machinegun.ts` for the rig and shots. Each standard bullet gets its own shot ID through `spawnRound` and uses the existing pellet hit and wound processing. The belt-fed viewmodel in `machinegun-model.ts` shares the worn-metal atlas and wrist solver with the pump. The bolt drives the exposed spring. A depth-tested shutter samples the moving bolt in one instanced draw. The flash starts at the barrel tip and its bright front follows the bore beyond the sight. The instanced belt advances by shot age and bends under overlapping impulses from `machinegun-motion.ts`. Spent brass leaves the receiver in rig space. `machinegun-reload.ts` times the 2.25-second box swap, belt pull and hammer-fist closure. The support hand follows the lead link, curls the fingers, wraps the thumb and follows the cover hinge. Rebuild its isolated grip and reload poses with `blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses`. The visible belt changes while the box is offscreen, and the ammo count updates on completion. Inspect the trigger, magazine and shot count with `__sdfGame.machinegun()`.
+The automatic uses `machinegun-cycle.ts` for timing and `game-machinegun.ts` for the rig and shots. Each standard bullet gets its own shot ID through `spawnRound` and uses the existing pellet hit and wound processing. The belt-fed viewmodel in `machinegun-model.ts` shares the worn-metal atlas and wrist solver with the pump. The bolt drives the exposed spring. A depth-tested shutter samples the moving bolt in one instanced draw. The flash starts at the barrel tip and its bright front follows the bore beyond the sight. The instanced belt advances by shot age and bends under overlapping impulses from `machinegun-motion.ts`. Spent brass leaves the receiver in rig space. `machinegun-reload.ts` times the 2.25-second box swap, belt pull and hammer-fist closure. The support hand follows the lead link, curls the fingers, wraps the thumb and follows the cover hinge. Rebuild its isolated grip and reload poses with `blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses`. The visible belt changes while the box is offscreen, and the ammo count updates on completion. Inspect the trigger, magazine and shot count with `__sdfGame.machinegun()`.
 
 Both pump hands use `bindPumpWrist`. The support hand in `pump-hand.ts`
 blends the heel marker `PumpWrist_L` toward `Wrist_L` with the carry and

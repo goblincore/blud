@@ -74,6 +74,13 @@ export function nextRound(mode: RoundMode, crowns: boolean): RoundMode {
 /** Stable inventory order. The shotguns share 2 and the optional automatic takes 0 when loaded. */
 export const WEAPON_SLOTS: readonly WeaponSlot[] = ['flail', 'shotgun', 'dynamite', 'launcher', 'flare', 'rod', 'axe', 'melter', 'chainsaw', 'pump', 'machinegun', 'pistol'];
 
+/** Dev sessions can switch to either firearm without changing the level's
+ * opening weapon. Only an explicit 1 requests it on spawn. */
+export function playtestFirearm(flag: string | null, dev: boolean) {
+  if (flag === '1') return 'start';
+  return dev && flag === null ? 'available' : 'off';
+}
+
 /** `event.code` → slot. Only these keys select a weapon; every other key falls
  *  through to the existing handlers untouched. */
 export const SLOT_BY_KEY: Readonly<Record<string, WeaponSlot>> = {
