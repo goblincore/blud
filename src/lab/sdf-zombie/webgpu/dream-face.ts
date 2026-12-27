@@ -12,7 +12,7 @@ export interface FaceDetail {
 }
 
 export function headFrame(w: number, h: number, actors: DreamReference['actors'], input: Uint32Array) {
-  if (!w || !h || actors.length !== 1 || !(actors[0]?.soldier || actors[0]?.zombie)) return;
+  if (!w || !h || actors.length !== 1 || !(actors[0]?.soldier || actors[0]?.zombie || actors[0]?.mauler)) return;
   const part = actors[0].regions.findIndex(r => r.limb === 'head');
   if (part < 0) return;
   const tag = (part + 1) * 16 + 1;

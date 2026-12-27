@@ -804,8 +804,16 @@ export const GOBLIN_PROFILE: MotionProfile = {
   prop: { url: '/assets/lab/shorty-double.glb', scale: 1, gripReach: 0.0518 },
 };
 
+// Keep the bent arms low while the feet prowl. The gait owns the
+// reach pivot, so the unmodified prowl crosses the forearms over the jaw.
+const maulerProwl: GaitProfile = { ...PROWL, name: 'mauler-prowl', armStyle: 'swing', armSwing: .085 };
+
 const BY_NAME: Record<string, MotionProfile> = {
   zombie: ZOMBIE_PROFILE,
+  mauler: {
+    ...ZOMBIE_PROFILE, name: 'mauler', armStyle: 'swing',
+    gait: { walk: maulerProwl, run: maulerProwl },
+  },
   goblin: GOBLIN_PROFILE,
   // The goblin with the face rig (goblin expressions Task 13): the same body below the neck, so the same gait and gun.
   'goblin-cinematic': GOBLIN_PROFILE,

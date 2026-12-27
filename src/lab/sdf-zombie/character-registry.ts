@@ -54,6 +54,8 @@ import chairBlobSrc from './characters/chair.blob?raw';
 import gamerBlobSrc from './characters/gamer.blob?raw';
 import bloatmawBlobSrc from './characters/bloatmaw.blob?raw';
 import teratomaBlobSrc from './characters/teratoma.blob?raw';
+import ironBlobSrc from './characters/mauler-iron.blob?raw';
+import maulerBlobSrc from './characters/mauler.blob?raw';
 import gnasherBlobSrc from './characters/gnasher.blob?raw';
 import ogreBlobSrc from './characters/ogre.blob?raw';
 import broodmotherBlobSrc from './characters/broodmother.blob?raw';
@@ -517,6 +519,22 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     bodyNormal: { url: '/assets/lab/teratoma-body-n.png', meta: '/assets/lab/teratoma-body-n.json', strength: 1 },
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('teratoma'),
+  },
+  'mauler-iron': {
+    name: 'mauler-iron', src: ironBlobSrc,
+    kit: '/assets/lab/mauler-iron-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/mauler-iron-body-n.png', meta: '/assets/lab/mauler-iron-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('mauler'),
+  },
+  mauler: {
+    name: 'mauler', src: maulerBlobSrc,
+    kit: '/assets/lab/mauler-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/mauler-body-n.png', meta: '/assets/lab/mauler-body-n.json', strength: 1.18 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('mauler'),
   },
   gnasher: {
     name: 'gnasher', src: gnasherBlobSrc,

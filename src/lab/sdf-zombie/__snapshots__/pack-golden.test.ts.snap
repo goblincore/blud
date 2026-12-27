@@ -62,6 +62,10 @@ exports[`packBody byte pin > imp.blob packs the pinned bytes 1`] = `"713c0d8443e
 
 exports[`packBody byte pin > juggernaut.blob packs the pinned bytes 1`] = `"fb79d702e6b9c410"`;
 
+exports[`packBody byte pin > mauler.blob packs the pinned bytes 1`] = `"f0da77b28004055f"`;
+
+exports[`packBody byte pin > mauler-iron.blob packs the pinned bytes 1`] = `"fb8cc6b6228fca79"`;
+
 exports[`packBody byte pin > minotaur.blob packs the pinned bytes 1`] = `"7c26ed583a086900"`;
 
 exports[`packBody byte pin > mouse.blob packs the pinned bytes 1`] = `"c013fa83bfe86fc7"`;

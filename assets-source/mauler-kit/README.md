@@ -1,0 +1,63 @@
+# Mauler
+
+## Iron
+
+[Open the unpainted studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0).
+Click to enter. Use **M** to move or pause and backtick to restore the frontal pose.
+No worker is needed. [Orbit the rest body](http://127.0.0.1:5581/sdf-lab-webgpu.html?character=mauler-iron)
+to inspect the back.
+
+[The field](../../src/lab/sdf-zombie/characters/mauler-iron.blob) uses 43 primitives.
+[The bake](../../scripts/mauler-skin.ts) draws tapered muscle groups on ten
+rest-space cylinders. The first band holds tangent normals for live lighting.
+The second adds bruise colour, dark creases and a soft overhead fill to the
+flesh. The fill stays on the body as it turns. The light from the room and
+flashlight still moves across the relief. Run the bake again after changing
+the rig. Refit the jaw, hoses, stacks, cuff and claws in [iron.py](iron.py)
+if the joints move.
+
+```sh
+npx tsx scripts/mauler-skin.ts
+blender -b -t 3 --python-exit-code 1 -P assets-source/mauler-kit/iron.py
+npx tsx scripts/blender-kit.ts mauler-iron .lab-tmp/mauler-iron-parts.glb
+BLOB_DIST=2.14 BLOB_TARGET_Y=0.87 npm run blob:shot -- mauler-iron .lab-tmp/iron-turn 8
+```
+
+## Original studies
+
+The rest body lives in [mauler.blob](../../src/lab/sdf-zombie/characters/mauler.blob).
+Use [Mauler studio](../../scripts/character-skin-lab/README.md#mauler-studio)
+to roll skins and compare the same pose with and without generated paint.
+
+![Base body, Tusk, Barb and Flayed under the Ring flashlight](looks.jpg)
+
+From left to right, the base body and three saved Sprite projections.
+Tusk keeps the low brow. Barb adds a separate face pass and a second
+arc of teeth. Flayed gives the shoulder caps the most readable muscle
+bands. These are frontal studies. At a turn the back, horns and newly
+exposed skin keep the original materials.
+
+### Rebuild the original
+
+From the repository root, bake the shoulder caps, forearm extensors, back,
+thighs and calves from [mauler.detail](../../src/lab/sdf-zombie/characters/mauler.detail).
+The ranges extend past the shoulder and wrist to include the caps and knuckles.
+The atlas header stores all nine regions in one row.
+
+```sh
+npx tsx scripts/bake-body-normal.ts mauler 512 256 \
+  --limb upperArm.l:-0.46:0.80:0.26:160 --limb upperArm.r:-0.46:0.80:0.26:160 \
+  --limb foreArm.l:0:1.35:0.19:144 --limb foreArm.r:0:1.35:0.19:144 \
+  --limb thigh.l:0:0.99:0.21:128 --limb thigh.r:0:0.99:0.21:128 \
+  --limb shin.l:0:0.9:0.2:96 --limb shin.r:0:0.9:0.2:96
+blender -b -t 3 --python-exit-code 1 -P assets-source/mauler-kit/build.py
+npx tsx scripts/blender-kit.ts mauler .lab-tmp/mauler-parts.glb
+LAB_TMP=.lab-tmp BLOB_DIST=1.94 BLOB_TARGET_Y=0.83 npm run blob:shot -- mauler .lab-tmp/mauler-turn 8
+```
+
+The live field has 39 primitives, including the two tiny face placeholders.
+The 4,336 kit triangles carry the teeth, horns and claws. Each arcade rides
+the skull. Moving a jaw or fist in the rest pose means moving the matching
+roots in `build.py` and checking the side view for gaps. The hands and
+lower jaw frame the opening even before painting. Keep the opening clear
+so the worker receives a depth discontinuity behind the teeth.

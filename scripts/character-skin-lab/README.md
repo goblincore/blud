@@ -1,10 +1,10 @@
 # Character Skin Generator Lab
 
-Design a zombie or a corrupted soldier under the game's lights, hold a generated look on the moving character, and keep the useful takes. This development tool uses the forward WebGPU renderer.
+Design a zombie, a corrupted soldier or the Mauler under the game's lights, hold a generated look on the moving character, and keep the useful takes. This development tool uses the forward WebGPU renderer.
 
 ## Review without a model
 
-Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The nine archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
+Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on its matching character. Backslash toggles the underlying skin. The archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
 ### Compare skins in a level
 
@@ -102,6 +102,17 @@ Run `bash "scripts/character-skin-lab/Start Lab.command"` from the repository ro
 Regular Solo starts with native color and Neural lighting on the Contrast curve. Append `&dreamNative=0` to start at 448 or `&dreamNeural=0` to start in Scene.
 
 Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. Contrast starts with twice the room fill of Soft. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
+
+### Mauler studio
+
+[Inspect the unpainted Iron Mauler](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0)
+without a worker. New captures use Iron. Tusk, Barb and Flayed retain their original rest body.
+
+[Open Mauler studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=on&dreamSlow=0) with the local worker running. Wait for the teeth and claws to appear. Press **I** to paint the creature and room together, **Z** to vary the face and **Shift+M** to compare it with the original. **O** keeps the visible result. The body and face use fresh seeds. Body rolls use 16 scheduled steps with depth control at 0.96. Face passes loosen depth control to 0.79.
+
+Press **L** once from Scene to judge the baked light on the moving body in Sprite. Press it again for Lit. **M** starts or stops movement. Backtick restores the bent-arm capture pose. Side views expose the [underlying SDF, muscle bake and kit](../../assets-source/mauler-kit/README.md) where the frontal camera could not see.
+
+The [Archive](http://127.0.0.1:5581/dream-looks.html#archive) works without the worker. Compare **Tusk** for the heavy brow and hooked fangs, **Barb** for the 896-wide body with a separate Rot portrait, and **Flayed** for the striated shoulders. Choose **Frozen** to start on the capture pose. Mauler looks stay out of the zombie crowd.
 
 ### Soldier studio
 

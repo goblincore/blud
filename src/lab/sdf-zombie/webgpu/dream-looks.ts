@@ -34,7 +34,7 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
   const looks: DreamLook[] = [];
   ref.actors.forEach((actor, index) => {
     const slot = index + 1, count = counts[slot]!;
-    if ((!actor.zombie && !actor.soldier) || count < 1024) return;
+    if ((!actor.zombie && !actor.soldier && !actor.mauler) || count < 1024) return;
     const samples = new Uint32Array(count * 3);
     let k = 0;
     for (let i = 0; i < input.length; i += 2) {
@@ -47,8 +47,9 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
     const { width = DREAM_W, height = DREAM_H, portrait } = ref;
     const faceDetail = ref.actors.length === 1 ? ref.faceDetail : undefined;
     const bytes = samples.byteLength + (portrait?.byteLength ?? 0) + (faceDetail?.pixels.byteLength ?? 0);
+    const prefix = actor.soldier ? 'soldier-' : actor.mauler === 'iron' ? 'mauler-iron-' : actor.mauler ? 'mauler-' : '';
     looks.push({ width, height, portrait, faceDetail, bytes, time, kept: 0,
-      id: (actor.soldier ? 'soldier-' : '') + time + '-' + actor.id, actor, vp: ref.vp, samples });
+      id: prefix + time + '-' + actor.id, actor, vp: ref.vp, samples });
   });
   return looks;
 }

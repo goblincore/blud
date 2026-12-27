@@ -8,9 +8,9 @@ import { bodyColourEnabled } from '../../../body-colour-flag';
 import { BODY_COLOUR_WGSL, BODY_NORMAL_BLOCK, bodyNormalBlock } from './body-normal.wgsl';
 
 describe('body colour band', () => {
-  it('selects the colour band for chaingunner previews and explicit experiments', () => {
+  it('selects the colour band for chaingunner and Mauler previews and explicit experiments', () => {
     for (const query of ['?gunnerFace=deadpan', '?gunnerFace=decayed', '?gunnerFace=four',
-      '?spawn=chaingunner', '?character=chaingunner', '?bodycolour']) {
+      '?spawn=chaingunner', '?character=chaingunner', '?bodycolour', '?dreamMauler=1', '?spawn=mauler-iron', '?character=mauler-iron']) {
       expect(bodyColourEnabled(query), query).toBe(true);
     }
     for (const query of ['', '?spawn=juggernaut', '?character=soldier', '?gunnerFace=unknown']) {

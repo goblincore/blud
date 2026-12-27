@@ -21,7 +21,7 @@ import { FACE_SIZE, detailCrop, type FaceDetail } from './dream-face';
 import { updateGrip } from './dream-grip';
 import { showSoldierCollar, soldierStudio, soldierExpression, soldierMouth, soldierHeadStyle } from './dream-soldier';
 import { poseSoldierHead } from './dream-soldier-head';
-import { crowdCount, patrolLooks, patrolSlots } from './dream-crowd-stage';
+import { maulerStudio, crowdCount, patrolLooks, patrolSlots } from './dream-crowd-stage';
 import { crowdIds } from './dream-crowd';
 import { createCrowdGpu } from './dream-crowd-gpu';
 import { getLook, listLooks, pairIds, saveLooks } from './dream-library';
@@ -41,11 +41,13 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
   const replay = params.get('dreamLook');
   const headStyles = (patrol ?? [replay]).map(look => soldierHeadStyle(look, params));
   const soldier = soldierStudio(params) && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
-  const staged = crowd > 0 || (soldier && !!replay);
+  const mauler = maulerStudio(params) && !ctx.world.level.def?.sectors && !ctx.world.level.def?.arena;
+  const soloCharacter = soldier || mauler;
+  const staged = crowd > 0 || (soloCharacter && !!replay);
   const playback = !!replay || crowd > 0;
   let frameSubject = params.get('room') === '1' && (crowd > 0 || params.get('dreamSolo') === '1' ||
     (!!replay && params.get('dreamPair') === '1'));
-  const trackActors = soldier || crowd > 0 || params.get('dreamMotion') !== '0';
+  const trackActors = soloCharacter || crowd > 0 || params.get('dreamMotion') !== '0';
   // Start in the normal Q mode. Q remains independent of the visual A/B switch.
   if (!levelSkins && !ctx.boot.deferredMode && params.get('dreamSlow') !== '0') ctx.player.bulletTime.on = true;
   const hud = document.createElement('output');
@@ -63,9 +65,11 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
   let articulated = solo;
   const previews = ['scene', 'sprite', 'lit'] as const;
   let neural = staged ? params.get('dreamNeural') !== '0' : initial.neural;
-  // Keep Hybrid Neural ready for Lit while starting live soldier rolls in Scene.
-  const startScene = soldier && solo && !params.has('dreamNeural') && !params.has('dreamHybrid');
-  let preview = !startScene && (staged || neural || hybrid) ? previews.indexOf('lit') : 0;
+  // Start live rolls in Scene. Replay the Mauler with its baked light.
+  const defaultLight = !params.has('dreamNeural') && !params.has('dreamHybrid');
+  const startScene = soloCharacter && solo && defaultLight;
+  let preview = mauler && replay && defaultLight ? previews.indexOf('sprite')
+    : !startScene && (staged || neural || hybrid) ? previews.indexOf('lit') : 0;
   let contrast = true;
   const litPanel = relight && !levelSkins ? createLitPanel(() => {
     contrast = true;
@@ -99,10 +103,10 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
   // Solo studio uses the game camera and the original 448×336 projection.
   // The screen resolution (res) is independent of the diffusion input.
   const highRes = manual && (params.get('dreamRes') === '640' || params.get('dreamStudio') === 'portrait');
-  const portraitMode = !soldier && highRes && sharp && frameSubject && trackActors;
+  const portraitMode = !soloCharacter && highRes && sharp && frameSubject && trackActors;
   const separateFace = solo && trackActors && !highRes && !params.has('dreamRelightData');
   const salvage = soldier && params.get('dreamKit') !== 'stock';
-  const animateZombie = !soldier && (solo || staged || !!replay) && trackActors;
+  const animateZombie = !soloCharacter && (solo || staged || !!replay) && trackActors;
   const expressions = soldier ? ['Live','Fire','Hit','Original'] : ['Live','Walk','Attack','Original'];
   let expression = 0;
   let replayFaces: (FaceDetail | undefined)[] = [];
@@ -131,19 +135,19 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
   if (staged) {
     void (async () => {
       const soldiers = patrol ?? (soldier && replay ? [replay] : []);
-      const zombies = levelSkins ? levelZombies : soldier ? [] : crowdIds(await listLooks().catch(() => []),
+      const zombies = levelSkins ? levelZombies : soloCharacter ? [] : crowdIds(await listLooks().catch(() => []),
         pairIds.filter(id => !soldiers.includes(id)), crowd - soldiers.length);
-      const ids = [...soldiers, ...zombies];
+      const ids = mauler && replay ? [replay] : [...soldiers, ...zombies];
       const loaded = await Promise.all(ids.map(id => getLook(id).catch(() => undefined)));
       // Never shift a missing fighter's projection onto the next body type.
-      const looks = loaded.filter((look, i) => look && !!look.actor.soldier === (i < soldiers.length))
+      const looks = loaded.filter((look, i) => look && !!look.actor.mauler === mauler && !!look.actor.soldier === (i < soldiers.length))
         .filter(look => look !== undefined);
       if (!looks.length || (patrol && looks.length !== crowd)) throw new Error('Missing saved or archive looks');
       replayFaces = looks.map(l => l.faceDetail);
       drawCrowd = createCrowdGpu(renderer, looks);
       articulatedLayers = looks.map(l => !!l.actor.articulated);
       const kept = looks.filter(l => !pairIds.includes(l.id)).length;
-      library = patrol ? soldiers.length + ' soldiers · ' + zombies.length + ' zombies' : soldier ? 'Saved look' : kept + ' kept · ' + (looks.length - kept) + ' archive' + (looks.length < crowd ? ' · repeated' : '');
+      library = patrol ? soldiers.length + ' soldiers · ' + zombies.length + ' zombies' : soloCharacter ? 'Saved look' : kept + ' kept · ' + (looks.length - kept) + ' archive' + (looks.length < crowd ? ' · repeated' : '');
       Object.assign(stats, { crowdLooks: looks.map(l => l.id) });
     })().catch(error => {
       library = 'Looks unavailable';
@@ -152,7 +156,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
     });
   } else if (replay) {
     void getLook(replay).then(look => {
-      if (!look || look.actor.soldier) { library = 'look unavailable'; return; }
+      if (!look || look.actor.soldier || look.actor.mauler) { library = 'look unavailable'; return; }
       // Older saves have one projection per limb. Preserve their region tags.
       articulated = !!look.actor.articulated;
       overlay = createDreamGpu(renderer, false, false, undefined, look);
@@ -219,7 +223,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
     refining = true;
     notice.hidden = true;
     try {
-      const { pixels, cue } = await requestPainting(crop.body, FACE_SIZE, 0, soldier ? 'soldier' : 'world');
+      const { pixels, cue } = await requestPainting(crop.body, FACE_SIZE, 0, soldier ? 'soldier' : mauler ? 'mauler' : 'world');
       const label = 'Face ' + (++pass) + (cue ? ' · ' + cue : '');
       detailTake = { label, detail: crop.project(pixels), nativeSaved: false, smallSaved: false };
       showFaceDetail(true);
@@ -268,7 +272,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
     const label = 'Look #' + stats.received;
     if (kept) return notify('★ Already saved to Kept · ' + label, true);
     const looks = extractLooks(source);
-    if (!looks.length) return notify('Move closer to the ' + (soldier ? 'soldier' : 'zombie') + ' and press I again.');
+    if (!looks.length) return notify('Move closer to the ' + (soldier ? 'soldier' : mauler ? 'Mauler' : 'zombie') + ' and press I again.');
     for (const look of looks) look.kept = 1;
     saving = true;
     library = 'Saving…';
@@ -378,6 +382,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
       return;
     }
     if (manual && e.code === 'KeyI') {
+      if (mauler && !ctx.render.drawnActors.length) return notify('Frame the Mauler before generating.');
       if (soldier && !ctx.demo.wanderFrozen) return notify('Press M to remove the kit before generating.');
       if (soldier && !ctx.render.drawnActors.length) return notify('Frame the soldier before generating.');
       const width = liveRollWidth(canSupersample && !stats.room, e.shiftKey, e.altKey);
@@ -436,7 +441,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
       if ((solo || staged) && (e.code === 'Backquote' || returnToPose) && ctx.demo.frameCount > 0) {
         ctx.demo.wanderFrozen = true;
         rebuildCast(ctx);
-        notify(patrol ? 'Rooms reset · M to move' : soldier ? 'Soldier · Capture pose' : crowd ? 'Crowd reset · Frozen' : 'Zombie respawned · Frozen', true);
+        notify(patrol ? 'Rooms reset · M to move' : soldier ? 'Soldier · Capture pose' : mauler ? 'Mauler · Capture pose' : crowd ? 'Crowd reset · Frozen' : 'Zombie respawned · Frozen', true);
         return;
       }
       if (manual && e.code === 'KeyO') void keep();
@@ -461,6 +466,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
     // Frame the whole body once, then leave the camera under player control.
     if (frameSubject && ctx.demo.frameCount > 0 && ctx.weapon.viewModelAnchor) {
       if (crowd) ctx.player.player.pos = [-4.8, 0, -2.26];
+      if (mauler) ctx.player.player.pos = [-4.8, 0, -4.25];
       if (soldier) ctx.player.player.pos = [-4.8, 0, -4.50];
       ctx.player.player.pitch = crowd ? -0.15 : soldier ? -0.20 : -0.28;
       if (!patrol) {
@@ -523,14 +529,14 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
         const mode = previews[preview] === 'lit' ? litLabel() : 'Sprite';
         hud.value = patrol ? [library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
           ctx.demo.wanderFrozen ? 'M move' : 'M freeze', 'N Neural/Lit', 'L skin', '` reset'].join(' · ')
-          : [soldier ? 'Soldier' : crowd + ' zombies', library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
+          : [soldier ? 'Soldier' : mauler ? 'Mauler' : crowd + ' zombies', library, stats.enabled ? mode : 'Base', stats.fps + ' fps',
           movement, '` reset', 'N Neural/Lit', previews[preview] === 'lit' ? 'L sprite' : 'L relight', 'Alt+L tune', '\\ base'].join(' · ');
       } else if (manual) {
         const current = refining ? 'Refining face…' : stats.busy ? (rollWidth ? 'Generating ' + rollWidth + '×' + rollWidth * 3 / 4 + '…' : 'Generating…') : stats.retry ? 'Failed · I retry' :
           !stats.enabled ? 'Base' : stats.received ? '#' + stats.received + (heldWidth ? ' (' + heldWidth + ')' : '') : 'Ready';
         const generate = studio ? 'I body + face' : highRes ? 'I 640×480'
           : canSupersample && !stats.room ? 'I 640 · Alt+I 896 · ⇧I 1024' : 'I generate';
-        hud.value = [soldier ? 'Soldier' : '', current, stats.busy || refining || !stats.enabled ? '' : library,
+        hud.value = [soldier ? 'Soldier' : mauler ? 'Mauler' : '', current, stats.busy || refining || !stats.enabled ? '' : library,
           soldier && !ctx.demo.wanderFrozen ? '' : generate,
           canSupersample && !stats.room ? (native ? 'V native' : 'V 448') : '',
           separateFace && !stats.room && reference && !refining && !stats.busy ? 'Z face 512' : '',
@@ -592,6 +598,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
         const drawn = a.drawnBody();
         const actor = snapshotActor(layer ?? (subject ? 0 : a.id), drawn.clusters, yaw, headQuatOf(a.boundRig(), yaw));
         if (drawn.split) actor.split = drawn.split;
+        if (mauler) actor.mauler = a.characterName() === 'mauler-iron' ? 'iron' : true;
         actor.zombie = a.characterName() === 'zombie' && (!teethPair || a === ctx.world.actors[0]);
         if (animateZombie && actor.zombie) {
           const mode = expressions[expression];
@@ -622,7 +629,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
         }
         const wounds = a.visualWounds();
         if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw);
-        if ((actor.zombie || actor.soldier) && (layer === undefined ? articulated : articulatedLayers[layer])) {
+        if ((actor.zombie || actor.soldier || actor.mauler) && (layer === undefined ? articulated : articulatedLayers[layer])) {
           poseDreamLimbs(actor, a.body.bones, a.rigJoints(), yaw);
         }
         return actor;

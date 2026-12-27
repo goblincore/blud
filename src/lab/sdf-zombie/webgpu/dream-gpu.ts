@@ -19,13 +19,13 @@ import { CURVE_DATA, FACE_RECT, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion
 
 type DreamLight = Pick<ZombieActor['view']['uniforms'], 'spotPos' | 'spotAxis' | 'spotColor' | 'spotCfg'>;
 export type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
-export async function requestPainting(body: ArrayBuffer, width: number, variation: number, mode: 'world' | 'studioFace' | 'soldier' = 'world') {
+export async function requestPainting(body: ArrayBuffer, width: number, variation: number, mode: 'world' | 'studioFace' | 'soldier' | 'mauler' = 'world') {
   const offset = variationOffset(variation);
   const port = location.hostname === '127.0.0.1' && location.port ? Number(location.port) + 1 : 5582;
-  const response = await fetch('http://127.0.0.1:' + port + (mode === 'soldier' ? '/soldier' : '/world'), {
+  const response = await fetch('http://127.0.0.1:' + port + (mode === 'mauler' || mode === 'soldier' ? '/' + mode : '/world'), {
     method: 'POST', body: shiftRows(body, width, 2, offset),
     headers: { 'Content-Type': 'application/octet-stream', ...(mode === 'studioFace' ? { 'X-Studio-Offset': String(offset) } : {}) },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(mode === 'mauler' ? 120000 : 45000),
   });
   if (!response.ok) throw Error('SD worker ' + response.status);
   const result = await response.arrayBuffer();
@@ -251,7 +251,7 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     const body = await readFrame(read, bytes);
     const input = hiWidth ? await readFrame(hiRead!, hiWidth * hiHeight * 8) : body;
     const soldier = actors[0]?.soldier ? actors[0] : undefined;
-    const result = await requestPainting(input, hiWidth || width, variation, soldier ? 'soldier' : 'world');
+    const result = await requestPainting(input, hiWidth || width, variation, soldier ? 'soldier' : actors[0]?.mauler ? 'mauler' : 'world');
     if (soldier) tintSoldierSkin(input, result.pixels, hiWidth || width, soldier.regions, variation);
     const pixels = hiWidth ? reducePainting(result.pixels, hiWidth, hiHeight, width, height) : result.pixels;
     if (nativePaint && nativePaint.width !== hiWidth) {
