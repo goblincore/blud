@@ -23,7 +23,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
 - For first-person weapons, run `npm run context -- weapon-settings` for
   per-slot aim, markers, dead zone, round and speed. Edit defaults in
   `webgpu/game-weapon-settings.ts` and verify via **Esc → Weapon settings**.
-  The opt-in pistol (`?pistol=1`) uses free aim at 75%, hidden markers and
+  Dev playtests load the pistol (1) and machine gun (0 or X) by default.
+  Set `pistol=1` or `machinegun=1` to start with one, or 0 to disable it.
+  Production keeps both opt-in. The pistol uses free aim at 75%, hidden markers and
   hitscan Splash. G/C/E edit one weapon. Keep console overrides separate.
   Allow 0.9 s of player control for the first draw to finish racking before
   testing shots. Check `__sdfGame.pistol().rack` for time remaining.

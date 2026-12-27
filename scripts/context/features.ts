@@ -542,7 +542,7 @@ export const features: Record<string, Feature> = {
       Collision: 'webgpu/game-pellet-hits.ts',
       Inspect: 'webgpu/game-seams-weapon-aim.ts',
     },
-    note: 'Test /sdf-game.html?room=1&pistol=1&god=1. Esc → Weapon settings edits a slot without equipping it. G/C/E change aim, markers and rounds. The pistol starts on free aim at 75% with hidden markers and hitscan Splash. Check __sdfGame.weaponSettings() after switching 1 → 2 → 1. Overrides last until page reload.',
+    note: 'Dev playtests include the pistol (1) and machine gun (0 or X). Set pistol=1 or machinegun=1 to start with one, or 0 to disable it. Production keeps both opt-in. Esc → Weapon settings edits a slot without equipping it. G/C/E change aim, markers and rounds. The pistol starts on free aim at 75% with hidden markers and hitscan Splash. Check __sdfGame.weaponSettings() after switching 1 → 2 → 1. Overrides last until page reload.',
   },
   'weapon-switching': {
     keywords: 'weapon switching switch slot equip holster swap lower raise gun',

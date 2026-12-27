@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   currentRound, nextRound, selectRound, type RoundChoices, SLOT_BY_KEY, WEAPON_SLOTS, WEAPON_SWITCH, makeWeaponSlotState, requestSlot,
-  slotForKey, slotLowerAmount, slotReady, stepWeaponSlot, type WeaponSlot,
+  playtestFirearm, slotForKey, slotLowerAmount, slotReady, stepWeaponSlot, type WeaponSlot,
   type WeaponSlotState,
 } from './game-weapon-slots';
 
@@ -23,6 +23,17 @@ function run(state: WeaponSlotState, sec: number, press?: WeaponSlot): WeaponSlo
   }
   return s;
 }
+
+describe('playtest firearm availability', () => {
+  it('loads the dev firearms without replacing the opening weapon', () => {
+    expect(playtestFirearm(null, true)).toBe('available');
+    expect(playtestFirearm(null, false)).toBe('off');
+  });
+  it.each([true, false])('respects explicit spawn and opt-out flags (dev=%s)', dev => {
+    expect(playtestFirearm('1', dev)).toBe('start');
+    expect(playtestFirearm('0', dev)).toBe('off');
+  });
+});
 
 describe('slot mapping', () => {
   it('uses 0 for the automatic when loaded and keeps the pump fallback', () => {
