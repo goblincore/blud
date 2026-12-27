@@ -105,6 +105,11 @@ Press **L** in Solo studio to cycle through three previews of the same roll. **S
 
 ### Mauler studio
 
+The [eight Iron looks](../../assets-source/mauler-kit/README.md) are in
+[Archive](http://127.0.0.1:5581/dream-looks.html#archive) alongside the three early studies.
+Try **Grin** for the wide-eyed last roll, **Fly** for insect eyes, **Husk** for decay
+and **Snarl** for muscle definition. Playback uses the saved projections and needs no model.
+
 [Inspect the unpainted Iron Mauler](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0)
 without a worker. New captures use Iron. Tusk, Barb and Flayed retain their original rest body.
 

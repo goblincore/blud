@@ -2,6 +2,16 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Iron Mauler · movement and attack
+
+2026-12-27 · The owner likes the range of designs and has enough generations for now.
+Start with the [contact sheet and replay controls](../../assets-source/mauler-kit/README.md).
+
+- [x] Archive eight Iron projections plus the original Tusk, Barb and Flayed. Preserve both rest bodies.
+- [ ] Give the prowl weight. Check planted feet, shoulder roll, arm clearance and the turn into pursuit from the front and three-quarter view. Walk and run currently share the same reduced arm swing in [motion-profile.ts](../../src/lab/sdf-zombie/motion-profile.ts).
+- [ ] Prototype a readable wind-up, strike and recovery. The inherited zombie attack timing still runs, but the swing gait skips the attack arm rotation in [motion/standing.ts](../../src/lab/sdf-zombie/motion/standing.ts). Compare the visible hit with the actual reach and damage frame, including a near miss. No attack type is locked in.
+- [ ] If testing a bite, articulate the jaw first. The Iron jaw flesh, teeth and brace currently ride the skull. Check the hoses and projected mouth through the full motion. Compare the unpainted body with Grin, Fly, Snarl and Husk in Sprite and Lit.
+
 ## The zombie's skeleton kit (a believable bare skeleton) — built 2026-11-15
 
 Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the shoulder and hip.

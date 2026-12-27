@@ -6,6 +6,10 @@ import { BYTE_LIMIT, trimLooks, type DreamLook } from './dream-looks';
 
 // Archived character captures are independent of each browser's rolling library.
 export const archiveNames: Record<string, string> = {
+  'mauler-iron-husk': 'Iron Mauler · Husk', 'mauler-iron-rivet': 'Iron Mauler · Rivet',
+  'mauler-iron-tongue': 'Iron Mauler · Tongue', 'mauler-iron-sawtooth': 'Iron Mauler · Sawtooth',
+  'mauler-iron-snarl': 'Iron Mauler · Snarl', 'mauler-iron-fly': 'Iron Mauler · Fly',
+  'mauler-iron-split': 'Iron Mauler · Split', 'mauler-iron-grin': 'Iron Mauler · Grin',
   'mauler-tusk': 'Mauler · Tusk', 'mauler-barb': 'Mauler · Barb', 'mauler-flayed': 'Mauler · Flayed',
   'soldier-grim': 'Soldier · Grim', 'soldier-four': 'Soldier · Face 4', 'soldier-decayed': 'Soldier · Decayed',
   'soldier-deadpan': 'Soldier · Deadpan',

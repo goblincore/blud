@@ -1,5 +1,35 @@
 # Mauler
 
+## Saved looks · 27 December 2026
+
+All eight Iron captures are worth keeping. No final skin has been chosen.
+The [next pass](../../docs/tasks/characters.md#iron-mauler--movement-and-attack)
+is about how the creature moves and attacks.
+
+![Eight Iron Mauler projections in capture order, from Husk to Grin](iron-looks.jpg)
+
+| Archive name | Capture width | What to compare |
+| --- | ---: | --- |
+| Husk | 1024 | The collapsed skull disappears into the shoulder mass. Long tendons continue into the fingers. |
+| Rivet | 640 | The hard brow and metal jaw stand out under the red side light. |
+| Tongue | 640 | A broad red tongue and uneven teeth break up the dark mechanical face. |
+| Sawtooth | 1024 | Tight rows of teeth and deep sockets sit beneath a heavy brow. |
+| Snarl | 1024 | The round bite and warm brown muscle grooves give the clearest clay reference. |
+| Fly | 1024 | Tall, convex eyes suggest insect anatomy. Try compound facets while keeping the human teeth. |
+| Split | 640 | A vertical wound opens almost the full height of the face. |
+| Grin | 1024 | The last roll, #7. Pale staring eyes and a wide crooked grin give it a goofy edge worth preserving. |
+
+Run `npm run dev:skins` and open [Archive](http://127.0.0.1:5581/dream-looks.html#archive).
+Choose **Frozen** to compare poses, **M** to move or pause, and **Backslash** to
+compare the projection with the base. The saved samples contain visible
+colour, depth, camera and pose information. Each thumbnail above fits the
+visible pixels to the frame. Camera distances vary. A turn exposes parts
+of the underlying body outside the captured view.
+
+The [archive files](../../public/assets/character-skin-lab/) named
+`mauler-iron-*.json` use Iron. Tusk, Barb and Flayed use the original rig.
+Keep these rest poses available when experimenting with new proportions.
+
 ## Iron
 
 [Open the unpainted studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0).
@@ -25,9 +55,9 @@ BLOB_DIST=2.14 BLOB_TARGET_Y=0.87 npm run blob:shot -- mauler-iron .lab-tmp/iron
 
 ## Original studies
 
-The rest body lives in [mauler.blob](../../src/lab/sdf-zombie/characters/mauler.blob).
-Use [Mauler studio](../../scripts/character-skin-lab/README.md#mauler-studio)
-to roll skins and compare the same pose with and without generated paint.
+The first rest body lives in [mauler.blob](../../src/lab/sdf-zombie/characters/mauler.blob).
+Open the archived studies to inspect it. New [Mauler studio](../../scripts/character-skin-lab/README.md#mauler-studio)
+captures use Iron.
 
 ![Base body, Tusk, Barb and Flayed under the Ring flashlight](looks.jpg)
 
