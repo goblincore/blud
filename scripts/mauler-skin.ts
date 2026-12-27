@@ -7,20 +7,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildFromBlob, buildRegions } from '../src/lab/sdf-zombie/body-normal-bake/regions';
 import { sidecar, writeHeader } from '../src/lab/sdf-zombie/body-normal-bake/header';
+import { ironMaulerBake } from './body-normal-bake/bake-args';
 // @ts-expect-error -- plain .mjs encoder
 import { writePng } from './lib/png-write.mjs';
 
-const name = 'mauler-iron';
+const { name, width: W, generator } = ironMaulerBake;
 const body = buildFromBlob(readFileSync('src/lab/sdf-zombie/characters/' + name + '.blob', 'utf8'));
 if (body.errors.length) throw new Error(body.errors.join('\n'));
-const W = 512;
-const { regions, height: H } = buildRegions(body, {
-  torsoRows: 288, torsoAxis: '0,1.76,0.15:0,0.54,0.15',
-  limbs: ['skull:1.85:-2.1:0.38:224', ...['l', 'r'].flatMap(s => [
-    'upperArm.' + s + ':-0.51:0.94:0.319:192', 'foreArm.' + s + ':-0.02:1.36:0.205:168',
-    'thigh.' + s + ':-0.1:1.06:0.225:144', 'shin.' + s + ':0:1.02:0.21:112',
-  ])],
-});
+const { regions, height: H } = buildRegions(body, ironMaulerBake.regions);
 
 // Each stroke is a spindle. Angle from the front around the cylinder,
 // row fraction, half widths on those axes, peak height in mm, sweep, bow.
@@ -139,5 +133,5 @@ for (const R of regions) {
 
 const out = 'public/assets/lab/' + name + '-body-n';
 writeFileSync(out+'.png', writePng(W, H*2, rgba));
-const meta = { ...sidecar(name, W, H*2, regions), version: 3, generator: 'scripts/mauler-skin.ts' };
+const meta = { ...sidecar(name, W, H*2, regions), version: 3, generator };
 writeFileSync(out+'.json', JSON.stringify(meta, null, 2)+'\n');
