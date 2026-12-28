@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [~] **Soldier movement, recoil, stagger and deaths** (2026-12-28, branch `claude/soldier-animation-fluidity-02ad42`). A hunched run and walk led by the feet, a split firing stance, a kick that settles without ringing, hits that stack into a backward stumble, faster shooting, gun deaths with weight (four new), four firing poses, and rush / flank / plant temperaments. Judge it on the reworked soldier: `/sdf-game.html?level=arena&spawn=soldier&enemySkins=sd`. Next: the owner's playtest. [Detail](docs/tasks/characters.md#soldier-movement-recoil-stagger-and-deaths--built-2026-12-28-awaiting-playtest)
 - [ ] **Goblin hand skin.** Revisit knuckle and finger definition through VHS separately from the accepted pistol grip. Compare the shared arms, pistol, pump and machine gun under the same light. Run `npm run context -- goblin-arms` and see [the skin and pose files](docs/architecture/repository-map.md#first-person-weapons-and-wrists).
 - [x] **Starter pistol and per-weapon settings** · [#185](https://github.com/goblincore/blud/pull/185). Press 1 in dev to draw the pistol or alternate with the flail. Use `?pistol=1` to start with the pistol. Esc → Weapon settings edits individual slots. Run `npm run context -- weapon-settings`.
 - [x] **Machine gun and shared wrists** · [#184](https://github.com/goblincore/blud/pull/184) and [#183](https://github.com/goblincore/blud/pull/183). Press 0 or X in dev for the machine gun. Use `?machinegun=1` to start with it. Esc → Debug controls fire rate and adrenaline.

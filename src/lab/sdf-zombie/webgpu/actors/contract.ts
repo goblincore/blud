@@ -167,6 +167,8 @@ export interface ZombieActor {
    *  entry, else the profile's name). Rules that belong to one character ask this, never profileName(). */
   characterName(): string;
   meleeCapable(): boolean;
+  /** MotionProfile.agile: the soldier, who has a temperament (soldier-temperament.ts). */
+  readonly agile: boolean;
   /** The LAST motion frame, or null before the first step. character-view's
    *  pose() reads `gun` (the held prop's transform) and `collapsed` (release
    *  the prop) off it — the whole frame rather than those two fields, so the
@@ -267,6 +269,8 @@ export interface ZombieActor {
     swingT: number;
     /** Ranged vocabulary — the soldier's aim progress 0..1; zombies 0. */
     aimT: number;
+    /** The soldier's current or last firing pose (soldier-poses.ts). */
+    firePose?: string | null;
     meleeContacts: number;
     /** The carry motion.ts used on the last step (carry.ts name), or null. */
     carry: string | null;

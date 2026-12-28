@@ -90,7 +90,8 @@ describe('actor: fire kicks reach the rig', () => {
     const input = () => ({
       current: body, dt: 1 / 60, wander: false, armStyle: 'carry' as const,
       headingFollow: 1, gazeFollow: 1, bounds: { minX: -2, maxX: 2, minZ: -2, maxZ: 2 },
-      rng: makeRng(5), signals: emptyActorSignals(), profile: SOLDIER_PROFILE, forceSpeed: 0,
+      // An agile body's recoil is in its pose instead (motion/gun-recoil.ts).
+      rng: makeRng(5), signals: emptyActorSignals(), profile: { ...SOLDIER_PROFILE, agile: undefined }, forceSpeed: 0,
     });
     for (let i = 0; i < 60; i++) stepActorMotion(m, input());
     const iH = m.motionJoints!.index.handR;

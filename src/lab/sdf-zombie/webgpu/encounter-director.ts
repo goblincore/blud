@@ -3,6 +3,7 @@
 // Encounter director: line-of-sight and fire-lane tests, plus the per-agent orders (idle, combat, pursue, search, return, yield).
 
 import type { Vec3 } from '../types';
+import type { FiringSpots } from '../soldier-temperament';
 import type { BrainPlayer } from '../brain';
 import type { Aabb } from './game-level';
 import type { EncounterNavigation } from './encounter-navigation';
@@ -16,7 +17,10 @@ export interface EncounterAgent {
     /** Has a usable firearm; identity remains Soldier when false. */
     ranged?: boolean;
     disabled: boolean;
+    /** Where he waits for a firing lane, by temperament; absent = FIRING_SPOTS. */
+    spots?: FiringSpots;
 }
+const FIRING_SPOTS: FiringSpots = { range: 3.8, stay: 4.5, angles: [-.65, .65, -1.1, 1.1, 0] };
 export interface EncounterOrder {
     mode: 'idle' | 'combat' | 'pursue' | 'search' | 'return' | 'yield';
     player: BrainPlayer | null;
@@ -173,15 +177,17 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
                 if (visible && target) {
                     mode = 'combat';
                     if (a.soldier && a.ranged !== false && !fireAllowed) {
+                        const spots = a.spots ?? FIRING_SPOTS, hand = spots.wide && a.id % 2 === 0 ? -1 : 1;
                         const blocked = !clearFireLane(a, target, agents), crowded = agents.some(b => b.id !== a.id && !b.disabled && distance(a.pos, b.pos) < 1.05);
-                        if (blocked || crowded || distance(a.pos, target) > 4.5) {
+                        if (blocked || crowded || distance(a.pos, target) > spots.stay) {
                             const bearing = Math.atan2(a.pos[0] - target[0], a.pos[2] - target[2]);
-                            const choices = [-.65, .65, -1.1, 1.1, 0].map(offset => [target[0] + Math.sin(bearing + offset) * 3.8, 0, target[2] + Math.cos(bearing + offset) * 3.8] as Vec3)
+                            const choices = spots.angles.map(offset => [target[0] + Math.sin(bearing + offset * hand) * spots.range, 0, target[2] + Math.cos(bearing + offset * hand) * spots.range] as Vec3)
                                 // Sector levels: a firing spot stands on the floor under it (NaN off the map; canStand rejects it).
                                 .map(p => sectorBlocked ? [p[0], nav.floorAt(p), p[2]] as Vec3 : p)
                                 .filter(p => nav.canStand(p) && agents.every(b => b.id === a.id || b.disabled || distance(p, b.pos) > 1.05)
                                 && clearFireLane({ ...a, pos: p }, target, agents) && sees(p, target));
-                            choices.sort((p, q) => distance(a.pos, p) - distance(a.pos, q));
+                            if (!spots.wide)
+                                choices.sort((p, q) => distance(a.pos, p) - distance(a.pos, q));
                             goal = choices[0] ?? null;
                         }
                     }

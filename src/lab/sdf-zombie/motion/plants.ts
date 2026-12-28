@@ -14,6 +14,7 @@ import type { Vec3 } from '../types';
 import { type PlantState, stepPlant, solveChain, poleReflect, solvePlantedLeg, solveHingeLeg, makePlant } from '../ik';
 import { rotateYaw, type GaitJointName } from '../gait';
 import { isSoldierFamily } from '../motion-profile';
+import { KNEEL, kneelingFoot } from './agile';
 import { pounceAirborne } from '../hound-attack';
 
 export function plantLimbs(input: MotionInput, reaction: Reaction, movement: Movement, stride: Stride, pose: Pose) {
@@ -25,7 +26,8 @@ export function plantLimbs(input: MotionInput, reaction: Reaction, movement: Mov
 
   // --- fire kicks: the wiring shoves these points with impulseAt -----------
   const kicks: MotionFrame['kicks'] = [];
-  if (firedNow && armStyle === 'carry') {
+  // An agile body's recoil is in its targets (motion/gun-recoil.ts), not shoved into a springy rig.
+  if (firedNow && armStyle === 'carry' && !movement.agile) {
     const back = scale(headingDir(bodyYaw), -1);
     if (!sig.missing.armL) kicks.push({ joint: 'handL', delta: scale(back, FIRE.handKick) });
     if (!sig.missing.armR) {
@@ -98,7 +100,8 @@ export function plantLimbs(input: MotionInput, reaction: Reaction, movement: Mov
   if (footwork) {
     for (const [side, n] of [['L', 0], ['R', 1]] as const) {
       const hip = idx[`hip${side}`], knee = idx[`knee${side}`], foot = idx[`foot${side}`];
-      const solved = solveHingeLeg(targets[hip]!, footwork.feet[n], joints.leg[side], legPole);
+      const up = n === 1 && movement.agile ? KNEEL.ankle * kneelingFoot(movement.agile, footwork.feet[1], targets[idx.pelvis!]!, bodyYaw) : 0;
+      const solved = solveHingeLeg(targets[hip]!, up > 0 ? add(footwork.feet[n], [0, up, 0]) : footwork.feet[n], joints.leg[side], legPole);
       targets[knee] = solved.knee;
       targets[foot] = solved.foot;
       const previous = side === 'L' ? state.plantL : state.plantR;

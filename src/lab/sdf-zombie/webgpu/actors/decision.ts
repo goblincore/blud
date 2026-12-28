@@ -11,6 +11,7 @@ import { makeZombieMind, type EnemyMind, type MindOutput } from '../enemy-mind';
 import type { MissingLimbs } from '../../collapse';
 import type { ActorOptions } from './contract';
 import { clearCombatMove } from './navigation';
+import { soldierPace } from '../../soldier-pace';
 import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
@@ -27,6 +28,8 @@ export function createActorDecision(
   let ringToken = false;
   let ringDrift: -1 | 0 | 1 = 0;
   let encounterOrder: EncounterOrder | null = null;
+  /** The agile soldier is in a run (soldier-pace.ts hysteresis). */
+  let running = false;
   let routeCache: { goal: Vec3; path: Vec3[]; age: number } | null = null;
   /** A SECOND, independent RNG for swing-variant rolls. It must not share the
    *  wander/motion generator: drawing an extra value per frame from that one
@@ -98,6 +101,19 @@ export function createActorDecision(
         const routed = routeGoal(state.wander.pos, think.target, sdt);
         think = { ...think, target: routed, halt: think.halt || routed === null };
       }
+    }
+    const agile = opts.profile?.agile;
+    if (agile && !doomed) {
+      const mode = encounterOrder?.mode;
+      const pace = soldierPace(running, {
+        self: { x: state.wander.pos[0], z: state.wander.pos[2] },
+        target: think.target, halt: think.halt, weaponUp: think.weaponUp,
+        player: encounterOrder ? encounterOrder.player : brainPlayer,
+        hunting: mode === 'pursue', easy: mode === 'return' || mode === 'yield',
+      }, agile);
+      running = pace.running;
+      if (pace.runSpeed !== undefined) think = { ...think, runSpeed: pace.runSpeed };
+      if (pace.faceHeading !== undefined) think = { ...think, faceHeading: pace.faceHeading };
     }
     return think;
   }

@@ -385,6 +385,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
           ...(think.weaponUp && opts.profile?.carries
             ? { carryOverride: opts.profile.carries.fire }
             : {}),
+          ...(think.weaponUp && think.firePose ? { firePose: think.firePose } : {}),
           ...(swingPin !== null
             ? { attack: swingPin }
             : think.attack !== null ? { attack: think.attack } : {}),
@@ -475,6 +476,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         side: md.side, variant: md.variant,
         hasToken: md.hasToken,
         aimT: md.aimT,
+        ...(md.firePose !== undefined ? { firePose: md.firePose } : {}),
         meleeContacts,
         carry: d.carry ?? null,
         fistGrip: rig.fistGrip, fistGripAuthored: rig.fistGripAuthored,
@@ -614,6 +616,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     burnPhase: burn.burnPhase,
     mind: () => mind,
     kind: mind.kind,
+    agile: !!opts.profile?.agile,
     gore: opts.profile?.gore ?? null,
     meleeCapable: () => !live.doomed && (soldierDamage ? wounds.missingLimbs().armR : mind.meleeCapable),
     setBodyObstacles: corpse.setBodyObstacles,

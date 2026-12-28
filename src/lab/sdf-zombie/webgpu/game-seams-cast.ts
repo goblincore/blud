@@ -4,6 +4,8 @@
 
 import { fleshLookNamed } from './flesh-look';
 import type { Vec3 } from '../types';
+import { setFirePose } from '../soldier-poses';
+import { setTemperament } from '../soldier-temperament';
 import { roomSpawnPoints } from './game-level-rooms';
 import { minPairDistance } from '../crowd';
 import type { WoundTuningValues } from './wound-panel';
@@ -20,6 +22,10 @@ const ZOMBIE_RADIUS = 0.35;
 
 export function createCastSeams(ctx: GameContext) {
   return {
+    /** Every soldier fires in this one pose: 'stand', 'low', 'kneel' or 'hip'. No argument: back to picking. */
+    setFirePose,
+    /** Every soldier takes this lean at once: 'rush', 'flank' or 'plant'. No argument: each his own again. */
+    setTemperament,
     /** CROWD STAGE A: switch between the per-body path and one draw per
      *  character type (?crowd=1 at boot). BOTH directions rebuild the cast:
      *  view.rebind leaves a view's own material pointing at the crowd type's

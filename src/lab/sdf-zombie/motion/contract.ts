@@ -3,6 +3,8 @@
 // Define motion state, configuration, signals and frame output and initialize persistent state.
 
 import { type GaitJointName, stepGait, type ArmStyle } from '../gait';
+import type { AgileState } from './agile';
+import type { FirePose } from '../soldier-poses';
 import type { Vec3, LimbId } from '../types';
 import type { MotionJoints } from './joints';
 import type { RigPoint } from '../rig';
@@ -77,6 +79,10 @@ export interface MotionState {
   /** Short defensive duck after any surviving hit, independent of leg damage. */
   protectiveCrouchSec?: number;
   protectiveCrouchPosture?: number;
+  /** The agile body layer (MotionProfile.agile); absent on every other profile. */
+  agile?: AgileState;
+  /** While the arms and trunk are held to their targets: what is left of the gap they were in when the hold began. */
+  upperEase?: (Vec3 | null)[];
   aim: AimState;
   recoil: RecoilState;
   /** The body's APPLIED yaw (rad) — follows wander.heading at the damped
@@ -141,6 +147,8 @@ export interface MotionConfig {
   wander: boolean;
   /** Arm animation style — defaults to GAIT_TUNING.armStyle ('reach'). */
   armStyle?: ArmStyle;
+  /** The agile soldier's firing pose (soldier-poses.ts); absent = his ordinary hunch. */
+  firePose?: FirePose;
   /** Heading-follow gain override 0..1 — defaults to MOTION_TUNING
    *  .headingFollow. 0 reproduces the strafe-walker (body never turns). */
   headingFollow?: number;

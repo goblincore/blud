@@ -6,6 +6,7 @@ import type { GameContext } from '../game-context';
 import { characterEntry } from '../../character-registry';
 import { ROCKET, spawnRocket } from '../../rockets';
 import { GUNNER_TUNING } from '../../soldier-brain';
+import { TEMPERAMENT_TUNING, temperamentOf } from '../../soldier-temperament';
 import type { Vec3 } from '../../types';
 import {
   makeGibbetMind, makeHoundMind, makeImpMind, makeSoldierMind, makeSwordMind, makeTallowMind, makeWarbullMind,
@@ -91,6 +92,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
     ...(profile.gunner ? {
       mind: profile.charger
         ? makeWarbullMind(GUNNER_TUNING[profile.gunner.weapon])
+        : profile.agile ? makeSoldierMind(() => TEMPERAMENT_TUNING[temperamentOf(zombieId)], zombieId % 2 ? 1 : -1)
         : makeSoldierMind(GUNNER_TUNING[profile.gunner.weapon]),
       onFire: ({ origin: muz, direction: dir }) => {
         // A spitter (profile.spit) fires from its body and has no prop to lose.
