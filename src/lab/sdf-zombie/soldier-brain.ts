@@ -95,6 +95,8 @@ export interface SoldierInput {
   canMoveTo?: (point: Vec3) => boolean;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   hasToken?: boolean;
+  /** Someone else is moving him this frame: he drops his own move instead of going back to it afterwards. */
+  ordered?: boolean;
   drift?: -1 | 0 | 1;
 }
 
@@ -626,6 +628,10 @@ export function stepSoldierBrain(
   }
 
   state = 'engage';
+  if (input.ordered && tuning.firePoses) {
+    moveGoal = null; moveT = 0;
+    return pack({ faceHeading: faceBearing });
+  }
   // Arrival, collision, and a time limit all end a move. The endpoint never
   // follows the actor around an orbit, and a blocked move cannot run forever.
   if (moveGoal) {

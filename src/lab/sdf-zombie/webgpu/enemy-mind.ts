@@ -47,6 +47,8 @@ export interface MindInput {
    *  mind ignores it. */
   rollDrift: number;
   lineOfSight?: boolean;
+  /** The encounter director is moving him: any move of his own is off (the soldier). */
+  ordered?: boolean;
   mayFire?: boolean;
   bounds?: WanderBounds;
   canMoveTo?: (point: Vec3) => boolean;
@@ -217,6 +219,7 @@ export function makeSoldierMind(tuning: SoldierTuning | (() => SoldierTuning) = 
         missing: input.missing,
         hasToken: input.hasToken,
         drift: input.drift,
+        ordered: input.ordered,
       }, typeof tuning === 'function' ? tuning() : tuning);
       brain = out.brain;
       aimT = out.aimT;

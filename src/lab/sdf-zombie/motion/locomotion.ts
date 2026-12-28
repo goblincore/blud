@@ -11,7 +11,7 @@ import type { Vec3 } from '../types';
 import { stepSoldierFootwork } from '../soldier-footwork';
 import { blendProfiles, rotateYaw } from '../gait';
 import { add, len, sub } from '../vec';
-import { agilePose, drive, lowShare, makeAgile, planting, stepAgile, sidewaysShare, splitStance, steerVelocity, coastDown, travel } from './agile';
+import { agilePose, drive, lowShare, makeAgile, planting, stepAgile, sidewaysShare, splitStance, steerVelocity, stepTurn, coastDown, travel } from './agile';
 import { offBalance, stepStumble, STUMBLE, type StumbleHit } from './stumble';
 
 /** Where on the body a shot landed, for the stumble. */
@@ -123,12 +123,13 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   // facing forever: the strafe-walker. Collapsed freezes the yaw with the
   // rest of the pose.
   let bodyYaw = state.bodyYaw;
-  let lean = 0;
+  let lean = 0, turn = 0;
   if (!collapsed) {
     const gain = cfg.headingFollow ?? MOTION_TUNING.headingFollow;
     const maxTurn = (profile.turnRate ?? MOTION_TUNING.headingFollowRate) * Math.max(gain, 0) * dt;
     const dYaw = wrapPi((facing ?? wander.heading) - bodyYaw);
-    const applied = Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
+    if (agileBefore && dt > 0) turn = stepTurn(agileBefore.turn, dYaw, maxTurn / dt, dt);
+    const applied = agileBefore ? turn * dt : Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
     bodyYaw = wrapPi(bodyYaw + applied);
     const yawRate = dt > 1e-9 ? applied / dt : 0;
     lean = clamp(yawRate * MOTION_TUNING.turnLean, -MOTION_TUNING.turnLeanMax, MOTION_TUNING.turnLeanMax);
@@ -142,7 +143,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   const stanceBlend = clamp((state.stanceBlend ?? 0) + (groundedSoldier ? 1 : -1) * SOLDIER_STANCE.blendRate * dt, 0, 1);
   if (agileBefore && facing === undefined && dt > 0)
     vel = [(wander.pos[0] - state.wander.pos[0]) / dt, 0, (wander.pos[2] - state.wander.pos[2]) / dt];
-  const agile = agileBefore && stumble && stepAgile(agileBefore, vel, stumble, { dt, alert: aimedSoldier,
+  const agile = agileBefore && stumble && stepAgile(agileBefore, vel, stumble, { dt, turn, alert: aimedSoldier,
     fired: !!sig.fire && !sig.missing.armR,
     // Knocked off balance, or on a leg that will not take it, he gives the pose up.
     pose: offBalance(stumble) || !groundedSoldier ? null : cfg.firePose ?? null });

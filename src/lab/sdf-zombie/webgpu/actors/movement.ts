@@ -64,7 +64,11 @@ export function createActorMovement(opts: ActorOptions) {
     return !opts.furniture.some(box => segmentHitsBox(sightA, sightB, box)) && !opts.sectorSight(sightA, sightB);
   };
 
+  // The routes of an agile soldier already keep him clear of every box, by less than FURNITURE_MARGIN. Pushed back out to
+  // the wider margin he runs for ever at a gap he was sent through, so the routes' own clearance is the one that counts.
+  const routed = !!opts.profile?.agile && !!opts.navigation;
   function insideFurniture(p: Vec3): boolean {
+    if (routed) return false;
     for (const f of opts.furniture) {
       if (p[0] > f.min[0] - FURNITURE_MARGIN && p[0] < f.max[0] + FURNITURE_MARGIN
         && p[2] > f.min[2] - FURNITURE_MARGIN && p[2] < f.max[2] + FURNITURE_MARGIN) return true;
@@ -166,31 +170,45 @@ export function createActorMovement(opts: ActorOptions) {
       state = { ...state, lastShift: translate(state.lastShift),
         wander: { ...state.wander, pos }, ...(dy !== 0 ? { floorY: state.floorY + dy } : {}) };
     };
+    const furniture = (now: MotionState): MotionState => {
+      state = now;
+      // Furniture rejection. A step that lands inside a fattened box is
+      // pushed back out along its shallowest axis (pushOutOfFurniture), so
+      // the tangential component of the step survives and a body pressing a
+      // face SLIDES along it — the chase router's committed-side arc needs
+      // that slide to get round a corner; a full restore would cancel it and
+      // the body would press the same spot forever. A plain wanderer (no
+      // brain target) additionally drops its target and pauses: the next leg
+      // starts somewhere else, the designed unstick.
+      if (!pinRoot && insideFurniture(state.wander.pos)) {
+        correctFrame(pushOutOfFurniture(state.wander.pos, opts.furniture));
+        let w = state.wander;
+        if (!think.target) {
+          w = { ...w, target: null, idle: 0.2 };
+        }
+        state = { ...state, wander: w };
+      }
+      return state;
+    };
     if (floating()) {
       // Doom's P_TryMove for MF_FLOAT: refused where the body does not fit; it floats toward the fit
       // (floater.tryMove sets that target) and goes on, so the chase keeps its target.
       if (!floater!.tryMove(beforeMove, state.wander.pos)) correctFrame([beforeMove[0], state.wander.pos[1], beforeMove[2]]);
     } else if (opts.navigation && !opts.navigation.canTravel(beforeMove, state.wander.pos)) {
-      correctFrame(beforeMove);
+      // The agile soldier keeps his velocity through a refusal, so held on a door frame he would run on the spot: he
+      // slides along whatever stopped him, and what is left of his velocity is only what he could use.
+      if (state.agile) {
+        const [bx, , bz] = beforeMove, [x, y, z] = state.wander.pos, nav = opts.navigation;
+        const along = ([[x, y, bz], [bx, y, z]] as Vec3[]).sort((p, q) => Math.hypot(q[0] - bx, q[2] - bz) - Math.hypot(p[0] - bx, p[2] - bz))
+          .find(p => Math.hypot(p[0] - bx, p[2] - bz) > 1e-4 && nav.canTravel(beforeMove, p));
+        const v = state.agile.vel;
+        state = { ...state, agile: { ...state.agile, vel: [along && along[0] !== bx ? v[0] : 0, v[1], along && along[2] !== bz ? v[2] : 0] } };
+        correctFrame(along ?? beforeMove);
+        if (along) return furniture(state);
+      } else correctFrame(beforeMove);
       state = { ...state, wander: { ...state.wander, speed: 0, target: null } };
     }
-    // Furniture rejection. A step that lands inside a fattened box is
-    // pushed back out along its shallowest axis (pushOutOfFurniture), so
-    // the tangential component of the step survives and a body pressing a
-    // face SLIDES along it — the chase router's committed-side arc needs
-    // that slide to get round a corner; a full restore would cancel it and
-    // the body would press the same spot forever. A plain wanderer (no
-    // brain target) additionally drops its target and pauses: the next leg
-    // starts somewhere else, the designed unstick.
-    if (!pinRoot && insideFurniture(state.wander.pos)) {
-      correctFrame(pushOutOfFurniture(state.wander.pos, opts.furniture));
-      let w = state.wander;
-      if (!think.target) {
-        w = { ...w, target: null, idle: 0.2 };
-      }
-      state = { ...state, wander: w };
-    }
-    return state;
+    return furniture(state);
   }
 
   /** Ground-plane displacement from crowd separation, clamped exactly like a

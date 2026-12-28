@@ -112,8 +112,9 @@ describe('pace', () => {
   const speeds = SOLDIER_PROFILE.agile!;
 
   it('runs a long move facing where he is going, and walks a short one facing the player', () => {
-    const run = soldierPace(false, base, speeds);
-    expect(run).toEqual({ running: true, runSpeed: speeds.runSpeed, faceHeading: Math.PI / 2 });
+    // He turns his way once he is properly under way, so a start cut short does not swing him round and back.
+    expect(soldierPace(false, base, speeds)).toEqual({ running: true, runSpeed: speeds.runSpeed });
+    expect(soldierPace(true, { ...base, sinceTurn: PACE.turnAfter }, speeds)).toEqual({ running: true, runSpeed: speeds.runSpeed, faceHeading: Math.PI / 2 });
     const walk = soldierPace(false, { ...base, target: [1, 0, 0] }, speeds);
     expect(walk).toEqual({ running: false, runSpeed: speeds.walkSpeed });
   });

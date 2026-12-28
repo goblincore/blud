@@ -79,13 +79,31 @@ export interface AgileState {
   /** The same, smoothed: how far vel is from it is the push he leans into. */
   smooth: Vec3;
   hunch: number;
+  /** How fast his body is turning (rad/s). */
+  turn: number;
   t: number;
   recoil: GunRecoil;
   /** What the hits he has taken are doing to him (motion/stumble.ts). */
   stumble: StumbleState;
 }
 
-export const makeAgile = (): AgileState => ({ pose: noPose(), taking: null, vel: [0, 0, 0], smooth: [0, 0, 0], hunch: 0, t: 0, recoil: makeGunRecoil(), stumble: makeStumble() });
+export const makeAgile = (): AgileState => ({ pose: noPose(), taking: null, vel: [0, 0, 0], smooth: [0, 0, 0], hunch: 0, turn: 0, t: 0, recoil: makeGunRecoil(), stumble: makeStumble() });
+
+/** What his turning may gain or lose (rad/s²), and how near he must be to facing right round before he keeps the way he is
+ *  already turning (rad). */
+const TURN = { gather: 70, either: 0.5 } as const;
+
+/** His turn, with weight: he gathers into it and slows into the end of it. At a flat rate he went from still to full speed
+ *  in one frame, and a change of mind threw his arms out and back. Returns the turn rate for this step (rad/s). */
+export function stepTurn(turn: number, off: number, most: number, dt: number): number {
+  if (dt <= 0) return turn;
+  let left = off;
+  if (Math.PI - Math.abs(off) < TURN.either && Math.abs(turn) > 0.5 && turn * off < 0) left = off - Math.sign(off) * 2 * Math.PI;
+  const want = Math.sign(left) * Math.min(most, Math.sqrt(1.4 * TURN.gather * Math.abs(left)), Math.abs(left) / dt);
+  const next = turn + Math.max(-TURN.gather * dt, Math.min(TURN.gather * dt, want - turn));
+  // Never past it.
+  return next * left > 0 && Math.abs(next) * dt > Math.abs(left) ? left / dt : next;
+}
 
 /** How fast he is really travelling: his own legs' speed and the push of the hits. */
 export const travel = (s: AgileState): Vec3 => [s.vel[0] + s.stumble.push[0], 0, s.vel[2] + s.stumble.push[2]];
@@ -149,7 +167,7 @@ export function kneelingFoot(s: AgileState, foot: Vec3, pelvis: Vec3, yaw: numbe
 /** 0 at a walk, 1 at a full run. */
 export const runShare = (speed: number) => smooth01((speed - AGILE.walkAt) / (AGILE.runAt - AGILE.walkAt));
 
-export function stepAgile(prev: AgileState, vel: Vec3, stumble: StumbleState, input: { dt: number; fired: boolean; alert: boolean; pose?: FirePose | null }): AgileState {
+export function stepAgile(prev: AgileState, vel: Vec3, stumble: StumbleState, input: { dt: number; turn?: number; fired: boolean; alert: boolean; pose?: FirePose | null }): AgileState {
   const { dt } = input;
   const speed = Math.hypot(vel[0], vel[2]), run = runShare(speed), H = AGILE.hunch;
   const moving = smooth01(speed / 0.8);
@@ -163,6 +181,7 @@ export function stepAgile(prev: AgileState, vel: Vec3, stumble: StumbleState, in
     vel,
     smooth: [prev.smooth[0] + (vel[0] - prev.smooth[0]) * a, 0, prev.smooth[2] + (vel[2] - prev.smooth[2]) * a],
     hunch: prev.hunch + (want - prev.hunch) * (1 - Math.exp(-AGILE.hunchRate * dt)),
+    turn: input.turn ?? 0,
     t: prev.t + dt,
     recoil: stepGunRecoil(prev.recoil, dt, input.fired),
     stumble,

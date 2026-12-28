@@ -30,6 +30,7 @@ export function createActorDecision(
   let encounterOrder: EncounterOrder | null = null;
   /** The agile soldier is in a run (soldier-pace.ts hysteresis). */
   let running = false;
+  let sinceTurn = Infinity;
   let routeCache: { goal: Vec3; path: Vec3[]; age: number } | null = null;
   /** A SECOND, independent RNG for swing-variant rolls. It must not share the
    *  wander/motion generator: drawing an extra value per frame from that one
@@ -61,6 +62,7 @@ export function createActorDecision(
       ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
       hasToken: ringToken,
       drift: ringDrift,
+      ...(encounterOrder?.moveTarget || encounterOrder?.halt ? { ordered: true } : {}),
       ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
       roll: swingRng(),
       rollDrift: swingRng(),
@@ -107,10 +109,12 @@ export function createActorDecision(
       const mode = encounterOrder?.mode;
       const pace = soldierPace(running, {
         self: { x: state.wander.pos[0], z: state.wander.pos[2] },
-        target: think.target, halt: think.halt, weaponUp: think.weaponUp,
+        target: think.target, sinceTurn, halt: think.halt, weaponUp: think.weaponUp,
         player: encounterOrder ? encounterOrder.player : brainPlayer,
+        ...(encounterOrder?.moveTarget && encounterOrder.goal && mode !== 'yield' ? { goal: encounterOrder.goal } : {}),
         hunting: mode === 'pursue', easy: mode === 'return' || mode === 'yield',
       }, agile);
+      sinceTurn = pace.running === running ? sinceTurn + sdt : 0;
       running = pace.running;
       if (pace.runSpeed !== undefined) think = { ...think, runSpeed: pace.runSpeed };
       if (pace.faceHeading !== undefined) think = { ...think, faceHeading: pace.faceHeading };

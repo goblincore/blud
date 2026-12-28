@@ -29,6 +29,14 @@ reworked soldier (`&enemySkins=sd`). Same profile, same motion.
   firing from the hip, gives no ground. Flank: a burst, then a run round your side. Plant: holds at 5 m, low or kneeling, longer
   bursts and a longer pause. The encounter director posts each to his own kind of spot (`EncounterAgent.spots`). Same 0.5 s
   warning. `__sdfGame.setTemperament('flank')` holds them all to one; no argument: each his own.
+- [x] **Soldiers flipping back and forth in a crowd**: the encounter director decided posts, route corners, giving way and sight
+  afresh each frame, and equal answers alternated. A soldier's orders now stick (`COMMIT` in `webgpu/encounter-director.ts`,
+  `PACE.dwell`); pinned by `soldier-orders.test.ts`. Other enemies' orders are as before.
+- [x] **Soldiers stuck and juddering in doorways**: routes keep 0.34 m from walls and crates, but collision pushed bodies out to 0.55 m, so
+  he ran for ever at a gap he had been sent through; and held on a door frame he kept his speed. An agile body now uses the routes'
+  clearance and slides (`actors/movement.ts`), and his turning has weight (`stepTurn` in `motion/agile.ts`). Soldiers go through a
+  narrow doorway one at a time and fight from the room, not the opening (`DOOR` in `encounter-director.ts`, `passageAt` in
+  `grid-navigation.ts`). Everything else still crowds in. Open: other enemies keep the 0.55 / 0.34 mismatch.
 
 Capture trap: draw every tick. Several `__sdfGame.step`s between animation frames leave the kit behind the flesh in the picture.
 
