@@ -1,7 +1,7 @@
 # Soldier fluidity: faster, hunched, and a recoil with weight
 
 > Date: 2026-12-28
-> Status: direction approved by the owner; all four steps built, awaiting playtest
+> Status: direction approved by the owner; all four steps built, played and accepted by the owner 2026-12-29
 > Predecessor: [soldier animation](2026-09-05-soldier-animation-design.md)
 
 ## Why
@@ -37,7 +37,10 @@ overshot; the head swung about 28 cm while the hips did not move.
    feet; the footwork steps to the stance and the leg solver folds the knee. The knee is down 0.4 s into the 0.5 s
    warning. `__sdfGame.setFirePose('kneel')` holds every soldier to one pose.
 4. **Temperaments.** `soldier-temperament.ts`: rush, flank, or plant and fire, by actor id. Each is tuning over
-   SOLDIER_TUNING plus the spots the encounter director sends him to while another man holds the firing lane.
+   SOLDIER_TUNING plus the spots the encounter director sends him to when he is not firing.
+
+**Added after group playtests.** Orders that hold (`COMMIT`), one man at a time through narrow doorways (`DOOR`), collision
+clearance matched to the routes for every enemy, and up to three soldiers firing at once instead of one (`LANES`, `patience`).
 
 ## Constraints
 

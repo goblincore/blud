@@ -2,7 +2,7 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
-## Soldier movement, recoil, stagger and deaths — built 2026-12-28, awaiting playtest
+## Soldier movement, recoil, stagger and deaths — built 2026-12-28, accepted 2026-12-29
 
 [Spec](../superpowers/specs/2026-12-28-soldier-fluidity-design.md). `MotionProfile.agile`, the soldier only; the juggernaut,
 chaingunner, warbull and the brain's other gunners keep their old movement. Owner: the stock kit is to be deprecated, so judge the
@@ -21,7 +21,9 @@ reworked soldier (`&enemySkins=sd`). Same profile, same motion.
 - [x] **Gun deaths** (`death-fall.ts`, shared by every enemy that plays them): they land at speed instead of easing onto the
   floor. `blown` and `backward` reworked; new `reel`, `fold`, `pitch` (shot in the back or running) and `drop`. The soldier's
   own speed and the push of the hits carry into the fall. Burn deaths unchanged.
-- [ ] Owner playtest.
+- [x] Owner playtest (2026-12-29: "seems good to me"), in the test rooms.
+- [ ] A long fight in Night Train with god mode off: is the damage fair? Do guns or arms poke into crates and walls, now that
+  soldiers stand closer? The Undead kit is also still to be looked at.
 - [x] **Firing poses** (`soldier-poses.ts`): each burst is fired shouldered, from a low crouch, from one knee, or walking with
   the gun at his ribs. Picked by distance (kneels far off; within 2.6 m he stays on his feet, and gets up if you close in on him mid-burst), seldom twice running. A round leaves level from
   the gun, so a kneeling shot comes in lower. `__sdfGame.setFirePose('low')` holds one pose; no argument goes back to picking.

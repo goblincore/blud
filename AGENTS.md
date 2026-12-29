@@ -33,6 +33,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
   [slot 2 pump](assets-source/weapons/pump/README.md) and shared flashes.
   Use `npm run context -- goblin-arms` for the hand assets, arm solver and
   [weapon-specific grips](docs/architecture/repository-map.md#first-person-weapons-and-wrists).
+- **Enemies:** `npm run context -- soldier` covers his movement, firing, hits
+  and temperaments. Use `enemy-ai` for minds, routes and getting stuck. See
+  [Trace the soldier](docs/architecture/repository-map.md#trace-the-soldier).
 - **Active renderer:** WebGPU forward rendering, selected by default and named
   `legacy` in the switches. Start rendering work in `webgpu/game-render-forward.ts`.
   Deferred rendering (`?renderer=deferred`) is an inactive experiment.
