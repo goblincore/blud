@@ -67,6 +67,8 @@ export interface SoldierBrain {
   moveT: number;
   /** How he fires this burst, or fired the last one (SoldierTuning.firePoses). */
   pose: FirePose | null;
+  /** Seconds since he last shot at the player; Infinity until he has, since he last caught sight of them. */
+  quiet: number;
 }
 
 export interface SoldierSelf { x: number; z: number; yaw: number; room: number }
@@ -232,6 +234,9 @@ export const GUNNER_BASE = {
   /** Chance to go straight into the aim when a move ends or he recovers from a hit, if he has the shot, instead of
    *  waiting for the next decision tick. */
   arriveFire: 0,
+  /** The longest he goes without shooting at a player he has a shot at (s): past it he drops his move and fires, and
+   *  he opens up the moment he first has one. Infinity = he waits for the roll, however long. */
+  patience: Infinity,
   /** Fires from a variety of poses (soldier-poses.ts), one of them on the move. false = always planted, shouldered. */
   firePoses: false,
   /** Which of those poses he favours; null = by distance alone. */
@@ -260,6 +265,7 @@ export const SOLDIER_TUNING: SoldierTuning = {
   fireRange: 7,
   // He starts raising the gun as he pulls up, and does not stand there first.
   arriveFire: 0.92,
+  patience: 2,
   firePoses: true,
   arriveRadius: 0.5,
   settleSec: 0.15,
@@ -382,7 +388,7 @@ export function makeSoldierBrain(): SoldierBrain {
     state: 'idle', alert: false, lostFor: 0,
     phaseT: 0, cooldown: 0, holdSecs: 0,
     drift: 1, driftT: SOLDIER_TUNING.repositionSec,
-    burstShots: 0, burstLeft: 0, settleT: 0, moveGoal: null, moveT: 0, pose: null,
+    burstShots: 0, burstLeft: 0, settleT: 0, moveGoal: null, moveT: 0, pose: null, quiet: Infinity,
   };
 }
 
@@ -425,7 +431,8 @@ export function stepSoldierBrain(
   const { self, player } = input;
 
   let { state, alert, lostFor, phaseT, cooldown, holdSecs, drift, driftT,
-    burstShots, burstLeft, settleT, moveGoal, moveT, pose } = brain;
+    burstShots, burstLeft, settleT, moveGoal, moveT, pose, quiet } = brain;
+  quiet += dt;
   cooldown = Math.max(0, cooldown - dt);
   holdSecs = Math.max(0, holdSecs - dt);
 
@@ -452,7 +459,7 @@ export function stepSoldierBrain(
 
   const pack = (over: Partial<SoldierOutput> = {}): SoldierOutput => ({
     brain: { state, alert, lostFor, phaseT, cooldown, holdSecs, drift, driftT,
-      burstShots, burstLeft, settleT, moveGoal, moveT, pose },
+      burstShots, burstLeft, settleT, moveGoal, moveT, pose, quiet },
     target: null, halt: false, fire: false, faceHeading: null,
     weaponUp: false, pose: null, aimT: 0, attack: null, contact: false,
     engaged: false, committed: false, aimError: 0,
@@ -476,6 +483,7 @@ export function stepSoldierBrain(
     ready = true;
   }
 
+  if (!visible) quiet = Infinity;
   if (!alert || !player || !sameRoom) return idle();
 
   /** Where he must LOOK: from himself toward the player. */
@@ -527,7 +535,7 @@ export function stepSoldierBrain(
       return armed({ aimT: aimDuration > 0 ? phaseT / aimDuration : 1 });
     }
     // The telegraph is done: THIS frame is the shot.
-    state = 'fire'; phaseT = 0;
+    state = 'fire'; phaseT = 0; quiet = 0;
     // Roll the follow-up HERE, as the shot lands, so a burst is decided by the
     // same event that fired it rather than by the next decision tick.
     burstShots += 1;
@@ -617,7 +625,8 @@ export function stepSoldierBrain(
     }
     return armed();
   };
-  if (ready && hasShot && input.roll < tuning.arriveFire) return takeAim();
+  // Just caught sight of them, or too long without a shot: he fires at once, whatever he was doing. No roll.
+  if (hasShot && (quiet > tuning.patience || (ready && input.roll < tuning.arriveFire))) return takeAim();
   driftT -= dt;
   const decision = driftT <= 0;
   if (decision) {

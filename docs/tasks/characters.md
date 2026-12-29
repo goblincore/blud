@@ -36,7 +36,18 @@ reworked soldier (`&enemySkins=sd`). Same profile, same motion.
   he ran for ever at a gap he had been sent through; and held on a door frame he kept his speed. An agile body now uses the routes'
   clearance and slides (`actors/movement.ts`), and his turning has weight (`stepTurn` in `motion/agile.ts`). Soldiers go through a
   narrow doorway one at a time and fight from the room, not the opening (`DOOR` in `encounter-director.ts`, `passageAt` in
-  `grid-navigation.ts`). Everything else still crowds in. Open: other enemies keep the 0.55 / 0.34 mismatch.
+  `grid-navigation.ts`). Everything else still crowds in.
+- [x] **Other enemies stuck against crates**: the same mismatch, but only in an enemy's home room (the only crates it was pushed out from).
+  Every body with navigation now uses its clearance, for walking, crowd spacing and lunges, and slides along what stops it while
+  it is after someone (`actors/movement.ts`). `FURNITURE_MARGIN` is left for actors without navigation (tests, labs).
+  They also froze at tunnel mouths: 0.4 m from a corner of the route counted as arrived, and the next corner was not in view from
+  there. A corner is now walked right up to (`through` in `wander.ts`). Open: one warbull stood still for about 4 s on his way home,
+  seen once and not reproduced in four reruns.
+- [x] **Soldiers slow to shoot**: one man at a time was allowed to fire, whoever else was in view, and the rest were kept moving or
+  waiting. Up to three soldiers now share the firing lanes, joining 0.35 s apart, from their full 7 m (`LANES` in
+  `encounter-director.ts`; other gunners still take turns, one at a time). A soldier fires at the first clear shot and never goes
+  longer than `patience` without one (`soldier-brain.ts`). To judge: it is much more incoming fire (a player who hardly moves, god
+  mode off, now lasts 1-2.5 s instead of 3-9 s). `VITALS.soldierPellet` in `player-vitals.ts` is the knob for that.
 
 Capture trap: draw every tick. Several `__sdfGame.step`s between animation frames leave the kit behind the flesh in the picture.
 

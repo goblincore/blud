@@ -65,9 +65,9 @@ describe('waiting for a firing lane', () => {
     floorAt: () => 0, roomAt: () => 1 } as unknown as EncounterNavigation;
   const agent = (id: number, x: number, z: number, lean?: Temperament): EncounterAgent => ({ id, pos: [x, 0, z], home: [x, 0, z], yaw: Math.atan2(-x, -z),
     room: 1, soldier: true, ranged: true, disabled: false, ...(lean ? { spots: TEMPERAMENT_SPOTS[lean] } : {}) });
-  /** Where a man 7 m off is sent while another holds the lane. */
+  /** Where a man too far off to shoot is sent. */
   const sent = (id: number, lean?: Temperament) => {
-    const orders = createEncounterDirector(nav, []).update([agent(1, 0, -3), agent(id, 0, 7, lean)], { x: 0, z: 0, room: 1 }, false, 0.1);
+    const orders = createEncounterDirector(nav, []).update([agent(1, 0, -3), agent(id, 0, 7.5, lean)], { x: 0, z: 0, room: 1 }, false, 0.1);
     const p = orders.get(id)!.moveTarget!;
     return { range: Math.hypot(p[0], p[2]), bearing: Math.atan2(p[0], p[2]) };
   };

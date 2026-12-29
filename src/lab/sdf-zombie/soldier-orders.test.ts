@@ -21,7 +21,7 @@ const agent = (id: number, x: number, z: number, lean: Temperament = 'rush'): En
 
 describe('the encounter director gives a soldier orders that stick', () => {
   it('keeps him on the post he was sent to while someone crosses it', () => {
-    const d = createEncounterDirector(openNav, []), shooter = agent(1, 0, -3), man = agent(2, 0, 7), passer = agent(3, 9, 9);
+    const d = createEncounterDirector(openNav, []), shooter = agent(1, 0, -3), man = agent(2, 0, 7.5), passer = agent(3, 9, 9);
     const all = [shooter, man, passer];
     const post = [...d.update(all, PLAYER, false, DT).get(2)!.moveTarget!] as Vec3;
     for (let i = 0; i < 24; i++) {
@@ -35,7 +35,7 @@ describe('the encounter director gives a soldier orders that stick', () => {
     let clear = false;
     const nav = { ...openNav, canTravel: () => true, route: (_: unknown, goal: Vec3) => [near, far, goal],
       follow: () => clear ? far : near } as unknown as EncounterNavigation;
-    const d = createEncounterDirector(nav, []), all = [agent(1, 0, -3), agent(2, 0, 7)];
+    const d = createEncounterDirector(nav, []), all = [agent(1, 0, -3), agent(2, 0, 7.5)];
     const step = () => d.update(all, PLAYER, false, DT).get(2)!.moveTarget;
     for (let i = 0; i < 30; i++) { clear = i % 2 === 1; expect(step()).toEqual(near); }
     clear = true;
@@ -61,16 +61,72 @@ describe('the encounter director gives a soldier orders that stick', () => {
   });
 
   it('makes way for a moment, not for single frames', () => {
-    const d = createEncounterDirector(openNav, []), man = agent(2, 0, 7), ahead = agent(3, 9, 9);
+    const d = createEncounterDirector(openNav, []), man = agent(2, 0, 7.5), ahead = agent(3, 9, 9);
     const all = [agent(1, 0, -3), man, ahead], modes: string[] = [];
     for (let i = 0; i < 20; i++) {
       const to = d.update(all, PLAYER, false, DT).get(2)!;
       modes.push(to.mode);
-      if (i === 0) { const t = to.moveTarget!, l = Math.hypot(t[0], t[2] - 7); ahead.pos = [t[0] / l * 0.6, 0, 7 + (t[2] - 7) / l * 0.6]; }
+      if (i === 0) { const t = to.moveTarget!, l = Math.hypot(t[0], t[2] - 7.5); ahead.pos = [t[0] / l * 0.6, 0, 7.5 + (t[2] - 7.5) / l * 0.6]; }
       else ahead.pos = [9, 0, 9];
     }
     expect(modes.filter((m, i) => i && m !== modes[i - 1]).length).toBeLessThanOrEqual(1);
     expect(modes.at(-1)).toBe('yield');
+  });
+});
+
+describe('how many shoot at once', () => {
+  const men = (n: number, spots: boolean) => Array.from({ length: n }, (_, i) => {
+    const a = (i - n / 2) * 0.7, m = agent(i + 1, Math.sin(a) * 5, Math.cos(a) * 5);
+    return spots ? m : { ...m, spots: undefined };
+  });
+  const allowed = (all: EncounterAgent[], seconds: number) => {
+    const d = createEncounterDirector(openNav, []), most: number[] = [];
+    for (let i = 0; i < seconds / DT; i++) most.push([...d.update(all, PLAYER, false, DT).values()].filter(o => o.fireAllowed).length);
+    return most;
+  };
+
+  it('lets the first soldier fire at once and two more join in a beat apart, never a fourth', () => {
+    const n = allowed(men(5, true), 1.2);
+    expect(n[0]).toBe(1);
+    expect(n[Math.round(0.3 / DT)]).toBe(1);
+    expect(n[Math.round(0.45 / DT)]).toBe(2);
+    expect(Math.max(...n)).toBe(3);
+  });
+
+  it('keeps every other gunner to one at a time', () => {
+    expect(Math.max(...allowed(men(5, false), 1.2))).toBe(1);
+  });
+
+  it('hands the lane on when a man stops shooting', () => {
+    const d = createEncounterDirector(openNav, []), all = men(5, true), had = new Set<number>();
+    for (let i = 0; i < 4 / DT; i++) for (const [id, o] of d.update(all, PLAYER, false, DT)) if (o.fireAllowed) had.add(id);
+    expect(had.size).toBe(5);
+  });
+});
+
+describe('getting to the shot', () => {
+  const fight = (roll: number, seconds: number, tuning = TEMPERAMENT_TUNING.flank) => {
+    let brain = makeSoldierBrain();
+    const shots: number[] = [];
+    for (let t = 0; t < seconds; t += DT) {
+      const o = stepSoldierBrain(brain, { dt: DT, self: { x: 0, z: 5, yaw: Math.PI, room: 1 }, player: PLAYER, alerted: true, lineOfSight: true, mayFire: true, roll, rollDrift: 0.5 }, tuning);
+      brain = o.brain;
+      if (o.fire) shots.push(t);
+    }
+    return shots;
+  };
+
+  it('opens up as soon as he has the shot, after the aim and nothing else', () => {
+    for (const lean of ['rush', 'flank', 'plant'] as const) {
+      const first = fight(0.99, 2, TEMPERAMENT_TUNING[lean])[0]!;
+      expect(first, lean).toBeGreaterThanOrEqual(TEMPERAMENT_TUNING[lean].aimSec - 2 * DT);
+      expect(first, lean).toBeLessThan(TEMPERAMENT_TUNING[lean].aimSec + 0.1);
+    }
+  });
+
+  it('does not go long without firing, however the roll falls', () => {
+    const shots = fight(0.99, 12), gaps = shots.slice(1).map((t, i) => t - shots[i]!);
+    expect(Math.max(...gaps)).toBeLessThan(TEMPERAMENT_TUNING.flank.patience + TEMPERAMENT_TUNING.flank.aimSec + 0.1);
   });
 });
 
@@ -154,6 +210,38 @@ describe('nothing to run on the spot against', () => {
 
   it('is not pushed out of a gap his route goes through', () => {
     expect(move(() => true, [0.6, 0, 0], [0.6, 0, 0.05]).wander.pos).toEqual([0.6, 0, 0.05]);
+  });
+});
+
+describe('everyone else has the same room to move', () => {
+  const box = { min: [1, 0, -1] as Vec3, max: [2, 1.2, 1] as Vec3 };
+  const walker = (canTravel: (a: Vec3, b: Vec3) => boolean, from: Vec3, to: Vec3, chasing: boolean, advance: Vec3 | null = null) => {
+    const m = createActorMovement({ navigation: { ...openNav, canTravel } as EncounterNavigation, furniture: [box], start: from, seed: 1 } as never);
+    const state = { wander: { pos: to, target: [0, 0, 9], speed: 1, idle: 0, heading: 0 }, lastShift: [0, 0, 0], floorY: 0, collapse: { phase: 'standing' } } as never;
+    const think = { target: chasing ? [0, 0, 9] : null, advance } as never;
+    if (advance) return m.steer(state, think, 1 / 60, { player: null, down: false, panicking: false, meleeCapable: true }).state;
+    return m.correct(state, { rootShift: [...to], restPose: [], floorY: 0 } as never, from, false, think);
+  };
+
+  it('is not pushed out of a gap his route goes through', () => {
+    expect(walker(() => true, [0.6, 0, 0], [0.6, 0, 0.05], true).wander.pos).toEqual([0.6, 0, 0.05]);
+  });
+
+  it('slides along what stops him while he is after someone, and keeps his pace', () => {
+    const s = walker((_, b) => b[0] <= 0, [0, 0, 0], [0.05, 0, 0.05], true);
+    expect(s.wander.pos).toEqual([0, 0, 0.05]);
+    expect(s.wander.speed).toBe(1);
+  });
+
+  it('stops and picks somewhere else when he was only wandering', () => {
+    const s = walker((_, b) => b[0] <= 0, [0, 0, 0], [0.05, 0, 0.05], false);
+    expect(s.wander.pos).toEqual([0, 0, 0]);
+    expect(s.wander.target).toBeNull();
+  });
+
+  it('can lunge from as close to a crate as he can stand, but not into it', () => {
+    expect(walker(() => true, [0.6, 0, 0], [0.6, 0, 0], true, [0, 0, 0.1]).wander.pos).toEqual([0.6, 0, 0.1]);
+    expect(walker(() => false, [0.6, 0, 0], [0.6, 0, 0], true, [0.1, 0, 0]).wander.pos).toEqual([0.6, 0, 0]);
   });
 });
 

@@ -61,6 +61,8 @@ export interface MindInput {
 export interface MindOutput {
   /** Wander-target override; null = leave it alone. */
   target: Vec3 | null;
+  /** The target is a corner of the route there, not the place itself (wander.ts `through`). */
+  through?: boolean;
   /** True = locomotion off this frame. */
   halt: boolean;
   /** Melee swing to compose, or null. Always null for a soldier. */

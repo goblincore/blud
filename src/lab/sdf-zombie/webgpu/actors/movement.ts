@@ -64,9 +64,9 @@ export function createActorMovement(opts: ActorOptions) {
     return !opts.furniture.some(box => segmentHitsBox(sightA, sightB, box)) && !opts.sectorSight(sightA, sightB);
   };
 
-  // The routes of an agile soldier already keep him clear of every box, by less than FURNITURE_MARGIN. Pushed back out to
-  // the wider margin he runs for ever at a gap he was sent through, so the routes' own clearance is the one that counts.
-  const routed = !!opts.profile?.agile && !!opts.navigation;
+  // Navigation already keeps a body clear of every box, by less than FURNITURE_MARGIN. Pushed back out to the wider margin
+  // it walks for ever at a gap it was sent through, so with navigation that clearance is the only one that counts.
+  const routed = !!opts.navigation;
   function insideFurniture(p: Vec3): boolean {
     if (routed) return false;
     for (const f of opts.furniture) {
@@ -116,7 +116,7 @@ export function createActorMovement(opts: ActorOptions) {
         : avoidPoint(state.wander.pos, goal, detourSide);
       state = {
         ...state,
-        wander: { ...state.wander, target, idle: 0 },
+        wander: { ...state.wander, target, idle: 0, ...(think.through ? { through: true } : {}) },
       };
     } else {
       detourSide = 0;
@@ -130,8 +130,7 @@ export function createActorMovement(opts: ActorOptions) {
       const next: Vec3 = [p[0] + think.advance[0], p[1], p[2] + think.advance[2]];
       // Sector levels: the surge must also be a walk the sector ground allows, so a lunge never
       // carries the body up a ledge or through a wall line.
-      if (clearCombatMove(p, next, opts.furniture)
-        && (!opts.ground || !opts.navigation || opts.navigation.canTravel(p, next))) {
+      if (opts.navigation ? opts.navigation.canTravel(p, next) : clearCombatMove(p, next, opts.furniture)) {
         state = { ...state, wander: { ...state.wander, pos: next } };
       }
     }
@@ -195,17 +194,19 @@ export function createActorMovement(opts: ActorOptions) {
       // (floater.tryMove sets that target) and goes on, so the chase keeps its target.
       if (!floater!.tryMove(beforeMove, state.wander.pos)) correctFrame([beforeMove[0], state.wander.pos[1], beforeMove[2]]);
     } else if (opts.navigation && !opts.navigation.canTravel(beforeMove, state.wander.pos)) {
-      // The agile soldier keeps his velocity through a refusal, so held on a door frame he would run on the spot: he
-      // slides along whatever stopped him, and what is left of his velocity is only what he could use.
+      // A body going somewhere slides along whatever stopped it, or it would press the same door frame or corner for ever.
+      // The agile soldier also keeps his velocity through a refusal: what is left of it is only what he could use.
+      const [bx, by, bz] = beforeMove, [x, , z] = state.wander.pos, nav = opts.navigation;
+      const along = state.agile || think.target
+        ? ([[x, by, bz], [bx, by, z]] as Vec3[]).sort((p, q) => Math.hypot(q[0] - bx, q[2] - bz) - Math.hypot(p[0] - bx, p[2] - bz))
+          .find(p => Math.hypot(p[0] - bx, p[2] - bz) > 1e-4 && nav.canTravel(beforeMove, p))
+        : undefined;
       if (state.agile) {
-        const [bx, , bz] = beforeMove, [x, y, z] = state.wander.pos, nav = opts.navigation;
-        const along = ([[x, y, bz], [bx, y, z]] as Vec3[]).sort((p, q) => Math.hypot(q[0] - bx, q[2] - bz) - Math.hypot(p[0] - bx, p[2] - bz))
-          .find(p => Math.hypot(p[0] - bx, p[2] - bz) > 1e-4 && nav.canTravel(beforeMove, p));
         const v = state.agile.vel;
         state = { ...state, agile: { ...state.agile, vel: [along && along[0] !== bx ? v[0] : 0, v[1], along && along[2] !== bz ? v[2] : 0] } };
-        correctFrame(along ?? beforeMove);
-        if (along) return furniture(state);
-      } else correctFrame(beforeMove);
+      }
+      correctFrame(along ?? beforeMove);
+      if (along) return furniture(state);
       state = { ...state, wander: { ...state.wander, speed: 0, target: null } };
     }
     return furniture(state);

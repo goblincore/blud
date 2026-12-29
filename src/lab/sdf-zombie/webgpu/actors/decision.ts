@@ -94,6 +94,8 @@ export function createActorDecision(
           ...think, target: encounterOrder.moveTarget, halt: think.committed && think.halt,
           faceHeading: encounterOrder.visible ? think.faceHeading : null, fire: false, weaponUp: false,
         };
+        const { goal, moveTarget: to } = encounterOrder;
+        if (goal && encounterOrder.mode !== 'yield' && Math.hypot(goal[0] - to[0], goal[2] - to[2]) > 0.05) think = { ...think, through: true };
       }
       if (encounterOrder.halt || mind.debug().holdSecs > 0) think = { ...think, target: null, halt: true, fire: false };
       if (!encounterOrder.visible) think = { ...think, attack: null, fire: false, weaponUp: false };
@@ -101,7 +103,7 @@ export function createActorDecision(
       if (!encounterOrder.fireAllowed && mind.kind === 'soldier') think = { ...think, fire: false };
       if (think.target) {
         const routed = routeGoal(state.wander.pos, think.target, sdt);
-        think = { ...think, target: routed, halt: think.halt || routed === null };
+        think = { ...think, ...(routed && routed !== think.target ? { through: true } : {}), target: routed, halt: think.halt || routed === null };
       }
     }
     const agile = opts.profile?.agile;
