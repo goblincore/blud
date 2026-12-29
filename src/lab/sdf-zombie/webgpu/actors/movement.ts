@@ -197,13 +197,17 @@ export function createActorMovement(opts: ActorOptions) {
       // A body going somewhere slides along whatever stopped it, or it would press the same door frame or corner for ever.
       // The agile soldier also keeps his velocity through a refusal: what is left of it is only what he could use.
       const [bx, by, bz] = beforeMove, [x, , z] = state.wander.pos, nav = opts.navigation;
-      const along = state.agile || think.target
+      const along = state.agile || state.stalker || think.target
         ? ([[x, by, bz], [bx, by, z]] as Vec3[]).sort((p, q) => Math.hypot(q[0] - bx, q[2] - bz) - Math.hypot(p[0] - bx, p[2] - bz))
           .find(p => Math.hypot(p[0] - bx, p[2] - bz) > 1e-4 && nav.canTravel(beforeMove, p))
         : undefined;
       if (state.agile) {
         const v = state.agile.vel;
         state = { ...state, agile: { ...state.agile, vel: [along && along[0] !== bx ? v[0] : 0, v[1], along && along[2] !== bz ? v[2] : 0] } };
+      }
+      if (state.stalker) {
+        const v = state.stalker.vel;
+        state = { ...state, stalker: { ...state.stalker, vel: [along && along[0] !== bx ? v[0] : 0, 0, along && along[2] !== bz ? v[2] : 0] } };
       }
       correctFrame(along ?? beforeMove);
       if (along) return furniture(state);

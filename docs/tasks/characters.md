@@ -197,6 +197,44 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
 - [ ] Follow-up: the flayer's spine-to-shoulder coupling reaches 7.3 cm into the left shoulder (and the butcher's and
   deadeye's, ~3 cm, into the right), and a twinhead skull cable 9 cm over the right shoulder: they stay on the torso
   when the arm goes. Split them at a coupling, as the imp's chest hose was.
+- [x] **The stalker 2026-12-29** (accepted by the owner; he was "basically a zombie that has a projectile attack"; branch
+  `claude/imp-stalker`). He is meant to be met alone or in pairs. He runs on all
+  fours, circles out of your view in quick rushes, watches from low down, rears up to throw, and flattens himself
+  before a leap that is aimed once. One claw rake, then away. A slug (or 5 pellets of a shell) knocks him over; any
+  hit knocks him out of the air. A reload, or looking away, is an opening he takes.
+  Body `motion/stalker.ts` (four world-locked limbs on one stride clock; every joint placed and pinned, so nothing
+  rings), decisions `stalk-brain.ts` (`STALK` holds the tuning), wired by `MotionProfile.stalker` and
+  `makeStalkerMind`. Tests: `motion-stalker.test.ts`, `stalk-brain.test.ts`. `makeImpMind` is unused now
+  and can be deleted with its tests in `fireball.test.ts`.
+- [x] **Stalker anatomy 2026-12-29** (owner: "a big orb sticking out his rump", torso "like a squashed frog"). Cause: a
+  living body's trunk flesh only ever took the body's yaw, so on all fours the belly and pelvis stood upright out of a
+  level spine. `rig.trunkFollows` (set from `MotionProfile.stalker`) turns it with the bones, as a corpse's already
+  did, and `kitFrames` takes the same turn (the heart and spines slid up to 12 cm off a twisting chest). Any new body
+  that leaves the upright needs that flag. Also: the waist 0.12 m longer (`spine` 0.34 -> 0.46; normal map, `skin.json`
+  and the kit's torso re-made), the pelvis tapered, knees kept below his back (`kneeUnder`), the hind foot trailing
+  through its swing. Then (owner: "his arms clip through his legs during his movement") hands and feet each got a lane,
+  `STALKER.lane`: hands and elbows outside, legs driving through between them, held to it even in a hard turn. The test
+  measures arm against leg through every move.
+- [x] **Stalker stance, feet and gait 2026-12-29** (owner: feet "angle up instead of being on the ground", "too squat and
+  compact in four legged mode", "moving with his arms and swinigng both legs between"). `imp.blob`: spine 0.54, neck 0.18,
+  arms 0.34 + 0.33, feet 0.74 of their size, height 2.00, and a new `toes` bone past the foot (joints `toeTipL/R`; any
+  body can use it) that stays level under the leaning foot. He stands and crouches higher, and at a run each limb
+  lands in turn (`BEAT`) instead of a two-footed bound. The body map, `skin.json` and the kit were rebuilt.
+- [x] **Stalker hit reaction and reach 2026-12-29** (owner's `imphit.mov`: "he flaots and turns on his side in the air and
+  wiggles"; "still seems abit too compact"). The old knock-over rolled the whole body 66 degrees and lifted it until its
+  lowest fingertip cleared the floor. A hard hit now drops the end that took it (`STALKER.reel`: shoulders from the
+  front, hips from behind), leaning the way it drove him; hands and feet drag along the floor, then he pushes up
+  and runs. Shot out of a leap he drops on his belly and slides (`STALK.skid`). Dead, he goes limp at once with the speed
+  he had (`webgpu/actors/rig.ts`): the collapse's pull toward the standing pose used to swing him upright in mid-air.
+  Reach: `spine` 0.64, height 2.09, feet planted behind the hips and hands ahead of the shoulders (`STALKER.reach`),
+  more so when he watches. Test: `webgpu/game-actor-stalker.test.ts`.
+  Then "make it more violent": `STALKER.blow` (a 1.9 m/s hop, the struck limbs torn 34 cm up and slapped back down, twice
+  the wrench on trunk and head), the struck end slams to the floor, he is thrown back about a metre
+  (`STALKER_KNOCK_MPS` 7.5, was 4.2), and stays down 0.9 s.
+  Fixed after: anywhere but x = 0 his limbs stood metres off his trunk (hip and shoulder width were read from the
+  spawn-placed rest pose; the arena spawns at x = 0 and hid it). With both arms shot off he now goes down on his chest.
+- [ ] Stalker, next (owner decides after playing): clinging to walls at chosen spots; open hands for running on (they
+  are fists round a coal).
 - [ ] Owner review. Open: the cut horn knob on each temple; metal skull parts
   on the head (a version is kept locally, to revisit); toes have no normal-map detail; a charging fireball visible in the socket through the wind-up; the in-flight look of the
   ball (a tinted tracer, like the bile); kit optimisation.

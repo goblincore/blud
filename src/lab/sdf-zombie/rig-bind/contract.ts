@@ -16,8 +16,8 @@ export interface PrimBind {
   /** Arm endpoint insets rotate with their bone, including at full extension. */
   armFrame?: { head: number; tail: number; restDir: Vec3 };
   /** A torso prim's trunk bone (spine, pelvis), or a hand's or a foot's own bone: its offset and shape turn with the
-   *  bone as far as the corpse's headFollow lets go (applyRig), so a lying body's flesh lies with it. Standing
-   *  (follow 0) it is unused. `lat` (a trunk prim): the width line it rolls with, R -> L, and that line at rest. */
+   *  bone as far as the corpse's headFollow lets go (applyRig), so a lying body's flesh lies with it, or
+   *  always where the rig says trunkFollows (a living body on all fours). Standing (follow 0) it is unused. `lat` (a trunk prim): the width line it rolls with, R -> L, and that line at rest. */
   lieFrame?: { head: number; tail: number; restDir: Vec3; lat?: readonly [number, number]; restLat?: Vec3 };
   /** A POINT prim's (a == b) declared bone, when it has a segment and no armFrame: the frame its skin noise and body
    *  normal map turn with (applyRig stamps it as a noise-only pose orient, orient-shape.ts). A point prim has no axis

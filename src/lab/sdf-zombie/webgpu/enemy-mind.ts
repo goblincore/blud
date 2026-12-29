@@ -28,6 +28,8 @@ import type { SwingVariant } from '../attack';
 import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
 import type { FirePose } from '../soldier-poses';
+import type { StalkCommand } from '../motion/stalker';
+import { hurtStalkBrain, makeStalkBrain, stepStalkBrain } from '../stalk-brain';
 
 export interface MindInput {
   dt: number;
@@ -51,6 +53,8 @@ export interface MindInput {
   ordered?: boolean;
   mayFire?: boolean;
   bounds?: WanderBounds;
+  /** The stalker's: can he cross to there in a straight line, and stand there? */
+  canReach?: (point: Vec3) => boolean;
   canMoveTo?: (point: Vec3) => boolean;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   /** The profile's disarm plate is gone (game-actor disarmed(); the
@@ -94,6 +98,8 @@ export interface MindOutput {
   /** Which of a two-gun body's muzzles `fire` leaves (the tallow's cannons: MotionProfile.spit is the right,
    *  spitL the left). Absent = the right / the only one. */
   fireSide?: 'L' | 'R';
+  /** What a stalker's body is doing (motion/stalker.ts). */
+  stalk?: StalkCommand;
 }
 
 /** Fields every mind reports, merged into ZombieActor.debug() by the actor. */
@@ -141,6 +147,8 @@ export interface EnemyMind {
   step(input: MindInput): MindOutput;
   /** Force the stagger state NOW, on the frame the hit lands. */
   stagger(holdSec?: number): void;
+  /** A light hit (the stalker's only). */
+  flinch?(): void;
   debug(): MindDebug;
 }
 
@@ -463,6 +471,37 @@ export function makeImpMind(): EnemyMind {
       const d = melee.debug();
       return throwT >= 0 ? { ...d, state: 'throw', variant: 'throw', swingT: throwT / T.throwSec, cooldown } : { ...d, cooldown };
     },
+  };
+}
+
+/** The STALKER's mind (stalk-brain.ts): he circles, throws, leaps and claws. He takes no melee token; he is met alone. */
+export function makeStalkerMind(): EnemyMind {
+  let brain = makeStalkBrain();
+  return {
+    kind: 'zombie',
+    meleeCapable: false,
+    step(input) {
+      const out = stepStalkBrain(brain, {
+        dt: input.dt, self: input.self, player: input.player, alerted: input.alerted,
+        sight: input.lineOfSight !== false, roll: input.roll, roll2: input.rollDrift,
+        clear: input.canReach ?? (() => true), arm: !input.missing?.armR,
+      });
+      brain = out.brain;
+      const phase = out.command?.phase ?? 0;
+      const attack = out.contact ? { phase, side: 'R' as const, variant: out.contact }
+        : out.command?.mode === 'throw' ? { phase, side: 'R' as const, variant: 'throw' as const } : null;
+      return {
+        target: out.target, halt: out.halt, attack, fire: out.fire, weaponUp: false, faceHeading: null,
+        engaged: false, committed: out.halt, contact: out.contact !== null, aimError: 0, advance: out.advance,
+        runSpeed: out.speed, ...(out.command ? { stalk: out.command } : {}),
+      };
+    },
+    stagger() { brain = hurtStalkBrain(brain, true); },
+    flinch() { brain = hurtStalkBrain(brain, false); },
+    debug: () => ({
+      state: brain.state, alert: brain.state !== 'idle', side: 'R', variant: brain.state, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
+      holdSecs: 0, hasToken: false, aimT: 0, cooldown: brain.throwIn,
+    }),
   };
 }
 

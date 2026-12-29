@@ -11,6 +11,7 @@ import { buildBody } from '../build-body';
 import { characterEntry } from '../character-registry';
 import { makeActorMotion, stepActorMotion, emptyActorSignals } from '../actor';
 import { makeRng } from '../wander';
+import { STALK } from '../stalk-brain';
 import type { Vec3 } from '../types';
 
 const doc = parseBlob(src);
@@ -61,7 +62,8 @@ describe('imp', () => {
     const p = characterEntry('imp').profile;
     expect(p.throws).toBe('fireball');
     expect(p.spit?.from).toBe('handTipR');
-    expect(p.cruise).toBeGreaterThan(characterEntry('flayer').profile.cruise);
+    // `cruise` is his prowl; the hunt is run (stalk-brain.ts).
+    expect(STALK.run).toBeGreaterThan(characterEntry('flayer').profile.cruise);
     expect(p.gunner, 'not the soldier brain').toBeUndefined();
   });
 });

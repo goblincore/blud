@@ -9,7 +9,7 @@ import { GUNNER_TUNING } from '../../soldier-brain';
 import { TEMPERAMENT_TUNING, temperamentOf } from '../../soldier-temperament';
 import type { Vec3 } from '../../types';
 import {
-  makeGibbetMind, makeHoundMind, makeImpMind, makeSoldierMind, makeSwordMind, makeTallowMind, makeWarbullMind,
+  makeGibbetMind, makeHoundMind, makeImpMind, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
@@ -60,7 +60,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
     // A THROWER (the imp): claws up close and, at range, a fireball thrown overhand from the right fist's socket
     // (MotionProfile.spit) at the player's chest (fireball.ts), enemy-mind.ts makeImpMind.
     ...(profile.throws === 'fireball' ? {
-      mind: makeImpMind(),
+      mind: profile.stalker ? makeStalkerMind() : makeImpMind(),
       onFire: ({ origin }: { origin: Vec3; direction: Vec3 }) => {
         ctx.world.encounter.shot(zombieId);
         const pp = ctx.player.player.pos;

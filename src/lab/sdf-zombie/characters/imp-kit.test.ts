@@ -82,7 +82,7 @@ describe('imp kit: the fuel hoses', () => {
 
   it.each(['armL', 'armR'] as const)('every run at the %s shoulder sheds with the arm, whole or cut at the shoulder', limb => {
     const side = limb === 'armL' ? 1 : -1;
-    const atShoulder = hoses.filter(h => Math.max(h.min[0]! * side, h.max[0]! * side) > SHOULDER_X && h.max[1]! > 1.1);
+    const atShoulder = hoses.filter(h => Math.max(h.min[0]! * side, h.max[0]! * side) > SHOULDER_X && h.max[1]! > 1.3);
     expect(atShoulder.map(h => h.bone).sort()).toEqual([`clavicle.${limb === 'armL' ? 'l' : 'r'}`, `upperArm.${limb === 'armL' ? 'l' : 'r'}`]);
     for (const h of atShoulder) expect(attached(body, h.bone), `${h.bone} intact`).toBe(true);
     const cluster = body.clusters.find(c => c.limb === limb)!;

@@ -30,6 +30,10 @@ const BLAST_KNOCK_MPS = 1.2;
 const BLAST_KNOCK_DECAY = 7;
 /** The agile soldier's hold after he has caught himself (s). */
 const AGILE_HOLD_SEC = 0.1;
+/** Pellets of one shell that knock a stalker off his feet. */
+const STALKER_PELLETS = 5;
+/** How hard a knock-down throws him back (m/s; it dies away as BLAST_KNOCK_DECAY). */
+const STALKER_KNOCK_MPS = 7.5;
 
 export function createActorReactions(
   opts: ActorOptions, live: ActorBody, wounds: ActorWounds, death: ActorDeath,
@@ -37,6 +41,7 @@ export function createActorReactions(
 ) {
   const soldierDamage = isSoldierFamily(opts.profile);
   const softTarget = !!opts.profile?.soft;
+  const stalker = !!opts.profile?.stalker;
   /** The agile soldier is held for exactly as long as he is off his balance (advance, below); a hit only starts it. */
   const agile = !!opts.profile?.agile;
   const holdFor = (level: SoldierStaggerLevel, full = false) => agile ? AGILE_HOLD_SEC : soldierStaggerDuration(level, full);
@@ -116,7 +121,21 @@ export function createActorReactions(
     }
   }
 
+  const shove = (dirWorld: Vec3) => {
+    const l = Math.hypot(dirWorld[0], dirWorld[2]);
+    if (l < 1e-6) return;
+    knockV = STALKER_KNOCK_MPS;
+    knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
+  };
   function finishPellets() {
+    // Most of a shell at once puts a stalker over as a slug does; less only makes him move.
+    if (stalker && pendingPelletHits > 0) {
+      if (pendingPelletHits >= STALKER_PELLETS && pendingPelletShot) {
+        mind.stagger();
+        selectPendingShot({ ...pendingPelletShot, type: 'blast' });
+        shove(pendingPelletShot.dirWorld);
+      } else mind.flinch?.();
+    }
     if (soldierDamage && pendingPelletHits >= 4) {
       const soldierLevel = pendingPelletShot?.fullStagger || pendingPelletHits >= 10 ? 'heavy' : 'medium';
       mind.stagger(holdFor(soldierLevel));
@@ -158,7 +177,7 @@ export function createActorReactions(
       mind.stagger(soldierDamage ? holdFor('medium') : undefined);
       const l = Math.hypot(dirWorld[0], dirWorld[2]);
       if (!soldierDamage && !softTarget && l > 1e-6) {
-        knockV = BLAST_KNOCK_MPS;
+        knockV = stalker ? STALKER_KNOCK_MPS : BLAST_KNOCK_MPS;
         knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
       }
     }
@@ -186,13 +205,13 @@ export function createActorReactions(
         ...(soldierDamage ? { soldierLevel: 'medium' as const } : {}),
         gain: SLUG_GAIN * (effect.gain ?? 1),
       });
-      if (soldierDamage) {
+      if (soldierDamage || stalker) {
         mind.stagger(holdFor('medium'));
       }
       if (!soldierDamage || effect.forceKnock) {
         const l = Math.hypot(dirWorld[0], dirWorld[2]);
         if (l > 1e-6) {
-          knockV = Math.max(knockV, BLAST_KNOCK_MPS * (effect.gain ?? 1));
+          knockV = Math.max(knockV, (stalker ? STALKER_KNOCK_MPS : BLAST_KNOCK_MPS) * (effect.gain ?? 1));
           knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
         }
       }

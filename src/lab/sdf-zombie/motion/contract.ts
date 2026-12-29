@@ -4,6 +4,7 @@
 
 import { type GaitJointName, stepGait, type ArmStyle } from '../gait';
 import type { AgileState } from './agile';
+import type { StalkCommand, StalkerState } from './stalker';
 import type { FirePose } from '../soldier-poses';
 import type { Vec3, LimbId } from '../types';
 import type { MotionJoints } from './joints';
@@ -81,6 +82,8 @@ export interface MotionState {
   protectiveCrouchPosture?: number;
   /** The agile body layer (MotionProfile.agile); absent on every other profile. */
   agile?: AgileState;
+  /** The all-fours body (MotionProfile.stalker); absent on every other profile. */
+  stalker?: StalkerState;
   /** While the arms and trunk are held to their targets: what is left of the gap they were in when the hold began. */
   upperEase?: (Vec3 | null)[];
   aim: AimState;
@@ -149,6 +152,8 @@ export interface MotionConfig {
   armStyle?: ArmStyle;
   /** The agile soldier's firing pose (soldier-poses.ts); absent = his ordinary hunch. */
   firePose?: FirePose;
+  /** What a stalker is doing (stalk-brain.ts); absent = he wanders on all fours. */
+  stalk?: StalkCommand;
   /** Heading-follow gain override 0..1 — defaults to MOTION_TUNING
    *  .headingFollow. 0 reproduces the strafe-walker (body never turns). */
   headingFollow?: number;

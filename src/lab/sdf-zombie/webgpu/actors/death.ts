@@ -267,6 +267,8 @@ export function createActorDeath(
       return;
     }
 
+    // The slump kneels over planted feet: a body on all fours, or in a leap, has none to kneel on.
+    if (opts.profile?.stalker) return;
     const plan = planSlump(blowRng);
     const forward = plan && kneeForward();
     if (!plan || !forward) return;
