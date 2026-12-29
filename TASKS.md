@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [x] **Soldier movement, firing and temperaments** (2026-12-29) · [#187](https://github.com/goblincore/blud/pull/187). A hunched run, recoil with weight, hits that stack into a stumble, new gun deaths, four firing poses, and rush / flank / plant. Up to three fire at once. No enemy sticks at crates or doorways now. Next: a Night Train fight with god mode off, since soldiers hurt far more. Run `npm run context -- soldier`. [Detail](docs/tasks/characters.md#soldier-movement-recoil-stagger-and-deaths--built-2026-12-28-accepted-2026-12-29)
 - [ ] **Goblin hand skin.** Revisit knuckle and finger definition through VHS separately from the accepted pistol grip. Compare the shared arms, pistol, pump and machine gun under the same light. Run `npm run context -- goblin-arms` and see [the skin and pose files](docs/architecture/repository-map.md#first-person-weapons-and-wrists).
 - [x] **Starter pistol and per-weapon settings** · [#185](https://github.com/goblincore/blud/pull/185). Press 1 in dev to draw the pistol or alternate with the flail. Use `?pistol=1` to start with the pistol. Esc → Weapon settings edits individual slots. Run `npm run context -- weapon-settings`.
 - [x] **Machine gun and shared wrists** · [#184](https://github.com/goblincore/blud/pull/184) and [#183](https://github.com/goblincore/blud/pull/183). Press 0 or X in dev for the machine gun. Use `?machinegun=1` to start with it. Esc → Debug controls fire rate and adrenaline.

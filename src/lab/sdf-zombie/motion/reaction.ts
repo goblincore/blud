@@ -53,7 +53,9 @@ export function stepReaction(input: MotionInput) {
   // SOLDIER-STYLE HIT REACTIONS (the arm open / flail / hunch): the soldier,
   // and any profile that opts in (the cultist, staggerStyle 'soldier').
   const soldierReact = isSoldierFamily(profile) || profile.staggerStyle === 'soldier';
-  const soldierHit = soldierReact && sig.shot && !collapsed ? {
+  // The agile soldier takes a hit as momentum instead (motion/stumble.ts): no staged reaction, no shared lurch.
+  const agile = !!profile.agile;
+  const soldierHit = soldierReact && !agile && sig.shot && !collapsed ? {
     dirWorld: sig.shot.dirWorld,
     level: sig.shot.soldierLevel ?? (sig.shot.type === 'pellet' ? 'small' : 'medium'),
     torso: sig.shot.torso,
@@ -72,7 +74,7 @@ export function stepReaction(input: MotionInput) {
   // opening owns its arms/torso and suppresses that extra pose layer; an
   // already-active Soldier reaction does not restart the shared envelope.
   const stagger = stepStagger(state.stagger, {
-    hit: sig.shot && !collapsed && (!soldierReact
+    hit: sig.shot && !collapsed && !(agile && sig.shot.type !== 'burn') && (!soldierReact
       || (!wideSoldierReaction && !state.soldierStagger?.active))
       ? { type: sig.shot.type, dir: rotateYaw(sig.shot.dirWorld, -state.bodyYaw), gain: sig.shot.gain }
       : null,

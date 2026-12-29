@@ -2,6 +2,7 @@
 //
 // Commit motion state and assemble rig targets, impulses and pose controls.
 
+import { offBalance } from './stumble';
 import { type Reaction, JUDDER } from './reaction';
 import type { Movement } from './locomotion';
 import type { Stride } from './stride';
@@ -12,7 +13,8 @@ import type { Aiming } from './aim';
 import type { Effects } from './recoil';
 import type { Falls } from './fall';
 import type { MotionInput, MotionState, MotionFrame } from './contract';
-import { add, sub } from '../vec';
+import { add, scale, sub } from '../vec';
+import type { Vec3 } from '../types';
 import { rotateYaw } from '../gait';
 import { MOTION_TUNING, STANDING_RIG } from './tuning';
 import { COLLAPSE_TUNING } from '../collapse';
@@ -22,6 +24,12 @@ import { COLLAPSE_TUNING } from '../collapse';
  *  brain's face, so they hold still with it and only the game's flesh jiggle moves them). */
 const RIGID_FRAME_JOINTS = ['pelvis', 'hips', 'hipL', 'hipR', 'spineA', 'spineB', 'chest', 'clavicleL', 'clavicleR',
   'shoulderL', 'shoulderR', 'neck', 'head'] as const;
+
+/** The agile soldier's trunk and arms, held to their targets while nothing is hitting him (UPPER HOLD below). */
+const UPPER_JOINTS = ['spineA', 'spineB', 'chest', 'clavicleL', 'clavicleR', 'shoulderL', 'shoulderR', 'neck', 'head',
+  'elbowL', 'elbowR', 'handL', 'handR', 'handTipL', 'handTipR'] as const;
+/** How fast the hold closes the gap a reaction left (1/s). */
+const UPPER_EASE_RATE = 9;
 
 interface MotionStages {
   input: MotionInput;
@@ -53,13 +61,43 @@ export function finishFrame({
   } = arms;
   const { plantL, plantR, plantHandL, plantHandR, kicks } = plants;
   const { aim, jawGape } = aiming;
-  const { recoil, gun } = effects;
+  const { recoil } = effects;
+  let { gun } = effects;
   const {
     fallPose, fallFatal, fallImpact, fallStrength, fallKind, corpse, floorY, poseActive, structural,
     fallPull, restRelease, integrity,
   } = falls;
 
+  // UPPER HOLD. The rig's rest pull is a loose spring (about 4 Hz, hardly damped): right for flesh taking a hit, but it
+  // also rang on every step, turn and shot. So the agile soldier's trunk and arms are pinned to their targets while
+  // he is only moving and shooting, and let go for a hit, a flail, a fall or a swing. When the hold comes back it
+  // starts from where the reaction left him and closes that gap smoothly, never in one frame.
+  let upperEase: (Vec3 | null)[] | undefined;
+  const upper: number[] = [];
+  /** The gap the hold starts from. A body on its first frame has none: it is placed, not eased, into its pose. */
+  const gapAt = (i: number): Vec3 | null => state.upperEase ? state.upperEase[i] ?? null
+    : state.agile && input.havePoints ? sub(input.points[i]!.pos, targets[i]!) : null;
+  if (movement.agile && !collapsed && !poseActive && !stagger.staggered && !soldierStagger.active && recoil.joint === null
+    && !pose.burnPose && !stride.attack) {
+    upperEase = [];
+    const k = Math.exp(-UPPER_EASE_RATE * dt);
+    for (const name of UPPER_JOINTS) {
+      const i = idx[name];
+      if (i === undefined || (sig.missing.armL && /^(elbow|hand).*L$/.test(name)) || (sig.missing.armR && /^(elbow|hand).*R$/.test(name))) continue;
+      // The gun is one rigid thing in two hands: it and both of them ride the right hand's gap.
+      const gap = gapAt(gun && !sig.missing.armR && /^hand/.test(name) && !arms.oneHanded ? idx.handR! : i);
+      const left = gap && Math.hypot(...gap) > 1e-4 ? scale(gap, k) : null;
+      upperEase[i] = left;
+      if (left) targets[i] = add(targets[i]!, left);
+      upper.push(i);
+    }
+    const held = upperEase[idx.handR!];
+    if (gun && held) gun = { ...gun, root: add(gun.root, held) };
+  }
+
   const nextState: MotionState = {
+    ...(movement.agile ? { agile: movement.agile } : {}),
+    ...(upperEase ? { upperEase } : {}),
     ...(judder ? { judder } : {}),
     ...(fallPose ? { fallPose, fallFatal, fallImpact, fallStrength, fallKind: fallKind ?? null } : {}),
     ...(corpse ? { corpseHold: corpse.hold } : {}),
@@ -144,7 +182,7 @@ export function finishFrame({
       // the key would silently drop the first).
       ...((): { posePins?: number[] } => {
         if (poseActive) return { posePins: targets.map((_, i) => i) };
-        const legs = footwork && !stagger.staggered && !soldierStagger.active && recoil.joint === null
+        const legs = footwork && (movement.agile || (!stagger.staggered && !soldierStagger.active && recoil.joint === null))
           ? (['pelvis', 'hips', 'hipL', 'hipR', 'kneeL', 'kneeR', 'footL', 'footR', 'toeL', 'toeR'] as const) : [];
         // Never pin a MISSING arm's joints (a severed left arm under the
         // one-armed carry; the right arm cannot reach here, canHold is off).
@@ -160,7 +198,7 @@ export function finishFrame({
         // MotionProfile.rigidFrame: the trunk is one welded frame the legs hang off; the legs' constraints must not
         // drag its sockets about.
         const frame = profile.rigidFrame && !collapsed ? RIGID_FRAME_JOINTS : [];
-        const pins = [...legs, ...arms, ...jaw, ...frame].map(name => idx[name]).filter((i): i is number => i !== undefined);
+        const pins = [...legs, ...arms, ...jaw, ...frame].map(name => idx[name]).filter((i): i is number => i !== undefined).concat(upper);
         return pins.length ? { posePins: pins } : {};
       })(),
       restPull: structural ? (fallKind ? fallPull : 1) : collapse.restPull,
@@ -184,7 +222,8 @@ export function finishFrame({
       meter: collapse.state.meter,
       hop: collapse.hop,
       stance: collapsed ? { legL: false, legR: false } : gait.pose.stance,
-      staggerKind: collapsed ? null : soldierReact && soldierStagger.active
+      staggerKind: collapsed ? null : movement.agile && movement.agile.stumble.balance !== 'steady'
+        ? offBalance(movement.agile.stumble) ? 'lurch' : 'flinch' : soldierReact && soldierStagger.active
         ? soldierStagger.state.level === 'small' ? 'flinch' : 'lurch'
         : stagger.state.kind,
       speed: collapsed ? 0 : wander.speed,

@@ -2,6 +2,57 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Soldier movement, recoil, stagger and deaths — built 2026-12-28, accepted 2026-12-29
+
+[Spec](../superpowers/specs/2026-12-28-soldier-fluidity-design.md). `MotionProfile.agile`, the soldier only; the juggernaut,
+chaingunner, warbull and the brain's other gunners keep their old movement. Owner: the stock kit is to be deprecated, so judge the
+reworked soldier (`&enemySkins=sd`). Same profile, same motion.
+
+- [x] **Movement**: velocity steering, walk 1.9 and run 3.1 m/s, long planted steps, hips and shoulders read off the feet
+  (`motion/agile.ts`, `soldier-footwork.ts`, `soldier-pace.ts`). Longer moves he commits to (`soldier-brain.ts`).
+- [x] **Recoil**: critically damped per part, arm first and hips last (`motion/gun-recoil.ts`). The upper body is held to its
+  pose unless he is hit, staggered or burning, so the loose wobble is left to those.
+- [x] Seen side-on in the arena on the stock and Salvage kits. Not yet looked at: the Undead kit (Face 4, Decayed).
+- [x] **Hits as momentum** (`motion/stumble.ts`): every hit shoves him, shoves add up, and his footwork catches him. Three slugs
+  half a second apart send him back about 2.4 m in the arena. Where he is hit picks the reaction: chest back, gut folded, shoulder
+  spun, leg buckled, head snapped. The old staged stagger (`soldier-stagger.ts`) stays for the cultist and the other gunners.
+- [x] **Shoots sooner**: he aims as soon as a move ends if he has the shot (`arriveFire`), with shorter gaps and a 7 m range.
+  Headless, against a player circling at 3 m/s: 33 shots in 30 s, was 3. The 0.5 s aim warning is unchanged.
+- [x] **Gun deaths** (`death-fall.ts`, shared by every enemy that plays them): they land at speed instead of easing onto the
+  floor. `blown` and `backward` reworked; new `reel`, `fold`, `pitch` (shot in the back or running) and `drop`. The soldier's
+  own speed and the push of the hits carry into the fall. Burn deaths unchanged.
+- [x] Owner playtest (2026-12-29: "seems good to me"), in the test rooms.
+- [ ] A long fight in Night Train with god mode off: is the damage fair? Do guns or arms poke into crates and walls, now that
+  soldiers stand closer? The Undead kit is also still to be looked at.
+- [x] **Firing poses** (`soldier-poses.ts`): each burst is fired shouldered, from a low crouch, from one knee, or walking with
+  the gun at his ribs. Picked by distance (kneels far off; within 2.6 m he stays on his feet, and gets up if you close in on him mid-burst), seldom twice running. A round leaves level from
+  the gun, so a kneeling shot comes in lower. `__sdfGame.setFirePose('low')` holds one pose; no argument goes back to picking.
+- [x] **Temperaments** (`soldier-temperament.ts`): by actor id, so three spawned together are one of each. Rush: in to about 2 m,
+  firing from the hip, gives no ground. Flank: a burst, then a run round your side. Plant: holds at 5 m, low or kneeling, longer
+  bursts and a longer pause. The encounter director posts each to his own kind of spot (`EncounterAgent.spots`). Same 0.5 s
+  warning. `__sdfGame.setTemperament('flank')` holds them all to one; no argument: each his own.
+- [x] **Soldiers flipping back and forth in a crowd**: the encounter director decided posts, route corners, giving way and sight
+  afresh each frame, and equal answers alternated. A soldier's orders now stick (`COMMIT` in `webgpu/encounter-director.ts`,
+  `PACE.dwell`); pinned by `soldier-orders.test.ts`. Other enemies' orders are as before.
+- [x] **Soldiers stuck and juddering in doorways**: routes keep 0.34 m from walls and crates, but collision pushed bodies out to 0.55 m, so
+  he ran for ever at a gap he had been sent through; and held on a door frame he kept his speed. An agile body now uses the routes'
+  clearance and slides (`actors/movement.ts`), and his turning has weight (`stepTurn` in `motion/agile.ts`). Soldiers go through a
+  narrow doorway one at a time and fight from the room, not the opening (`DOOR` in `encounter-director.ts`, `passageAt` in
+  `grid-navigation.ts`). Everything else still crowds in.
+- [x] **Other enemies stuck against crates**: the same mismatch, but only in an enemy's home room (the only crates it was pushed out from).
+  Every body with navigation now uses its clearance, for walking, crowd spacing and lunges, and slides along what stops it while
+  it is after someone (`actors/movement.ts`). `FURNITURE_MARGIN` is left for actors without navigation (tests, labs).
+  They also froze at tunnel mouths: 0.4 m from a corner of the route counted as arrived, and the next corner was not in view from
+  there. A corner is now walked right up to (`through` in `wander.ts`). Open: one warbull stood still for about 4 s on his way home,
+  seen once and not reproduced in four reruns.
+- [x] **Soldiers slow to shoot**: one man at a time was allowed to fire, whoever else was in view, and the rest were kept moving or
+  waiting. Up to three soldiers now share the firing lanes, joining 0.35 s apart, from their full 7 m (`LANES` in
+  `encounter-director.ts`; other gunners still take turns, one at a time). A soldier fires at the first clear shot and never goes
+  longer than `patience` without one (`soldier-brain.ts`). To judge: it is much more incoming fire (a player who hardly moves, god
+  mode off, now lasts 1-2.5 s instead of 3-9 s). `VITALS.soldierPellet` in `player-vitals.ts` is the knob for that.
+
+Capture trap: draw every tick. Several `__sdfGame.step`s between animation frames leave the kit behind the flesh in the picture.
+
 ## The zombie's skeleton kit (a believable bare skeleton) — built 2026-11-15
 
 Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the shoulder and hip.

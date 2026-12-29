@@ -7,6 +7,7 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import { temperamentOf } from '../soldier-temperament';
 import { FLOAT_TUNING } from './floater-move';
 import { setChunkListGain } from './chunk-light-pick';
 import { roomIdAt } from './game-level-rooms';
@@ -580,7 +581,7 @@ export function createWorldSeams(ctx: GameContext) {
         id: a.id, room: a.room, kind: a.kind, name: a.profileName(), character: a.characterName(), phase:a.debug().phase, state: b.state, alert: b.alert,
         swingT: b.swingT, side: b.side, variant: b.variant,
         hasToken: a.debug().hasToken,
-        aimT: b.aimT, cooldown: b.cooldown, sinceFire: a.sinceFire(),
+        aimT: b.aimT, firePose: b.firePose ?? null, temperament: a.agile ? temperamentOf(a.id) : null, cooldown: b.cooldown, sinceFire: a.sinceFire(),
         meleeContacts: a.debug().meleeContacts,
         carry: a.debug().carry, fistGrip: a.debug().fistGrip, fistGripAuthored: a.debug().fistGripAuthored,
         speed: a.debug().speed, target: a.debug().target,

@@ -19,7 +19,7 @@ import { createWoundRing } from './character-view';
 import { createSkeletonSources } from './skeleton-spike/contract';
 import { extractSegmentMesh } from './skeleton-spike/mesh';
 import { sdBody } from '../validate';
-import * as soldierStagger from '../soldier-stagger';
+import * as stumble from '../motion/stumble';
 import * as motion from '../motion';
 import { soldierInjury } from '../soldier-damage';
 import { MAX_WOUNDS } from '../damage';
@@ -126,7 +126,7 @@ describe('soldier actor combat wiring', () => {
 
   it.each([['slug-first', 1], ['pellet-first', 1], ['slug-first', 10], ['pellet-first', 10]] as const)('preserves the stronger reaction and its impact source in a %s batch with %i pellets', (order, count) => {
     const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
+    const observe = vi.spyOn(stumble, 'stepStumble');
     try {
       const chest = actor.posed().prims.find(p => p.bone === 'chest' && !p.dead)!;
       const skull = actor.posed().prims.find(p => p.bone === 'skull' && !p.dead)!;
@@ -137,12 +137,12 @@ describe('soldier actor combat wiring', () => {
       actor.beginHits();
       if (order === 'slug-first') { slug(); pellet(); } else { pellet(); slug(); }
       actor.endHits();
-      expect(actor.debug().holdSecs).toBeCloseTo(count === 1 ? .78 : 1.20);
+      expect(actor.debug().holdSecs).toBeGreaterThan(0);
       actor.step(1 / 60);
-      const hit = observe.mock.calls.find(call => call[1] !== null)?.[1];
-      expect(hit).toEqual(count === 1
-        ? { level: 'medium', torso: true, dirWorld: [1, 0, 0] }
-        : { level: 'heavy', torso: false, dirWorld: [0, 0, -1] });
+      const hit = observe.mock.calls.find(call => call[1].hit)?.[1].hit;
+      expect(hit).toMatchObject(count === 1
+        ? { level: 'medium', dirWorld: [1, 0, 0] }
+        : { level: 'heavy', dirWorld: [0, 0, -1] });
       expect(actor.motionFrame()!.staggerKind).toBe('lurch');
       expect(actor.motionFrame()!.collapsed).toBe(false);
     } finally { observe.mockRestore(); }
@@ -172,107 +172,50 @@ describe('soldier actor combat wiring', () => {
     expect(shots.length).toBeGreaterThan(0);
   });
 
-  it('counts distinct shots across frame batches and forces the third aim interruption', () => {
+  it('small hits add up: one never costs him his aim, a run of them does', () => {
     const { actor, shots } = soldier();
-    for (let i = 0; i < 120 && actor.debug().state !== 'aim'; i++) {
-      actor.setBrainInput({ x: 0, z: 2.8, room: 1 }, true);
-      actor.step(1 / 60);
+    const aimUp = () => {
+      for (let i = 0; i < 240 && actor.debug().state !== 'aim'; i++) {
+        actor.setBrainInput({ x: 0, z: 2.8, room: 1 }, true);
+        actor.step(1 / 60);
+      }
+      expect(actor.debug().state).toBe('aim');
+    };
+    aimUp();
+    const states: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: 901 + i, barrels: 1, barrel: 0 });
+      actor.step(1 / 60); actor.step(1 / 60);
+      states.push(actor.debug().state);
     }
-    expect(actor.debug().state).toBe('aim');
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      for (const id of [901, 902, 903]) {
-        actor.beginHits();
-        hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: id, barrels: 1, barrel: 0 });
-        actor.endHits();
+    expect(states[0]).toBe('aim');
+    expect(states.at(-1)).toBe('stagger');
+    expect(shots).toHaveLength(0);
+    expect(actor.motionFrame()!.staggerKind).toBe('lurch');
+  });
+
+  it('is held while he is off balance, longer for a heavier or a second hit, and no longer', () => {
+    const held = (hits: (a: ReturnType<typeof soldier>['actor'], frame: number) => void) => {
+      const actor = soldier().actor;
+      let last = 0;
+      for (let i = 0; i < 400; i++) {
+        hits(actor, i);
+        actor.setBrainInput({ x: 0, z: 2.8, room: 1 }, true);
         actor.step(1 / 60);
-        const hit = observe.mock.calls.filter(call => call[1] !== null).at(-1)![1]!;
-        expect(hit.fullStagger === true).toBe(id === 903);
-        expect(actor.debug().state).toBe(id === 903 ? 'stagger' : 'aim');
+        if (actor.debug().state === 'stagger') last = (i + 1) / 60;
       }
-      expect(actor.debug().state).toBe('stagger');
-      expect(actor.debug().holdSecs).toBeGreaterThan(1.2);
-      expect(shots).toHaveLength(0);
-      expect(actor.motionFrame()!.staggerKind).toBe('lurch');
-    } finally { observe.mockRestore(); }
-  });
-
-  it('one volley cannot count as three shots, even split across frame batches', () => {
-    const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      for (let i = 0; i < 6; i++) {
-        actor.beginHits();
-        hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: 904, barrels: 2, barrel: i % 2 as 0 | 1 });
-        actor.endHits(); actor.step(1 / 60);
-      }
-      expect(observe.mock.calls.some(call => call[1]?.fullStagger)).toBe(false);
-    } finally { observe.mockRestore(); }
-  });
-
-  it('clears a completed chain but does not recount its trailing pellets', () => {
-    const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      for (const id of [908, 909, 910, 910, 910, 911, 912]) {
-        hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: id, barrels: 1, barrel: 0 });
-        actor.step(1 / 60);
-      }
-      expect(observe.mock.calls.filter(call => call[1]?.fullStagger)).toHaveLength(1);
-    } finally { observe.mockRestore(); }
-  });
-
-  it('counts a no-ID diagnostic batch once rather than counting its pellets', () => {
-    const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      actor.beginHits();
-      for (let i = 0; i < 6; i++) hitLimb(actor, 'chest');
-      actor.endHits(); actor.step(1 / 60);
-      expect(observe.mock.calls.some(call => call[1]?.fullStagger)).toBe(false);
-    } finally { observe.mockRestore(); }
-  });
-
-  it('keeps full escalation heavy when its triggering pellet also completes a medium batch', () => {
-    const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      actor.beginHits();
-      for (const id of [913, 913, 913, 913, 914, 914, 914, 915])
-        hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: id, barrels: 1, barrel: 0 });
-      actor.endHits(); actor.step(1 / 60);
-      const hit = observe.mock.calls.find(call => call[1]?.fullStagger)?.[1];
-      expect(hit).toMatchObject({ fullStagger: true, level: 'heavy' });
-    } finally { observe.mockRestore(); }
-  });
-
-  it('expires the consecutive shot window', () => {
-    const actor = soldier().actor;
-    const observe = vi.spyOn(soldierStagger, 'stepSoldierStagger');
-    try {
-      for (const id of [905, 906]) {
-        hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: id, barrels: 1, barrel: 0 });
-        actor.step(1 / 60);
-      }
-      for (let i = 0; i < 100; i++) actor.step(1 / 60);
-      hitLimb(actor, 'chest', false, { weapon: 'shotgun', shotId: 907, barrels: 1, barrel: 0 });
-      actor.step(1 / 60);
-      expect(observe.mock.calls.some(call => call[1]?.fullStagger)).toBe(false);
-    } finally { observe.mockRestore(); }
-  });
-
-  it('matches recovery time to medium volleys, heavy volleys and ordinary slugs', () => {
-    const medium = soldier().actor, heavy = soldier().actor, slug = soldier().actor;
-    for (const [actor, count] of [[medium, 4], [heavy, 10]] as const) {
-      actor.beginHits();
-      for (let i = 0; i < count; i++) hitLimb(actor, 'chest');
-      actor.endHits();
-    }
-    hitLimb(slug, 'chest', true);
-    expect(medium.debug().holdSecs).toBeCloseTo(.78);
-    expect(heavy.debug().holdSecs).toBeCloseTo(1.20);
-    expect(slug.debug().holdSecs).toBeCloseTo(.78);
-    expect(slug.debug().knockV).toBe(0); // motion footwork owns Soldier knockback
+      expect(actor.motionFrame()!.collapsed).toBe(false);
+      return last;
+    };
+    const volley = (n: number, at = [0]) => (a: ReturnType<typeof soldier>['actor'], i: number) => {
+      if (!at.includes(i)) return;
+      a.beginHits(); for (let k = 0; k < n; k++) hitLimb(a, 'chest'); a.endHits();
+    };
+    const medium = held(volley(4)), heavy = held(volley(10)), twice = held(volley(4, [0, 24]));
+    expect(medium).toBeGreaterThan(.3);
+    expect(heavy).toBeGreaterThan(medium + .2);
+    expect(twice).toBeGreaterThan(medium + .4);
+    expect(twice).toBeLessThan(2.5);
   });
 
   it('support-arm loss keeps slower, less accurate actual fire', () => {
@@ -531,9 +474,11 @@ describe('soldier actor combat wiring', () => {
     for (let i = 0; i < 4; i++) hitLimb(actor, bone);
     actor.step(1 / 60);
     expect(actor.motionFrame()!.collapsed).toBe(false);
-    for (let i = 0; i < 2; i++) hitLimb(actor, bone);
-    actor.step(1 / 60);
-    expect(actor.motionFrame()!.collapsed).toBe(true);
+    // Six at once on another man: this one is folding by now, and the next pair could find another bone.
+    const worse = soldier().actor;
+    for (let i = 0; i < 6; i++) hitLimb(worse, bone);
+    worse.step(1 / 60);
+    expect(worse.motionFrame()!.collapsed).toBe(true);
   });
 
   it('a mid-thigh slug causes a strong reaction while the limb remains attached', () => {
@@ -585,9 +530,13 @@ describe('soldier actor combat wiring', () => {
     }
     expect(shots.length).toBeGreaterThan(0);
     expect(shots[0]!.age).toBe(0);
-    expect(shots[0]!.kicks).toBeGreaterThan(0);
     expect(shots[0]!.origin).toEqual(shots[0]!.expectedOrigin);
     expect(shots[0]!.direction).toEqual(shots[0]!.expectedDirection);
+    // The kick starts on that frame and shows on the next ones: the gun comes back along its own barrel.
+    const before = actor.motionFrame()!.gun!.root, along = shots[0]!.direction;
+    for (let i = 0; i < 2; i++) actor.step(1 / 60);
+    const after = actor.motionFrame()!.gun!.root;
+    expect((after[0] - before[0]) * along[0]! + (after[2] - before[2]) * along[2]!).toBeLessThan(-0.02);
   });
 
   it('a tall crate interrupts line of sight instead of permitting a shot through it', () => {

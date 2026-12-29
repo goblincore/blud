@@ -139,6 +139,9 @@ export interface MotionProfile {
   /** The free physics death (collapse.ts) instead of an authored fall (death-fall.ts). The zombie's (owner
    *  2026-11-02: the five falls repeat in a crowd); the bodies built on his profile opt back out. */
   physicsDeath?: boolean;
+  /** AGILE movement (motion/agile.ts): a hunched combat walk, a real run on long moves (soldier-pace.ts), starts and
+   *  stops with weight, and a recoil that travels through the body. Absent = the measured march and its shuffle. */
+  agile?: { walkSpeed: number; runSpeed: number };
   /** HOW THIS BODY BURNS (burn-behaviour.ts): absent fields take BURN_TIER_DEFAULT. */
   burn?: Partial<BurnTier>;
 }
@@ -269,7 +272,9 @@ export const SOLDIER_PROFILE: MotionProfile = {
   cruise: 1.25,
   armStyle: 'carry',
   carries: { walk: 'low', run: 'chest', fire: 'aim' },
-  turnRate: 5.5,
+  turnRate: 7.5,
+  // Combat only. `cruise` above stays the patrol walk.
+  agile: { walkSpeed: 1.9, runSpeed: 3.1 },
   gunner: { weapon: 'shotgun' },
   prop: { url: '/assets/lab/soldier-shotgun.glb', scale: 1.2 },
 };
@@ -346,6 +351,7 @@ export const CULTIST_PROFILE: MotionProfile = {
 export const JUGGERNAUT_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
   name: 'juggernaut',
+  agile: undefined,
   burn: BURN_HEAVY,
   // MARCH only: a tank does not sprint. runBand at Infinity keeps runWeight 0.
   gait: { walk: MARCH, run: MARCH },
@@ -393,6 +399,7 @@ export const CHAINGUNNER_PROFILE: MotionProfile = {
 export const WARBULL_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
   name: 'warbull',
+  agile: undefined,
   burn: BURN_HEAVY,
   gait: { walk: STOMP, run: STOMP },
   runBand: { from: Infinity, to: Infinity },

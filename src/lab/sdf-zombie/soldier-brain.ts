@@ -26,6 +26,7 @@
 // candidate is reachable, hold position and keep looking for a firing chance.
 import type { Vec3 } from './types';
 import { SOLDIER_STAGGER } from './soldier-stagger';
+import { FIRE_POSES, firingWalk, heldPose, pickFirePose, type FirePose, type PoseBias } from './soldier-poses';
 import { wrapPi, type WanderBounds } from './wander';
 
 export type SoldierState =
@@ -64,6 +65,10 @@ export interface SoldierBrain {
   /** Fixed endpoint and timeout for one short tactical move. */
   moveGoal: Vec3 | null;
   moveT: number;
+  /** How he fires this burst, or fired the last one (SoldierTuning.firePoses). */
+  pose: FirePose | null;
+  /** Seconds since he last shot at the player; Infinity until he has, since he last caught sight of them. */
+  quiet: number;
 }
 
 export interface SoldierSelf { x: number; z: number; yaw: number; room: number }
@@ -92,6 +97,8 @@ export interface SoldierInput {
   canMoveTo?: (point: Vec3) => boolean;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   hasToken?: boolean;
+  /** Someone else is moving him this frame: he drops his own move instead of going back to it afterwards. */
+  ordered?: boolean;
   drift?: -1 | 0 | 1;
 }
 
@@ -117,6 +124,8 @@ export interface SoldierOutput {
    *  really aim at me or raise the weapon, i just see the muzzle flash". A
    *  wind-up you cannot see is not a wind-up. */
   weaponUp: boolean;
+  /** The firing pose while the weapon is up, else null. Always null without SoldierTuning.firePoses. */
+  pose: FirePose | null;
   /** 0..1 telegraph progress while aiming, else 0. Drives no geometry in this
    *  phase — it is the debug HUD's read and the seam a visible tell hangs off
    *  in phase 3. In the output rather than reconstructed by a consumer from a
@@ -130,7 +139,8 @@ export interface SoldierOutput {
   aimError: number;
 }
 
-export const SOLDIER_TUNING = {
+/** What every gunner starts from. The soldier's own changes are in SOLDIER_TUNING. */
+export const GUNNER_BASE = {
   /** Beyond this the player goes unnoticed (m). The zombie's value; the band
    *  sits well inside it, so he notices before he has to decide anything. */
   noticeRange: 9,
@@ -219,13 +229,48 @@ export const SOLDIER_TUNING = {
    *  waits for aimTolerance. true = the chaingun's sweep: a slow turn trails a
    *  strafing player, and outrunning it is the dodge. */
   sweepFire: false,
+  /** A move may not be broken off to shoot for this long (s). 0 = any decision tick may. */
+  commitSec: 0,
+  /** Chance to go straight into the aim when a move ends or he recovers from a hit, if he has the shot, instead of
+   *  waiting for the next decision tick. */
+  arriveFire: 0,
+  /** The longest he goes without shooting at a player he has a shot at (s): past it he drops his move and fires, and
+   *  he opens up the moment he first has one. Infinity = he waits for the roll, however long. */
+  patience: Infinity,
+  /** Fires from a variety of poses (soldier-poses.ts), one of them on the move. false = always planted, shouldered. */
+  firePoses: false,
+  /** Which of those poses he favours; null = by distance alone. */
+  poseBias: null as PoseBias | null,
+  /** A move works round the player by this much (rad), always the same way unless blocked. 0 = a plain sidestep. */
+  flankArc: 0,
 } as const;
 
-/** SOLDIER_TUNING's shape with its numbers WIDENED (it is `as const`), so a
+/** GUNNER_BASE's shape with its numbers WIDENED (it is `as const`), so a
  *  second weapon (SMG_TUNING) can be a SoldierTuning with other values. */
 export type SoldierTuning = {
-  readonly [K in keyof typeof SOLDIER_TUNING]: (typeof SOLDIER_TUNING)[K] extends number ? number
-    : (typeof SOLDIER_TUNING)[K] extends boolean ? boolean : (typeof SOLDIER_TUNING)[K];
+  readonly [K in keyof typeof GUNNER_BASE]: (typeof GUNNER_BASE)[K] extends number ? number
+    : (typeof GUNNER_BASE)[K] extends boolean ? boolean : (typeof GUNNER_BASE)[K];
+};
+
+/** The soldier's shotgun. He covers ground: a move is a run to somewhere (soldier-pace.ts), not a sidestep, and he
+ *  sees it through before he plants to shoot. The aim telegraph stays the base's, so his speed does not cost the
+ *  player the warning. */
+export const SOLDIER_TUNING: SoldierTuning = {
+  ...GUNNER_BASE,
+  moveDistance: 3.2,
+  moveSec: 1.7,
+  commitSec: 0.45,
+  preferredRange: 3.2,
+  rangeSlack: 0.9,
+  fireRange: 7,
+  // He starts raising the gun as he pulls up, and does not stand there first.
+  arriveFire: 0.92,
+  patience: 2,
+  firePoses: true,
+  arriveRadius: 0.5,
+  settleSec: 0.15,
+  minCooldownSec: 0.4,
+  repositionSec: 0.5,
 };
 
 /** The cultist's TOMMY GUN on the soldier's brain (2026-09-23). Same states,
@@ -235,7 +280,7 @@ export type SoldierTuning = {
  *  and cooldown so the burst reads as a burst and the player gets a window.
  *  A touch more range than the shotgun, and he likes to stand further off. */
 export const SMG_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   fireRange: 7.0,
   preferredRange: 3.4,
   burstChance: 0.92,
@@ -257,7 +302,7 @@ export const SMG_TUNING: SoldierTuning = {
  *   - then a spin-down beat and a long cooldown: the punish window;
  *   - no strafing, no backing off; he closes to a long preferred range. */
 export const CHAINGUN_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   noticeRange: 10,
   fireRange: 9.0,
   preferredRange: 5.0,
@@ -286,7 +331,7 @@ export const CHAINGUN_TUNING: SoldierTuning = {
  *   - no strafing or backing off; he stands well off and shells.
  *  The charge and gore up close are Task 6 (warbull-mind.ts). */
 export const ROCKET_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   noticeRange: 12,
   fireRange: 11.0,
   preferredRange: 7.0,
@@ -314,7 +359,7 @@ export const ROCKET_TUNING: SoldierTuning = {
  *     lighter;
  *   - he keeps a mid range and strafes, backing off if you close in. */
 export const PISTOL_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   noticeRange: 10,
   fireRange: 8.0,
   preferredRange: 4.5,
@@ -343,7 +388,7 @@ export function makeSoldierBrain(): SoldierBrain {
     state: 'idle', alert: false, lostFor: 0,
     phaseT: 0, cooldown: 0, holdSecs: 0,
     drift: 1, driftT: SOLDIER_TUNING.repositionSec,
-    burstShots: 0, burstLeft: 0, settleT: 0, moveGoal: null, moveT: 0,
+    burstShots: 0, burstLeft: 0, settleT: 0, moveGoal: null, moveT: 0, pose: null, quiet: Infinity,
   };
 }
 
@@ -386,13 +431,16 @@ export function stepSoldierBrain(
   const { self, player } = input;
 
   let { state, alert, lostFor, phaseT, cooldown, holdSecs, drift, driftT,
-    burstShots, burstLeft, settleT, moveGoal, moveT } = brain;
+    burstShots, burstLeft, settleT, moveGoal, moveT, pose, quiet } = brain;
+  quiet += dt;
   cooldown = Math.max(0, cooldown - dt);
   holdSecs = Math.max(0, holdSecs - dt);
 
   const sameRoom = player !== null && (player.room === self.room || input.lineOfSight === true);
   lostFor = sameRoom ? 0 : lostFor + dt;
 
+  /** Just finished something with his hands free: tuning.arriveFire. */
+  let ready = false;
   const dx = player ? player.x - self.x : 0;
   const dz = player ? player.z - self.z : 0;
   const dist = player ? Math.hypot(dx, dz) : Infinity;
@@ -411,9 +459,9 @@ export function stepSoldierBrain(
 
   const pack = (over: Partial<SoldierOutput> = {}): SoldierOutput => ({
     brain: { state, alert, lostFor, phaseT, cooldown, holdSecs, drift, driftT,
-      burstShots, burstLeft, settleT, moveGoal, moveT },
+      burstShots, burstLeft, settleT, moveGoal, moveT, pose, quiet },
     target: null, halt: false, fire: false, faceHeading: null,
-    weaponUp: false, aimT: 0, attack: null, contact: false,
+    weaponUp: false, pose: null, aimT: 0, attack: null, contact: false,
     engaged: false, committed: false, aimError: 0,
     ...over,
   });
@@ -432,8 +480,10 @@ export function stepSoldierBrain(
     if (holdSecs > 0) return pack({ halt: true });
     state = alert && player ? 'engage' : 'idle';
     phaseT = 0;
+    ready = true;
   }
 
+  if (!visible) quiet = Infinity;
   if (!alert || !player || !sameRoom) return idle();
 
   /** Where he must LOOK: from himself toward the player. */
@@ -461,11 +511,19 @@ export function stepSoldierBrain(
     state = 'pursue';
     return pack({ target: [player.x, 0, player.z], faceHeading: faceBearing, engaged: dist <= tuning.meleeEngageRange });
   }
+  /** Weapon up on the player: planted, or still walking if that is how he fires this burst. */
+  const armed = (over: Partial<SoldierOutput> = {}): SoldierOutput => {
+    pose = heldPose(pose, dist);
+    if (pose === 'hip' && moveGoal && (Math.hypot(moveGoal[0] - self.x, moveGoal[2] - self.z) < tuning.arriveRadius
+      || (input.canMoveTo && !input.canMoveTo(moveGoal)))) moveGoal = null;
+    const walking = pose === 'hip' && moveGoal !== null;
+    return pack({ target: walking ? moveGoal : null, halt: !walking, faceHeading: faceBearing, weaponUp: true, pose, ...over });
+  };
   // Hold the telegraph through small range changes, but cancel when sight
   // breaks or the player leaves effective weapon range. Facing must settle
   // before release; a completed timer alone cannot authorize the shot.
   if (state === 'aim' && (input.mayFire === false || !visible || dist > tuning.fireRange + tuning.rangeSlack)) {
-    state = 'engage'; phaseT = 0; burstLeft = 0; burstShots = 0;
+    state = 'engage'; phaseT = 0; burstLeft = 0; burstShots = 0; moveGoal = null; moveT = 0;
     driftT = Math.min(driftT, 0.35);
   }
   if (state === 'aim') {
@@ -474,19 +532,16 @@ export function stepSoldierBrain(
     phaseT = Math.min(aimDuration, phaseT + dt);
     const sweeping = tuning.sweepFire && burstShots > 0;
     if (phaseT < aimDuration || (!sweeping && Math.abs(wrapPi(faceBearing - self.yaw)) > tuning.aimTolerance)) {
-      return pack({
-        halt: true, faceHeading: faceBearing, weaponUp: true,
-        aimT: aimDuration > 0 ? phaseT / aimDuration : 1,
-      });
+      return armed({ aimT: aimDuration > 0 ? phaseT / aimDuration : 1 });
     }
     // The telegraph is done: THIS frame is the shot.
-    state = 'fire'; phaseT = 0;
+    state = 'fire'; phaseT = 0; quiet = 0;
     // Roll the follow-up HERE, as the shot lands, so a burst is decided by the
     // same event that fired it rather than by the next decision tick.
     burstShots += 1;
     burstLeft = (burstShots < tuning.burstMin || (burstShots <= tuning.burstMax && input.roll < tuning.burstChance)) ? 1 : 0;
-    return pack({
-      halt: true, faceHeading: faceBearing, weaponUp: true, fire: true, aimT: 1,
+    return armed({
+      fire: true, aimT: 1,
       aimError: oneHand ? (input.rollDrift * 2 - 1) * tuning.oneHandSpreadRad : 0,
     });
   }
@@ -502,7 +557,7 @@ export function stepSoldierBrain(
   if (state === 'recover') {
     phaseT += dt;
     if (phaseT < tuning.recoverSec) {
-      return pack({ halt: true, faceHeading: faceBearing, weaponUp: true });
+      return armed();
     }
     phaseT = 0;
     // A follow-up shot skips the decision tick entirely: the burst is one
@@ -510,7 +565,7 @@ export function stepSoldierBrain(
     if (burstLeft > 0 && input.mayFire !== false && visible && dist <= tuning.fireRange) {
       burstLeft = 0;
       state = 'aim';
-      return pack({ halt: true, faceHeading: faceBearing, weaponUp: true, aimT: 0 });
+      return armed();
     }
     // Burst over: hold the beat before moving. Still halted, still facing,
     // still weapon-up.
@@ -526,7 +581,7 @@ export function stepSoldierBrain(
   if (state === 'settle') {
     settleT = Math.max(0, settleT - dt);
     if (settleT > 0) {
-      return pack({ halt: true, faceHeading: faceBearing, weaponUp: true });
+      return armed();
     }
     state = 'engage'; moveGoal = null; moveT = 0;
     driftT = Math.max(driftT, 0.25);
@@ -543,18 +598,49 @@ export function stepSoldierBrain(
   // fires on the first eligible frame every time, which is a fixed cooldown
   // wearing a costume. Doom rolls when a monster FINISHES A MOVE, and that
   // cadence is the whole source of the irregular rhythm.
+  const hasShot = input.mayFire !== false && visible && dist <= tuning.fireRange && cooldown <= 0;
+  /** A place so many metres from him, along (+1 = at the player) and across the line to them, inside his room. */
+  const spot = (along: number, across: number, metres: number): Vec3 => {
+    const ux = dx / (dist || 1), uz = dz / (dist || 1);
+    let x = self.x + (along * ux + across * uz) * metres;
+    let z = self.z + (along * uz - across * ux) * metres;
+    if (input.bounds) {
+      x = clamp(x, input.bounds.minX + 0.1, input.bounds.maxX - 0.1);
+      z = clamp(z, input.bounds.minZ + 0.1, input.bounds.maxZ - 0.1);
+    }
+    return [x, 0, z];
+  };
+  const takeAim = (): SoldierOutput => {
+    state = 'aim'; phaseT = 0; moveGoal = null; moveT = 0;
+    if (tuning.firePoses) {
+      pose = missing.armL ? 'stand' : pickFirePose(dist, input.rollDrift, pose, tuning.poseBias);
+      if (pose === 'hip') {
+        const { along, across, metres } = firingWalk(dist, tuning.retreat ? tuning.tooClose : 0, drift,
+          Math.min(FIRE_POSES.walkUntil, 0.65 * tuning.preferredRange));
+        moveGoal = spot(along, across, metres);
+        // Nowhere to walk to: he fires from where he stands.
+        if (Math.hypot(moveGoal[0] - self.x, moveGoal[2] - self.z) < tuning.arriveRadius + 0.05
+          || (input.canMoveTo && !input.canMoveTo(moveGoal))) { moveGoal = null; pose = 'stand'; }
+      }
+    }
+    return armed();
+  };
+  // Just caught sight of them, or too long without a shot: he fires at once, whatever he was doing. No roll.
+  if (hasShot && (quiet > tuning.patience || (ready && input.roll < tuning.arriveFire))) return takeAim();
   driftT -= dt;
   const decision = driftT <= 0;
   if (decision) {
     driftT = tuning.repositionSec;
-    drift = input.rollDrift < 0.5 ? -1 : 1;
-    if (input.mayFire !== false && visible && dist <= tuning.fireRange && cooldown <= 0 && input.roll < tuning.refireRoll) {
-      state = 'aim'; phaseT = 0; moveGoal = null; moveT = 0;
-      return pack({ halt: true, faceHeading: faceBearing, weaponUp: true, aimT: 0 });
-    }
+    if (tuning.flankArc === 0) drift = input.rollDrift < 0.5 ? -1 : 1;
+    const committed = moveGoal !== null && tuning.moveSec - moveT < tuning.commitSec;
+    if (!committed && hasShot && input.roll < tuning.refireRoll) return takeAim();
   }
 
   state = 'engage';
+  if (input.ordered && tuning.firePoses) {
+    moveGoal = null; moveT = 0;
+    return pack({ faceHeading: faceBearing });
+  }
   // Arrival, collision, and a time limit all end a move. The endpoint never
   // follows the actor around an orbit, and a blocked move cannot run forever.
   if (moveGoal) {
@@ -562,6 +648,7 @@ export function stepSoldierBrain(
     if (moveT <= 0 || Math.hypot(moveGoal[0] - self.x, moveGoal[2] - self.z) < tuning.arriveRadius
       || (input.canMoveTo && !input.canMoveTo(moveGoal))) {
       moveGoal = null; moveT = 0;
+      if (hasShot && input.roll < tuning.arriveFire) return takeAim();
       driftT = Math.max(driftT, 0.25);
       return pack({ halt: true, faceHeading: faceBearing });
     }
@@ -575,23 +662,31 @@ export function stepSoldierBrain(
   // gunner (the juggernaut) never makes that decision: comfortable = planted.
   if ((!decision || !tuning.strafe) && !crowded && !far) return pack({ halt: true, faceHeading: faceBearing });
 
-  const candidate = (side: number): Vec3 => {
+  const candidate = (side: number, share: number): Vec3 => {
     const radial = crowded ? -1 : far ? 1 : 0;
-    const ux = dx / (dist || 1), uz = dz / (dist || 1);
-    const distance = radial ? Math.min(tuning.moveDistance, Math.abs(dist - tuning.preferredRange)) : tuning.moveDistance;
-    let x = self.x + (radial * ux + side * uz) * distance;
-    let z = self.z + (radial * uz - side * ux) * distance;
-    if (input.bounds) {
-      x = clamp(x, input.bounds.minX + 0.1, input.bounds.maxX - 0.1);
-      z = clamp(z, input.bounds.minZ + 0.1, input.bounds.maxZ - 0.1);
-    }
-    return [x, 0, z];
+    const distance = radial ? Math.min(tuning.moveDistance, Math.abs(dist - tuning.preferredRange)) : tuning.moveDistance * share;
+    return spot(radial, side, distance);
   };
+  // Round the player's side: a point on his own ring about them, so from far off he cuts in at an angle.
+  if (tuning.flankArc > 0 && !crowded) {
+    const from = Math.atan2(self.x - player.x, self.z - player.z);
+    for (const share of [1, 0.6, 0.35]) for (const side of [drift, -drift] as (-1 | 1)[]) {
+      const angle = from - side * tuning.flankArc * share, r = tuning.preferredRange;
+      const point: Vec3 = [player.x + Math.sin(angle) * r, 0, player.z + Math.cos(angle) * r];
+      const b = input.bounds;
+      if (b && (point[0] < b.minX + 0.1 || point[0] > b.maxX - 0.1 || point[2] < b.minZ + 0.1 || point[2] > b.maxZ - 0.1)) continue;
+      if (input.canMoveTo && !input.canMoveTo(point)) continue;
+      drift = side; moveGoal = point; moveT = tuning.moveSec;
+      return pack({ target: moveGoal, faceHeading: faceBearing });
+    }
+  }
   // Try the preferred radial move, then either sidestep around the blocker.
   // Swept clearance rejects walls/crates before any walking starts.
   const sides = crowded || far ? [0, drift, -drift] : [drift, -drift];
-  for (const side of sides) {
-    const point = candidate(side);
+  // A long move that does not fit is tried short before he gives up on it.
+  const shares = tuning.moveDistance > 2 ? [1, 0.45] : [1];
+  for (const share of shares) for (const side of sides) {
+    const point = candidate(side, share);
     if (Math.hypot(point[0] - self.x, point[2] - self.z) < tuning.arriveRadius + 0.05) continue;
     if (input.canMoveTo && !input.canMoveTo(point)) continue;
     moveGoal = point; moveT = tuning.moveSec;

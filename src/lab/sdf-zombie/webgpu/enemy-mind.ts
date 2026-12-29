@@ -16,7 +16,7 @@ import {
   makeBrain, staggerNow, stepBrain, type Brain, type BrainPlayer, type BrainSelf,
 } from '../brain';
 import {
-  makeSoldierBrain, staggerSoldierNow, stepSoldierBrain, SOLDIER_TUNING,
+  makeSoldierBrain, staggerSoldierNow, stepSoldierBrain, GUNNER_BASE, SOLDIER_TUNING,
   type SoldierBrain, type SoldierTuning,
 } from '../soldier-brain';
 import { SWORD_TUNING, isSwordVariant, lungeAdvance, swordContact } from '../sword-swing';
@@ -27,6 +27,7 @@ import { BRAIN_TUNING, type BrainTuning } from '../brain';
 import type { SwingVariant } from '../attack';
 import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
+import type { FirePose } from '../soldier-poses';
 
 export interface MindInput {
   dt: number;
@@ -46,6 +47,8 @@ export interface MindInput {
    *  mind ignores it. */
   rollDrift: number;
   lineOfSight?: boolean;
+  /** The encounter director is moving him: any move of his own is off (the soldier). */
+  ordered?: boolean;
   mayFire?: boolean;
   bounds?: WanderBounds;
   canMoveTo?: (point: Vec3) => boolean;
@@ -58,6 +61,8 @@ export interface MindInput {
 export interface MindOutput {
   /** Wander-target override; null = leave it alone. */
   target: Vec3 | null;
+  /** The target is a corner of the route there, not the place itself (wander.ts `through`). */
+  through?: boolean;
   /** True = locomotion off this frame. */
   halt: boolean;
   /** Melee swing to compose, or null. Always null for a soldier. */
@@ -68,6 +73,8 @@ export interface MindOutput {
    *  through the whole aim/fire/recover/settle beat. Always false for a
    *  zombie, which carries nothing. */
   weaponUp: boolean;
+  /** How he holds himself while the weapon is up (soldier-poses.ts); absent or null = the plain stance. */
+  firePose?: FirePose | null;
   /** Bearing to write into wander.heading while halted; null = leave it.
    *  Always null for a zombie, which turns only while walking. */
   faceHeading: number | null;
@@ -109,6 +116,8 @@ export interface MindDebug {
   /** Ranged vocabulary. Zombies report the neutral defaults. */
   aimT: number;
   cooldown: number;
+  /** The soldier's current or last firing pose. */
+  firePose?: string | null;
 }
 
 export interface EnemyMind {
@@ -185,9 +194,10 @@ export function makeZombieMind(tuning: BrainTuning = BRAIN_TUNING): EnemyMind {
 }
 
 /** The shooting brain. `tuning` is the weapon's (soldier-brain.ts):
- *  SOLDIER_TUNING for the soldier's shotgun, SMG_TUNING for the cultist. */
-export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMind {
-  let brain: SoldierBrain = makeSoldierBrain();
+ *  SOLDIER_TUNING for the soldier's shotgun, SMG_TUNING for the cultist. A function is read every step (the soldier's
+ *  temperament). `drift` is the side he first works round. */
+export function makeSoldierMind(tuning: SoldierTuning | (() => SoldierTuning) = SOLDIER_TUNING, drift: -1 | 1 = 1): EnemyMind {
+  let brain: SoldierBrain = { ...makeSoldierBrain(), drift };
   let aimT = 0;
   let lastAttack: MindOutput['attack'] = null;
   let melee = false;
@@ -211,7 +221,8 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
         missing: input.missing,
         hasToken: input.hasToken,
         drift: input.drift,
-      }, tuning);
+        ordered: input.ordered,
+      }, typeof tuning === 'function' ? tuning() : tuning);
       brain = out.brain;
       aimT = out.aimT;
       lastAttack = out.attack;
@@ -221,6 +232,7 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
         attack: out.attack,
         fire: out.fire,
         weaponUp: out.weaponUp,
+        firePose: out.pose,
         faceHeading: out.faceHeading,
         // Not in any ring: there is no ranged arbiter, and submitting a lone
         // soldier at the wider engaged radius would only push him around.
@@ -240,6 +252,7 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
       holdSecs: brain.holdSecs,
       hasToken: false,
       aimT,
+      firePose: brain.pose,
       cooldown: brain.cooldown,
     }),
   };
@@ -511,7 +524,7 @@ export function makeTallowMind(): EnemyMind {
  *  size and in his rage. A longer reach and engage range (a 2.4 m body), a
  *  slower heavier swing, a shorter gap between swings. */
 export const WARBULL_BRAWL_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   noticeRange: 12,
   meleeRadius: 1.9,
   meleeEngageRange: 3.6,

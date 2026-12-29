@@ -11,6 +11,7 @@ import type { EncounterAgent } from '../encounter-director';
 import { demoAsyncGate } from '../game-demo-record';
 import { shellAmpOf } from '../game-hit-trace';
 import { PLAYER } from '../game-player';
+import { TEMPERAMENT_SPOTS, temperamentOf } from '../../soldier-temperament';
 import { headShape } from '../game-zombie-face';
 import { kitPoseSkippable, lodStepDts } from '../game-zone-cull';
 import { simTimeMs } from '../sim-clock';
@@ -54,7 +55,8 @@ export function stepActors(ctx: GameContext, dt: number): void {
     // per actor and is part of what the director costs per frame.
     const encounterTiming = ctx.telemetry.telemetry.begin();
     const snapshots: EncounterAgent[] = ctx.world.actors.map(a=>({id:a.id,pos:a.pose().pos,yaw:a.pose().yaw,room:a.room,
-      home:ctx.world.encounterHomes.get(a.id)??a.pose().pos,soldier:a.kind==='soldier',ranged:a.kind==='soldier'&& !a.meleeCapable(),disabled:!!a.motionFrame()?.collapsed}));
+      home:ctx.world.encounterHomes.get(a.id)??a.pose().pos,soldier:a.kind==='soldier',ranged:a.kind==='soldier'&& !a.meleeCapable(),
+      ...(a.agile?{spots:TEMPERAMENT_SPOTS[temperamentOf(a.id)]}:{}),disabled:!!a.motionFrame()?.collapsed}));
     const orders=ctx.world.encounter.update(snapshots,pInfo,ctx.weapon.shotAlert,dt);
     ctx.weapon.shotAlert = false;
     for (const a of ctx.world.actors) a.setEncounterOrder(orders.get(a.id)!);

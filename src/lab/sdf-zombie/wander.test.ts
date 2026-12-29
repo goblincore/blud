@@ -164,3 +164,25 @@ describe('directed combat movement', () => {
     expect(next.pos).toEqual([3, 0, 0]);
   });
 });
+
+describe('a corner on the way', () => {
+  const open = { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
+  const walk = (cruise: number, heading: number, through: boolean) => {
+    const target: Vec3 = [0, 0, 0.38], rng = makeRng(3);
+    let s: WanderState = { pos: [0, 0, 0], heading, speed: 0, target, idle: 0 };
+    // The chase sets the target and cancels the pause every step (actors/movement.ts).
+    for (let i = 0; i < 60 * 6; i++) {
+      s = stepWander({ ...s, target, idle: 0, ...(through ? { through } : {}) }, rng, 1 / 60, open, cruise);
+      if (Math.hypot(s.pos[0], s.pos[2] - 0.38) < 0.06) return i / 60;
+    }
+    return Infinity;
+  };
+
+  it('is walked to, at any pace and from any heading, without circling it', () => {
+    for (const cruise of [0.6, 1.15, 3]) for (const heading of [0, 1.6, 3.1]) expect(walk(cruise, heading, true)).toBeLessThan(4);
+  });
+
+  it('is not mistaken for the end of the walk, which still stops short', () => {
+    expect(walk(1.15, 0, false)).toBe(Infinity);
+  });
+});
