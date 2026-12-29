@@ -702,7 +702,8 @@ These numbers replace the older ones below and above. Motion: `npm run context -
 - **A flat foot needs a `toes` bone** past the foot, so the toes stay level while the long foot leans.
 - **Changing the spine's length moves all of these together:** `LOWER` (now -0.030) in `imp_common.py` and
   `scripts/imp-detail-gen.ts`, `FORWARD` in `imp_common.py`, the torso axis (now `0,1.59,0.322:0,0.66,-0.06`) in the
-  generator and the bake, the probe ranges in `scripts/imp-skin.ts`, the spine prims' `at=` fractions, the wound's
+  generator, the bake and `scripts/body-normal-bake/bake-args.json` (`test:changed` misses that one; run
+  `npx vitest run scripts/body-normal-bake/check-bake-args.test.ts`), the probe ranges in `scripts/imp-skin.ts`, the spine prims' `at=` fractions, the wound's
   `at` in `make_torso.py`, and `height`. Then run imp-skin, imp-detail-gen, bake-body-normal, the Blender build of
   every part and blender-kit, in that order.
 
