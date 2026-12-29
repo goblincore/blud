@@ -46,10 +46,12 @@ export function stepActors(ctx: GameContext, dt: number): void {
     // is never a frame late on screen.
     const pRoom = ctx.world.encounterNav.roomAt(ctx.player.player.pos);
     // Sector levels also carry the player's feet (BrainPlayer.y): sight there is floor-relative.
+    const look = ctx.player.player.yaw;
+    const seenBy = { facing: Math.atan2(Math.sin(look), -Math.cos(look)), busy: Number.isFinite(ctx.weapon.reloadAge) };
     const pInfo = pRoom > 0
       ? ctx.world.level.def?.sectors
-        ? { x: ctx.player.player.pos[0], z: ctx.player.player.pos[2], room: pRoom, y: ctx.player.player.pos[1] }
-        : { x: ctx.player.player.pos[0], z: ctx.player.player.pos[2], room: pRoom }
+        ? { x: ctx.player.player.pos[0], z: ctx.player.player.pos[2], room: pRoom, y: ctx.player.player.pos[1], ...seenBy }
+        : { x: ctx.player.player.pos[0], z: ctx.player.player.pos[2], room: pRoom, ...seenBy }
       : null;
     // The snapshot build is INSIDE the phase on purpose: it calls pose()
     // per actor and is part of what the director costs per frame.

@@ -12,6 +12,7 @@ import { stepSoldierFootwork } from '../soldier-footwork';
 import { blendProfiles, rotateYaw } from '../gait';
 import { add, len, sub } from '../vec';
 import { agilePose, drive, lowShare, makeAgile, planting, stepAgile, sidewaysShare, splitStance, steerVelocity, stepTurn, coastDown, travel } from './agile';
+import { makeStalker, stalkerVelocity } from './stalker';
 import { offBalance, stepStumble, STUMBLE, type StumbleHit } from './stumble';
 
 /** Where on the body a shot landed, for the stumble. */
@@ -39,6 +40,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   const { collapsed, soldierHit, soldierReact, soldierStagger } = reaction;
   const agileBefore = profile.agile && !collapsed ? state.agile ?? makeAgile() : undefined;
   const stumble = agileBefore && stepStumble(agileBefore.stumble, { dt, yaw: state.bodyYaw, hit: stumbleHit(input) });
+  const stalkerBefore = profile.stalker && !collapsed ? state.stalker ?? makeStalker(state.bodyYaw) : undefined;
   /** Reeling, the brain gives no facing: he keeps the one he has instead of standing easy. */
   const facing = cfg.faceHeading ?? (stumble && stumble.balance !== 'steady' ? state.bodyYaw : undefined);
 
@@ -72,6 +74,15 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     const moved = travel({ ...agileBefore, vel, stumble });
     wander = { ...wander, pos: drive(wander.pos, moved, bounds, dt), heading: wrapPi(facing),
       speed: Math.hypot(moved[0], moved[2]), idle: 0 };
+  } else if (stalkerBefore && cfg.stalk) {
+    // Four legs run the way they point: he turns toward where he is going, and is slow until he has.
+    const to = cfg.wander ? wander.target : null;
+    const lame = sig.missing.legL || sig.missing.legR || sig.missing.armL || sig.missing.armR ? 0.6 : 1;
+    vel = stalkerVelocity(stalkerBefore.vel, wander.pos, to, travelCruise * lame, state.bodyYaw, dt);
+    const ahead = to && Math.hypot(to[0] - wander.pos[0], to[2] - wander.pos[2]) > 0.3
+      ? Math.atan2(to[0] - wander.pos[0], to[2] - wander.pos[2]) : wander.heading;
+    wander = { ...wander, pos: drive(wander.pos, vel, bounds, dt), heading: wrapPi(cfg.stalk.face ?? ahead),
+      speed: Math.hypot(vel[0], vel[2]), idle: 0 };
   } else if (!collapsed && cfg.wander) wander = stepWander(wander, rng, dt, bounds, travelCruise,
     cfg.faceHeading === undefined ? undefined : { faceHeading: cfg.faceHeading });
   if (!collapsed && soldierReact && soldierStagger.active) {
@@ -129,7 +140,8 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     const maxTurn = (profile.turnRate ?? MOTION_TUNING.headingFollowRate) * Math.max(gain, 0) * dt;
     const dYaw = wrapPi((facing ?? wander.heading) - bodyYaw);
     if (agileBefore && dt > 0) turn = stepTurn(agileBefore.turn, dYaw, maxTurn / dt, dt);
-    const applied = agileBefore ? turn * dt : Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
+    else if (stalkerBefore && dt > 0) turn = stepTurn(stalkerBefore.turn, dYaw, maxTurn / dt, dt);
+    const applied = agileBefore || stalkerBefore ? turn * dt : Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
     bodyYaw = wrapPi(bodyYaw + applied);
     const yawRate = dt > 1e-9 ? applied / dt : 0;
     lean = clamp(yawRate * MOTION_TUNING.turnLean, -MOTION_TUNING.turnLeanMax, MOTION_TUNING.turnLeanMax);
@@ -142,6 +154,8 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     && !collapsed && !sig.missing.legL && !sig.missing.legR;
   const stanceBlend = clamp((state.stanceBlend ?? 0) + (groundedSoldier ? 1 : -1) * SOLDIER_STANCE.blendRate * dt, 0, 1);
   if (agileBefore && facing === undefined && dt > 0)
+    vel = [(wander.pos[0] - state.wander.pos[0]) / dt, 0, (wander.pos[2] - state.wander.pos[2]) / dt];
+  if (stalkerBefore && !cfg.stalk && dt > 0)
     vel = [(wander.pos[0] - state.wander.pos[0]) / dt, 0, (wander.pos[2] - state.wander.pos[2]) / dt];
   const agile = agileBefore && stumble && stepAgile(agileBefore, vel, stumble, { dt, turn, alert: aimedSoldier,
     fired: !!sig.fire && !sig.missing.armR,
@@ -216,6 +230,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     gaitProfile, wander, bodyYaw, speedForBlend, feetY, blend, footwork, walkPosture, lean,
     stanceDrop, crouchPosture, rw, floorVel, worldGround, onFloor, stanceBlend, mobilityPosture,
     protectiveCrouchSec, protectiveCrouchPosture, agile, agileBody,
+    ...(stalkerBefore ? { stalker: { before: stalkerBefore, vel, turn } } : {}),
   };
 }
 

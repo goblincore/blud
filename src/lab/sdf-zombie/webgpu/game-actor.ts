@@ -310,6 +310,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
           signals.forcedCollapse = true;
         }
       }
+      // Alight, he forgets the hunt: a leap already in the air finishes, everything else is running.
+      if (burn.active && think.stalk && think.stalk.mode !== 'air') think = { ...think, stalk: { mode: 'prowl', phase: 0 } };
       signals.cruiseScale = burn.cruiseScale
         // Melting: from full speed down to a quarter by the time its legs go.
         * (live.melt ? 1 - 0.75 * Math.min(1, live.melt.state.t / MELT_MOTION_UNTIL) : 1)
@@ -385,6 +387,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
           ...(think.weaponUp && opts.profile?.carries
             ? { carryOverride: opts.profile.carries.fire }
             : {}),
+          ...(think.stalk ? { stalk: think.stalk } : {}),
           ...(think.weaponUp && think.firePose ? { firePose: think.firePose } : {}),
           ...(swingPin !== null
             ? { attack: swingPin }

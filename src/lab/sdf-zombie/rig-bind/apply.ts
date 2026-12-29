@@ -86,7 +86,7 @@ export function applyRig(body: BuildResult, bound: BoundRig, bodyYaw = 0): Build
   const squash = bound.head ? squashAxes(weights?.squash) : null;
   const rigid = bound.head
     ? headTransform(bound.head, pos, bodyYaw, headFollowOf(bound.rig), bound.rig.jawGape, morphed, squash) : null;
-  const trunkFollow = headFollowOf(bound.rig);
+  const trunkFollow = bound.rig.trunkFollows ? 1 : headFollowOf(bound.rig);
   const { rotationOf, trunkRotation, yawRotation } = poseRotations(pos, bodyYaw, trunkFollow);
   const posePrimitive = (p: Primitive, bind: PrimBind, flesh = false): Primitive => {
     const q = bind.armFrame ? rotationOf(bind.armFrame)

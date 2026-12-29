@@ -10,6 +10,7 @@ import { SQUASH_CENTRE_AT, squashAxes, squashMove, squashPoint } from '../squash
 import { add, qRotate, scale as vscale, sub } from '../vec';
 import type { BoundRig } from './contract';
 import { headFollowOf, headPose } from './head-pose';
+import { poseRotations } from './rotations';
 
 /**
  * The per-bone frames a skinned KIT is posed with (character-view.ts -> kit-overlay.ts `pose`): rig-frames.ts `boneFrames`, except
@@ -33,6 +34,18 @@ import { headFollowOf, headPose } from './head-pose';
  */
 export function kitFrames(body: BuildResult, bound: BoundRig, bodyYaw: number, rigidSkull = false): Map<string, BoneFrame3> {
   const frames = boneFrames(body, bound, bodyYaw);
+  // A living body on all fours (rig.trunkFollows): its trunk flesh rolls with the shoulders and hips (applyRig), and the
+  // kit on the chest and pelvis must take that same turn, or it slides off the hide as he twists (12 cm on the imp).
+  if (bound.rig.trunkFollows) {
+    const { trunkRotation } = poseRotations(bound.rig.points, bodyYaw, 1);
+    const done = new Set<string>();
+    body.prims.forEach((p, i) => {
+      const lie = bound.binding[i]?.lieFrame, was = p.bone ? frames.get(p.bone) : undefined;
+      if (!lie?.lat || !was || done.has(p.bone!)) return;
+      done.add(p.bone!);
+      frames.set(p.bone!, { pos: was.pos, quat: trunkRotation(lie) });
+    });
+  }
   const h = bound.head, jawBone = body.bones.get('jaw'), skull = body.bones.get('skull');
   if (!h || !skull) return frames;
   const poseJaw = h.jaw && jawBone && frames.has('jaw');

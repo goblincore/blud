@@ -230,6 +230,26 @@ Judge changes with one soldier and with a group. Flipping, doorway jams and
 firing delays only appear in groups. God mode is on in the arena, so add
 `god=0` to feel the damage.
 
+## Trace the imp
+
+Run `npm run context -- stalker`. Paths are under `src/lab/sdf-zombie/`.
+The imp alone has `MotionProfile.stalker`. He is meant to be met alone or in pairs.
+
+1. `stalk-brain.ts` picks what he does: rush, watch, throw, leap, claw or reel.
+   `STALK` holds the tuning. `makeStalkerMind` in `webgpu/enemy-mind.ts` wires it in.
+   He takes no orders to attack from the encounter director.
+2. `motion/stalker.ts` places the body. Four limbs hold world contacts on one
+   stride clock, the trunk lies between them, and every joint is pinned. `STALKER`
+   holds stance, reach, lanes, stride and the hard hit (`reel`, `blow`).
+3. `rig-bind/` turns the trunk's flesh and kit with the bones when
+   `rig.trunkFollows` is set. A body that leaves the upright needs it.
+4. `webgpu/actors/reactions.ts` decides what counts as a hard hit and how far it
+   throws him. `webgpu/actors/rig.ts` lets him go limp with his own speed when he dies.
+
+The `toes` bone (joints `toeTipL/R`) keeps a foot flat under a leaning ankle. Any
+character can use it. For body changes follow the imp notes in
+[biomech-style.md](../../.claude/skills/authoring-sdf-characters/biomech-style.md).
+
 ## Trace a body field
 
 Run `npm run context -- body-field` or ask `npm run context -- "check bones sticking out of the skin"`.

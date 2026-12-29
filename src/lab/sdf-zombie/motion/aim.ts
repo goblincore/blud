@@ -49,6 +49,8 @@ export function poseAim(
     targets[idx.handTipR] = add(targets[idx.handR]!, fistTipR);
   follow('toeL', 'footL', before.footL);
   follow('toeR', 'footR', before.footR);
+  follow('toeTipL', 'footL', before.footL);
+  follow('toeTipR', 'footR', before.footR);
   if (movement.agile && movement.footwork && idx.toeR !== undefined) {
     const foot = targets[idx.footR!]!, up = kneelingFoot(movement.agile, movement.footwork.feet[1], targets[idx.pelvis!]!, bodyYaw);
     if (up > 0) targets[idx.toeR] = add(foot, qRotate(qFromAxisAngle(rotateYaw([1, 0, 0], bodyYaw), KNEEL.toe * up), sub(targets[idx.toeR]!, foot)));

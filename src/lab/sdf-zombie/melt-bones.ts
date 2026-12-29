@@ -58,7 +58,7 @@ export function groupOf(boneName: string | undefined): BoneGroup {
  * (its bone.cage piece carries the feet; a regrouping there is a 'source-mismatch' and the mesh gib falls back).
  */
 export function meltGroupOf(boneName: string | undefined): BoneGroup {
-  if (boneName === 'foot.l') return 'shin.l';
+  if (boneName === 'foot.l' || boneName === 'toes.l') return 'shin.l';
   if (boneName === 'foot.r') return 'shin.r';
   return groupOf(boneName);
 }

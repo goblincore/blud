@@ -34,7 +34,7 @@ and is no longer under development.
 Use `/sdf-game.html?fov=dynamic` for the motion-sensitive lens and **Esc → Field of view** for live tuning. Run `npm run context -- fov` to trace lens and weapon easing.
 
 For the [pump shotgun](assets-source/weapons/pump/README.md), run `npm run context -- pump-shotgun`.
-For the [soldier](docs/architecture/repository-map.md#trace-the-soldier) (movement, firing, temperaments), run `npm run context -- soldier`. For other enemies' behaviour use `enemy-ai`.
+For the [soldier](docs/architecture/repository-map.md#trace-the-soldier) (movement, firing, temperaments), run `npm run context -- soldier`. For the [imp](docs/architecture/repository-map.md#trace-the-imp) (all fours, leaps, hits), run `npm run context -- stalker`. For other enemies' behaviour use `enemy-ai`.
 For [first-person grips and wrist joints](docs/architecture/repository-map.md#first-person-weapons-and-wrists), run `npm run context -- goblin-arms`.
 
 ## Assets

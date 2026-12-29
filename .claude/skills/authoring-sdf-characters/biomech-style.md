@@ -691,6 +691,22 @@ throws fireballs. What it taught:
   for, 14 on a hit and 5 on a near miss, a 0.55 m fire burst through the dynamite's burst visual and light), and it
   hurts only the player.
 
+### The imp on all fours (2026-12-29)
+
+These numbers replace the older ones below and above. Motion: `npm run context -- stalker`.
+
+- **A body that leaves the upright needs `rig.trunkFollows`.** Trunk flesh otherwise takes only the body's yaw, so the
+  belly and pelvis stand up out of a level spine ("a big orb sticking out his rump").
+- **Long reads as agile, short as a frog.** Spine 0.34 -> 0.64, neck 0.18, arms 0.34 + 0.33, feet at 0.74 size. Judge
+  it in the running pose from the side, not standing.
+- **A flat foot needs a `toes` bone** past the foot, so the toes stay level while the long foot leans.
+- **Changing the spine's length moves all of these together:** `LOWER` (now -0.030) in `imp_common.py` and
+  `scripts/imp-detail-gen.ts`, `FORWARD` in `imp_common.py`, the torso axis (now `0,1.59,0.322:0,0.66,-0.06`) in the
+  generator, the bake and `scripts/body-normal-bake/bake-args.json` (`test:changed` misses that one; run
+  `npx vitest run scripts/body-normal-bake/check-bake-args.test.ts`), the probe ranges in `scripts/imp-skin.ts`, the spine prims' `at=` fractions, the wound's
+  `at` in `make_torso.py`, and `height`. Then run imp-skin, imp-detail-gen, bake-body-normal, the Blender build of
+  every part and blender-kit, in that order.
+
 ### The imp's second pass: proportions, claw feet, its own skull (2026-11-02)
 
 - **Shorter legs move everything above the hip.** Dropping the pelvis (0.94 → 0.76) is one number in the blob but every

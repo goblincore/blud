@@ -67,6 +67,9 @@ export function createActorDecision(
       roll: swingRng(),
       rollDrift: swingRng(),
       missing: missingLimbs(),
+      ...(opts.profile?.stalker ? { canReach: (to: Vec3) => opts.navigation
+        ? opts.navigation.canStand(to) && opts.navigation.canTravel(state.wander.pos, to)
+        : clearCombatMove(state.wander.pos, to, opts.furniture) } : {}),
       ...(!mind.meleeCapable && !encounterOrder ? {
         bounds: opts.bounds,
         lineOfSight: brainPlayer !== null && rangedSight(state, brainPlayer),

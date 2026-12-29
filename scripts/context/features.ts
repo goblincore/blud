@@ -451,7 +451,7 @@ export const features: Record<string, Feature> = {
       Movement: 'webgpu/actors/movement.ts',
       Steering: 'wander.ts',
     },
-    note: 'Keep attack variation on its own seeded random stream. Steering happens before motion targets are solved. Collision in movement.ts must use the same clearance as the routes. A larger margin there leaves bodies running at gaps they were sent through. For the soldier see the soldier topic.',
+    note: 'Keep attack variation on its own seeded random stream. Steering happens before motion targets are solved. Collision in movement.ts must use the same clearance as the routes. A larger margin there leaves bodies running at gaps they were sent through. For the soldier see the soldier topic, for the imp the stalker topic.',
     checks: [replay],
   },
   soldier: {
@@ -473,6 +473,21 @@ export const features: Record<string, Feature> = {
       Console: 'webgpu/game-seams-cast.ts',
     },
     note: 'MotionProfile.agile turns this layer on for the soldier alone. Other gunners keep GUNNER_BASE and soldier-stagger.ts. Gun deaths in death-fall.ts are shared by other enemies. LANES in encounter-director.ts sets how many fire at once and patience in soldier-brain.ts the longest wait with a clear shot. Raising either raises damage on the player, so check with ?god=0 and tune VITALS.soldierPellet. Orders must hold for a moment (COMMIT) or soldiers flip between equal choices. Keep the 0.5 s aim warning. Test one with /sdf-game.html?level=arena&spawn=soldier&enemySkins=sd, then a group: crowd faults do not show with one. Hold a choice with __sdfGame.setTemperament and setFirePose.',
+    checks: [replay],
+  },
+  stalker: {
+    keywords: 'stalker imp fours quadruped crawl leap pounce prowl claw reel skid slam knocked',
+    steps: {
+      Brain: 'stalk-brain.ts',
+      Mind: 'webgpu/enemy-mind.ts',
+      Body: 'motion/stalker.ts',
+      Hits: 'webgpu/actors/reactions.ts',
+      Deaths: 'webgpu/actors/rig.ts',
+      Profile: 'motion-profile.ts',
+      Fireball: 'fireball.ts',
+      Flesh: 'rig-bind/apply.ts',
+    },
+    note: 'MotionProfile.stalker turns this layer on for the imp alone. STALK in stalk-brain.ts tunes decisions and STALKER in motion/stalker.ts tunes the body. Every joint is placed and pinned while he lives, so nothing may ring: move a contact or an eased value, never add a spring wobble. rig.trunkFollows must stay on for any body that leaves the upright, or its trunk flesh stands up out of a level spine. Hands and feet keep their own lanes or the arms cut through the legs. His shape is characters/imp.blob. Changing his proportions means rebuilding the normal map, skin.json and kit. MotionJoints.base stands at his spawn point: take differences from it, never a coordinate. The arena spawns at x = 0 and hides that mistake, so also check the ring with /sdf-game.html?spawn=imp. In /sdf-game.html?level=arena&spawn=imp shoot him from every side, on the ground and in a leap.',
     checks: [replay],
   },
   fov: {

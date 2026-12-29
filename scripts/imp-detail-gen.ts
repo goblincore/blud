@@ -4,7 +4,7 @@
 // folds these lines into the body and bakes the difference into imp-body-n.png; nothing here is ever raymarched).
 //
 //   npx tsx scripts/imp-detail-gen.ts && npx tsx scripts/bake-body-normal.ts imp 512 256 \
-//     --torso-axis 0,1.32,0.19:0,0.66,-0.06 \
+//     --torso-axis 0,1.59,0.322:0,0.66,-0.06 \
 //     --limb upperArm.l:0:1:0.13:80 --limb foreArm.l:0:1:0.12:80 --limb upperArm.r:0:1:0.13:80 --limb foreArm.r:0:1:0.12:80 \
 //     --limb thigh.l:0:1:0.15:80 --limb shin.l:0:1:0.12:80 --limb foot.l:0:1:0.09:64 \
 //     --limb thigh.r:0:1:0.15:80 --limb shin.r:0:1:0.12:80 --limb foot.r:0:1:0.09:64
@@ -40,10 +40,10 @@ const norm = (a: V): V => mul(a, 1 / len(a));
 const f = (n: number) => (Math.abs(n) < 5e-5 ? '0' : n.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''));
 const fv = (v: V) => `(${v.map(f).join(',')})`;
 // The torso's axis, leaning forward up the hunch: the same segment the bake takes (--torso-axis, head then tail).
-const AX0: V = [0, 1.32, 0.19], AX1: V = [0, 0.66, -0.06];
+const AX0: V = [0, 1.59, 0.322], AX1: V = [0, 0.66, -0.06];
 // The tables below keep the heights the torso was designed at; ridge() and lump() take it down to where it now stands
 // (imp.blob: the short legs lowered everything above the hips).
-const LOWER = 0.24;
+const LOWER = -0.030;
 const axisZ = (y: number) => AX1[2] + (AX0[2] - AX1[2]) * (y - AX1[1]) / (AX0[1] - AX1[1]);
 
 /** The skin at height y, angle th (deg; 0 faces +z, +90 is the body's left, +x), and its outward normal. */
@@ -100,8 +100,8 @@ out.push(
   '# the bake (imp-body-n.png); they are never raymarched. Every element is placed on the probed skin.',
 );
 
-section('abs: a faint, starved four-pack under the wound');
-for (const [y, w] of [[1.17, 0.028], [1.22, 0.029]] as const)
+section('abs: faint, starved, down the long waist under the wound');
+for (const [y, w] of [[0.94, 0.026], [1.02, 0.026], [1.07, 0.027], [1.12, 0.028], [1.17, 0.028], [1.22, 0.029]] as const)
   for (const s of [1, -1]) lump(y, s * 13, w, 0.0035, 0.003, ' wide=1.05 tall=0.62 deep=0.50', w * 0.5);
 
 section("ribs: a starved cage, six arcs a side from the wound's edge round to the back");
@@ -112,8 +112,8 @@ for (const s of [1, -1]) for (const [i, y] of [1.44, 1.40, 1.36, 1.32, 1.28, 1.2
 }
 
 section('back: the spinous processes as a row of knuckles, erectors either side, shoulder blades');
-for (let y = 1.10; y <= 1.44; y += 0.034) lump(y, 180, 0.011, 0.005, 0.003);
-for (const s of [1, -1]) ridge([[1.04, s * 164], [1.15, s * 163], [1.26, s * 164], [1.37, s * 166]], 0.020, 0.005, 0.008);
+for (let y = 0.85; y <= 1.44; y += 0.034) lump(y, 180, 0.011, 0.005, 0.003);
+for (const s of [1, -1]) ridge([[0.82, s * 163], [0.89, s * 163], [1.04, s * 164], [1.15, s * 163], [1.26, s * 164], [1.37, s * 166]], 0.020, 0.005, 0.008);
 for (const s of [1, -1]) ridge([[1.47, s * 146], [1.42, s * 136], [1.34, s * 128]], 0.013, 0.006, 0.004);
 
 // Varicose veins: biomech-style.md's recipe (the twinhead's three attempts). Purple in the reference; the map

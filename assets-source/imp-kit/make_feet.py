@@ -1,7 +1,7 @@
 # Imp: the FEET. The legs are the butcher's digitigrade chain in flesh (imp.blob), so the hock is the read, and the foot
 # is a big splayed claw (owner, 2026-11-02): the toes are flesh prims fanned wide along the floor, and the kit is only
 # what breaks the hide (biomech-style.md, "Reverse-knee legs"; "feet are silhouette").
-#   claws  foot.l|claws  a short thick claw hooking down off each toe's tip, three forward and one behind, with a bony
+#   claws  toes.l|claws  a short thick claw hooking down off each toe's tip, three forward and one behind, with a bony
 #                        cuff at its root (keratin, near-black at the root)
 #   hock   foot.l|hock   the strogg graft: a bony collar round the hock with a crest, and a curled spur raking back and
 #                        up off it (skullmetal)
@@ -20,10 +20,12 @@ TOE = FO1                                  # the toe joint (blob y 0.031)
 # pass (thin talons a third the shin's length on a small pad) read as a bird's foot.
 TOES = (((0.000, 0.000, 0.260), 0.118, 0.030), ((0.150, 0.000, 0.200), 0.108, 0.028),
         ((-0.080, 0.000, 0.190), 0.102, 0.027), ((0.000, 0.000, -0.105), 0.085, 0.024))
+SIZE = 0.74                                # imp.blob's feet, scaled down the same
+TOES = tuple((tuple(x * SIZE for x in off), L * SIZE, r * SIZE) for off, L, r in TOES)
 FWD = Vector((0, -1, 0)); DOWN = Vector((0, 0, -1)); UP = -DOWN; BACK = -FWD
 
 if 'claws' in PARTS:
-    drop(['foot.l|claws', 'foot.r|claws']); clear_work()
+    drop(['toes.l|claws', 'toes.r|claws', 'foot.l|claws', 'foot.r|claws']); clear_work()
     roots = []
     for k, (off, L, r0) in enumerate(TOES):
         tip = TOE + bv(*off)
@@ -37,7 +39,7 @@ if 'claws' in PARTS:
     bake_ao(o, material='horn', gain=1.0, gamma=1.2, tint=(1.0, 1.0, 1.0))
     tint_ao(o, lambda co: (lambda u: (0.05 + 0.20 * u, 0.03 + 0.09 * u, 0.025 + 0.05 * u))(
         min(1.0, min((co - r).length for r in roots) / 0.09)))
-    install(o, 'foot.l|claws'); mirror_to_r(o, 'foot.r|claws'); clear_work()
+    install(o, 'toes.l|claws'); mirror_to_r(o, 'toes.r|claws'); clear_work()
 
 if 'hock' in PARTS:
     drop(['foot.l|hock', 'foot.r|hock']); clear_work()

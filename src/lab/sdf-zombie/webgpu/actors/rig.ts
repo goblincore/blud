@@ -11,6 +11,7 @@ import {
   releaseFeet,
 } from '../../collapse';
 import { BLOW_AIR_DAMPING, BLOW_AIR_SEC } from '../../blow-away';
+import { add, scale, sub } from '../../vec';
 import type { Vec3 } from '../../types';
 import {
   applyFloorContact, corpseLift, FALL_DROP_M, STANDING_RIG, releasedRestScale, type MotionJoints,
@@ -67,6 +68,13 @@ export function createActorRig(
     const tips = initial.tips.filter(t => t.point === i);
     return tips.length ? { tips, only: new Set([i]) } : null;
   })();
+  /** A STALKER's dying body (motion/stalker.ts): all his joints are placed while he lives, so the ragdoll would start with
+   *  no speed, and the collapse's pull toward the standing pose would swing him upright in mid-air. He goes limp at once
+   *  and keeps his trunk's own travel over the last living step. */
+  const limp = !!opts.profile?.stalker;
+  const trunk = limp ? (['pelvis', 'hips', 'chest'] as const).map(n => joints.index[n]!) : [];
+  let travel: Vec3 = [0, 0, 0];
+  let fallen = false;
   /** See debug().fistGrip / fistGripAuthored. */
   let lastFistGrip: number | null = null;
   let lastFistGripAuthored: number | null = null;
@@ -75,6 +83,9 @@ export function createActorRig(
     const { state, damageRevision, propReleaseRequested, softKilled, slumping, blownAway, blownT } = step;
     // A sleeping corpse (CORPSE SLEEP) steps as usual below and keeps the pose it had.
     if (!f.collapsed) corpse.wake();
+    if (limp && f.collapsed && !fallen)
+      bound = { ...bound, rig: { ...bound.rig, points: bound.rig.points.map(p => ({ ...p, pinned: false, prev: sub(p.pos, travel) })) } };
+    fallen = f.collapsed;
     const rigBefore = bound.rig, restingRig = f.collapsed && corpse.asleep(bound, damageRevision) ? rigBefore : null;
     let points = stepRig(
       { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, posePins: f.posePins,
@@ -88,7 +99,7 @@ export function createActorRig(
         iterations: 4,
         // A soft kill goes limp AT ONCE: the collapse's 0.35 s rest-pull
         // ramp dragged the thrown body back upright and ate the throw.
-        restStiffness: STANDING_RIG.restStiffness * ((softKilled || blownAway || slumping) && f.collapsed ? 0 : f.restPull),
+        restStiffness: STANDING_RIG.restStiffness * ((softKilled || blownAway || slumping || limp) && f.collapsed ? 0 : f.restPull),
       },
     ).points;
     if (f.ropes.length) points = relaxRopeConstraints(points, f.ropes);
@@ -158,7 +169,7 @@ export function createActorRig(
     bound = {
       ...bound,
       // stepDt: the step just taken (rig.ts TIME-CORRECTED VERLET) — the next step and impulseAt read it.
-      rig: constrainRigBends({ ...bound.rig, points, stepDt: sdt, bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed, headFollowsRig: soldierDamage && f.collapsed, headFollow: f.headFollow, restPose: f.restPose, bodyYaw: f.bodyYaw, jawGape: f.jawGape,
+      rig: constrainRigBends({ ...bound.rig, points, stepDt: sdt, bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed, headFollowsRig: soldierDamage && f.collapsed, headFollow: f.headFollow, trunkFollows: !!opts.profile?.stalker, restPose: f.restPose, bodyYaw: f.bodyYaw, jawGape: f.jawGape,
         ...(swellMorphs ? { morphs: { ...bound.rig.morphs, ...swellMorphs } } : {}) },
         f.collapsed ? f.floorY : undefined, pointFloor),
     };
@@ -184,6 +195,8 @@ export function createActorRig(
       if (i !== undefined) bound = impulseAt(bound, bound.rig.points[i]!.pos, kick.delta);
     }
     seatWeapon(bound, f, propReleaseRequested);
+    if (limp && !f.collapsed)
+      travel = scale(trunk.reduce<Vec3>((sum, i) => add(sum, sub(bound.rig.points[i]!.pos, rigBefore.points[i]!.pos)), [0, 0, 0]), 1 / trunk.length);
     return bound;
   }
 

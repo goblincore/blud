@@ -142,6 +142,8 @@ export interface MotionProfile {
   /** AGILE movement (motion/agile.ts): a hunched combat walk, a real run on long moves (soldier-pace.ts), starts and
    *  stops with weight, and a recoil that travels through the body. Absent = the measured march and its shuffle. */
   agile?: { walkSpeed: number; runSpeed: number };
+  /** THE STALKER (motion/stalker.ts, stalk-brain.ts): runs on all fours, rears up to throw, and leaps. */
+  stalker?: boolean;
   /** HOW THIS BODY BURNS (burn-behaviour.ts): absent fields take BURN_TIER_DEFAULT. */
   burn?: Partial<BurnTier>;
 }
@@ -692,16 +694,15 @@ export const TERATOMA_PROFILE: MotionProfile = {
 };
 
 /** The imp (characters/imp.blob): a gaunt hunched demon on the butcher's digitigrade legs that THROWS FIREBALLS.
- *  Quick and agile: the flayer's 2.0 Hz prowl with loose, low, swinging arms (gait.ts IMP_PROWL) at a faster
- *  cruise, and a quick turn. Up close the zombie mind's
- *  unarmed swing, which with talons for hands reads as a claw rake (the venus's lesson); at range it winds up and
- *  throws (enemy-mind.ts makeImpMind): the fireball is born in the right hand's burning socket and leaves from it. */
+ *  A STALKER: motion/stalker.ts places his whole body (all fours, reared up, leaping) and stalk-brain.ts decides; the
+ *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball is born in the right hand's burning socket and leaves from it. */
 export const IMP_PROFILE: MotionProfile = {
   ...ZOMBIE_PROFILE,
   name: 'imp',
   gait: { walk: IMP_PROWL, run: IMP_PROWL },
-  cruise: 1.6,
-  turnRate: 3.2,
+  cruise: 1.25,
+  turnRate: 8.5,
+  stalker: true,
   throws: 'fireball',
   // The fireball leaves the right fist's burning socket: the hand bone's tail (handTipR) is the socket's coal
   // (assets-source/imp-kit/make_hands.py EMBER, 0.96 down the bone); a few cm on clears the talons.
