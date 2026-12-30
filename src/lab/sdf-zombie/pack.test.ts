@@ -568,6 +568,10 @@ describe('primClip row — w = per-prim glow (hard-surface task 3)', () => {
     // Both Mauler rigs mirror a single glowing eye across the skull.
     'mauler.blob': 2,
     'mauler-iron.blob': 2,
+    'windlass.blob': 2,
+    'windlass-yoke.blob': 2,
+    'windlass-bore.blob': 2,
+    'windlass-bristle.blob': 2,
   };
 
   it('every shipped character packs primClip.w all-zero EXCEPT the named glow authors, at their exact authored count', () => {

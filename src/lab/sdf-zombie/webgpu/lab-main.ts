@@ -203,7 +203,8 @@ async function main() {
     new THREE.MeshStandardMaterial({ color: 0x7080a0 }),
   );
   refCube.position.set(0.6, 0.2, 0.3);
-  scene.add(refCube);
+  const sculpt = new URLSearchParams(location.search).get('sculpt') === '1';
+  if (!sculpt) scene.add(refCube);
 
   // Bounce spike enclosure (lighting P1). Same category of object as the
   // reference cube above — something to look at, not a room format. Hidden
@@ -221,10 +222,13 @@ async function main() {
   // skull, which is why the kit cap (built for 0.235) dwarfed it. The panel
   // override still wins (it is spread last), and DEFAULT_FACE fills any gap.
   let face: FaceParams;
+  let sculptHeight = 0;
   try {
+    const doc = parseBlob(entry.src);
+    sculptHeight = (doc.height ?? 0) * (doc.scale ?? 1);
     face = {
       ...DEFAULT_FACE,
-      ...compileFace(parseBlob(entry.src)),
+      ...compileFace(doc),
       ...(override.faceParams ?? {}),
     };
   } catch {
@@ -300,7 +304,7 @@ async function main() {
     setDebugPanelHidden(!debugPanelHidden);
   }
   panelToggleEl.addEventListener('click', toggleDebugPanel);
-  setDebugPanelHidden(false);
+  setDebugPanelHidden(sculpt);
   const statusBox = addSection(panelEl, 'renderer');
   // Backend first, and loud. WebGPURenderer falls back to a WebGL2 backend
   // silently, and "it worked" on the fallback is not evidence the WebGPU path
@@ -954,8 +958,8 @@ async function main() {
   /** The hero's latest motion frame (null in statue mode) — the gun pose,
    *  gait name and fire kicks the kit/prop posing and the panel read. */
   let lastMotionFrame: MotionFrame | null = null;
-  let motionEnabled = true;
-  let wanderOn = true;
+  let motionEnabled = !sculpt;
+  let wanderOn = !sculpt;
   // No default arm style: undefined lets the motion profile pick (the
   // soldier's carry); the panel's arms button cycles profile/swing/reach.
   let armStyle: ArmStyle | undefined = undefined;
@@ -1533,7 +1537,20 @@ async function main() {
   /** Cursor travel since pointerdown, in px. Under the threshold it was a click. */
   let dragTravel = 0;
   const DRAG_SLOP = 5;
-  let autoSpin = true;
+  let autoSpin = !sculpt;
+
+  if (sculpt) {
+    camYaw = -.34;
+    camPitch = .045;
+    // The culling proxy has a large motion margin. Frame the authored
+    // height instead, with room above for the kit and below for the feet.
+    camTarget.y = (sculptHeight || boxHeight(view.object)) * .54;
+    camDist = camTarget.y * 1.98;
+    postAa.setSmear(0);
+    sdfLayer.setScale(1);
+    sizeSdfLayer();
+    document.getElementById('controls')!.textContent = 'Drag to orbit  ·  Wheel to zoom  ·  Space to walk or rest  ·  Click to shoot';
+  }
 
   const canvas = handle.canvas;
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2218,6 +2235,14 @@ async function main() {
     }
   });
   window.addEventListener('keydown', (ev) => {
+    if (sculpt && ev.code === 'Space' && fpvMode.mode !== 'fpv' && ev.target === document.body) {
+      ev.preventDefault();
+      if (!ev.repeat) {
+        forceSpeed = motionEnabled ? undefined : cruiseFor('walk');
+        setMotionEnabled(!motionEnabled);
+      }
+      return;
+    }
     if (ev.code === 'KeyH' && !ev.repeat) {
       ev.preventDefault();
       toggleDebugPanel();
@@ -2961,6 +2986,11 @@ async function main() {
         camTarget.z + Math.cos(camYaw) * cp * camDist,
       );
       camera.lookAt(camTarget);
+      // Hold the rake of the key across a sculpture as we inspect its back.
+      if (sculpt) {
+        u.lightDir.value.set(Math.sin(camYaw + .55), .85, Math.cos(camYaw + .55)).normalize();
+        u.lightCfg.value.y = .24;
+      }
     }
     refreshHeroTiles();
 

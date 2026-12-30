@@ -19,20 +19,21 @@ const { chest } = HUSK_SWATCHES;
 
 function swatch(key: keyof typeof HUSK_SWATCHES, u: string, v: string) {
   const { x, y, rx, ry, slope } = HUSK_SWATCHES[key];
-  return `huskSample(vec2f(${x}, ${y}) + vec2f(${rx.toFixed(1)}*huskFold(${u}), 0)
-    + vec2f(${slope.toFixed(2)}, 1) * (${ry.toFixed(1)}*huskFold(${v})), layer)`;
+  return `maulerSample(vec2f(${x}, ${y}) + vec2f(${rx.toFixed(1)}*maulerFold(${u}), 0)
+    + vec2f(${slope.toFixed(2)}, 1) * (${ry.toFixed(1)}*maulerFold(${v})), layer)`;
 }
 
-export const HUSK_HIDE = /* wgsl */ `
-struct HuskSurface { rest: vec3f, local: vec3f, rotation: vec4f }
+// Rear capture and playback must resolve the same head and spine positions.
+export const HUSK_SURFACE = /* wgsl */ `
+struct MaulerSurface { rest: vec3f, local: vec3f, rotation: vec4f }
 
 // The hollow and the high eye are on one sheet of skin. Interpolate
 // positions in the saved pose before projecting, so each fold appears
 // once even when the skull counter-rotates against the dipping spine.
-fn huskSurface(point: vec3f, region: i32) -> HuskSurface {
+fn maulerSurface(point: vec3f, region: i32) -> MaulerSurface {
   let part = latest.regions[region];
   let local = turned(part.rotation,point-part.current.xyz);
-  let rigid = HuskSurface(part.saved.xyz+local,local,part.rotation);
+  let rigid = MaulerSurface(part.saved.xyz+local,local,part.rotation);
   let tag = u32(part.saved.w) >> 4u;
   if (tag != 1u && tag != 2u) { return rigid; }
 
@@ -47,36 +48,69 @@ fn huskSurface(point: vec3f, region: i32) -> HuskSurface {
 
   let a = turned(head.rotation,point-head.current.xyz);
   let b = turned(spine.rotation,point-spine.current.xyz);
-  // Keep the jaw on the skull and finish the stretch below the
-  // spine-mounted socket. Measure height in the socket's frame.
+  // The original Iron eyes and jaw turn with the skull. Stretch only
+  // the arch above the brow, easing into the hump on the spine.
   let side = length(a)/head.current.w - length(b)/spine.current.w;
-  // Spread the pull down to the jaw. On the first step the skull can
-  // pitch by half a radian. Limit its pull to 7 cm across the forehead
-  // but keep the lower paint attached to the jaw and its splints.
-  let travel = distance(head.saved.xyz+a,spine.saved.xyz+b);
-  let pull = mix(1.0,.070/max(.070,travel),smoothstep(-.22,.04,a.y));
-  let weight = pull * (1.0-smoothstep(-.30,.24,side))
-             * (1.0-smoothstep(-.17,.32,b.y));
+  var weight = 1.0-smoothstep(-.45,.20,side);
+  if (part.axis.w == 1.5) {
+    // Husk's high eye belongs to the spine instead. Limit the skull's
+    // pull to 7 cm across the forehead and leave the jaw free to turn.
+    let travel = distance(head.saved.xyz+a,spine.saved.xyz+b);
+    let pull = mix(1.0,.070/max(.070,travel),smoothstep(-.22,.04,a.y));
+    weight = pull * (1.0-smoothstep(-.30,.24,side)) * (1.0-smoothstep(-.17,.32,b.y));
+  }
   let rest = mix(spine.saved.xyz+b,head.saved.xyz+a,weight);
   // Equivalent quaternions can have opposite signs across a yaw wrap.
   let q = select(head.rotation,-head.rotation,dot(head.rotation,spine.rotation)<0.0);
-  return HuskSurface(rest,rest-spine.saved.xyz,normalize(mix(spine.rotation,q,weight)));
+  return MaulerSurface(rest,rest-spine.saved.xyz,normalize(mix(spine.rotation,q,weight)));
 }
+`;
 
-fn huskRay(s: HuskSurface, layer: u32) -> vec3f {
+export const HUSK_HIDE = /* wgsl */ `
+fn maulerRay(s: MaulerSurface, layer: u32) -> vec3f {
   let inverse = vec4f(-s.rotation.xyz,s.rotation.w);
   return turned(inverse,projections[layer].eye.xyz-s.rest);
 }
 
-fn huskSample(pixel: vec2f, layer: u32) -> vec3f {
+fn maulerSample(pixel: vec2f, layer: u32) -> vec3f {
   let uv = pixel * projections[layer].grid.w / vec2f(textureDimensions(painted));
   return textureSampleLevel(painted, linearFilter, uv, layer, 0.0).rgb;
 }
 
 // Mirror at the edge of each swatch. Warping the two coordinates at
 // different frequencies breaks up repetitions around a thick muscle.
-fn huskFold(x: f32) -> f32 {
+fn maulerFold(x: f32) -> f32 {
   return 1.0 - 4.0*abs(fract(x)-.5);
+}
+
+// The top of the hump turns into view as the Mauler ducks. Continue
+// the last visible fold over it using a curved strip of torso from
+// the same take. Rivet and Snarl share a rest pose, but their saved
+// cameras and resolutions differ. Keep the side light on its own side.
+fn ironNeckPaint(hit: PaintHit, front: vec4f) -> vec4f {
+  let part = latest.regions[hit.region];
+  let layer = (u32(part.saved.w) & 15u) - 1u;
+  // These solo takes start with the attached head and torso. The
+  // exposed inner shoulder uses the same rest position as the neck.
+  if (latest.regions[0].saved.w != f32(17u+layer) ||
+      latest.regions[1].saved.w != f32(33u+layer)) { return front; }
+  let p = maulerSurface(hit.point,0).rest + vec3f(4.8,0,7.25);
+  let arc = p.y + 1.88*p.x*p.x;
+  let neck = smoothstep(1.20,1.39,arc) * (1.0-smoothstep(.39,.52,abs(p.x)))
+           * smoothstep(-.27,-.05,p.z) * smoothstep(.98,1.15,p.y);
+  let missing = (1.0-front.a) * neck;
+  if (missing <= 0.0) { return front; }
+
+  let grain = tissueNoise(p*23.0) - .5;
+  let x = clamp(p.x - sign(p.x)*.56*max(0.0,abs(p.x)-.29) + .014*grain, -.4,.4);
+  let fold = maulerFold((.41-p.z)*1.45 + .27 + .36*(arc-1.6) + .048*grain);
+  let y = 1.652 + .037*fold - 1.88*x*x - .9*max(0.0,abs(x)-.35);
+  let clip = projections[layer].vp * vec4f(x-4.8,y,.42-7.25,1);
+  let uv = clip.xy/clip.w * vec2f(.5,-.5) + .5;
+  let pigment = maulerSample(uv*projections[layer].grid.xy,layer);
+  let colour = pigment * (.92+.32*grain) * mix(.54,1.0,smoothstep(.02,.35,p.z));
+  let alpha = front.a + missing;
+  return vec4f((front.rgb*front.a + colour*missing)/max(.00001,alpha),alpha);
 }
 
 // A fold under the deltoid shades the arm even when the room is dark.
@@ -132,8 +166,8 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   let layer = (u32(part.saved.w) & 15u) - 1u;
   let eye = frame.worldFromClip[2];
   let view = normalize(eye.xyz/eye.w - hit.point);
-  let surface = huskSurface(hit.point,hit.region);
-  let sourceDir = normalize(huskRay(surface,layer));
+  let surface = maulerSurface(hit.point,hit.region);
+  let sourceDir = normalize(maulerRay(surface,layer));
   let aligned = smoothstep(.972,.999,dot(view,sourceDir));
   if (aligned == 1.0 && paintedAlpha >= 1.0) { return vec4f(0); }
   let x = tangentAt(at,vec2i(2,0),hit.point);
@@ -217,7 +251,7 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
     let xy = vec2f(arc-.37,1.29-p.y + .16*(arc-.37)) + .021*vec2f(mottling-.5,creases-.5);
     let offset = vec2f(-120,124)*xy;
     let duv = abs(offset)/vec2f(${chest.rx},${chest.ry});
-    let fibre = huskSample(vec2f(${chest.x},${chest.y})+offset,layer);
+    let fibre = maulerSample(vec2f(${chest.x},${chest.y})+offset,layer);
     let trim = 1.0-smoothstep(.76,1.0,max(duv.x,duv.y));
     let sculpt = mix(fibre,pores,.13)*(.33+.49*key)*(.79+.42*creases)/(1.0+1.7*cavity);
     muscle = mix(muscle,mix(wrap*.82,sculpt,trim),axilla);

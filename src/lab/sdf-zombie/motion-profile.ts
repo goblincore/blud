@@ -38,6 +38,8 @@ export interface MotionProfile {
   cruise: number;
   /** Body turn rate (rad/s); absent preserves the heavy zombie turn. */
   turnRate?: number;
+  /** By default the skull tip tracks the look target. Upright skulls can instead follow the gait and body yaw. */
+  headAim?: 'target' | 'gait';
   /** Arm style when the gait profile does not say 'carry'. */
   armStyle: ArmStyle;
   /** Which carry each locomotion state uses; absent = no held weapon. */
@@ -103,7 +105,7 @@ export interface MotionProfile {
    *  hit in reach does `damage` instead of the zombie's bite (player-vitals.ts
    *  VITALS.zombieBite). Unlike `melee` there is no held prop: the weapon is kit
    *  on the arm, so the arm's own swing carries it. */
-  armWeapon?: { side: 'L' | 'R'; damage: number };
+  armWeapon?: { side: 'L' | 'R'; damage: number; hookScale?: { pitch: number; yaw: number } };
   /** A THROWER (the imp): the zombie's mind and claws up close, and at range a wind-up and an overhand throw of a
    *  fireball (fireball.ts, enemy-mind.ts makeImpMind) that leaves from `spit` (the hand). 'volley' (the tallow): both
    *  arm-cannons braced level and four fireballs, right and left in turn, from `spit` and `spitL`
@@ -829,10 +831,46 @@ const MAULER_PROFILE: MotionProfile = {
   melee: { kind: 'rake' },
 };
 
+// Keep the pile driver low between strikes. A zero pitch retains the
+// bent elbow and the reach pivot still takes the butcher's attack.
+const windlassStep: GaitProfile = {
+  ...STOMP, name: 'windlass-step', armStyle: 'reach',
+  reachPitch: 0, reachElbowDrop: 0, reachShoulderUp: 0,
+  // Keep the pelvis roll while damping the side-to-side swing of the horns.
+  upperSway: .32, reachSwing: .18, reachBobAmp: .025, reachSwayAmp: .02,
+};
+
+const WINDLASS_PROFILE: MotionProfile = {
+  ...BUTCHER_PROFILE, name: 'windlass', cruise: .93,
+  gait: { walk: windlassStep, run: windlassStep },
+};
+
+const BORE_PROFILE: MotionProfile = {
+  ...WINDLASS_PROFILE,
+  // The muzzle already projects forward. Keep it clear of the tusks
+  // during the hook and carry the added weight low between steps.
+  armWeapon: { side: 'R', damage: 25, hookScale: { pitch: .55, yaw: .54 } },
+};
+
 const BY_NAME: Record<string, MotionProfile> = {
   zombie: ZOMBIE_PROFILE,
   mauler: MAULER_PROFILE,
   'mauler-iron': MAULER_PROFILE,
+  windlass: WINDLASS_PROFILE,
+  'windlass-bore': BORE_PROFILE,
+  'windlass-bristle': BORE_PROFILE,
+  'windlass-raker': BORE_PROFILE,
+  'windlass-orb': BORE_PROFILE,
+  // The slit looks along local +Z, perpendicular to the skull bone (+Y).
+  // Aiming the tip at the player would drive the snout into the chest.
+  'windlass-iris': { ...BORE_PROFILE, headAim: 'gait' },
+  'windlass-augur': BORE_PROFILE,
+  'windlass-yoke': {
+    ...WINDLASS_PROFILE,
+    // The close-set ram swings from a wide shoulder. The full cross-body
+    // hook pulls the jaw behind the pecs when the elbow reaches the ribs.
+    armWeapon: { side: 'R', damage: 25, hookScale: { pitch: .76, yaw: .61 } },
+  },
   goblin: GOBLIN_PROFILE,
   // The goblin with the face rig (goblin expressions Task 13): the same body below the neck, so the same gait and gun.
   'goblin-cinematic': GOBLIN_PROFILE,

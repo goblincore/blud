@@ -1,0 +1,111 @@
+# Bore. Maw's low V of muscle folds into a loop above the pelvis.
+# The skull hangs in front of that V. The cannon rides on the right elbow.
+model windlass-bore
+  height 2.10
+
+skeleton
+  root pelvis at 0.965 len=0.14
+  bone spine parent=pelvis dir=up pitch=16 len=0.65
+  bone neck parent=spine dir=up pitch=64 len=0.306
+  bone skull parent=neck dir=up len=0.18
+  mirror
+    bone clavicle parent=spine dir=side tilt=7 len=0.516
+    bone upperArm parent=clavicle dir=down tilt=21 pitch=-12 len=0.551
+    bone foreArm parent=upperArm dir=down tilt=-7 pitch=34 len=0.50
+    bone thigh parent=pelvis dir=down side=0.163 tilt=14 pitch=21 len=0.53
+    bone shin parent=thigh dir=down pitch=-22 tilt=-5 len=0.528
+    bone foot parent=shin dir=fwd len=0.22
+  end
+
+body
+  # Deep breast split. The cannon side carries more of the load. The
+  # long outer edge of each fan tucks UNDER the cap of the shoulder.
+  blob torso on pelvis at=0.54 r=0.161 wide=1.4 deep=1.04 blend=0.051
+  bar torso on spine from=0.061 to=0.9 offset=(0,0,-0.047) r=0.161 r2=0.293 wide=1.17 blend=0.048 core
+  bar torso on spine from=0.21 to=0.78 offset=(0.15,0,0.046) tip=(0.122,0,0.026) r=0.077 r2=0.128 bend=(0,0,0.037) blend=0.031 both
+  bar torso on spine from=0.53 to=0.9 offset=(-0.141,0,0.229) tip=(-0.241,0,-0.112) r=0.133 r2=0.153 bend=(-0.042,0.011,0.069) blend=0.027
+  bar torso on spine from=0.558 to=0.965 offset=(0.134,0,0.226) tip=(0.239,0,-0.105) r=0.125 r2=0.131 bend=(0.037,0.008,0.074) blend=0.024
+  bar torso on spine from=0.62 to=0.94 offset=(0.078,0,0.238) tip=(0.159,0,-0.048) r=0.068 r2=0.091 bend=(0.014,0.016,0.034) blend=0.02 both
+  bar torso on spine from=0.496 to=0.806 offset=(0.126,0,0.295) tip=(0.279,0,-0.101) r=0.059 r2=0.035 bend=(0.02,-0.004,0.035) blend=0.018 both
+  # Separate cords run down to unequal hooks. A thin diagonal ties the
+  # short cord into the opposite hip across the gorge between them.
+  bar torso on spine from=0.59 to=0.012 offset=(-0.134,0,0.295) tip=(0.068,0,-0.027) r=0.069 r2=0.064 bend=(-0.053,0,0.079) blend=0.022
+  bar torso on spine from=0.55 to=0.09 offset=(0.102,0,0.302) tip=(-0.091,0,-0.01) r=0.059 r2=0.046 bend=(0.055,0,0.049) blend=0.016
+  bar torso on spine from=0.016 to=0.36 offset=(-0.096,0,0.252) tip=(0.291,0,-0.112) r=0.064 r2=0.043 bend=(0.063,-0.067,0.066) blend=0.021
+  bar torso on spine from=0.088 to=0.51 offset=(0.007,0,0.195) r=0.112 r2=0.105 color=6c221a blend=0.024
+  # The same winding gear now sits between two steep buttresses.
+  bar torso on spine from=1 to=1 offset=(0.115,0.192,-0.123) tip=(0.35,-0.096,0.122) r=0.147 r2=0.135 deep=1.32 bend=(0,-0.025,0) blend=0.042 both
+  bar torso on spine from=0.24 to=0.86 offset=(0.113,0,-0.129) tip=(0.177,0,-0.081) r=0.065 r2=0.177 bend=(0.041,0,-0.039) blend=0.028 both
+  bar torso on spine from=0.86 to=1 offset=(0.137,0,-0.269) tip=(0.231,0.098,0.128) r=0.102 r2=0.137 blend=0.021 both
+
+  # The deltoids overhang the biceps. The free arm has two separate
+  # spirals splitting at the wrist into the long metal fingers.
+  bar arm on upperArm from=-0.02 to=0.5 r=0.215 r2=0.137 deep=1.11 bend=(0.039,0,0) blend=0.038 mirror core
+  bar arm on upperArm from=-0.024 to=0.43 offset=(-0.05,0.018,0.146) tip=(0.063,0,0.008) r=0.102 r2=0.057 bend=(-0.021,0.012,0.047) blend=0.019 mirror
+  bar arm on upperArm from=-0.014 to=0.43 offset=(0.064,0.044,0.105) tip=(0.003,-0.046,0.01) r=0.099 r2=0.046 bend=(0.061,0.015,0.036) blend=0.016 mirror
+  bar arm on upperArm from=0.3 to=1 offset=(0,0,-0.082) tip=(0,0,0.084) r=0.149 r2=0.111 bend=(0.02,0,-0.012) blend=0.036 mirror
+  bar arm on upperArm from=0.29 to=1 offset=(-0.081,0,0.098) tip=(0.124,0,-0.017) r=0.112 r2=0.062 bend=(0,0,0.068) blend=0.022 mirror
+  bar arm on foreArm from=0 to=1 tip=(-0.062,0.145,0.144) r=0.092 r2=0.058 side=r blend=0.022
+  bar arm on foreArm from=0.16 to=1 r=0.143 r2=0.101 bend=(0.032,0,0.011) side=l blend=0.044
+  bar arm on foreArm from=0.15 to=1.09 offset=(0.069,0,0.088) tip=(-0.134,0,-0.013) r=0.079 r2=0.051 bend=(0.021,0,0.047) side=l blend=0.022
+  blob arm on foreArm at=1.061 r=0.124 tall=1.2 deep=0.93 side=l blend=0.038
+  bar arm on foreArm from=0.52 to=1.07 offset=(-0.081,0,0.087) tip=(-0.038,0,0.014) r=0.051 r2=0.052 side=l blend=0.021
+
+  # Long quads pull into a narrow knee. A tendon follows the shin all
+  # the way down to the split in the foot.
+  bar leg on thigh from=0.131 to=0.983 r=0.174 r2=0.099 deep=1.14 bend=(0.043,0,0) blend=0.042 mirror core
+  bar leg on thigh from=0.105 to=0.981 offset=(0.103,0.019,0.064) tip=(-0.103,0,0.041) r=0.092 r2=0.059 bend=(0.051,0,0.056) blend=0.019 mirror
+  bar leg on thigh from=0.14 to=0.839 offset=(-0.014,0,0.115) tip=(-0.041,0,0.009) r=0.077 r2=0.072 bend=(0.016,0,0.03) blend=0.021 mirror
+  bar leg on shin from=0 to=1 r=0.103 r2=0.073 bend=(0.012,0,-0.009) blend=0.033 mirror
+  bar leg on shin from=0.19 to=0.8 offset=(0.053,0,-0.072) tip=(-0.046,0,-0.003) r=0.106 r2=0.051 blend=0.021 mirror
+  bar leg on shin from=0.017 to=1 offset=(-0.01,0,0.077) tip=(0.016,0,-0.003) r=0.052 r2=0.027 bend=(-0.029,0,0.007) blend=0.017 mirror
+  blob leg on foot at=0.31 offset=(0,-0.027,0) r=0.106 wide=1.03 deep=1.62 blend=0.031 mirror
+
+  # The face is nearly all mouth. A dark backing sits deep behind the
+  # long broken teeth, between the thin upright cheek pillars.
+  bar head on neck from=0 to=0.99 r=0.171 r2=0.158 blend=0.041
+  blob head on skull at=0.43 r=0.162 wide=1.18 deep=1.16 blend=0.032
+  bar head on skull from=0 to=0 offset=(0.167,0.061,0.07) tip=(-0.004,-0.29,0.053) r=0.067 r2=0.044 bend=(0.029,0,0.003) blend=0.023 both
+  blob head on skull at=0 offset=(0,-0.099,0.081) r=0.18 wide=1.106 tall=1.022 deep=0.63 color=180908 blend=0.019
+  blob head on skull at=0 offset=(0,-0.264,0.176) r=0.089 wide=1.75 tall=0.62 deep=1.05 blend=0.02
+  bar head on skull from=0 to=0 offset=(-0.106,0.046,0.145) tip=(0.212,0.001,0.003) r=0.066 r2=0.067 bend=(0,0.009,0.042) blend=0.02
+  blob head on skull at=0 offset=(0.114,0.105,0.14) r=0.048 wide=1.08 tall=0.81 deep=0.89 color=241210 both blend=0.01
+  bar head on skull from=0 to=0 offset=(0.104,0.1,0.18) tip=(0.018,0.01,-0.002) r=0.018 r2=0.013 color=ffb122 glow=0.84 blend=0.003 both
+  bar head on skull from=0 to=0 offset=(0.026,0.145,0.173) tip=(0.137,-0.011,-0.111) r=0.047 r2=0.045 bend=(0.015,0.018,0.012) both blend=0.016
+face
+  # No generated face: the head is prims and kit (twinhead's blanking block).
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  # Fired ochre with a warm specular roll on the clay. The atlas puts
+  # the shadow back between the bundles even in frontal light.
+  baseColor 0.389 0.204 0.157
+  deepColor 0.32 0.045 0.029
+  charColor 0.055 0.022 0.016
+  specIntensity 0.285
+  specRoughness 0.61
+  fresnelBoost 0.23
+  translucency 0.07
+  wetness 0.086
+  surfaceNoiseAmp 0.009
+  silhouetteNoiseAmp 0.005
+  mottleAmp 0.20
+  mottleScale 3.3
+  mottleColor 0.18 0.048 0.036
+  grain 0.057
+
+sheet
+  enabled 0

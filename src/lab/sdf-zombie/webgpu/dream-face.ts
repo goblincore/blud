@@ -11,6 +11,24 @@ export interface FaceDetail {
   pixels: Uint8ClampedArray<ArrayBuffer>;
 }
 
+// The capture marks the skinned mesh with negative depth on these heads.
+// Keep positive depth for ControlNet and store the original geometry's
+// colors in the gallery. The live preview draws the mesh itself.
+export function kitHeadPixels(input: ArrayBuffer, pupilMask?: Uint8Array) {
+  const words = new Uint32Array(input);
+  const indices: number[] = [];
+  for (let i = 1; i < words.length; i += 2) {
+    if (!(words[i]! >>> 31)) continue;
+    words[i] = words[i]! & 0x7fffffff;
+    indices.push(i >>> 1);
+    if (pupilMask) pupilMask[i >>> 1] = 1;
+  }
+  return (result: ArrayBuffer) => {
+    const dst = new Uint32Array(result);
+    for (const i of indices) dst[i] = words[i*2]! | 0xff000000;
+  };
+}
+
 export function headFrame(w: number, h: number, actors: DreamReference['actors'], input: Uint32Array) {
   if (!w || !h || actors.length !== 1 || !(actors[0]?.soldier || actors[0]?.zombie || actors[0]?.mauler)) return;
   const part = actors[0].regions.findIndex(r => r.limb === 'head');
@@ -61,7 +79,7 @@ export function detailCrop(ref: DreamReference) {
         data[8*j+c] = Math.round(upper*(1-ty)+lower*ty);
       }
       words[2*j+1] = input[2*i+1]!;
-      if (!onHead(i)) continue;
+      if (!onHead(i) || ref.pupilMask?.[i]) continue;
       const t = (sy-top)/height;
       const rim = !onHead(i-1) || !onHead(i+1) || !onHead(i-w) || !onHead(i+w);
       // Leave the crown silhouette and neck from the body roll.

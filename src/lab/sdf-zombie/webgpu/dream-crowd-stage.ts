@@ -2,6 +2,7 @@
 //
 // Select and place the saved-look crowd in room one of the Ring.
 
+import { isWindlass, windlassLook } from '../windlass';
 import { MAX_ACTORS } from './dream-motion';
 
 export function maulerStudio(params?: URLSearchParams) {
@@ -13,7 +14,9 @@ export function maulerStudio(params?: URLSearchParams) {
 }
 
 // A painted projection is registered to one rest body. Preserve the first studies.
-export function maulerBody(look?: string | null) {
+export function maulerBody(look?: string | null, spawn?: string | null) {
+  const body = look ? windlassLook(look) : spawn;
+  if (isWindlass(body)) return body;
   return look && !look.startsWith('mauler-iron-') ? 'mauler' : 'mauler-iron';
 }
 
