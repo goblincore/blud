@@ -3,7 +3,7 @@
 // Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 
 import { SOLDIER_ARMS } from './dream-arm.wgsl';
-import { HUSK_HIDE } from './dream-husk.wgsl';
+import { HUSK_HIDE, HUSK_SURFACE } from './dream-husk.wgsl';
 import { RELIGHT_NETWORK } from './dream-relight.wgsl';
 import { MAX_ACTORS, MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
@@ -366,6 +366,11 @@ fn expressionUV(uv: vec2f) -> vec2f {
   return result;
 }
 
+fn turned(q: vec4f, v: vec3f) -> vec3f {
+  return v + 2.0*cross(q.xyz, cross(q.xyz,v) + q.w*v);
+}
+
+${crowd ? HUSK_SURFACE : ''}
 ${lookup('newest', 'latest', 'source', 'painted', crowd)}
 
 fn positionAt(uv: vec2f, z: f32) -> vec3f {
@@ -656,9 +661,6 @@ fn redEyes(point: vec3f, region: i32) -> vec3f {
 // about the live hinge before testing the closed head's projection sphere.
 // The cut planes themselves keep the marcher's tissue and wet highlights.
 struct PaintHit { point: vec3f, region: i32, inverse: vec4f, edge: f32 }
-fn turned(q: vec4f, v: vec3f) -> vec3f {
-  return v + 2.0*cross(q.xyz, cross(q.xyz,v) + q.w*v);
-}
 fn paintHit(point: vec3f) -> PaintHit {
   let identity = vec4f(0,0,0,1);
   for (var i = 0; i < ${MAX_ACTORS}; i++) {
