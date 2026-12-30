@@ -96,6 +96,8 @@ export function createSurfaceBloodView(opts: {
   scene: THREE.Scene; level: THREE.Group; sim: BloodSim; renderer: THREE.WebGPURenderer;
   lightsFor(mesh: THREE.Mesh): THREE.MeshStandardNodeMaterial['lightsNode'];
   roomFor(mesh: THREE.Mesh): number;
+  /** Level surfaces to use as they are, first and in this order; the merged meshes that draw them are skipped. */
+  pieces?: readonly THREE.Mesh[];
   /** Bake floor landings into blood paint (phase A); `initialLayers` sizes its texture at the start. */
   paint?: boolean | { initialLayers?: number };
   /** Per-frame stamping budget, ms (default 1). */
@@ -134,7 +136,8 @@ export function createSurfaceBloodView(opts: {
   function build() {
     if (built) return; built = true;
     opts.level.updateMatrixWorld(true);
-    opts.level.traverse(o => {
+    const pieces = new Set<THREE.Object3D>(opts.pieces);
+    const add = (o: THREE.Object3D) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || mesh.userData.skipLevelLights || mesh.userData.sway || !mesh.visible) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -157,7 +160,9 @@ export function createSurfaceBloodView(opts: {
         for (let k = 0; k < positions.length; k += 3) v.fromArray(positions, k).applyMatrix4(mesh.matrixWorld).toArray(world, k);
         paint.addReceiver(mesh, world, room);
       }
-    });
+    };
+    pieces.forEach(add);
+    opts.level.traverse((o) => { if (!pieces.has(o) && !o.userData.mergedSurfaces) add(o); });
     transforms();
   }
   function transforms() {

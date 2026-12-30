@@ -761,6 +761,12 @@ Driver: `scripts/native-spike/ladder.mjs` (a captured `sdf:march` pass replayed 
 - [ ] Not measured: the live game's frame, other bodies (cloth, kits, the bare-bones bypass), the capture gates with
   the flag on, why the flag-on program costs 2 % on the `mapBody` path, and why untaken code costs.
 
+## Late-fight draw cost — 2026-12-30
+
+- [x] **Room levels draw their walls, floors and boxes merged** (`level-surface-merge.ts`, `?surfacemerge=0` off): 531 → 390
+  draw calls and 1.0–2.3 ms less draw CPU in the worst ring view, 0.2–1.4 ms elsewhere. Same simulation and picture, minus
+  z-fighting patches on the doorway lintels. [Notes](../dev-notes/2026-12-30-late-fight-draws/notes.md)
+
 ## three r188 — 2026-12-30
 
 - [x] **Upgraded from r187.** Same recorded fight with SD skins, three alternating runs each: identical simulation, matching

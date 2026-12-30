@@ -39,7 +39,7 @@ export function setupBlood(ctx: GameContext): void {
   // -----------------------------------------------------------------------
   ctx.vfx.bloodSim = createBloodSim();
   ctx.vfx.surfaceBlood = createSurfaceBloodView({
-    scene, level: ctx.world.levelGroup, sim: ctx.vfx.bloodSim, renderer: ctx.boot.handle.renderer,
+    scene, level: ctx.world.levelGroup, pieces: ctx.world.surfacePieces, sim: ctx.vfx.bloodSim, renderer: ctx.boot.handle.renderer,
     roomFor: mesh => typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z),
     lightsFor: mesh => ctx.world.levelLightLists.get(typeof mesh.userData.room === 'number' ? mesh.userData.room : roomIdAt(mesh.position.x, mesh.position.z)) ?? null,
     // BLOOD PAINT (phase A): floor landings baked into a texture. The renderer has finished init() above

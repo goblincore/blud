@@ -16,6 +16,18 @@ describe('surface blood receiver bridge', () => {
       roomFor: () => 1, lightsFor: () => null });
     return { view, wall, sim };
   }
+  it('lands on the separate pieces of a merged level, not on the merged mesh', () => {
+    const scene = new THREE.Scene(), level = new THREE.Group(), geo = new THREE.PlaneGeometry(4, 4);
+    const pieces = [-2, -3].map((z) => { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial()); m.position.z = z; m.updateMatrixWorld(true); return m; });
+    const merged = new THREE.Mesh(geo, new THREE.MeshStandardMaterial()); merged.userData.mergedSurfaces = 2;
+    level.add(merged); scene.add(level);
+    const view = createSurfaceBloodView({ scene, level, pieces, sim: createBloodSim(), renderer: {} as THREE.WebGPURenderer,
+      roomFor: () => 1, lightsFor: () => null });
+    view.setEnabled(true); view.advance(0);
+    expect(view.stats().receivers).toBe(2);
+    expect(view.sweep([0, 0, 1], [0, 0, -4])).toMatchObject({ receiver: 0, pos: [0, 0, -2] });
+    view.dispose();
+  });
   it('is lazy when off and excludes transparent glass', () => {
     const { view, wall } = fixture();
     expect(view.stats().receivers).toBe(0); expect(view.enabled).toBe(false);
