@@ -6,6 +6,12 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## A hidden mesh to start the march: tried and dropped — 2026-12-30
+
+- [x] The shell hull told each pixel which body is in front, so the walk folded that one alone until the next body's hull. 1.4 ms of
+  GPU time in a crowd of 22, nothing close up, outline pixels lost. Not worth it, code removed.
+  [Notes](../dev-notes/2026-12-30-raster-seed-ceiling/NOTES.md)
+
 ## The bound across bodies: skip what cannot win — 2026-12-29 (on by default, owner look pending)
 
 - [x] In a crowd the march folded every body in a pixel's tile at every step. It now skips a body that is further than the
