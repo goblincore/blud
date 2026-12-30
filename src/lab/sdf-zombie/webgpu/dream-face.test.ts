@@ -7,7 +7,7 @@ import { maulerBody, maulerStudio } from './dream-crowd-stage';
 import { crowdIds } from './dream-crowd';
 import { extractLooks } from './dream-looks';
 import type { DreamReference } from './dream-reference';
-import { FACE_SIZE, faceLevels, detailCrop } from './dream-face';
+import { FACE_SIZE, faceLevels, detailCrop, kitHeadPixels } from './dream-face';
 
 function capture(left = 36): DreamReference {
   const width = 96, height = 80;
@@ -118,6 +118,28 @@ it('round trips Mauler portraits in Solo and keeps them out of zombie crowds', (
   expect(maulerBody(look?.id)).toBe('mauler-iron');
   expect(maulerBody(null)).toBe('mauler-iron');
   expect(maulerBody('mauler-tusk')).toBe('mauler');
+  actor.mauler = 'windlass';
+  const [windlass] = extractLooks(ref, 101);
+  expect(windlass?.id).toBe('mauler-windlass-101-0');
+  expect(maulerBody(null, 'windlass')).toBe('windlass');
+  expect(maulerBody(windlass?.id)).toBe('windlass');
+  expect(maulerBody(look?.id, 'windlass')).toBe('mauler-iron');
+  actor.mauler = 'windlass-yoke';
+  const [yoke] = extractLooks(ref, 102);
+  expect(yoke?.id).toBe('mauler-windlass-yoke-102-0');
+  expect(maulerBody(null, 'windlass-yoke')).toBe('windlass-yoke');
+  expect(maulerBody(yoke?.id, 'windlass')).toBe('windlass-yoke');
+  for (const look of ['harp', 'roar', 'piston', 'sinew', 'ring']) {
+    expect(maulerBody('mauler-windlass-' + look, 'windlass-yoke')).toBe('windlass');
+  }
+  actor.mauler = 'windlass-bore';
+  const [bore] = extractLooks(ref, 103);
+  expect(bore?.id).toBe('mauler-windlass-bore-103-0');
+  expect(maulerBody(null, 'windlass-bore')).toBe('windlass-bore');
+  expect(maulerBody(bore?.id, 'windlass-yoke')).toBe('windlass-bore');
+  for (const look of ['fault', 'spindle', 'stare', 'furrow', 'maw']) {
+    expect(maulerBody('mauler-windlass-yoke-' + look, 'windlass-bore')).toBe('windlass-yoke');
+  }
   const studio = (query: string) => maulerStudio(new URLSearchParams(
     'dream=1&room=1&dreamSolo=1&dreamMauler=1&' + query));
   expect(studio('dreamManual=1')).toBe(true);
@@ -125,4 +147,33 @@ it('round trips Mauler portraits in Solo and keeps them out of zombie crowds', (
   expect(studio('dreamLook=hollow')).toBe(false);
   expect(studio('dreamSoldier=1&dreamManual=1')).toBe(false);
   expect(crowdIds([{ id: look!.id, kept: 1 }], ['mauler-clay', 'hollow'], 2)).toEqual(['hollow']);
+});
+
+it('restores the skinned head details and keeps positive ControlNet distances', () => {
+  const words = new Uint32Array([0x11123344, 0xbf000000, 0x11224488, 0x3f000000]);
+  const restore = kitHeadPixels(words.buffer);
+  expect(words[1]).toBe(0x3f000000);
+  const image = new Uint32Array(2).fill(0xff141111);
+  restore(image.buffer);
+  expect([...image]).toEqual([0xff123344, 0xff141111]);
+});
+
+it.each(['windlass-raker', 'windlass-orb', 'windlass-iris', 'windlass-augur'])('reloads %s with its own head before matching the generic name', name => {
+  expect(maulerBody(null, name)).toBe(name);
+  expect(maulerBody('mauler-' + name + '-100-0', 'windlass')).toBe(name);
+});
+
+it('keeps the Iris slit clear but lets a Z roll replace the adjacent eye and cheek', () => {
+  const ref = capture();
+  const i = 40*ref.width! + 48;
+  const depths = new Float32Array(ref.input);
+  depths[2*i+1] = -.5;
+  ref.pupilMask = new Uint8Array(ref.width! * ref.height!);
+  kitHeadPixels(ref.input, ref.pupilMask)(ref.result);
+  expect(depths[2*i+1]).toBe(.5);
+  const face = detailCrop(ref)!.project(new ArrayBuffer(FACE_SIZE*FACE_SIZE*4));
+  const alpha = (x: number) => face.pixels[(256*FACE_SIZE+x)*4+3];
+  expect(alpha(256)).toBe(0);
+  expect(alpha(272)).toBe(255);
+  expect(alpha(310)).toBe(255);
 });

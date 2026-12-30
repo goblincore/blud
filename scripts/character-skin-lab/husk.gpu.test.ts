@@ -9,9 +9,15 @@ import { compile } from '../lib/dawn-field';
 import { crowdLayout } from '../../src/lab/sdf-zombie/webgpu/dream-crowd';
 import { restoreLook, type DreamLook } from '../../src/lab/sdf-zombie/webgpu/dream-looks';
 import { FRAME_FLOATS, packMotion } from '../../src/lab/sdf-zombie/webgpu/dream-motion';
-import { dreamWarp } from '../../src/lab/sdf-zombie/webgpu/dream.wgsl';
+import { dreamCapture, dreamWarp } from '../../src/lab/sdf-zombie/webgpu/dream.wgsl';
 
 const gpu = await parityGpu();
+
+it.skipIf(!gpu)('compiles both capture views without the playback-only skin layers', async () => {
+  for (const overlap of [false, true]) {
+    await compile(gpu!.device, dreamCapture(640, 480, overlap), 'capture');
+  }
+});
 
 function archive(name: string): DreamLook {
   return JSON.parse(readFileSync('public/assets/character-skin-lab/mauler-iron-' + name + '.json', 'utf8'));

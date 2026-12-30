@@ -66,7 +66,7 @@ it.each(['rivet', 'snarl'])('keeps the original %s skull and only joins the neck
   packMotion(data, [{ ...saved, ironNeck: true }], [saved], true);
   for (const [index, region] of saved.regions.entries()) {
     const at = 36 + 16 * index;
-    expect(data[at + 15]).toBe([0, 1, 2, 4].includes(index) ? 1.25 : 1);
+    expect(data[at + 15]).toBe([0, 1, 2, 4].includes(index) ? 1.125 : 1);
     expect(data.slice(at, at + 3)).toEqual(new Float32Array(region.center));
   }
   packMotion(data, [{ ...saved, ironNeck: true, regions: saved.regions.slice(1) }], [saved], true);

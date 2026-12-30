@@ -1,0 +1,118 @@
+# Yoke, Windlass's second sculpt. The bind skeleton stays compatible with
+# the original stomp. Proportions read from Sinew (12:27) with its head
+# about a fifth of the height and the elbow cut at 12:26's Piston socket.
+model windlass-yoke
+  height 2.10
+
+skeleton
+  root pelvis at 0.965 len=0.14
+  # Project the jaw clear of the chest but keep the eyes below the horn roots.
+  bone spine parent=pelvis dir=up pitch=16 len=0.65
+  bone neck parent=spine dir=up pitch=61 len=0.24
+  bone skull parent=neck dir=up len=0.18
+  mirror
+    # Elbows flare behind the waist to leave daylight beside the ram.
+    bone clavicle parent=spine dir=side tilt=3 len=0.485
+    bone upperArm parent=clavicle dir=down tilt=20 pitch=-12 len=0.515
+    bone foreArm parent=upperArm dir=down tilt=-7 pitch=34 len=0.50
+    # Braced knees ahead of the toes and short, planted hocks.
+    bone thigh parent=pelvis dir=down side=0.163 tilt=14 pitch=21 len=0.53
+    bone shin parent=thigh dir=down pitch=-22 tilt=-5 len=0.528
+    bone foot parent=shin dir=fwd len=0.22
+  end
+
+body
+  # The core sits BEHIND the two sheets of breast muscle. Leaving the front
+  # empty between them makes the ragged vertical cleft persist in profile.
+  blob torso on pelvis at=0.49 r=0.18 wide=1.42 deep=1.07 blend=0.061
+  bar torso on spine from=0.05 to=0.87 offset=(0,0,-0.046) r=0.171 r2=0.291 wide=1.18 blend=0.055 core
+  bar torso on spine from=0.25 to=0.7 offset=(0.16,0,0.055) tip=(0.09,0,0.003) r=0.103 r2=0.117 bend=(0,0,0.044) blend=0.036 both
+  # The left fan rides up while the ram side pulls down into the pelvis.
+  bar torso on spine from=0.59 to=0.94 offset=(0.137,0,0.216) tip=(0.211,0,-0.103) r=0.117 r2=0.148 bend=(0.022,0.018,0.056) blend=0.023
+  bar torso on spine from=0.655 to=0.93 offset=(-0.151,0,0.207) tip=(-0.184,0,-0.096) r=0.126 r2=0.144 bend=(-0.034,0,0.054) blend=0.023
+  bar torso on spine from=0.66 to=0.99 offset=(0.083,0,0.234) tip=(0.057,0,-0.035) r=0.062 r2=0.092 bend=(0.026,0,0.019) blend=0.029 both
+  # The rolled lower lip below each fan runs diagonally to the arm pit.
+  bar torso on spine from=0.505 to=0.81 offset=(0.091,0,0.309) tip=(0.297,0,-0.094) r=0.039 r2=0.027 bend=(0.015,0,0.047) blend=0.018 both
+  # A pair of skewed, descending cords stitched into the abdominal sling.
+  bar torso on spine from=0.69 to=0.015 offset=(-0.058,0,0.263) tip=(-0.076,0,-0.021) r=0.043 r2=0.051 bend=(-0.026,0,0.067) blend=0.013
+  bar torso on spine from=0.61 to=0.084 offset=(0.022,0,0.283) tip=(0.058,0,-0.026) r=0.046 r2=0.035 bend=(0.018,0,0.044) blend=0.014
+  bar torso on pelvis from=0.89 to=0.89 offset=(-0.179,0.036,0.181) tip=(0.361,0.101,0.018) r=0.063 r2=0.051 bend=(-0.046,-0.111,0.134) blend=0.032
+  bar torso on spine from=0.004 to=0.377 offset=(-0.109,0,0.301) tip=(0.322,0,-0.173) r=0.038 r2=0.055 bend=(0.031,-0.076,0.091) blend=0.019
+  bar torso on spine from=0.078 to=0.53 offset=(-0.047,0,0.255) tip=(0.014,0,-0.009) r=0.026 r2=0.035 bend=(0.016,0,0.037) blend=0.015
+  # Anchor the cords in a dark central recess, well behind the pale tendons.
+  bar torso on spine from=0.058 to=0.695 offset=(0,0,0.167) r=0.122 r2=0.113 deep=0.89 color=872f22 blend=0.025
+  # Shoulder blades around the winding gear and long flaring backstraps.
+  bar torso on spine from=1 to=1 offset=(0.105,0.204,-0.118) tip=(0.327,-0.138,0.113) r=0.146 r2=0.118 deep=1.34 blend=0.043 both
+  bar torso on spine from=0.28 to=0.84 offset=(0.129,0,-0.147) tip=(0.158,0,-0.053) r=0.074 r2=0.164 bend=(0.054,0,-0.016) blend=0.029 both
+  bar torso on spine from=0.88 to=1 offset=(0.15,0,-0.262) tip=(0.207,0.036,0.117) r=0.104 r2=0.116 blend=0.024 both
+
+  # Long deltoid lobes and the rope crossing the triceps. Sinew has
+  # a thicker hanging wrist and a cleft from the elbow to the knuckle.
+  bar arm on upperArm from=-0.043 to=0.52 r=0.215 r2=0.13 deep=1.1 bend=(0.036,0,-0.005) blend=0.042 mirror core
+  bar arm on upperArm from=0.015 to=0.38 offset=(-0.029,0.003,0.115) tip=(0.008,0,0.022) r=0.105 r2=0.076 blend=0.029 mirror
+  bar arm on upperArm from=0.31 to=1 offset=(0,0,-0.071) tip=(0,0,0.069) r=0.134 r2=0.097 bend=(0.016,0,-0.01) blend=0.035 mirror
+  bar arm on upperArm from=0.34 to=0.994 offset=(-0.083,0,0.081) tip=(0.124,0,-0.019) r=0.099 r2=0.057 bend=(0,0,0.063) blend=0.022 mirror
+  bar arm on foreArm from=0 to=0.985 r=0.058 r2=0.032 side=r blend=0.023
+  bar arm on foreArm from=0.21 to=1 r=0.138 r2=0.084 bend=(0.036,0,0.013) side=l blend=0.043
+  bar arm on foreArm from=0.15 to=1.08 offset=(0.074,0,0.093) tip=(-0.108,0,-0.01) r=0.076 r2=0.044 bend=(0.015,0,0.036) side=l blend=0.021
+  blob arm on foreArm at=1.061 r=0.116 tall=1.25 deep=0.9 side=l blend=0.035
+  bar arm on foreArm from=0.91 to=1.09 offset=(-0.057,0,0.032) tip=(-0.067,0,0) r=0.048 r2=0.039 side=l blend=0.023
+
+  # Tear-shaped quads pinch above the narrow knee. The foot carries
+  # flesh down to the welt so no armoured boot is needed.
+  bar leg on thigh from=0.18 to=0.99 r=0.171 r2=0.102 deep=1.15 bend=(0.042,0,-0.004) blend=0.036 mirror core
+  bar leg on thigh from=0.17 to=0.94 offset=(0.109,0.012,0.052) tip=(-0.121,0,0.058) r=0.094 r2=0.058 bend=(0.037,0,0.066) blend=0.027 mirror
+  bar leg on thigh from=0.26 to=0.77 offset=(-0.03,0,0.112) tip=(-0.023,0,0.014) r=0.069 r2=0.084 bend=(0.026,0,0.022) blend=0.018 mirror
+  bar leg on shin from=0 to=1 r=0.105 r2=0.073 bend=(0.01,0,-0.011) blend=0.033 mirror
+  bar leg on shin from=0.27 to=0.74 offset=(0.043,0,-0.06) tip=(-0.046,0,-0.007) r=0.105 r2=0.055 blend=0.028 mirror
+  blob leg on foot at=0.31 offset=(0,-0.027,0) r=0.11 wide=1.05 deep=1.57 blend=0.031 mirror
+
+  # Short, wrinkled snout above a deep black mouth. Leave the bite open
+  # for the broken arcades and retain a broad chin to root the ivory.
+  bar head on neck from=0 to=0.98 r=0.163 r2=0.137 blend=0.045
+  blob head on skull at=0.402 r=0.151 wide=1.11 deep=1.01 blend=0.025
+  bar head on skull from=0 to=0 offset=(0.128,0.028,0.062) tip=(0.002,-0.205,0.036) r=0.072 r2=0.049 blend=0.021 both
+  blob head on skull at=0 offset=(0,-0.106,0.059) r=0.136 wide=1.12 tall=0.92 deep=0.816 color=20090b blend=0.017
+  blob head on skull at=0 offset=(0,-0.205,0.147) r=0.088 wide=1.46 tall=0.58 deep=0.95 blend=0.022
+  blob head on skull at=0 offset=(0,0.011,0.15) r=0.082 wide=1.37 tall=0.81 blend=0.018
+  bar head on skull from=0 to=0 offset=(0.04,-0.009,0.193) tip=(0.086,0.011,-0.065) r=0.037 r2=0.034 blend=0.017 both
+  blob head on skull at=0 offset=(0.084,0.068,0.132) r=0.042 wide=1.23 tall=0.71 deep=0.83 color=220d0a both blend=0.009
+  bar head on skull from=0 to=0 offset=(0.061,0.067,0.164) tip=(0.037,0.014,-0.002) r=0.01 r2=0.007 color=ff6115 glow=0.83 blend=0.002 both
+  bar head on skull from=0 to=0 offset=(0.027,0.09,0.164) tip=(0.121,0.056,-0.116) r=0.033 r2=0.049 both blend=0.015
+face
+  # No generated face: the head is prims and kit (twinhead's blanking block).
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  # Fired ochre with a warm specular roll on the clay. The atlas puts
+  # the shadow back between the bundles even in frontal light.
+  baseColor 0.37 0.231 0.181
+  deepColor 0.32 0.045 0.029
+  charColor 0.055 0.022 0.016
+  specIntensity 0.246
+  specRoughness 0.61
+  fresnelBoost 0.23
+  translucency 0.07
+  wetness 0.086
+  surfaceNoiseAmp 0.009
+  silhouetteNoiseAmp 0.005
+  mottleAmp 0.20
+  mottleScale 3.3
+  mottleColor 0.18 0.048 0.036
+  grain 0.057
+
+sheet
+  enabled 0

@@ -23,7 +23,8 @@ function swatch(key: keyof typeof HUSK_SWATCHES, u: string, v: string) {
     + vec2f(${slope.toFixed(2)}, 1) * (${ry.toFixed(1)}*maulerFold(${v})), layer)`;
 }
 
-export const HUSK_HIDE = /* wgsl */ `
+// Rear capture and playback must resolve the same head and spine positions.
+export const HUSK_SURFACE = /* wgsl */ `
 struct MaulerSurface { rest: vec3f, local: vec3f, rotation: vec4f }
 
 // The hollow and the high eye are on one sheet of skin. Interpolate
@@ -63,7 +64,9 @@ fn maulerSurface(point: vec3f, region: i32) -> MaulerSurface {
   let q = select(head.rotation,-head.rotation,dot(head.rotation,spine.rotation)<0.0);
   return MaulerSurface(rest,rest-spine.saved.xyz,normalize(mix(spine.rotation,q,weight)));
 }
+`;
 
+export const HUSK_HIDE = /* wgsl */ `
 fn maulerRay(s: MaulerSurface, layer: u32) -> vec3f {
   let inverse = vec4f(-s.rotation.xyz,s.rotation.w);
   return turned(inverse,projections[layer].eye.xyz-s.rest);
