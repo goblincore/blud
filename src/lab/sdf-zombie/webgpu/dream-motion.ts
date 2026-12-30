@@ -11,6 +11,9 @@ import { jointForBoneEnd } from '../gait/joints';
 import type { Vec3, ClusterInfo, ResolvedBone } from '../types';
 import { add, cross, len, scale, sub, qFromAxisAngle, qMul, qRotate, type Quat } from '../vec';
 
+// Region axis.w is shared by the motion packer and projection shader.
+// Reserve a separate value from the Iris pupil mask (1.25).
+export const IRON_NECK_KIND = 1.125;
 export const MAX_ACTORS = 10;
 export const MAX_REGIONS = MAX_ACTORS * 10;
 // Two matrices, blend/count/clip, then four vec4s per region. See Frame in dream.wgsl.ts.
@@ -82,6 +85,7 @@ export interface DreamActor {
   // First-generation saves store true. Preserve that rig on recapture.
   mauler?: boolean | 'iron' | WindlassBody;
   husk?: boolean;
+  ironNeck?: boolean;
   // Present only on Iris rolls made with the pupil-only mask.
   pupil?: Vec3;
   redEyes?: boolean;
@@ -183,6 +187,7 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
     }
     const slot = captured.findIndex(a => a.id === actor.id);
     const previous = captured[slot];
+    const neck = actor.ironNeck && actor.regions[0]?.limb === 'head' && actor.regions[1]?.limb === 'torso';
     const head = actor.soldier ? actor.regions.findIndex(p => p.limb === 'head') : -1;
     const throat = head < 0 ? 0 : -(count + head + 1);
     // Index by captured portrait, independent of draw order or culling.
@@ -238,6 +243,8 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
       // axis.w marks rigid (0), articulated (1), soldier body (2) or soldier head (3).
       // Husk uses 1.5. 1.75 keeps the whole skull kit. New Iris takes (1.25) leave only
       // the pupil exposed. Legacy saves retain their original coverage.
+      // An upper arm can be closest to the skin at the edge of the neck.
+      const collar = neck && (part.limb === 'head' || part.limb === 'torso' || part.bone?.startsWith('upperArm.'));
       const kitHead = part.limb === 'head' && windlassKitHead(actor.mauler);
       if (kitHead && actor.mauler === 'windlass-iris' && actor.pupil && previous?.pupil) {
         const eye = PUPILS + 8 * pupils++;
@@ -245,7 +252,8 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         out.set([...actor.pupil, count, -x, -y, -z, w], eye);
         out[at + 15] = 1.25;
       } else {
-        out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : kitHead ? 1.75 : actor.articulated ? 1 : 0;
+        out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2)
+          : actor.husk ? 1.5 : kitHead ? 1.75 : collar ? IRON_NECK_KIND : actor.articulated ? 1 : 0;
       }
       // Cluster centres are means of primitive endpoints. Keep the original
       // Iron capture pivot as the asymmetric replacement turns with the skull.

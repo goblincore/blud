@@ -10,9 +10,17 @@ import { add, len, qRotate, sub } from '../vec';
 import type { DreamActor } from './dream-motion';
 import { HUSK_VIEW_SIZE } from './dream-husk.wgsl';
 
-// The high eye belongs to the spine kit. Its paint must follow the same
-// rotation around the hips when the shoulders dip, even at fixed body yaw.
-export function poseHuskSpine(actor: DreamActor, body: BuildResult,
+// Both archive IDs and the original local Kept IDs refer to these takes.
+export function ironNeck(params: URLSearchParams) {
+  const look = params.get('dreamLook');
+  return params.get('dreamNeck') !== '0' &&
+    (look === 'mauler-iron-rivet' || look === 'mauler-iron-1798380522112-0' ||
+     look === 'mauler-iron-snarl' || look === 'mauler-iron-1798387266530-0');
+}
+
+// The skin above the brow turns with the spine around the hips, even
+// at fixed body yaw. On Husk the high eye is attached to this same bone.
+export function poseMaulerSpine(actor: DreamActor, body: BuildResult,
                              joints: { names: readonly string[]; points: Vec3[] }, yaw: number) {
   const trunk = actor.regions.find(p => p.limb === 'torso');
   const rest = body.clusters.find(c => c.limb === 'torso');

@@ -29,6 +29,20 @@ The [archive files](../../public/assets/character-skin-lab/) named
 `mauler-iron-*.json` use Iron. Tusk, Barb and Flayed use the original rig.
 Keep these rest poses available when experimenting with new proportions.
 
+## Rivet and Snarl in motion
+
+Open [Rivet](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&frozen=1&dreamChase=1&dreamLook=mauler-iron-rivet) or
+[Snarl](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&frozen=1&dreamChase=1&dreamLook=mauler-iron-snarl) and press **M** to chase or pause.
+Use backtick to reset. To inspect the dip just before the swipe, use
+`vhs=off`. Append `&dreamNeck=0` to compare the original projection.
+
+The face follows the skull while the folds above the brow follow the spine.
+When the head dips, the exposed neck takes its colour from a curved strip
+of that look's own upper torso. This covers the gap in the frontal capture.
+The two looks still use the original Iron geometry and have no rear views.
+
+![Rivet and Snarl at the same point in each chase, before and after the neck fix with VHS off](neck-coverage.jpg)
+
 ## Husk motion study
 
 [Start a full-speed chase with VHS](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook=mauler-iron-husk&frozen=1&dreamChase=1) or

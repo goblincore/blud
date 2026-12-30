@@ -5,7 +5,7 @@
 import { SOLDIER_ARMS } from './dream-arm.wgsl';
 import { HUSK_HIDE, HUSK_SURFACE } from './dream-husk.wgsl';
 import { RELIGHT_NETWORK } from './dream-relight.wgsl';
-import { MAX_ACTORS, MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
+import { IRON_NECK_KIND, MAX_ACTORS, MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
 export const DREAM_W = 448;
 export const DREAM_H = 336;
@@ -17,16 +17,18 @@ fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
   var point = worldPoint;
   var slot = 0u;
   var collar = false;
+  var ironNeck = false;
   var shoulder = false;
   if (region >= 0) {
     let part = ${pose}.regions[region];
     if (part.saved.w < 0.0) { return vec4f(0); }
     slot = u32(part.saved.w);
-    // The two tags cover the same continuous skin on Husk.
+    // A Mauler's brow and neck can cross each other's capture tags.
     let limb = slot >> 4u;
-    collar = part.axis.w == 1.5 && (limb == 1u || limb == 2u);
+    ironNeck = part.axis.w == ${IRON_NECK_KIND};
+    collar = (ironNeck || part.axis.w == 1.5) && (limb == 1u || limb == 2u);
     shoulder = part.axis.w == 1.5 && (limb == 3u || limb == 5u);
-    ${crowd ? 'if (collar) { point = huskSurface(worldPoint,region).rest; } else' : ''} {
+    ${crowd ? 'if (collar) { point = maulerSurface(worldPoint,region).rest; } else' : ''} {
       let d = point - part.current.xyz;
       let q = part.rotation;
       point = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w * d);
@@ -67,7 +69,7 @@ fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
   let onCollar = sourcePart == 1u || sourcePart == 2u;
   let onShoulder = sourcePart == 3u || sourcePart == 5u;
   let overlap = (slot & 15u) == (tag & 15u) &&
-    ((collar && (onCollar || onShoulder)) || (shoulder && onCollar));
+    ((collar && (onCollar || (!ironNeck && onShoulder))) || (shoulder && onCollar));
   if (select(tag & 15u, tag, slot > 15u) != slot && !overlap) { return vec4f(0); }
   let mismatch = abs(old.w * saved.inverseDistance - 1.0);
   // Relative depth tolerance alone lets a distant actor's front leak
@@ -661,7 +663,7 @@ fn redEyes(point: vec3f, region: i32) -> vec3f {
 // about the live hinge before testing the closed head's projection sphere.
 // The cut planes themselves keep the marcher's tissue and wet highlights.
 struct PaintHit { point: vec3f, region: i32, inverse: vec4f, edge: f32 }
-fn paintHit(point: vec3f) -> PaintHit {
+fn paintHit(point: vec3f, uv: vec2f, z: f32) -> PaintHit {
   let identity = vec4f(0,0,0,1);
   for (var i = 0; i < ${MAX_ACTORS}; i++) {
     let split = frame.splits[i];
@@ -684,7 +686,14 @@ fn paintHit(point: vec3f) -> PaintHit {
     let edge = select(inward,min(height,inward),any(inv.xyz != vec3f(0)));
     return PaintHit(closed,head,inv,edge);
   }
-  return PaintHit(point,nearestRegion(point),identity,1.0);
+  var region = nearestRegion(point);
+  // At full lean a sliver between the cheek and shoulder is outside
+  // both capture capsules. Extend the torso only over unclaimed skin.
+  if (region < 0 && frame.regions[0].axis.w == ${IRON_NECK_KIND} &&
+      regionCost(point,frame.regions[1]) < 1.6 && exactSkin(uv,z)) {
+    region = 1;
+  }
+  return PaintHit(point,region,identity,1.0);
 }
 
 // A narrow, broken blood stain follows each lip. Keep the inside of
@@ -709,10 +718,13 @@ ${crowd ? HUSK_HIDE : ''}
 
 // Fill only intact flesh. Keep the real metal, claws, wounds and torn
 // sections. The returned alpha is the share supplied by the wrap.
-fn coverHusk(paint: vec4f, hit: PaintHit, mask: vec2f, uv: vec2f, z: f32, at: vec2i) -> PaintLayers {
+fn coverMauler(paint: vec4f, hit: PaintHit, mask: vec2f, uv: vec2f, z: f32, at: vec2i) -> PaintLayers {
   ${crowd ? `
-  if (hit.region >= 0 && latest.regions[hit.region].axis.w == 1.5 &&
-      latest.regions[hit.region].saved.w > 0.0 && mask.x >= 1.0 && hit.edge > .012 && exactSkin(uv,z)) {
+  if (hit.region < 0) { return PaintLayers(paint,vec4f(0)); }
+  let part = latest.regions[hit.region];
+  if ((part.axis.w == 1.5 || (part.axis.w == ${IRON_NECK_KIND} && paint.a < 1.0)) &&
+      part.saved.w > 0.0 && mask.x >= 1.0 && hit.edge > .012 && exactSkin(uv,z)) {
+    if (part.axis.w == ${IRON_NECK_KIND}) { return PaintLayers(ironNeckPaint(hit,paint),vec4f(0)); }
     let native = textureLoad(flesh, vec2i(uv * vec2f(textureDimensions(flesh))), 0).rgb;
     return huskJoint(hit,at,native,paint);
   }` : ''}
@@ -725,7 +737,7 @@ fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
   let world = positionAt(uv, z);
   var hit = PaintHit(world,-1,vec4f(0,0,0,1),1.0);
   if (frame.count > 0.0 && visibleBody(uv,z)) {
-    hit = paintHit(world);
+    hit = paintHit(world,uv,z);
     if (preserveKit(hit.region,hit.point,uv,z)) { return vec4f(0); }
   }
   let point = hit.point;
@@ -736,7 +748,7 @@ fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
   let arm = armField(point, region);
   let mask = skinCoverage(point, region);
   let projected = splitPaint(hit, surfacePaint(point, region, arm, mask), splitLip(hit));
-  let layers = coverHusk(projected, hit, mask, uv, z, vec2i(p.xy));
+  let layers = coverMauler(projected, hit, mask, uv, z, vec2i(p.xy));
   let paint = layers.front;
   let hide = layers.infill;
   if (hide.a > 0.0) { return vec4f(mix(paint.rgb,hide.rgb,hide.a),frame.amount); }
@@ -831,8 +843,8 @@ ${RELIGHT_NETWORK}
 // of the paint lookup. Do this per limb so the source light travels with it.
 fn sourceRay(point: vec3f, region: i32) -> vec3f {
   let part = latest.regions[region];
-  ${crowd ? `if (part.axis.w == 1.5) {
-    return huskRay(huskSurface(point,region),(u32(part.saved.w) & 15u) - 1u);
+  ${crowd ? `if (part.axis.w == 1.5 || part.axis.w == ${IRON_NECK_KIND}) {
+    return maulerRay(maulerSurface(point,region),(u32(part.saved.w) & 15u) - 1u);
   }` : ''}
   let d = ${crowd ? 'projections[(u32(part.saved.w) & 15u) - 1u].eye' : 'frame.sourceEye'}.xyz - part.saved.xyz;
   let q = vec4f(-part.rotation.xyz, part.rotation.w);
@@ -865,7 +877,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   // exposure to the darkened paint without overwriting its color or detail.
   var fallback = native * mix(0.092 * ambient, 1.0, smoothstep(0.0, 0.52, beam));
   // Toes can extend past the shin region and still be visible SDF flesh.
-  let hit = paintHit(point);
+  let hit = paintHit(point,uv,z);
   let region = hit.region;
   if (preserveKit(region,hit.point,uv,z)) { return vec4f(0); }
   if (region < 0) { return vec4f(fallback, frame.amount); }
@@ -874,7 +886,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   let mask = skinCoverage(hit.point, region);
   let lip = splitLip(hit);
   let projected = splitPaint(hit, surfacePaint(hit.point, region, arm, mask), lip);
-  let layers = coverHusk(projected, hit, mask, uv, z, at);
+  let layers = coverMauler(projected, hit, mask, uv, z, at);
   let hide = layers.infill;
   var paint = layers.front;
   if (hide.a > 0.0) {
