@@ -59,7 +59,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
-| [webgpu/march/](#webgpumarch) | 88 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 89 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 30 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -588,6 +588,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/trace.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): march trace setup/loop/post and assembled trace.
 - `webgpu/march/compute-flag.ts` — COMPILE-TIME switch for the COMPUTE MARCH (2026-11-10; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march/cone-march.wgsl.ts` — WGSL for the cone march, the depth prepass and the quad empty-tile gate.
+- `webgpu/march/cross-bound.wgsl.ts` — THE CROSS-BODY BOUND: the lean walk skips a body that cannot win the union (2026-12-29; numbers and argument in…
 - `webgpu/march/crown-flag.ts` — CROWN WOUNDS SPIKE (2026-12-03; docs/dev-notes/2026-12-03-pom-spike/README.md section 6).
 - `webgpu/march/fields/bones.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): bone fold and bone application.
 - `webgpu/march/fields/carves.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): carve/noise anchor helpers.

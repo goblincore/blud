@@ -74,6 +74,9 @@ export interface CrowdMarchCompute {
   warmGeneral?(renderer: THREE.WebGPURenderer): Promise<void>;
   /** March this frame's rect into the storage texture. False when there is nothing to do (no rect on screen). */
   run(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number, refresh?: CheckerRefresh, phase?: number): boolean;
+  /** The type's name and its raw output texture, for readMarchOutputs. */
+  readonly name: string;
+  output(): { texture: THREE.Texture; width: number; height: number };
   /** Frames dispatched, and the last one's workgroup counts: for the diagnostics seam. */
   readonly stats: { frames: number; groups: [number, number]; rect: [number, number, number, number] };
   dispose(): void;
@@ -301,6 +304,8 @@ export function createCrowdMarchCompute(
   return {
     blit,
     stats,
+    name,
+    output: () => ({ texture: tex, width: texW, height: texH }),
     warmGeneral: meshGeometry && meshSurface && splitsHead(name.split('@')[0]!) ? warmGeneral : undefined,
     run(renderer, camera, width, height, refresh, phase = -1) {
       if (halfPhase) halfPhase.value = phase;
@@ -402,6 +407,21 @@ export async function readSamplingProbe(name: string) {
   };
   const read = (texture: THREE.Texture) => backend.copyTextureToBuffer(texture, 0, 0, width, height, 0);
   return { width, height, rect, evidence: await read(probe), pixels: await read(tex) };
+}
+
+/** Each drawing type's own output before the depth composite, so an occluded type's rays still count. Dev probes only. */
+export async function readMarchOutputs(renderer: THREE.WebGPURenderer) {
+  const backend = renderer.backend as unknown as {
+    copyTextureToBuffer(t: THREE.Texture, x: number, y: number, w: number, h: number, layer: number): Promise<Float32Array>;
+  };
+  const out = [];
+  for (const { mesh, compute } of entries) {
+    const image = compute.output();
+    if (!mesh.visible || !compute.stats.frames || image.width < 8) continue;
+    out.push({ ...image, texture: undefined, name: compute.name, rect: compute.stats.rect,
+      pixels: await backend.copyTextureToBuffer(image.texture, 0, 0, image.width, image.height, 0) });
+  }
+  return out;
 }
 let enabled = true;
 

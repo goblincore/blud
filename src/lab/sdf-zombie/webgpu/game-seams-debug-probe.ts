@@ -209,6 +209,11 @@ export function createDebugProbeSeams(ctx: GameContext, d: DebugProbeDeps) {
           if (!stage) throw new Error('Character readback requires an active upscaler');
           return packFloatTarget(stage.output);
         },
+        /** Raw compute march output per crowd type, before the depth composite (scripts/native-spike/cross-bound.mjs). */
+        async readMarchOutputs() {
+          await ctx.boot.handle.resolveGpu();
+          return (await import('./march-compute')).readMarchOutputs(ctx.boot.handle.renderer);
+        },
         async readMarchTarget() {
           ctx.boot.handle.setLoopRunning(false);
           ctx.boot.handle.step(0);

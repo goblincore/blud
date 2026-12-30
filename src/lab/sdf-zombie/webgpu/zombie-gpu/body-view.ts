@@ -18,6 +18,7 @@ import { type WoundGridStats, type WoundGridKey, woundGridFresh, writeWoundGrid,
 import { MAX_WOUNDS } from '../../damage';
 import { cutLipAmp, type ThreatWound, cutThreatWound, woundThreatMasks } from '../wound-threat';
 import { TORN } from '../../torn-lips';
+import { packProud, woundProud } from '../march/cross-bound.wgsl';
 import { motionFrame, edgeOutAll, motionOutAll } from './frame-controls';
 import {
   ROW_PREV_A, ROW_PREV_B, ROW_PREV_QUAT, ROW_PRIM_A, ROW_PRIM_B, ROW_PRIM_SCALE, ROW_PRIM_QUAT, ROW_REST_A,
@@ -429,6 +430,7 @@ export function createZombieGpuView(
       const b = woundReachBound(worldPositions, radii, worldPositions.length,
         u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, CROWN_MODE !== 'off' ? crownReachK() : 0);
       listBound = [b[0], b[1], b[2], b[3]];
+      u.woundProud.value = packProud(woundProud({ radii, types, splayScales, tears, cuts, crowns }, u.woundCfg.value.x, u.woundCfg.value.z));
       // THE CRATER GRID (?woundgrid, wound-grid.ts): the index applyWounds walks instead of every row.
       // Rebuilt only when a wound came, went or moved more than a third of the slack since the last build
       // (woundGridFresh): a body that stands or lies dead keeps its grid.
