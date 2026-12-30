@@ -28,6 +28,9 @@ interface FootworkInput {
   homes: [Vec3, Vec3];
   reach: [number, number];
   lift: [number, number];
+  /** Choose the next step's duration at toe-off. Changes in speed must
+   * never retime the foot that's already in the air. */
+  duration?: number;
   /** Per-side stride reach, used by persistent injury shuffles. */
   stepScale?: [number, number];
   groundY: number;
@@ -52,7 +55,7 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
   const delta = sub(desiredRoot, fromRoot);
   const speed = dt > 0 ? Math.hypot(delta[0], delta[2]) / dt : 0;
   const run = input.agile ? Math.min(1, Math.max(0, (speed - AGILE_STEP.walkAt) / (AGILE_STEP.runAt - AGILE_STEP.walkAt))) : 0;
-  const duration = input.agile && speed < .04 ? AGILE_STEP.stanceSec : input.agile ? AGILE_STEP.walkSec + (AGILE_STEP.runSec - AGILE_STEP.walkSec) * run : STEP.duration;
+  const duration = input.agile && speed < .04 ? AGILE_STEP.stanceSec : input.agile ? AGILE_STEP.walkSec + (AGILE_STEP.runSec - AGILE_STEP.walkSec) * run : input.duration ?? STEP.duration;
   // A step landing under where the body WILL be always trails it. Half a stride more puts the foot out in front.
   const lead = input.agile ? AGILE_STEP.lead : 1;
   const ahead: Vec3 = dt > 0 ? [delta[0] * duration * lead / dt, 0, delta[2] * duration * lead / dt] : [0, 0, 0];
@@ -112,7 +115,9 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
       }
     }
     swing.age += Math.max(0, dt) * rate;
-    const u = Math.min(1, swing.age / (swing.sec ?? STEP.duration));
+    const seconds = swing.sec ?? STEP.duration;
+    // Twelve 60 Hz ticks add to just under 0.2. Touch down on that tick.
+    const u = swing.age >= seconds - 1e-9 ? 1 : swing.age / seconds;
     // A definite lift, transfer and touchdown; no spring chasing a curve.
     const p = lerp(swing.from, swing.to, u * u * (3 - 2 * u));
     // At a run the heel comes up behind first, then the foot reaches through low.
@@ -134,7 +139,7 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
       const stepScale = input.stepScale?.[next] ?? 1;
       const target = landing(next, [ahead[0] * stepScale, 0, ahead[2] * stepScale]);
       swing = { side: next, from: feet[next], to: target, age: 0,
-        ...(input.agile ? { sec: duration } : {}) };
+        ...(input.agile || input.duration !== undefined ? { sec: duration } : {}) };
     }
   }
 

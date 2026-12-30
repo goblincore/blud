@@ -31,6 +31,8 @@ export const VITALS = {
   gibbetStab: 18,
   /** The gutcrawler's whole front half slammed down on you, snout first (hound-attack.ts 'slam'). */
   crawlerSlam: 16,
+  /** One Mauler claw crossing the player after its wind-up. */
+  maulerRake: 18,
   /** One soldier pellet or cultist SMG round (they share a projectile list). */
   soldierPellet: 3,
   /** After a melee hit, further melee is ignored for this long. */

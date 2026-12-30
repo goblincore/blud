@@ -21,6 +21,7 @@ The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned t
 - [gun-recoil.ts](gun-recoil.ts) — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - [joints.ts](joints.ts) — Index rig joints and derive foot, grip and body dimensions from the authored pose.
 - [locomotion.ts](locomotion.ts) — Advance wander, ground height, facing, stance and footwork.
+- [mauler.ts](mauler.ts) — Transfer weight between the Mauler's feet and swing its hooked claws from the shoulder.
 - [plants.ts](plants.ts) — Apply fire kicks and solve foot and hand plants against the ground.
 - [reaction.ts](reaction.ts) — Resolve collapse, judder, hit stagger and flailing before movement.
 - [recoil.ts](recoil.ts) — Apply hit recoil and burning overrides to the posed body and weapon.

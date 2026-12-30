@@ -24,7 +24,8 @@ import { GIBBET_TUNING, HOUND_TUNING, houndContact, isHoundVariant, pounceAdvanc
 import { CHARGE_REST, stepCharge, type ChargeState } from '../charge';
 import { IMP_TUNING, TALLOW_VOLLEY, throwFires, volleyShot } from '../fireball';
 import { BRAIN_TUNING, type BrainTuning } from '../brain';
-import type { SwingVariant } from '../attack';
+import { RAKE_TUNING, type SwingVariant } from '../attack';
+import { PLAYER } from './game-player';
 import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
 import type { FirePose } from '../soldier-poses';
@@ -34,6 +35,8 @@ import { hurtStalkBrain, makeStalkBrain, stepStalkBrain } from '../stalk-brain';
 export interface MindInput {
   dt: number;
   self: BrainSelf;
+  /** Actual speed of the last planted step, in m/s. */
+  travelSpeed?: number;
   player: BrainPlayer | null;
   /** A shot was fired in this mind's room since the last step. */
   alerted: boolean;
@@ -198,6 +201,90 @@ export function makeZombieMind(tuning: BrainTuning = BRAIN_TUNING): EnemyMind {
       aimT: 0,
       cooldown: brain.cooldown,
     }),
+  };
+}
+
+/** The Mauler winds up on the run and commits to the last bearing as the
+ *  arm comes through. A standing Mauler still has to be inside claw reach. */
+export function makeMaulerMind(): EnemyMind {
+  const T = RAKE_TUNING;
+  const tuning: BrainTuning & { meleeRadius: number } = {
+    ...BRAIN_TUNING, meleeRadius: T.reach, swingSec: T.swingSec, cooldownSec: 0.45,
+    pickVariant: () => 'rake',
+  };
+  const ring = makeZombieMind(tuning);
+  let carry = 0;
+  let prevPhase = 0;
+  let side: 'L' | 'R' = 'R';
+  let armed = true;
+  return {
+    ...ring,
+    get meleeCapable() { return armed; },
+    step(input) {
+      const { self, player, missing } = input;
+      armed = !(missing?.armL && missing.armR);
+      const visible = !!player && (input.lineOfSight ?? player.room === self.room);
+      const dx = player ? player.x - self.x : 0, dz = player ? player.z - self.z : 0;
+      const dist = Math.hypot(dx, dz);
+      const forward = dx * Math.sin(self.yaw) + dz * Math.cos(self.yaw);
+      // Enlarge only this actor's start window. Never extend the hit test.
+      const speed = input.travelSpeed ?? 0;
+      const running = visible && speed >= T.minRunSpeed && forward > .85 * dist
+        && !missing?.legL && !missing?.legR && !input.ordered;
+      tuning.meleeRadius = running ? Math.min(T.reach + speed * T.leadSec, tuning.engageRange) : T.reach;
+      const out = ring.step(armed ? input : { ...input, hasToken: false });
+      const a = out.attack;
+      if (!a || !player) {
+        carry = 0;
+        prevPhase = 0;
+        if (visible && out.target) out.faceHeading = Math.atan2(dx, dz);
+        return out;
+      }
+
+      // Select a surviving claw only at the start. Losing it mid-swing
+      // cannot teleport the attack to the other shoulder.
+      if (a.phase === 0) {
+        side = missing?.armR ? 'L' : missing?.armL ? 'R' : a.side;
+        carry = running ? speed : 0;
+      }
+      out.faceHeading = a.phase < T.windupEnd && visible ? Math.atan2(dx, dz) : self.yaw;
+      out.attack = armed ? { ...a, side } : null;
+      // Ease onto the rear leg, then push through contact. Drive the feet
+      // through the usual collision path. Direct root offsets slide both feet.
+      if (!visible || missing?.[`arm${side}`] || missing?.legL || missing?.legR
+          || dist <= T.brakeDistance || a.phase >= T.strikeEnd + .05) carry = 0;
+      if (carry > 0) {
+        out.halt = false;
+        out.runSpeed = carry * (a.phase < T.windupEnd * .5 ? .78 : 1.12);
+        // The final step goes straight even if the player has dodged.
+        out.target = [self.x + Math.sin(self.yaw), 0, self.z + Math.cos(self.yaw)];
+      }
+      if (prevPhase < T.strikeEnd && a.phase >= T.strikeEnd && visible && !missing?.[`arm${side}`]) {
+        const across = dx * Math.cos(self.yaw) - dz * Math.sin(self.yaw);
+        out.contact = forward > 0 && dist <= T.reach && Math.abs(across) <= PLAYER.radius + T.clawRadius;
+      }
+      prevPhase = a.phase;
+      return out;
+    },
+    debug() {
+      const state = ring.debug();
+      return state.state === 'attack' ? { ...state, side } : state;
+    },
+  };
+}
+
+/** The studio gives the real mind a mark just inside claw reach. Keep that
+ * mark fixed as the camera moves around the swing. Never damage the viewer. */
+export function makeMaulerRehearsal(): EnemyMind {
+  const mind = makeMaulerMind();
+  return {
+    ...mind,
+    step(input) {
+      const { x, z, room } = input.self;
+      const out = mind.step({ ...input, travelSpeed: 0, player: { x, z: z + RAKE_TUNING.reach - .05, room },
+        hasToken: true, alerted: true, lineOfSight: true });
+      return { ...out, target: null, halt: true, committed: true, contact: false, faceHeading: 0 };
+    },
   };
 }
 

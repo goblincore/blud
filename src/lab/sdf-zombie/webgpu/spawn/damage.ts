@@ -34,10 +34,10 @@ export function spawnDamage(ctx: GameContext, name: string, getActor: () => Zomb
       // charge.ts, one per run) hurts twice as much. Its brawl swings keep
       // the sword's value.
       const charged = characterEntry(name).profile.charger && variant === 'shove';
-      // The hound's jaws: a bite is the zombie's bite, a pounce lands the whole body.
-      const jaws = variant === 'bite' ? VITALS.houndBite : variant === 'pounce' ? VITALS.houndPounce
-        : variant === 'stab' ? VITALS.gibbetStab : variant === 'slam' ? VITALS.crawlerSlam : null;
-      damagePlayer(ctx, jaws ?? (charged ? VITALS.chargeHit : VITALS.swordHit), 'melee');
+      const damage = variant === 'bite' ? VITALS.houndBite : variant === 'pounce' ? VITALS.houndPounce
+        : variant === 'stab' ? VITALS.gibbetStab : variant === 'slam' ? VITALS.crawlerSlam
+        : variant === 'rake' ? VITALS.maulerRake : charged ? VITALS.chargeHit : VITALS.swordHit;
+      damagePlayer(ctx, damage, 'melee');
     },
     // HEAD POP (soft targets — the cultist, owner 2026-09-24: Scanners). The
     // head has swollen (game-actor inflateHead); now a VOLUMETRIC burst from

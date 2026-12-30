@@ -3,6 +3,8 @@
 // Check character portrait framing, edge ownership and separate storage.
 
 import { expect, it } from 'vitest';
+import { maulerBody, maulerStudio } from './dream-crowd-stage';
+import { crowdIds } from './dream-crowd';
 import { extractLooks } from './dream-looks';
 import type { DreamReference } from './dream-reference';
 import { FACE_SIZE, faceLevels, detailCrop } from './dream-face';
@@ -100,4 +102,27 @@ it('filters portrait light without bleeding the transparent background into skin
   expect(levels[0]!.pixels).toBe(src);
   expect([...levels[1]!.pixels.slice(0,4)]).toEqual([188,0,0,128]);
   expect(levels.every(l => l.pixels.byteLength === l.size*l.size*4)).toBe(true);
+});
+
+it('round trips Mauler portraits in Solo and keeps them out of zombie crowds', () => {
+  const ref = capture();
+  const actor = ref.actors[0]!;
+  actor.soldier = false;
+  actor.mauler = true;
+  expect(maulerBody(extractLooks(ref, 100)[0]?.id)).toBe('mauler');
+  actor.mauler = 'iron';
+  ref.faceDetail = detailCrop(ref)!.project(new ArrayBuffer(FACE_SIZE * FACE_SIZE * 4));
+  const [look] = extractLooks(ref, 100);
+  expect(look?.faceDetail).toBe(ref.faceDetail);
+  expect(look?.id).toBe('mauler-iron-100-0');
+  expect(maulerBody(look?.id)).toBe('mauler-iron');
+  expect(maulerBody(null)).toBe('mauler-iron');
+  expect(maulerBody('mauler-tusk')).toBe('mauler');
+  const studio = (query: string) => maulerStudio(new URLSearchParams(
+    'dream=1&room=1&dreamSolo=1&dreamMauler=1&' + query));
+  expect(studio('dreamManual=1')).toBe(true);
+  expect(studio('dreamLook=' + look!.id)).toBe(true);
+  expect(studio('dreamLook=hollow')).toBe(false);
+  expect(studio('dreamSoldier=1&dreamManual=1')).toBe(false);
+  expect(crowdIds([{ id: look!.id, kept: 1 }], ['mauler-clay', 'hollow'], 2)).toEqual(['hollow']);
 });

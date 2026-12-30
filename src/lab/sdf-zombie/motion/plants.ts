@@ -101,7 +101,7 @@ export function plantLimbs(input: MotionInput, reaction: Reaction, movement: Mov
     for (const [side, n] of [['L', 0], ['R', 1]] as const) {
       const hip = idx[`hip${side}`], knee = idx[`knee${side}`], foot = idx[`foot${side}`];
       const up = n === 1 && movement.agile ? KNEEL.ankle * kneelingFoot(movement.agile, footwork.feet[1], targets[idx.pelvis!]!, bodyYaw) : 0;
-      const solved = solveHingeLeg(targets[hip]!, up > 0 ? add(footwork.feet[n], [0, up, 0]) : footwork.feet[n], joints.leg[side], legPole);
+      const solved = solveHingeLeg(targets[hip]!, up > 0 ? add(footwork.feet[n], [0, up, 0]) : footwork.feet[n], joints.leg[side], kneePoleOf(side));
       targets[knee] = solved.knee;
       targets[foot] = solved.foot;
       const previous = side === 'L' ? state.plantL : state.plantR;

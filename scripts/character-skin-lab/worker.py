@@ -37,6 +37,18 @@ SOLDIER_FACES = {
 SOLDIER_FACE_PROMPT = ('closeup undead infantryman, dark flat top haircut, {}, bloodshot eyes, '
                        'patches of decayed skin, visible pores, sweat, dried blood, prosthetic makeup, '
                        'harsh frontal flash, grainy 1990s horror film still, deep shadows')
+# Keep a single creature in the frame. The bind pose and depth supply
+# the anatomy, the prompt supplies the clay finish and the damaged skin.
+MAULER_PROMPT = ('grotesque hulking undead cyborg, hunched rippling shoulders, breathing hoses, '
+                  'sinewy muscular arms, tiny red eyes, huge gaping black mouth, ivory fangs, '
+                  'bruised grey decaying skin, carved muscle striations, veins, rusted metal jaw, '
+                  'hand sculpted clay horror maquette, stop motion, dramatic overhead light, deep shadows')
+MAULER_NEG = NEG + ', human face, man, clothes, armor, multiple heads, extra limbs, smooth plastic, toy'
+MAULER_FACES = {
+    'Gums': 'raw gums, crooked yellow fangs, folds of purplish flesh',
+    'Scars': 'deep scars, cracked ashen hide, knotted sinews, flared nostrils',
+    'Rot': 'necrotic cheek, torn muscle, pitted bruised skin, thick saliva',
+}
 torch.set_num_threads(3)
 torch.set_grad_enabled(False)
 if not torch.backends.mps.is_available():
@@ -63,6 +75,13 @@ pipe.set_progress_bar_config(disable=True)
 for model in (pipe.unet, control):
     model.set_attn_processor(AttnProcessor2_0())
 scheduler = pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
+mauler_positive, mauler_negative = pipe.encode_prompt(MAULER_PROMPT, 'mps', 1, True, negative_prompt=MAULER_NEG)
+mauler_faces = {
+    label: pipe.encode_prompt('close up snarling monster face, ' + cue + ', huge black maw, sharp fangs, '
+                              'glowing red eyes, bruised grey skin, iron jaw, hand sculpted clay horror maquette, '
+                              'dramatic overhead light, deep shadows', 'mps', 1, False)[0]
+    for label, cue in MAULER_FACES.items()
+}
 soldier_positive, soldier_negative = pipe.encode_prompt(SOLDIER_PROMPT, 'mps', 1, True, negative_prompt=SOLDIER_NEG)
 soldier_face_negative = pipe.encode_prompt(
     SOLDIER_NEG + ', screaming, wide open mouth, huge teeth, bleeding gums', 'mps', 1, False)[0]
@@ -102,6 +121,7 @@ def shuffled_cues(choices):
 
 
 face_cues = shuffled_cues(FACE_CUES)
+mauler_cues = shuffled_cues(MAULER_FACES)
 soldier_cues = shuffled_cues(SOLDIER_FACES)
 original = pipe.get_timesteps
 
@@ -125,8 +145,19 @@ pipe.get_timesteps = two_steps
 
 
 @torch.inference_mode()
-def render(rgb, depth, cue=None, soldier=False):
-    gen = torch.Generator('cpu').manual_seed(random.randrange(2**31) if cue or soldier else 37)
+def render(rgb, depth, cue=None, soldier=False, mauler=False):
+    gen = torch.Generator('cpu').manual_seed(random.randrange(2**31) if cue or soldier or mauler else 37)
+    if mauler:
+        # More denoising steps than the live two-step world preview. Keep
+        # depth tight on the body, loosen it for the separate mouth study.
+        pipe.get_timesteps = original
+        try:
+            return pipe(prompt_embeds=mauler_faces[cue] if cue else mauler_positive,
+                        negative_prompt_embeds=mauler_negative, image=rgb, control_image=depth,
+                        strength=.64 if cue else .57, controlnet_conditioning_scale=.79 if cue else .96,
+                        num_inference_steps=16, guidance_scale=7.5, generator=gen).images[0]
+        finally:
+            pipe.get_timesteps = two_steps
     if cue and rgb.size == (512, 512):
         # The gate serializes requests. Give the small face crop a longer
         # denoising pass and enough freedom to change the expression.
@@ -173,14 +204,14 @@ def studio_eyes(rgb, offset, cue):
     return image
 
 
-def from_game(body, width, height, cue=None, offset=None, soldier=False):
+def from_game(body, width, height, cue=None, offset=None, soldier=False, mauler=False):
     # Each pixel carries sRGB and a float inverse view distance, in metres^-1.
     rows = np.frombuffer(body, dtype=[('rgba','u1',4), ('inv','<f4')]).reshape(height,width)
     z = rows['inv']
     near = max(float(np.percentile(z, 99.5)), .12)
     depth = Image.fromarray(np.clip(z * (245 / near), 0, 255).astype('uint8')).convert('RGB')
     rgb = Image.fromarray(studio_eyes(rows['rgba'][:, :, :3], offset, cue))
-    result = render(rgb, depth, cue, soldier)
+    result = render(rgb, depth, cue, soldier, mauler)
     return result.convert('RGBA').tobytes()
 
 
@@ -206,13 +237,16 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204 if self.headers.get('Origin') == origin else 403)
 
     def do_POST(self):
-        if (self.path not in ('/world', '/soldier') or self.headers.get('Origin') != origin or
+        if (self.path not in ('/world', '/soldier', '/mauler') or self.headers.get('Origin') != origin or
                 self.headers.get('Host') != f'127.0.0.1:{port+1}' or
                 self.headers.get('Content-Type') != 'application/octet-stream' or
                 self.headers.get('Content-Length') not in SIZES):
             return self.reply(403)
         soldier = self.path == '/soldier'
+        mauler = self.path == '/mauler'
         width, height = SIZES[self.headers['Content-Length']]
+        if mauler and (width, height) in ((320, 320), (448, 640)):
+            return self.reply(403)
         if soldier and width not in (512, 640, 896, 1024):
             return self.reply(403)
         if not gate.acquire(False):
@@ -223,10 +257,10 @@ class Handler(BaseHTTPRequestHandler):
             start = perf_counter()
             cue = next(face_cues) if (width, height) == (320, 320) else None
             if width == 512:
-                cue = next(soldier_cues if soldier else face_cues)
+                cue = next(mauler_cues if mauler else soldier_cues if soldier else face_cues)
             shift = self.headers.get('X-Studio-Offset')
             offset = int(shift) if cue and shift in {str(i) for i in range(-32, 33, 8)} else None
-            pixels = from_game(data, width, height, cue, offset, soldier)
+            pixels = from_game(data, width, height, cue, offset, soldier, mauler)
             print('render ms', round(1000 * (perf_counter() - start)), flush=True)
             self.reply(200, pixels, cue)
         except Exception:

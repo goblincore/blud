@@ -62,6 +62,7 @@ export function createActorDecision(
       ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
       hasToken: ringToken,
       drift: ringDrift,
+      ...(opts.profile?.melee?.kind === 'rake' ? { travelSpeed: state.wander.speed } : {}),
       ...(encounterOrder?.moveTarget || encounterOrder?.halt ? { ordered: true } : {}),
       ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
       roll: swingRng(),

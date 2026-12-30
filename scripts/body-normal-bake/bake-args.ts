@@ -26,8 +26,20 @@ export function parseBakeArgv(argv: string[]): BakeArgs {
 }
 
 const FILE = resolve(dirname(fileURLToPath(import.meta.url)), 'bake-args.json');
-/** Every character with a committed map, and its bake arguments. */
+/** Every committed .detail bake for the field baker and its GPU parity checks. */
 export function committedBakes(): Map<string, BakeArgs> {
   const json = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, string[] | string>;
   return new Map(Object.entries(json).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, parseBakeArgv(v as string[])]));
 }
+
+// Iron draws strokes directly in the atlas. It has no .detail field to re-bake on the GPU.
+export const ironMaulerBake = {
+  name: 'mauler-iron', generator: 'scripts/mauler-skin.ts', width: 512,
+  regions: {
+    torsoRows: 288, torsoAxis: '0,1.76,0.15:0,0.54,0.15',
+    limbs: ['skull:1.85:-2.1:0.38:224', ...['l', 'r'].flatMap(s => [
+      'upperArm.' + s + ':-0.51:0.94:0.319:192', 'foreArm.' + s + ':-0.02:1.36:0.205:168',
+      'thigh.' + s + ':-0.1:1.06:0.225:144', 'shin.' + s + ':0:1.02:0.21:112',
+    ])],
+  },
+};

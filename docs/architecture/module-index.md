@@ -54,7 +54,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/head-damage/](#webgpuhead-damage) | 13 | Apply head damage events, projectile bursts and attached pieces to live actors. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
-| [motion/](#motion) | 20 | Character motion from hit reactions to the final rig targets. |
+| [motion/](#motion) | 21 | Character motion from hit reactions to the final rig targets. |
 | [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 101 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 104 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -445,6 +445,7 @@ Character motion from hit reactions to the final rig targets.
 - `motion/gun-recoil.ts` — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - `motion/joints.ts` — Index rig joints and derive foot, grip and body dimensions from the authored pose.
 - `motion/locomotion.ts` — Advance wander, ground height, facing, stance and footwork.
+- `motion/mauler.ts` — Transfer weight between the Mauler's feet and swing its hooked claws from the shoulder.
 - `motion/plants.ts` — Apply fire kicks and solve foot and hand plants against the ground.
 - `motion/reaction.ts` — Resolve collapse, judder, hit stagger and flailing before movement.
 - `motion/recoil.ts` — Apply hit recoil and burning overrides to the posed body and weapon.
@@ -1288,6 +1289,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/dream-face.ts` — Frame a character portrait from the original roll and feather its detail over visible head samples.
 - `webgpu/dream-gpu.ts` — Keep capture and completed color/depth pairs separate while the local worker is drawing.
 - `webgpu/dream-grip.ts` — Shape two closed, posed gloves around the Soldier Studio shotgun's grip locators.
+- `webgpu/dream-husk.ts` — Fit the saved Husk projection to its own skull on the unchanged Iron skeleton.
+- `webgpu/dream-husk.wgsl.ts` — Wrap Husk's photographed skin around the surfaces hidden in the frontal capture.
 - `webgpu/dream-library.ts` — Keep a bounded local IndexedDB collection of generated character projections.
 - `webgpu/dream-lit.ts` — Contrast curve controls for the Solo studio lighting preview.
 - `webgpu/dream-looks.ts` — Extract only visible generated character samples and rebuild a depth-checked projection for playback.
@@ -1327,6 +1330,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/march-test-support.ts` — Shared fixtures for the march shader-text tests (split out of march.wgsl.test.ts by march split task 3, 2026-09-19).
 - `webgpu/march.wgsl.ts` — The WGSL raymarch shader barrel: re-exports the layout, field, body and helper pieces under march/ that make up the SDF march.
 - `webgpu/material-environment.ts` — Scopes a MeshStandardMaterial's environment texture to its owner so shared compiled shaders do not borrow another owner's disposed map.
+- `webgpu/mauler-shutter.ts` — Give fast Mauler limbs a short exposure over the completed flesh, skin and skinned kit.
 - `webgpu/mouse-button.ts` — Mouse buttons as recorded input (demo replay, 2026-11-30).
 - `webgpu/muzzle-smoke.ts` — MUZZLE SMOKE: soft grey puffs in the WORLD, for an enemy's gun (the tallow's arm-cannons, game-spawn.ts).
 - `webgpu/near-light-pick.ts` — Which of a level's point and spot lights matter at one point: a pure ranking by what each can deliver there, and a stable assignment of the winners…

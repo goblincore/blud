@@ -180,10 +180,11 @@ describe('buildBody with a .detail file folded in', () => {
       const t0 = performance.now();
       const built = buildBody(def);
       const ms = performance.now() - t0;
-      if (name === 'chaingunner') {
-        // Sixteen bilateral muscle shapes. The fine skin detail is added in skin.mjs after baking.
+      if (name === 'chaingunner' || name === 'mauler') {
+        // Those files sculpt broad muscles only, with 16 and 21 bilateral shapes respectively.
         const base = parseBlob(BLOBS[path.replace('.detail', '.blob')]!);
-        expect(built.prims.length - buildBody(compileBlob(base, compileFace(base))).prims.length).toBe(32);
+        const added = built.prims.length - buildBody(compileBlob(base, compileFace(base))).prims.length;
+        expect(added).toBe(name === 'chaingunner' ? 32 : 42);
       } else {
         expect(built.prims.length).toBeGreaterThan(900);
       }

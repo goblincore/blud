@@ -8,7 +8,7 @@ import type { Primitive } from '../types';
 import { segmentQuat } from '../rig-frames';
 import { jointForBoneEnd } from '../gait/joints';
 import type { Vec3, ClusterInfo, ResolvedBone } from '../types';
-import { add, cross, len, scale, sub, qFromAxisAngle, qMul, type Quat } from '../vec';
+import { add, cross, len, scale, sub, qFromAxisAngle, qMul, qRotate, type Quat } from '../vec';
 
 export const MAX_ACTORS = 10;
 export const MAX_REGIONS = MAX_ACTORS * 10;
@@ -77,6 +77,9 @@ export interface DreamActor {
   id: number;
   zombie?: boolean;
   soldier?: boolean;
+  // First-generation saves store true. Preserve that rig on recapture.
+  mauler?: boolean | 'iron';
+  husk?: boolean;
   redEyes?: boolean;
   jaw?: ReturnType<typeof zombieJaw>;
   expression?: { fire: number; hit: number; squint: number };
@@ -126,7 +129,10 @@ export function poseDreamLimbs(actor: DreamActor, bones: ReadonlyMap<string, Res
     if (limb === 'head' || limb === 'torso') {
       // Broad culling spheres swallow the soldier's shoulders. Tighten the
       // projection around the skull and use a vertical capsule for the trunk.
-      if (!actor.soldier) regions.push(part);
+      if (actor.mauler) {
+        // Keep the shoulder caps out of the mouth crop.
+        regions.push({ ...part, radius: limb === 'head' ? .42 : .56 });
+      } else if (!actor.soldier) regions.push(part);
       else if (limb === 'head') regions.push({ ...part, radius: .17 });
       else regions.push({ ...part, radius: .225, halfAxis: [0, .245, 0] });
       continue;
@@ -146,7 +152,8 @@ export function poseDreamLimbs(actor: DreamActor, bones: ReadonlyMap<string, Res
       const extent = tip ? sub(tip, from) : axis;
       if (len(axis) < 0.001) continue;
       regions.push({ limb, bone, center: scale(add(from, tip ?? to), 0.5), halfAxis: scale(extent, 0.5),
-        radius: limb.startsWith('arm') ? (actor.soldier ? 0.135 : 0.105) : bone.startsWith('shin') ? 0.19 : 0.115,
+        radius: actor.mauler ? (bone.startsWith('shin') ? .36 : bone.startsWith('upperArm') ? .30 : .24)
+          : limb.startsWith('arm') ? (actor.soldier ? 0.135 : 0.105) : bone.startsWith('shin') ? 0.19 : 0.115,
         orientation: segmentQuat(sub(rest.tail, rest.head), axis, yaw) });
     }
     if (regions.length === start) regions.push(part);
@@ -224,9 +231,13 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         (part.limb === 'armL' || part.limb === 'armR') ? sign * (previous.armSeed ?? 1) : 0;
       const at = 36 + count++ * 16;
       out.set(part.halfAxis ?? [0, 0, 0], at + 12);
-      // axis.w marks rigid (0), articulated (1), soldier body (2) or soldier head (3).
-      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.articulated ? 1 : 0;
-      out.set(part.center, at);
+      // axis.w marks rigid (0), articulated (1), Husk (1.5),
+      // soldier body (2) or soldier head (3).
+      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : actor.articulated ? 1 : 0;
+      // Cluster centres are means of primitive endpoints. Keep the original
+      // Iron capture pivot as the asymmetric replacement turns with the skull.
+      const refit = actor.husk && part.limb === 'head' && !previous?.husk;
+      out.set(refit ? add(part.center, qRotate(part.orientation, [.0138, .0197, -.0008])) : part.center, at);
       out[at + 3] = part.radius;
       // Zero belongs to static geometry. A new limb has no valid source pixel.
       // High nibble identifies the captured limb for reusable projections.

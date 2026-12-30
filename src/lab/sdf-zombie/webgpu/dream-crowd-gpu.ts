@@ -12,15 +12,20 @@ import type { DreamLook } from './dream-looks';
 import { FRAME_FLOATS, packMotion, type DreamActor } from './dream-motion';
 import { dreamWarp } from './dream.wgsl';
 
-export function createCrowdGpu(renderer: WebGPURenderer, looks: DreamLook[]) {
+export function createCrowdGpu(renderer: WebGPURenderer, looks: DreamLook[], viewsForSkin: ImageBitmap[] = []) {
   const backend = renderer.backend as unknown as Backend;
   const { device } = backend;
   const { width, height, pixels, cameras, layers } = crowdLayout(looks);
   const captured = layers.map(l => l.actor);
   const color = device.createTexture({
-    size: [width, height, looks.length], format: 'rgba8unorm-srgb',
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    size: [width, height, looks.length + viewsForSkin.length], format: 'rgba8unorm-srgb',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST |
+      (viewsForSkin.length ? GPUTextureUsage.RENDER_ATTACHMENT : 0),
   });
+  // Auxiliary paint lives after the actor layers. It never participates
+  // in ID assignment or allocates additional capture and depth buffers.
+  viewsForSkin.forEach((image, index) => device.queue.copyExternalImageToTexture(
+    { source: image }, { texture: color, origin: [0, 0, looks.length + index] }, [image.width, image.height]));
   const source = device.createBuffer({ size: pixels * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const views = device.createBuffer({ size: cameras.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(views, 0, cameras);

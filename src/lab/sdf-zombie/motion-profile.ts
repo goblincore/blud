@@ -83,10 +83,9 @@ export interface MotionProfile {
    *  makeWarbullMind), the bull charge (charge.ts) over its gunner brain,
    *  and a brawl once disarmed. Needs `gunner`. */
   charger?: boolean;
-  /** A MELEE-WEAPON enemy: the game gives it that weapon's mind
-   *  (enemy-mind.ts makeSwordMind) and motion.ts drives the held prop through
-   *  the swing (sword-swing.ts). Absent = the zombie's unarmed swing. */
-  melee?: { kind: 'sword' | 'bite' | 'stab' | 'slam' };
+  /** Selects an enemy-specific melee mind and matching motion, including
+   *  the Mauler's rake. Absent means the zombie's unarmed swing. */
+  melee?: { kind: 'sword' | 'bite' | 'stab' | 'slam' | 'rake' };
   /** A JOYSTICK on the body's `hem` (the gamer, characters/gamer.blob): motion.ts adds joystick.ts's jiggle to
    *  the `hem` target, hard while he attacks and a faint twitch otherwise. Absent: `hem` is cloth or a hung mass. */
   joystick?: JoystickSpec;
@@ -812,8 +811,28 @@ export const GOBLIN_PROFILE: MotionProfile = {
   prop: { url: '/assets/lab/shorty-double.glb', scale: 1, gripReach: 0.0518 },
 };
 
+// Each full stride has two fixed supports. The pursuit drops onto the
+// opposite hand on each step (motion/mauler).
+const maulerProwl: GaitProfile = {
+  ...PROWL, name: 'mauler-prowl', armStyle: 'swing', armSwing: .12,
+  strideFreq: 1.35, stanceDuty: .61, strideLen: .20, landAhead: .63, footLift: .085,
+  kneePole: [.39, 0, 1], swayPerStride: 1, swayAmp: .047, asymJitter: .08,
+};
+const maulerPursuit: GaitProfile = {
+  ...maulerProwl, name: 'mauler-pursuit', armSwing: .245,
+  strideFreq: 2.5, stanceDuty: .54, strideLen: .36, footLift: .14, bobAmp: .056,
+};
+const MAULER_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE, name: 'mauler', armStyle: 'swing',
+  gait: { walk: maulerProwl, run: maulerPursuit },
+  runBand: { from: .68, to: 1.78 }, cruise: 1.92, turnRate: 2.15,
+  melee: { kind: 'rake' },
+};
+
 const BY_NAME: Record<string, MotionProfile> = {
   zombie: ZOMBIE_PROFILE,
+  mauler: MAULER_PROFILE,
+  'mauler-iron': MAULER_PROFILE,
   goblin: GOBLIN_PROFILE,
   // The goblin with the face rig (goblin expressions Task 13): the same body below the neck, so the same gait and gun.
   'goblin-cinematic': GOBLIN_PROFILE,

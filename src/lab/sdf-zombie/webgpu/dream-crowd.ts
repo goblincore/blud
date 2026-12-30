@@ -11,7 +11,8 @@ import { portraitRows } from './dream-portrait';
 import { DREAM_W, DREAM_H } from './dream.wgsl';
 
 export function crowdIds(rows: { id: string; kept: number }[], archive: string[], count: number) {
-  return [...new Set([...rows.filter(r => r.kept && !isSoldierLook(r.id)).map(r => r.id), ...archive.filter(id => !isSoldierLook(id))])].slice(0, count);
+  const ids = [...rows.filter(r => r.kept).map(r => r.id), ...archive];
+  return [...new Set(ids.filter(id => !isSoldierLook(id) && !id.startsWith('mauler-')))].slice(0, count);
 }
 
 // One matrix, a homogeneous eye and the native grid plus depth offset per layer.

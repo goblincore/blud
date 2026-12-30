@@ -4,6 +4,19 @@
 
 import { MAX_ACTORS } from './dream-motion';
 
+export function maulerStudio(params?: URLSearchParams) {
+  if (params?.get('dream') !== '1' || params.get('room') !== '1' || params.get('dreamSolo') !== '1' ||
+      params.get('dreamMauler') !== '1' || ['dreamSoldier', 'dreamPair', 'dreamCrowd', 'dreamStudio',
+        'dreamRoom', 'dreamRelightData'].some(key => params.has(key))) return false;
+  const look = params.get('dreamLook');
+  return look ? look.startsWith('mauler-') : params.get('dreamManual') === '1';
+}
+
+// A painted projection is registered to one rest body. Preserve the first studies.
+export function maulerBody(look?: string | null) {
+  return look && !look.startsWith('mauler-iron-') ? 'mauler' : 'mauler-iron';
+}
+
 export function crowdCount(params?: URLSearchParams) {
   if (!params || params.get('dream') !== '1' || params.get('room') !== '1' ||
       params.has('dreamLook') || params.has('dreamSolo') || params.has('dreamPair')) return 0;

@@ -1,0 +1,83 @@
+# Mauler, Iron. The neck hangs low between two high asymmetrical shoulders.
+model mauler-iron
+  height 1.74
+
+skeleton
+  root pelvis at 0.695 len=0.14
+  bone spine parent=pelvis dir=up pitch=27 len=0.52
+  bone neck parent=spine dir=down pitch=75 len=0.259
+  bone skull parent=neck dir=up len=0.18
+  mirror
+    bone clavicle parent=spine dir=side tilt=6 len=0.49
+    bone upperArm parent=clavicle dir=down tilt=24 pitch=-9 len=0.465
+    bone foreArm parent=upperArm dir=down tilt=-23 pitch=46 len=0.46
+    bone thigh parent=pelvis dir=down side=0.17 tilt=22 pitch=32 len=0.445
+    bone shin parent=thigh dir=down pitch=-27 tilt=-10 len=0.39
+    bone foot parent=shin dir=fwd len=0.21
+  end
+
+body
+  # Waist draws in below the lats. The upper ridges run from the nape out to the delts.
+  blob torso on pelvis at=0.6 r=0.211 wide=1.24 deep=1.12 blend=0.065
+  bar torso on spine from=0.11 to=0.89 r=0.183 r2=0.343 wide=1.12 deep=1.18 blend=0.085
+  bar torso on spine from=1 to=1 offset=(0.083,0.228,-0.148) tip=(0.33,-0.211,0.139) r=0.197 r2=0.154 deep=1.42 blend=0.084 both
+  bar torso on spine from=0.65 to=0.96 offset=(0.135,-0.04,0.268) tip=(0.169,0,-0.157) r=0.151 r2=0.093 blend=0.084 both
+
+  blob arm on upperArm at=0.05 r=0.219 tall=1.03 deep=1.14 blend=0.071 mirror core
+  bar arm on upperArm from=0.26 to=1 r=0.174 r2=0.104 bend=(0.028,0,0.025) blend=0.05 mirror
+  bar arm on foreArm from=0.12 to=0.91 r=0.166 r2=0.086 bend=(0.035,0,0.018) blend=0.04 mirror
+  blob arm on foreArm at=1.04 r=0.131 wide=1.14 tall=1.1 deep=0.92 blend=0.04 mirror
+  bar arm on foreArm from=0.95 to=1.1 offset=(-0.087,0.026,0.066) tip=(-0.021,-0.051,0.044) r=0.061 r2=0.043 blend=0.016 mirror
+
+  bar leg on thigh from=0.14 to=0.97 r=0.186 r2=0.112 deep=1.09 bend=(0.025,0,0) blend=0.055 mirror core
+  bar leg on shin from=0 to=1 r=0.119 r2=0.076 blend=0.038 mirror
+  blob leg on shin at=0.36 offset=(0.023,0,-0.079) r=0.111 tall=1.38 blend=0.042 mirror
+  blob leg on foot at=0.28 offset=(0,-0.028,0) r=0.101 wide=1.14 deep=1.48 blend=0.042 mirror
+  blob leg on foot at=0.97 offset=(0.066,-0.061,0) r=0.084 tall=0.85 deep=1.45 blend=0.019 mirror color=54443e
+  blob leg on foot at=0.94 offset=(-0.066,-0.061,0) r=0.084 tall=0.85 deep=1.41 blend=0.019 mirror color=54443e
+
+  # Narrow skull. Recess the eye beds between the cheek arches and brow.
+  blob head on skull at=0.49 r=0.187 wide=1.08 tall=1.18 deep=1.17 blend=0.045
+  blob head on skull at=0 offset=(0,-0.126,0.061) r=0.156 wide=1.04 tall=1.25 deep=0.85 color=240e13 blend=0.025
+  bar head on skull from=0 to=0 offset=(0.168,-0.008,0.119) tip=(-0.042,-0.221,0.05) r=0.079 r2=0.042 blend=0.028 both
+  blob head on skull at=0 offset=(0,-0.029,0.193) r=0.132 wide=1.27 tall=0.61 deep=1.10 blend=0.034
+  blob head on skull at=0 offset=(0,-0.286,0.212) r=0.134 wide=1.19 tall=0.54 deep=1.06 blend=0.031
+  blob head on skull at=0 offset=(0,-0.23,0.195) r=0.084 wide=1.39 tall=0.36 deep=1.48 color=6b1a21 blend=0.014
+  bar head on skull from=0 to=0 offset=(0.026,0.105,0.223) tip=(0.139,0.076,-0.096) r=0.051 r2=0.07 blend=0.023 both
+  blob head on skull at=0 offset=(0.088,0.073,0.211) r=0.047 wide=1.26 tall=0.72 deep=0.79 color=190f16 blend=0.011 both
+  bar head on skull from=0 to=0 offset=(0.083,0.068,0.239) tip=(0.032,0.01,-0.001) r=0.013 r2=0.009 color=ff1006 glow=0.91 blend=0.002 both
+face
+  # No generated face: the head is prims and kit (twinhead's blanking block).
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  baseColor     0.31 0.332 0.306
+  deepColor     0.36 0.071 0.065
+  charColor     0.066 0.038 0.056
+  specIntensity 0.29
+  specRoughness 0.62
+  fresnelBoost  0.29
+  translucency  0.073
+  wetness       0.084
+  surfaceNoiseAmp    0.012
+  silhouetteNoiseAmp 0.007
+  mottleAmp     0.21
+  mottleScale   3.1
+  mottleColor   0.108 0.079 0.109
+  grain         0.07
+
+sheet
+  enabled 0

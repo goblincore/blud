@@ -2,6 +2,20 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Iron Mauler · movement and attack
+
+2026-12-27 · The owner likes the range of designs and has enough generations for now.
+Start with the [contact sheet and replay controls](../../assets-source/mauler-kit/README.md).
+
+- [x] Archive eight Iron projections plus the original Tusk, Barb and Flayed. Preserve both rest bodies.
+- [x] Start with the 07:47 Husk capture. [Refit the skull and jaw](../../assets-source/mauler-kit/README.md#husk-motion-study) while keeping the original projection, skeleton, hands and other heads available.
+- [x] Give both Maulers a low, gorilla-like run at 1.92 m/s. Each hand braces opposite the planted foot in [motion/mauler.ts](../../src/lab/sdf-zombie/motion/mauler.ts). [Rig tests](../../src/lab/sdf-zombie/mauler-motion.test.ts) cover slip, reach and both wrists at 30 and 60 Hz.
+- [x] Try the [VHS chase](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook=mauler-iron-husk&frozen=1&dreamChase=1) with the [limb shutter](../../src/lab/sdf-zombie/webgpu/mauler-shutter.ts). Compare with `&maulerShutter=0`.
+- [x] Carry the run into alternating claw rakes. The Mauler tracks the player while winding up and commits to a straight final stride. [Chase tests](../../src/lab/sdf-zombie/mauler-motion.test.ts) cover contact at 30, 60 and 120 Hz, sidesteps and retreats. [Mind tests](../../src/lab/sdf-zombie/webgpu/enemy-mind.test.ts) cover lost sight, severed claws and damage timing.
+- [x] Keep Husk's SD front and add [ImageGen rear and side views](../../assets-source/mauler-kit/README.md#husk-motion-study) at 224 × 224 on replay. Wrap the exposed chest from the original shoulder. Remove the inset wrist and skull hardware from Husk, including the painted rear cuff.
+- [ ] Playtest the wind-up and recovery from the front and three-quarter view. Judge the 1.38 m reach and 18 damage against a near miss. Check projection stretch around the forehead and elbow at close range. No attack or skin is final.
+- [ ] If testing a bite, articulate the jaw first. The Iron jaw flesh, teeth and brace currently ride the skull. Check the hoses and projected mouth through the full motion. Compare the unpainted body with Grin, Fly, Snarl and Husk in Sprite and Lit.
+
 ## Soldier movement, recoil, stagger and deaths — built 2026-12-28, accepted 2026-12-29
 
 [Spec](../superpowers/specs/2026-12-28-soldier-fluidity-design.md). `MotionProfile.agile`, the soldier only; the juggernaut,

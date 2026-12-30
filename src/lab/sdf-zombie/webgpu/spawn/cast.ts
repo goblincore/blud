@@ -11,7 +11,8 @@ import { clearSawSlices } from '../game-chunk-pieces';
 import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { headShape } from '../game-zombie-face';
-import { crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
+import { maulerBody, maulerStudio, crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
+import { huskAppearance } from '../dream-husk';
 import { chaingunnerFace, characterEntry } from '../../character-registry';
 import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
@@ -22,6 +23,7 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
   const gunner = chaingunnerFace(stage?.get('gunnerFace'));
   const solo = !!gunner || stage?.get('dreamSolo') === '1';
   const count = crowdCount(stage);
+  const mauler = maulerStudio(stage) && !ctx.world.level.def?.arena;
   const studio = soldierStudio(stage) && !ctx.world.level.def?.arena;
   const patrol = patrolLooks(stage, ctx.world.level.id);
   if (patrol || count || solo || stage?.get('dreamPair') === '1') {
@@ -29,15 +31,21 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
     if (room && !ctx.world.level.def?.sectors) {
       const x = (room.minX + room.maxX) / 2;
       const z = (room.minZ + room.maxZ) / 2 - 2.45;
-      if (gunner) {
-        const actor = spawnEnemy(ctx, 'chaingunner', room, [x, 0, z], errs);
+      if (gunner || mauler) {
+        const name = gunner ? 'chaingunner' : maulerBody(stage?.get('dreamLook'));
+        const appearance = name === 'mauler-iron' ? huskAppearance(characterEntry(name).src, stage) : undefined;
+        // Leave a full orbit around both shoulders during the swipe loop.
+        const stageZ = mauler && stage?.get('dreamRake') === '1' ? (room.minZ + room.maxZ)/2 : z;
+        const actor = spawnEnemy(ctx, name, room, [x, 0, stageZ], errs, appearance);
         ctx.world.actors.push(actor);
-        if (stage?.has('frozen') && actor.character) {
-          // Settle the heavy carry before either glTF arrives. The frozen
-          // scene skips the normal animation tick, including equipment.
-          actor.step(1 / 60, 'settle');
-          const skull = headShape(actor.drawnBody());
-          if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+        if ((mauler || stage?.has('frozen')) && actor.character) {
+          // Settle the heavy carry. Keep the Mauler's elbows in the authored
+          // pose. Frozen scenes skip the tick that would position the kit.
+          if (gunner) {
+            actor.step(1 / 60, 'settle');
+            const skull = headShape(actor.drawnBody());
+            if (skull) actor.view.setHeadShape(skull.centre, skull.axes);
+          }
           actor.character.onEquipmentLoaded = () => {
             actor.character?.pose(actor.body, actor.boundRig(),
               actor.pose().yaw, actor.sinceFire(), actor.motionFrame(), 0, actor.id, actor.posed());
