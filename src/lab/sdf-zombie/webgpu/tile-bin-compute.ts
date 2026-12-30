@@ -351,17 +351,17 @@ export function createComputeTileBinding(
   const entriesAttr = new THREE.StorageBufferAttribute(capEntries * 3, 4);
   const metaAttr = new THREE.StorageBufferAttribute(4, 1);
 
-  const groupsBuf = storage(groupsAttr, 'vec4', MAX_TILE_GROUPS * 3);
-  const rangesBufRw = storage(rangesAttr, 'ivec4', MAX_TILE_GROUPS);
-  const countsBufRw = storage(countsAttr, 'uint', maxTiles);
-  const headersBufRw = storage(headersAttr, 'uvec2', maxTiles);
-  const entriesBufRw = storage(entriesAttr, 'vec4', capEntries * 3);
-  const metaBufRw = storage(metaAttr, 'vec4', 4);
+  const groupsBuf = storage(groupsAttr, 'vec4');
+  const rangesBufRw = storage(rangesAttr, 'ivec4');
+  const countsBufRw = storage(countsAttr, 'uint');
+  const headersBufRw = storage(headersAttr, 'uvec2');
+  const entriesBufRw = storage(entriesAttr, 'vec4');
+  const metaBufRw = storage(metaAttr, 'vec4');
 
   // Fragment-stage views: WebGPU only permits READ-ONLY storage in fragment,
   // and the march only ever reads.
-  const headerNode = storage(headersAttr, 'uvec2', maxTiles).toReadOnly();
-  const entryNode = storage(entriesAttr, 'vec4', capEntries * 3).toReadOnly();
+  const headerNode = storage(headersAttr, 'uvec2').toReadOnly();
+  const entryNode = storage(entriesAttr, 'vec4').toReadOnly();
 
   const uView = uniform(new THREE.Matrix4());
   const uProj = uniform(new THREE.Matrix4());

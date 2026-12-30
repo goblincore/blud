@@ -20,12 +20,12 @@ function fakeProto() {
 
 describe('conservative depth patch (spec §4 A)', () => {
   it('runs against the three revision the patch was written for', () => {
-    expect(THREE.REVISION, 'patch written for r187: re-verify getFragDepth before upgrading').toBe('187');
+    expect(THREE.REVISION, 'patch written for r188: re-verify getFragDepth before upgrading').toBe('188');
   });
 
   it('emits the greater builtin only for an opted-in material', () => {
     const p = fakeProto();
-    expect(installConservativeDepthPatch(p as never, '187')).toEqual({ installed: true, reason: null });
+    expect(installConservativeDepthPatch(p as never, '188')).toEqual({ installed: true, reason: null });
     const before = conservativeDepthPatchHits();
     p.material = { conservativeDepth: 'greater' };
     expect(p.getFragDepth()).toBe('output.depth');
@@ -37,34 +37,34 @@ describe('conservative depth patch (spec §4 A)', () => {
   });
   it('only the exact value greater opts in', () => {
     const p = fakeProto();
-    installConservativeDepthPatch(p as never, '187');
+    installConservativeDepthPatch(p as never, '188');
     const before = conservativeDepthPatchHits();
     p.material = { conservativeDepth: 'less' };
     expect(p.getFragDepth()).toBe('output.depth');
     expect(p.calls.at(-1)).toBe('frag_depth');
     expect(conservativeDepthPatchHits()).toBe(before);
   });
-  it('refuses any three revision but 187 and leaves the prototype untouched', () => {
+  it('refuses any three revision but 188 and leaves the prototype untouched', () => {
     const p = fakeProto();
     const original = p.getFragDepth;
-    expect(installConservativeDepthPatch(p as never, '188')).toEqual({
-      installed: false, reason: 'three r188; the patch is written for r187',
+    expect(installConservativeDepthPatch(p as never, '999')).toEqual({
+      installed: false, reason: 'three r999; the patch is written for r188',
     });
     expect((p as { __earlyzPatched?: boolean }).__earlyzPatched).toBeUndefined();
     expect(p.getFragDepth).toBe(original);
   });
   it('is idempotent', () => {
     const p = fakeProto();
-    installConservativeDepthPatch(p as never, '187');
+    installConservativeDepthPatch(p as never, '188');
     const patched = p.getFragDepth;
-    installConservativeDepthPatch(p as never, '187');
+    installConservativeDepthPatch(p as never, '188');
     expect(p.getFragDepth).toBe(patched);
     p.material = { conservativeDepth: 'greater' };
     p.getFragDepth();
     expect(p.calls.filter((c) => c === CONSERVATIVE_DEPTH_BUILTIN).length).toBe(1);
   });
-  it('against the real r187 builder the struct member reads @builtin( frag_depth, greater )', () => {
-    expect(THREE.REVISION).toBe('187');
+  it('against the real r188 builder the struct member reads @builtin( frag_depth, greater )', () => {
+    expect(THREE.REVISION).toBe('188');
     expect(installConservativeDepthPatch().installed).toBe(true);
     const b = Object.create(WGSLNodeBuilder.prototype) as {
       builtins: Record<string, Map<string, unknown>>; shaderStage: string; material: unknown;
@@ -79,7 +79,7 @@ describe('conservative depth patch (spec §4 A)', () => {
   });
 });
 
-/** Run a real MeshBasicNodeMaterial through three 0.187's real WGSL node builder (no GPU). */
+/** Run a real MeshBasicNodeMaterial through three 0.188's real WGSL node builder (no GPU). */
 function buildFragmentWgsl(opts: { optIn: boolean }): string {
   const material = new THREE.MeshBasicNodeMaterial();
   material.colorNode = vec4(1, 0, 0, 1) as never;
@@ -101,7 +101,7 @@ function buildFragmentWgsl(opts: { optIn: boolean }): string {
   return builder.fragmentShader;
 }
 
-describe('end to end through the real r187 node builder', () => {
+describe('end to end through the real r188 node builder', () => {
   const count = (hay: string, needle: string) => hay.split(needle).length - 1;
 
   it('an opted-in material emits frag_depth, greater once, clamped to the raster depth', () => {

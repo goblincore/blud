@@ -761,6 +761,15 @@ Driver: `scripts/native-spike/ladder.mjs` (a captured `sdf:march` pass replayed 
 - [ ] Not measured: the live game's frame, other bodies (cloth, kits, the bare-bones bypass), the capture gates with
   the flag on, why the flag-on program costs 2 % on the `mapBody` path, and why untaken code costs.
 
+## three r188 — 2026-12-30
+
+- [x] **Upgraded from r187.** Same recorded fight with SD skins, three alternating runs each: identical simulation, matching
+  picture, GPU time unchanged within noise (17.4 → 17.1 ms). CPU time was too noisy to compare.
+  [Notes](../dev-notes/2026-12-30-threejs-r188/notes.md)
+- [x] **Two things r188 broke without an error:** `resolveTimestampsAsync()` returns at once, so `resolveGpu()` now waits on
+  the queue (`gpu-fence.ts`), and per-pass GPU timing was rebuilt on r188's timers (`gpu-pass-timing.ts`).
+- [ ] **Try:** drop `serial-compile.ts` (r188 handles overlapping compiles itself).
+
 ## three r187 — 2026-10-30
 
 - [x] **Upgraded from r186.** Cold boot, r186 → r187, three alternating runs each: the warm 4211 → 3155 ms, the first
