@@ -22,7 +22,7 @@ import { updateGrip } from './dream-grip';
 import { showSoldierCollar, soldierStudio, soldierExpression, soldierMouth, soldierHeadStyle } from './dream-soldier';
 import { poseSoldierHead } from './dream-soldier-head';
 import { maulerStudio, crowdCount, patrolLooks, patrolSlots } from './dream-crowd-stage';
-import { isHusk, loadHuskViews, poseHuskSpine } from './dream-husk';
+import { ironNeck, isHusk, loadHuskViews, poseMaulerSpine } from './dream-husk';
 import { crowdIds } from './dream-crowd';
 import { createCrowdGpu } from './dream-crowd-gpu';
 import { getLook, listLooks, pairIds, saveLooks } from './dream-library';
@@ -46,6 +46,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
   const rake = mauler && params.get('dreamRake') === '1';
   const chase = mauler && !rake && params.get('dreamChase') === '1';
   const husk = mauler && isHusk(params);
+  const neck = mauler && ironNeck(params);
   const soloCharacter = soldier || mauler;
   const staged = crowd > 0 || (soloCharacter && !!replay);
   const playback = !!replay || crowd > 0;
@@ -643,7 +644,8 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
         if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw);
         if ((actor.zombie || actor.soldier || actor.mauler) && (layer === undefined ? articulated : articulatedLayers[layer])) {
           const joints = a.rigJoints();
-          if (husk) poseHuskSpine(actor, a.body, joints, yaw);
+          if (neck) actor.ironNeck = true;
+          if (husk || neck) poseMaulerSpine(actor, a.body, joints, yaw);
           poseDreamLimbs(actor, a.body.bones, joints, yaw);
         }
         return actor;

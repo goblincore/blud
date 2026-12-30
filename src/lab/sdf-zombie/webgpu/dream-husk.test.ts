@@ -10,7 +10,7 @@ import { characterEntry } from '../character-registry';
 import { applyRig, bindRig } from '../rig-bind';
 import { add, qFromAxisAngle, qRotate, sub, type Quat } from '../vec';
 import type { Vec3 } from '../types';
-import { huskAppearance, poseHuskSpine } from './dream-husk';
+import { huskAppearance, ironNeck, poseMaulerSpine } from './dream-husk';
 import { HUSK_SWATCHES } from './dream-husk.wgsl';
 import { restoreLook, type DreamLook } from './dream-looks';
 import { FRAME_FLOATS, packMotion, snapshotActor } from './dream-motion';
@@ -47,6 +47,30 @@ it('selects the refit for the two Husk IDs and allows a comparison with the orig
   expect(refit('mauler-iron-husk&dreamHusk=0')).toBeUndefined();
   expect(refit('mauler-iron-fly')).toBeUndefined();
   expect(huskAppearance(iron)).toBeUndefined();
+});
+
+it.each(['rivet', 'snarl'])('keeps the original %s skull and only joins the neck on matching saves', name => {
+  const id = 'mauler-iron-' + name;
+  const take: DreamLook = JSON.parse(readFileSync('public/assets/character-skin-lab/' + id + '.json', 'utf8'));
+  const enabled = (look: string) => ironNeck(new URLSearchParams('dreamLook=' + look));
+  expect(enabled(id)).toBe(true);
+  expect(enabled('mauler-iron-' + take.time + '-0')).toBe(true);
+  expect(enabled(id + '&dreamNeck=0')).toBe(false);
+  expect(enabled('mauler-iron-husk')).toBe(false);
+  expect(enabled('mauler-iron-fly')).toBe(false);
+  expect(refit(id)).toBeUndefined();
+
+  const saved = take.actor;
+  const data = new Float32Array(FRAME_FLOATS);
+  expect(saved.regions.slice(0, 2).map(r => r.limb)).toEqual(['head', 'torso']);
+  packMotion(data, [{ ...saved, ironNeck: true }], [saved], true);
+  for (const [index, region] of saved.regions.entries()) {
+    const at = 36 + 16 * index;
+    expect(data[at + 15]).toBe([0, 1, 2, 4].includes(index) ? 1.25 : 1);
+    expect(data.slice(at, at + 3)).toEqual(new Float32Array(region.center));
+  }
+  packMotion(data, [{ ...saved, ironNeck: true, regions: saved.regions.slice(1) }], [saved], true);
+  expect(data[36 + 15]).toBe(1);
 });
 
 function rest(source: string) {
@@ -92,7 +116,7 @@ it('keeps the high eye on the spine when the Mauler leans through a rake', () =>
   const hips: Vec3 = [-4.78, .79, -4.70];
   const lean = qFromAxisAngle([1, 0, 0], .20);
   const swing = (p: Vec3) => add(hips, qRotate(lean, sub(p, origin)));
-  poseHuskSpine(pose, body, { names: ['hips', 'chest'], points: [hips, swing(body.bones.get('spine')!.tail)] }, 0);
+  poseMaulerSpine(pose, body, { names: ['hips', 'chest'], points: [hips, swing(body.bones.get('spine')!.tail)] }, 0);
 
   const data = new Float32Array(FRAME_FLOATS);
   packMotion(data, [{ ...pose, id: archive.id, husk: true }], [archive], true);

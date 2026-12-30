@@ -80,6 +80,7 @@ export interface DreamActor {
   // First-generation saves store true. Preserve that rig on recapture.
   mauler?: boolean | 'iron';
   husk?: boolean;
+  ironNeck?: boolean;
   redEyes?: boolean;
   jaw?: ReturnType<typeof zombieJaw>;
   expression?: { fire: number; hit: number; squint: number };
@@ -179,6 +180,7 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
     }
     const slot = captured.findIndex(a => a.id === actor.id);
     const previous = captured[slot];
+    const neck = actor.ironNeck && actor.regions[0]?.limb === 'head' && actor.regions[1]?.limb === 'torso';
     const head = actor.soldier ? actor.regions.findIndex(p => p.limb === 'head') : -1;
     const throat = head < 0 ? 0 : -(count + head + 1);
     // Index by captured portrait, independent of draw order or culling.
@@ -231,9 +233,13 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         (part.limb === 'armL' || part.limb === 'armR') ? sign * (previous.armSeed ?? 1) : 0;
       const at = 36 + count++ * 16;
       out.set(part.halfAxis ?? [0, 0, 0], at + 12);
-      // axis.w marks rigid (0), articulated (1), Husk (1.5),
-      // soldier body (2) or soldier head (3).
-      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : actor.articulated ? 1 : 0;
+      // axis.w marks rigid (0), articulated (1), Iron neck (1.25),
+      // Husk (1.5), soldier body (2) or soldier head (3).
+      // The upper-arm capsules can win the nearest-region test at the
+      // sides of the neck. Keep their own paint wherever it is present.
+      const collar = neck && (part.limb === 'head' || part.limb === 'torso' || part.bone?.startsWith('upperArm.'));
+      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2)
+        : actor.husk ? 1.5 : collar ? 1.25 : actor.articulated ? 1 : 0;
       // Cluster centres are means of primitive endpoints. Keep the original
       // Iron capture pivot as the asymmetric replacement turns with the skull.
       const refit = actor.husk && part.limb === 'head' && !previous?.husk;
