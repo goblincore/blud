@@ -10,27 +10,20 @@
 // depth prepass halved the march's steps and the frame did not move — which
 // says the budget is somewhere no counter was looking.
 //
-// HOW IT WORKS. three's WebGPU backend already writes a timestamp pair around
-// EVERY render/compute pass when the renderer is created with
-// trackTimestamp (lab-renderer.ts does). It keys each pair by a uid it
-// builds in Backend.updateTimeStampUID — `r:<frameCalls>:<ctxId>:f<frame>` —
-// and after resolveTimestampsAsync the pool's `timestamps` Map holds
-// uid -> ms for every pass. Two things stop that being an attribution table
-// on its own: the uid says nothing about WHICH pass it was, and info.frame
-// only advances from the animation loop, so a hand-stepped bench frame
-// repeats the same uids and later passes overwrite earlier ones in the Map.
+// HOW IT WORKS (three r188). While a GPU timer is active, three's WebGPU
+// backend writes a timestamp pair around every render/compute pass, and each
+// pair remembers the timers that were active when it was allocated. three's
+// own GPUTimer spans many passes and answers with one number. This module
+// (1) keeps a CURRENT PASS LABEL that the frame's pass sites set as they go
+// (sdf-layer, post-aa, goo-layer, tile-bin-compute, character-effects),
+// (2) wraps backend.initTimestampQuery, which three calls once per pass, and
+// opens and closes a timer around just that call, so every pass gets a timer
+// of its own, and (3) hands the finished timers out as labelled samples.
 //
-// So this module (1) keeps a CURRENT PASS LABEL that the frame's pass sites
-// set as they go (sdf-layer, post-aa, goo-layer, tile-bin-compute,
-// character-effects), (2) wraps backend.getTimestampUID to prefix the
-// label and its own frame counter onto three's uid — the pool's parser is
-// `^(.*):f(\d+)$`, anchored at the END, so a prefix is invisible to it —
-// and (3) drains the pool's Map after a resolve into labelled samples.
-//
-// The wrap costs one string concatenation per pass, on a path that already
-// allocates a query pair; the label calls are assignments. Nothing here runs
-// on the GPU. With trackTimestamp off (WebGL fallback) install() is a no-op
-// and collect() returns nothing — the bench mode reports that, not zeros.
+// The wrap costs a timer object per pass, on a path that already allocates a
+// query pair; the label calls are assignments. Without the timestamp-query
+// feature (WebGL fallback) install() is a no-op and collect() returns
+// nothing: the bench mode reports that, not zeros.
 //
 // WHAT THE TIMESTAMPS MEAN ON THIS MACHINE (Apple GPU, Chrome/Dawn, read
 // from a raw dump 2026-09-07): every pass in a frame reports the SAME start
@@ -49,7 +42,8 @@ import type * as THREE from 'three/webgpu';
  *  time here has a pass this module does not know about — go label it. */
 export const UNLABELLED_PASS = 'unlabelled';
 
-const UID_PREFIX = 'p|';
+/** Samples held while nobody collects (live play). The oldest go first. */
+const MAX_HELD_PASSES = 4096;
 
 let currentLabel = UNLABELLED_PASS;
 let frameNo = 0;
@@ -97,28 +91,9 @@ export interface PassSample {
    *  one's fragments finish), so these sum to MORE than the frame. */
   ms: number;
   /** Raw pass boundaries in ms, relative to the first timestamp this
-   *  session read. Present when the raw query buffer could be read. */
+   *  session read. */
   start?: number;
   end?: number;
-}
-
-/** Parse a uid this module prefixed: `p|<label>|<frame>|<three's uid>`.
- *  Returns null for uids recorded before install() wrapped the backend. */
-export function parsePassUid(uid: string): { label: string; frame: number } | null {
-  if (!uid.startsWith(UID_PREFIX)) return null;
-  const rest = uid.slice(UID_PREFIX.length);
-  const a = rest.indexOf('|');
-  if (a < 0) return null;
-  const b = rest.indexOf('|', a + 1);
-  if (b < 0) return null;
-  const label = rest.slice(0, a);
-  const frame = Number(rest.slice(a + 1, b));
-  if (!Number.isFinite(frame)) return null;
-  return { label, frame };
-}
-
-export function makePassUid(label: string, frame: number, threeUid: string): string {
-  return `${UID_PREFIX}${label}|${frame}|${threeUid}`;
 }
 
 /** Sum wall durations into frame -> label -> ms. Render and compute passes
@@ -195,56 +170,31 @@ export function attributePassSamples(samples: readonly PassSample[], startCursor
   return { exclusive, span, cursor: startCursor };
 }
 
-/** Shape of the three internals this module reaches into. Kept minimal and
- *  duck-typed: none of it is public API, so the install guards every field
- *  and degrades to "not installed" rather than throwing at boot. */
-// The repo's tsconfig carries no WebGPU lib types (three's own .d.ts hides
-// them), so the handful of device/buffer members used here are duck-typed.
-interface GpuBufferLike {
-  mapState: string;
-  mapAsync(mode: number, offset: number, size: number): Promise<void>;
-  getMappedRange(offset: number, size: number): ArrayBuffer;
-  unmap(): void;
-  destroy(): void;
+/** The slice of three's backend this module uses. beginTimer, endTimer and
+ *  resolveTimestamps are what GPUTimer itself calls; initTimestampQuery and
+ *  the pool are internal, so install() checks for the methods and degrades to
+ *  "not installed" rather than throwing at boot. */
+interface TimingBackend {
+  readonly hasTimestamp?: boolean;
+  timestampQueryPool?: { pendingResolve: Promise<unknown> | null } | null;
+  initTimestampQuery?: (context: { isRenderContext?: boolean }, descriptor: unknown) => void;
+  beginTimer?: () => object | null;
+  endTimer?: (timer: object | null) => Promise<{ start: number | null; end: number | null; delta: number } | null>;
+  /** Submits one readback of the queries written so far; a no-op while one is in flight. */
+  resolveTimestamps?: () => void;
 }
-interface GpuDeviceLike {
-  createBuffer(desc: { label?: string; size: number; usage: number }): GpuBufferLike;
-  createCommandEncoder(): {
-    copyBufferToBuffer(src: GpuBufferLike, srcOff: number, dst: GpuBufferLike, dstOff: number, size: number): void;
-    finish(): unknown;
-  };
-  queue: { submit(buffers: unknown[]): void };
-}
-const gpuConst = (name: 'GPUBufferUsage' | 'GPUMapMode', key: string): number =>
-  ((globalThis as unknown as Record<string, Record<string, number> | undefined>)[name]?.[key]) ?? 0;
 
-interface TimestampPoolLike {
-  trackTimestamp: boolean;
-  timestamps: Map<string, number>;
-  /** uid -> base query index, for the queries recorded since the last
-   *  resolve. Cleared by three's resolve, which is why it is snapshotted
-   *  from a wrap around backend.resolveTimestampsAsync. */
-  queryOffsets?: Map<string, number>;
-  currentQueryIndex?: number;
-  /** The QUERY_RESOLVE | COPY_SRC buffer three resolves into; its contents
-   *  (u64 ns per query) stay valid until the next resolve. */
-  resolveBuffer?: GpuBufferLike;
-  maxQueries?: number;
-}
-interface BackendLike {
-  trackTimestamp?: boolean;
-  device?: GpuDeviceLike;
-  timestampQueryPool?: Record<string, TimestampPoolLike | undefined>;
-  getTimestampUID?: (ctx: unknown) => string;
-  resolveTimestampsAsync?: (type?: string) => Promise<unknown>;
+/** A pass issued and not yet collected. `done` flips when its query is read back. */
+interface HeldPass {
+  frame: number; label: string; kind: 'render' | 'compute';
+  done: boolean; start: number | null; end: number | null;
 }
 
 export interface PassTiming {
-  /** False when the renderer has no timestamp tracking (WebGL fallback, or
+  /** False when the renderer has no timestamp queries (WebGL fallback, or
    *  the internals moved). collect() then always returns []. */
   installed: boolean;
-  /** Resolve both pools and drain every labelled sample recorded since the
-   *  last collect. Samples three recorded before install() are dropped. */
+  /** Read back and drain every pass issued since the last collect. */
   collect(): Promise<PassSample[]>;
   /** Pass COUNT per label since the last call, AGGREGATED over frames
    *  (draw census): a label whose pass count multiplies during fire is
@@ -256,65 +206,34 @@ export interface PassTiming {
 }
 
 export function installPassTiming(renderer: THREE.WebGPURenderer): PassTiming {
-  const backend = (renderer as unknown as { backend?: BackendLike }).backend;
-  const orig = backend?.getTimestampUID;
-  if (!backend || typeof orig !== 'function' || backend.trackTimestamp !== true) {
+  const backend = (renderer as unknown as { backend?: TimingBackend }).backend;
+  const orig = backend?.initTimestampQuery;
+  if (!backend || typeof orig !== 'function' || backend.hasTimestamp !== true
+    || !backend.beginTimer || !backend.endTimer || !backend.resolveTimestamps) {
     return { installed: false, async collect() { return []; }, countsSinceLast() { return []; } };
   }
-  backend.getTimestampUID = (ctx: unknown) => {
-    const uid = makePassUid(currentLabel, frameNo, orig.call(backend, ctx));
-    const key = `${frameNo}|${currentLabel}`;
-    passCounts.set(key, (passCounts.get(key) ?? 0) + 1);
-    return uid;
-  };
-
   // Per-frame per-label PASS COUNTS (draw census). Grows one entry per
   // (frame, label) pair between calls; the census drains it each sample.
   const passCounts = new Map<string, number>();
+  let held: HeldPass[] = [];
+  let timeBase: number | null = null;
 
-  // Raw boundaries. three's resolve clears the uid -> query-index map before
-  // the GPU work even starts, so the map is snapshotted from a wrap around
-  // the backend's resolve; the raw u64 timestamps are then copied out of
-  // the pool's resolve buffer (still valid until the next resolve) on
-  // collect. Everything here is best-effort: any failure leaves the sample
-  // with its wall duration only, and attributePassSamples falls back.
-  const snapshots: Record<string, Map<string, number>> = { render: new Map(), compute: new Map() };
-  const origResolve = backend.resolveTimestampsAsync;
-  if (typeof origResolve === 'function') {
-    backend.resolveTimestampsAsync = async (type = 'render') => {
-      const pool = backend.timestampQueryPool?.[type];
-      if (pool?.queryOffsets && (pool.currentQueryIndex ?? 0) > 0) {
-        const snap = snapshots[type] ?? (snapshots[type] = new Map());
-        for (const [uid, base] of pool.queryOffsets) snap.set(uid, base);
-      }
-      return origResolve.call(backend, type);
+  backend.initTimestampQuery = (context, descriptor) => {
+    const key = `${frameNo}|${currentLabel}`;
+    passCounts.set(key, (passCounts.get(key) ?? 0) + 1);
+    const pass: HeldPass = {
+      frame: frameNo, label: currentLabel, kind: context.isRenderContext === true ? 'render' : 'compute',
+      done: false, start: null, end: null,
     };
-  }
-  let staging: GpuBufferLike | null = null;
-  let stagingBytes = 0;
-  let timeBase: bigint | null = null;
-  const readRaw = async (pool: TimestampPoolLike): Promise<BigUint64Array | null> => {
-    const device = backend.device;
-    const src = pool.resolveBuffer;
-    if (!device || !src || !pool.maxQueries) return null;
-    const bytes = pool.maxQueries * 8;
-    try {
-      if (!staging || stagingBytes !== bytes) {
-        staging?.destroy();
-        staging = device.createBuffer({ label: 'pass-timing-staging', size: bytes, usage: gpuConst('GPUBufferUsage', 'COPY_DST') | gpuConst('GPUBufferUsage', 'MAP_READ') });
-        stagingBytes = bytes;
-      }
-      if (staging.mapState !== 'unmapped') return null;
-      const enc = device.createCommandEncoder();
-      enc.copyBufferToBuffer(src, 0, staging, 0, bytes);
-      device.queue.submit([enc.finish()]);
-      await staging.mapAsync(gpuConst('GPUMapMode', 'READ'), 0, bytes);
-      const copy = new BigUint64Array(staging.getMappedRange(0, bytes).slice(0));
-      staging.unmap();
-      return copy;
-    } catch {
-      return null;
+    // Open for exactly one query allocation: this pass's.
+    const timer = backend.beginTimer!();
+    try { orig.call(backend, context, descriptor); } finally {
+      void backend.endTimer!(timer).then((r) => {
+        if (r) { pass.start = r.start; pass.end = r.end; }
+      }, () => { /* lost: the sample stays without times and is dropped */ }).then(() => { pass.done = true; });
     }
+    if (held.length >= MAX_HELD_PASSES) held = held.slice(MAX_HELD_PASSES / 2);
+    held.push(pass);
   };
 
   return {
@@ -330,53 +249,35 @@ export function installPassTiming(renderer: THREE.WebGPURenderer): PassTiming {
       return [...byLabel].map(([label, passes]) => ({ label, passes }));
     },
     async collect() {
+      // THE BATCH IS CUT IN ONE SYNCHRONOUS STEP, before any await: a frame
+      // that renders while the readback is pending lands whole in the next
+      // batch, never split between the two (the gameplay recorder cannot put
+      // a split frame back together).
+      const batch = held;
+      held = [];
+      // One readback is in flight at a time, and it may have started before
+      // this batch's last passes, so keep asking until every pass is read.
+      while (batch.some((p) => !p.done)) {
+        backend.resolveTimestamps!();
+        const pending = backend.timestampQueryPool?.pendingResolve;
+        if (!pending) break; // nothing left to read (or a disposed pool)
+        await pending;
+        // endTimer's own continuations run a few microtasks behind the pool's.
+        await new Promise<void>((r) => { setTimeout(r, 0); });
+      }
       const out: PassSample[] = [];
-      // BOTH RESOLVES START IN ONE SYNCHRONOUS STEP. Each resolve snapshots
-      // its pool up to "now"; awaiting one before starting the other let a
-      // frame render in between, so that frame's compute passes landed in this
-      // batch and its render passes in the next — a split the per-frame
-      // consumers (the gameplay recorder) cannot put back together. three's
-      // resolve runs synchronously up to its mapAsync, so starting both here
-      // cuts both pools at the same frame boundary.
-      const kinds = ['render', 'compute'] as const;
-      const settled = await Promise.all(kinds.map((kind) => {
-        const pool = backend.timestampQueryPool?.[kind];
-        if (!pool || !pool.trackTimestamp) return Promise.resolve(false);
-        // A pool with nothing pending returns its last value immediately, so
-        // calling after the bench's own fence (which is this same resolve for
-        // 'render') costs nothing extra.
-        return renderer.resolveTimestampsAsync(kind).then(() => true, () => false);
-      }));
-      for (const [i, kind] of kinds.entries()) {
-        const pool = backend.timestampQueryPool?.[kind];
-        if (!pool || !settled[i]) continue;
-        const snap = snapshots[kind];
-        const raw = snap && snap.size > 0 ? await readRaw(pool) : null;
-        for (const [uid, ms] of pool.timestamps) {
-          const p = parsePassUid(uid);
-          pool.timestamps.delete(uid);
-          if (!p) { snap?.delete(uid); continue; }
-          const sample: PassSample = { frame: p.frame, label: p.label, kind, ms };
-          const base = snap?.get(uid);
-          snap?.delete(uid);
-          if (raw && base !== undefined && base + 1 < raw.length) {
-            const t0 = raw[base]!;
-            const t1 = raw[base + 1]!;
-            // A pass that drew NOTHING (the goo density pass on a frame with
-            // no blood) leaves its end-of-pass counter unsampled: the buffer
-            // holds a stale value, typically hundreds of ms BEFORE the start.
-            // Such a sample is not a measurement — drop it, or it sorts to
-            // the front of the completion order and poisons the frame.
-            if (t1 < t0) continue;
-            if (timeBase === null || t0 < timeBase) timeBase = t0;
-            sample.start = Number(t0 - timeBase) / 1e6;
-            sample.end = Number(t1 - timeBase) / 1e6;
-          } else if (ms < 0) {
-            continue;
-          }
-          out.push(sample);
-        }
-        snap?.clear();
+      for (const p of batch) {
+        // A pass that drew NOTHING (the goo density pass on a frame with no
+        // blood) leaves its end-of-pass counter unsampled: the buffer holds a
+        // stale value, typically hundreds of ms BEFORE the start. Such a
+        // sample is not a measurement: drop it, or it sorts to the front of
+        // the completion order and poisons the frame.
+        if (p.start === null || p.end === null || p.end < p.start) continue;
+        timeBase ??= p.start;
+        out.push({
+          frame: p.frame, label: p.label, kind: p.kind, ms: p.end - p.start,
+          start: p.start - timeBase, end: p.end - timeBase,
+        });
       }
       return out;
     },

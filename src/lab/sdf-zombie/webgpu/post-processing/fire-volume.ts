@@ -34,9 +34,7 @@ export function createFireVolume(screen: Fullscreen, targets: PostTargets) {
   const fireCapsFloats = new Float32Array(FIRE_VOLUME_MAX_CAPSULES * FIRE_CAPSULE_STRIDE);
   const fireCapsAttr = new THREE.StorageBufferAttribute(fireCapsFloats, 4);
   fireCapsAttr.setUsage(THREE.DynamicDrawUsage);
-  const fireCapsNode = storage(
-    fireCapsAttr, 'vec4', FIRE_VOLUME_MAX_CAPSULES * 3,
-  ).toReadOnly();
+  const fireCapsNode = storage(fireCapsAttr, 'vec4').toReadOnly();
   // curlFallback decodes to ~0 flow; Linear/Linear because the atlas lesson:
   // three emits no sampler for a nearest/nearest texture and `textureSampleLevel`
   // would silently fall back to an unfiltered binding (or fail to compile).

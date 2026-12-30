@@ -17,6 +17,7 @@ import { woundVolumeAtlas } from './wound-volume-store';
 import * as THREE from 'three/webgpu';
 import { WebGPURenderer } from 'three/webgpu';
 import type { FrameTiming } from './game-telemetry';
+import { awaitGpuIdle } from './gpu-fence';
 import { installPipelineLog, noteFrameEnd } from './pipeline-log';
 import { serializeCompileAsync } from './serial-compile';
 
@@ -51,10 +52,6 @@ export interface LabRendererHandle {
   setLivePresenter(fn: (draw: () => void, now: number) => void): void;
   /** Observe natural frames only; CPU submission timing is NOT GPU duration. */
   setFrameObserver(observer: ((frame: FrameTiming) => void) | null): void;
-  /** Hand the per-frame timestamp drain to someone else (the gameplay
-   *  recorder's GPU collector). Two drains race: each resolve overwrites the raw
-   *  resolve buffer the other is about to read. `true` restores the loop's own. */
-  setTimestampDrain(on: boolean): void;
   /** 'webgpu' or 'webgl' — WebGPURenderer silently falls back, so ASK. */
   readonly backend: string;
 
@@ -89,13 +86,10 @@ export interface LabRendererHandle {
    *  the draw (encode + submit) separately. */
   stepTimed(dtSec: number): { tickMs: number; drawMs: number };
   /**
-   * Awaits the GPU timestamp resolve. The VALUE is discarded on purpose: with
-   * several render calls per frame and a fire-and-forget resolve in the loop,
-   * three's per-frame attribution is unreliable — it once reported 73 ms of
-   * "GPU" against a 33 ms frame interval, which is impossible. What the await
-   * DOES reliably provide is a completion fence: it does not return until the
-   * submitted work has executed, which is what benchGpu's wall-clock chunks
-   * are timed against. Trust the fence, never the number.
+   * A completion fence (gpu-fence.ts): it does not return until the submitted
+   * work has executed, which is what benchGpu's wall-clock chunks are timed
+   * against. Up to three r187 this awaited resolveTimestampsAsync(); r188 made
+   * that a stub that returns at once.
    */
   resolveGpu(): Promise<void>;
   /**
@@ -252,11 +246,6 @@ export function shouldPresent(elapsedMs: number, capMs: number, refreshMs: numbe
 
 export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Promise<LabRendererHandle> {
   if (cap) setRenderCap(cap);
-  // trackTimestamp turns on the WebGPU timestamp-query pool. It is the whole
-  // reason the perf work can be honest: wall-clock frame time pins to vsync
-  // whenever there is headroom, so it cannot distinguish "twice as fast" from
-  // "still 60fps". Costs nothing when the feature is absent — the backend
-  // ANDs it with hasFeature('timestamp-query') during init.
   // alpha: false — the canvas context is configured alphaMode 'opaque'
   // instead of three's default 'premultiplied'. The scene is fully opaque
   // (the clear colour fills the frame; nothing reads canvas alpha), so this
@@ -285,7 +274,7 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     if (layers > 256) requiredLimits = { ...requiredLimits, maxTextureArrayLayers: Math.min(layers, 1024) };
   } catch { /* leave the default */ }
   const renderer = new WebGPURenderer({
-    antialias: false, trackTimestamp: true, alpha: false,
+    antialias: false, alpha: false,
     ...(requiredLimits ? { requiredLimits } : {}),
   });
   renderer.setPixelRatio(1); // explicit: we drive internal size ourselves
@@ -400,20 +389,6 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
   let drawFn: () => void = () => { void renderer.render(scene, camera); };
   let frameObserver: ((frame: FrameTiming) => void) | null = null;
 
-  // The query pool has a fixed capacity and warns loudly once it fills, so the
-  // resolve has to keep up with the frames. One in-flight resolve at a time is
-  // enough: it is async, and a reading every few frames is plenty for tuning.
-  let resolving = false;
-  // The COMPUTE pool is separate from the render pool and three resolves
-  // neither on its own. The crowd path alone runs 24 compute passes per frame
-  // (6 types x 4 tile-bin kernels); unresolved, the compute pool's 2048-query
-  // capacity overflowed in ~85 frames and three's warnOnce fired mid-game
-  // ('THREE.WebGPUTimestampQueryPool [compute]: Maximum number of queries
-  // exceeded'). Both pools are drained here, each with its own in-flight
-  // guard (resolveQueriesAsync already coalesces concurrent calls per pool).
-  let resolvingCompute = false;
-  let loopDrains = true;
-
   const loop = () => {
     const now = performance.now();
 
@@ -447,23 +422,6 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     // took Nms' measures, plus the frame's start so creations are
     // attributed to the frame they started in.
     noteFrameEnd(end - start, start);
-
-    // Drain BOTH timestamp query pools. Fixed capacity, loud warnings once
-    // full, so the resolves have to keep up with the frames even though
-    // nothing reads the per-frame value any more (the per-frame number was
-    // unreliable with multiple passes per frame — see resolveGpu's note).
-    if (loopDrains && !resolving) {
-      resolving = true;
-      renderer.resolveTimestampsAsync()
-        .catch(() => {})
-        .finally(() => { resolving = false; });
-    }
-    if (loopDrains && !resolvingCompute) {
-      resolvingCompute = true;
-      renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE)
-        .catch(() => {})
-        .finally(() => { resolvingCompute = false; });
-    }
   };
   let loopOn = true;
   renderer.setAnimationLoop(loop);
@@ -495,7 +453,6 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     setDrawFn(fn) { drawFn = fn; },
     setLivePresenter(fn) { livePresenter = fn; },
     setFrameObserver(observer) { frameObserver = observer; },
-    setTimestampDrain(on) { loopDrains = on; },
     backend: backendName,
     step(dtSec) { cb(dtSec); drawFn(); },
     drawOnce() { drawFn(); },
@@ -508,9 +465,9 @@ export async function createLabRenderer(mount: HTMLElement, cap?: RenderCap): Pr
     },
     async resolveGpu() {
       try {
-        await renderer.resolveTimestampsAsync();
+        await awaitGpuIdle(renderer);
       } catch {
-        // The fence failing means no timestamp feature; nothing to do.
+        // A lost device has no work left to wait for.
       }
     },
     setLoopRunning(on) {

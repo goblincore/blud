@@ -18,8 +18,8 @@ export async function setupTelemetry(ctx: GameContext): Promise<void> {
   ctx.telemetry.gpuAttributor = createGpuFrameAttributor();
   document.addEventListener('visibilitychange', () => { ctx.telemetry.visibilityGap = true; });
   // GPU COLLECTOR. One collect() in flight at a time; a frame that ends while
-  // one is pending simply rides the next resolve (the pool holds 2048 queries,
-  // ~30 frames). The async resolve + 16 KB map never blocks tick or draw, and
+  // one is pending simply rides the next resolve (three adds query sets as
+  // they fill). The async resolve + 16 KB map never blocks tick or draw, and
   // its continuation runs outside both, so it is not in tickCpuMs/drawCpuMs.
   // State lives on ctx.telemetry (gpuCollecting / gpuAttributor) — main() may
   // carry only ctx as a state binding (game-context-coverage).
@@ -96,8 +96,6 @@ export async function setupTelemetry(ctx: GameContext): Promise<void> {
     // setPassLabel; while recording, each label change is a 'pass' lap, so the
     // capture says how long the CPU spent submitting sdf:polys, sdf:march,
     // the post chain... — nested under whichever span was open.
-    // The recorder owns the timestamp drain while it runs (see setTimestampDrain).
-    ctx.boot.handle.setTimestampDrain(!active);
     if (active) ctx.telemetry.gpuAttributor = createGpuFrameAttributor();
     if (!active) ctx.telemetry.gpuFrame = undefined;
     setPassLabelObserver(active ? (label) => ctx.telemetry.telemetry.lap('pass', `cpu:${label}`) : null);

@@ -31,6 +31,7 @@ import {
   createExplosionLookMaterial, createExplosionVfx, makeExplosionLookUniforms,
   type ExplosionVfx,
 } from './explosion-vfx';
+import { awaitGpuIdle } from './gpu-fence';
 import type { BurstVisual } from '../explosion-aoe';
 
 /** The dt clamp the module applies internally; the page's own clock mirrors it
@@ -108,7 +109,7 @@ async function main() {
     statusEl.appendChild(line);
   };
 
-  const renderer = new WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: true });
+  const renderer = new WebGPURenderer({ antialias: false, alpha: false });
   renderer.setPixelRatio(1);
   renderer.setClearColor(new THREE.Color(0x121820));
   mount.appendChild(renderer.domElement);
@@ -304,8 +305,7 @@ async function main() {
       }
       let gpuMs = NaN;
       try {
-        await (renderer as unknown as { resolveTimestampsAsync: () => Promise<void> })
-          .resolveTimestampsAsync();
+        await awaitGpuIdle(renderer);
         const pool = (renderer.backend as unknown as {
           getTimestampPool?: () => Map<string, { timestamps?: { render?: number } }>;
         });

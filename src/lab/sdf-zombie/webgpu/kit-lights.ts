@@ -79,7 +79,7 @@ export class KitLightsNode extends THREE.LightsNode {
     return super.setupLightsNode(builder);
   }
 
-  override getHash(builder: THREE.NodeBuilder): string {
+  override getHash(builder: THREE.NodeBuilder): string | number {
     this.bindSource(builder);
     return super.getHash(builder);
   }
