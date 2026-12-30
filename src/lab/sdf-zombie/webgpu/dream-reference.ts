@@ -23,6 +23,8 @@ export interface DreamReference {
   actors: DreamActor[];
   vp: number[];
   pose: string;
+  // Capture-only source pixels to leave clear in the separate face pass.
+  pupilMask?: Uint8Array;
   input: ArrayBuffer;
   result: ArrayBuffer;
 }

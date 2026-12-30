@@ -103,6 +103,27 @@ Regular Solo starts with native color and Neural lighting on the Contrast curve.
 
 Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. Contrast starts with twice the room fill of Soft. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
 
+### Paint the back of a creature
+
+Try the [four archived Iris takes](../../assets-source/windlass-kit/README.md#iris-captures).
+Compare Lace and Hub to see how a rear pass fills in the same front.
+
+In Mauler or Windlass studios (including Bore and Bristle), start with **I** or
+open **Frozen** on a saved front. Press **Shift+B** or click **Paint back**.
+Keep the game tab visible while two 640 × 480 passes run. The studio turns
+to 130° and 230° and finishes facing the spine. Use **Shift+J** to cycle
+through six views. Press **Shift+B** again for a fresh pair with the same
+front. **O** saves a new copy with all three cameras in Kept. The original
+remains available. **I** in a live studio starts a new body from the current
+view, so turn to 0° first for another front.
+
+Each rear view receives reprojected color wherever the saved limb and depth
+agree. The second view also borrows from the first. The lab restores these
+pixels after diffusion and adjusts the new colors for drift. Each view moves
+with the skeleton. Check the shoulders, elbows and sides in motion with **M**.
+Occluded surfaces still show the sculpt. The kit retains its own materials.
+Kept exports with a back use version 4 and include both rear sample arrays.
+
 ### Mauler studio
 
 The [eight Iron looks](../../assets-source/mauler-kit/README.md) are in

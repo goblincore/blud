@@ -255,8 +255,10 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
       // Positive pitch = forward reach: about +right the hang swings BACK,
       // so the rotation angle is negated.
       const basePitch = (side === 'L' ? r.pitchL : r.pitchR) * armPresence + (r.swing ? r.swing[side] * blend : 0);
+      const hook = cfg.attack?.variant === 'hook' && profile.armWeapon?.side === side
+        ? profile.armWeapon.hookScale : undefined;
       const pitch = attack
-        ? basePitch + (side === 'L' ? attack.reach.pitchL : attack.reach.pitchR)
+        ? basePitch + (side === 'L' ? attack.reach.pitchL : attack.reach.pitchR) * (hook?.pitch ?? 1)
         : basePitch;
       const qUp = qFromAxisAngle(right, -pitch);
       const qFore = qFromAxisAngle(right, -(pitch - r.drop * armPresence));
@@ -266,7 +268,7 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
       // sweeps from wherever the raise left it. Null when there is no attack
       // — a q of angle 0 would still be a multiply, and the lab's
       // bit-identity pin is not worth spending on tidiness.
-      const attackYaw = attack ? (side === 'L' ? attack.reach.yawL : attack.reach.yawR) : 0;
+      const attackYaw = attack ? (side === 'L' ? attack.reach.yawL : attack.reach.yawR) * (hook?.yaw ?? 1) : 0;
       const qSweep = attackYaw !== 0 ? qFromAxisAngle([0, 1, 0], attackYaw) : null;
       const swept = (v: Vec3): Vec3 => (qSweep ? qRotate(qSweep, v) : v);
       // The rest segments in world (the generic assembly rotates the base

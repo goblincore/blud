@@ -48,6 +48,7 @@
 // is an env var rather than a positional argument so the four positions above
 // — which the authoring skill documents verbatim — keep their meaning.
 // BLOB_DIST, BLOB_PITCH and BLOB_TARGET_Y override the camera framing the same way.
+// BLOB_SCULPT=1 lights each side in turn with the lab's orbiting key.
 // BLOB_POSE=walk|run|hip|aim (and BLOB_POSE_FRAMES, default 90) shoot a held
 // motion pose instead of the rest pose — see the pose block below.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -155,7 +156,8 @@ await send('Emulation.setDeviceMetricsOverride', {
 });
 
 const url = `http://localhost:${VITE}/sdf-lab-webgpu.html`
-  + (CHARACTER ? `?character=${encodeURIComponent(CHARACTER)}` : '');
+  + (CHARACTER ? `?character=${encodeURIComponent(CHARACTER)}` : '')
+  + (process.env.BLOB_SCULPT === '1' ? (CHARACTER ? '&' : '?') + 'sculpt=1' : '');
 console.log(`shooting ${url}`);
 await send('Page.navigate', { url });
 

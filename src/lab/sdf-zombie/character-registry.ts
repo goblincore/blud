@@ -54,6 +54,14 @@ import chairBlobSrc from './characters/chair.blob?raw';
 import gamerBlobSrc from './characters/gamer.blob?raw';
 import bloatmawBlobSrc from './characters/bloatmaw.blob?raw';
 import teratomaBlobSrc from './characters/teratoma.blob?raw';
+import windlassBoreBlobSrc from './characters/windlass-bore.blob?raw';
+import windlassBristleBlobSrc from './characters/windlass-bristle.blob?raw';
+import windlassRakerBlobSrc from './characters/windlass-raker.blob?raw';
+import windlassOrbBlobSrc from './characters/windlass-orb.blob?raw';
+import windlassIrisBlobSrc from './characters/windlass-iris.blob?raw';
+import windlassAugurBlobSrc from './characters/windlass-augur.blob?raw';
+import windlassYokeBlobSrc from './characters/windlass-yoke.blob?raw';
+import windlassBlobSrc from './characters/windlass.blob?raw';
 import ironBlobSrc from './characters/mauler-iron.blob?raw';
 import maulerBlobSrc from './characters/mauler.blob?raw';
 import gnasherBlobSrc from './characters/gnasher.blob?raw';
@@ -519,6 +527,70 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     bodyNormal: { url: '/assets/lab/teratoma-body-n.png', meta: '/assets/lab/teratoma-body-n.json', strength: 1 },
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('teratoma'),
+  },
+  windlass: {
+    name: 'windlass', src: windlassBlobSrc,
+    kit: '/assets/lab/windlass-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-body-n.png', meta: '/assets/lab/windlass-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass'),
+  },
+  'windlass-yoke': {
+    name: 'windlass-yoke', src: windlassYokeBlobSrc,
+    kit: '/assets/lab/windlass-yoke-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-yoke-body-n.png', meta: '/assets/lab/windlass-yoke-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-yoke'),
+  },
+  'windlass-bore': {
+    name: 'windlass-bore', src: windlassBoreBlobSrc,
+    kit: '/assets/lab/windlass-bore-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-bore-body-n.png', meta: '/assets/lab/windlass-bore-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-bore'),
+  },
+  'windlass-bristle': {
+    name: 'windlass-bristle', src: windlassBristleBlobSrc,
+    kit: '/assets/lab/windlass-bristle-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-bristle-body-n.png', meta: '/assets/lab/windlass-bristle-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-bristle'),
+  },
+  'windlass-raker': {
+    name: 'windlass-raker', src: windlassRakerBlobSrc,
+    kit: '/assets/lab/windlass-raker-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-raker-body-n.png', meta: '/assets/lab/windlass-raker-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-raker'),
+  },
+  'windlass-orb': {
+    name: 'windlass-orb', src: windlassOrbBlobSrc,
+    kit: '/assets/lab/windlass-orb-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-orb-body-n.png', meta: '/assets/lab/windlass-orb-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-orb'),
+  },
+  'windlass-iris': {
+    name: 'windlass-iris', src: windlassIrisBlobSrc,
+    kit: '/assets/lab/windlass-iris-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-iris-body-n.png', meta: '/assets/lab/windlass-iris-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-iris'),
+  },
+  'windlass-augur': {
+    name: 'windlass-augur', src: windlassAugurBlobSrc,
+    kit: '/assets/lab/windlass-augur-kit.gltf',
+    kitSheds: true,
+    bodyNormal: { url: '/assets/lab/windlass-augur-body-n.png', meta: '/assets/lab/windlass-augur-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('windlass-augur'),
   },
   'mauler-iron': {
     name: 'mauler-iron', src: ironBlobSrc,

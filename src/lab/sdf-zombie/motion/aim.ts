@@ -71,7 +71,7 @@ export function poseAim(
   // rotation of the neck→head lever, and applyRig's rigid pass clamps the
   // POSED head to the same IK_TUNING cone regardless.
   let aim = state.aim;
-  if (!collapsed && sig.headAlive) {
+  if (!collapsed && sig.headAlive && profile.headAim !== 'gait') {
     // The rest gaze direction turns WITH the body — during a damped turn the
     // clamp cone must be anchored to the applied yaw, not the authored +z.
     const restDir = rotateYaw(

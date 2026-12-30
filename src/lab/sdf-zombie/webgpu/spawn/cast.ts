@@ -29,10 +29,12 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
   if (patrol || count || solo || stage?.get('dreamPair') === '1') {
     const room = ctx.world.level.rooms.find(r => r.id === 1);
     if (room && !ctx.world.level.def?.sectors) {
-      const x = (room.minX + room.maxX) / 2;
-      const z = (room.minZ + room.maxZ) / 2 - 2.45;
+      // Offset the orbit so the east camera clears the low crate.
+      const x = (room.minX + room.maxX) / 2 + (mauler ? .68 : 0);
+      // Leave space for the two rear cameras in the creature studio.
+      const z = (room.minZ + room.maxZ) / 2 - (mauler ? .2 : 2.45);
       if (gunner || mauler) {
-        const name = gunner ? 'chaingunner' : maulerBody(stage?.get('dreamLook'));
+        const name = gunner ? 'chaingunner' : maulerBody(stage?.get('dreamLook'), stage?.get('spawn'));
         const appearance = name === 'mauler-iron' ? huskAppearance(characterEntry(name).src, stage) : undefined;
         // Leave a full orbit around both shoulders during the swipe loop.
         const stageZ = mauler && stage?.get('dreamRake') === '1' ? (room.minZ + room.maxZ)/2 : z;

@@ -3,7 +3,7 @@
 // Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
 
 import { SOLDIER_ARMS } from './dream-arm.wgsl';
-import { HUSK_HIDE } from './dream-husk.wgsl';
+import { HUSK_HIDE, HUSK_SURFACE } from './dream-husk.wgsl';
 import { RELIGHT_NETWORK } from './dream-relight.wgsl';
 import { MAX_ACTORS, MAX_DREAM_WOUNDS, MAX_REGIONS } from './dream-motion';
 
@@ -132,6 +132,7 @@ const shared = (width: number, height: number, crowd = false) => /* wgsl */ `
 struct Pixel { rgba: u32, inverseDistance: f32 }
 struct Region { current: vec4f, saved: vec4f, rotation: vec4f, axis: vec4f }
 struct DreamWound { centerRadius: vec4f, halfAxis: vec4f }
+struct Pupil { centerRegion: vec4f, inverse: vec4f }
 struct Jaw { rect: vec4f, motion: vec4f }
 struct HeadSplit { hinge: vec4f, plane: vec4f, up: vec4f, positive: vec4f, negative: vec4f }
 struct SoldierPortrait {
@@ -159,6 +160,7 @@ struct Frame {
   soldiers: array<SoldierPortrait, ${MAX_ACTORS}>,
   jaws: array<Jaw, ${MAX_ACTORS}>,
   splits: array<HeadSplit, ${MAX_ACTORS}>,
+  pupils: array<Pupil, ${MAX_ACTORS}>,
 }
 const size = vec2u(${width}, ${height});
 @group(0) @binding(0) var depth: texture_depth_2d;
@@ -364,6 +366,11 @@ fn expressionUV(uv: vec2f) -> vec2f {
   return result;
 }
 
+fn turned(q: vec4f, v: vec3f) -> vec3f {
+  return v + 2.0*cross(q.xyz, cross(q.xyz,v) + q.w*v);
+}
+
+${crowd ? HUSK_SURFACE : ''}
 ${lookup('newest', 'latest', 'source', 'painted', crowd)}
 
 fn positionAt(uv: vec2f, z: f32) -> vec3f {
@@ -393,6 +400,28 @@ fn regionCost(worldPoint: vec3f, part: Region) -> f32 {
   return dot(d,d) / (part.current.w * part.current.w);
 }
 
+// A skull-local ellipsoid follows the slit even when the head tilts.
+// Other skull kits and soldier equipment retain their tight depth guard.
+fn preserveKit(region: i32, point: vec3f, uv: vec2f, z: f32) -> bool {
+  if (region < 0) { return false; }
+  let kind = frame.regions[region].axis.w;
+  if (kind != 1.25) {
+    // Windlass skull kits and soldier equipment. Husk only protects its limbs.
+    let huskLimb = kind == 1.5 && (u32(frame.regions[region].saved.w) >> 4u) >= 3u;
+    return (kind >= 1.75 || huskLimb) && !exactSkin(uv,z);
+  }
+  for (var i = 0; i < ${MAX_ACTORS}; i++) {
+    let pupil = frame.pupils[i];
+    if (pupil.centerRegion.w == 0.0) { break; }
+    if (i32(pupil.centerRegion.w) != region+1) { continue; }
+    let d = point - pupil.centerRegion.xyz;
+    let q = pupil.inverse;
+    let p = (d + 2.0*cross(q.xyz, cross(q.xyz,d) + q.w*d)) / vec3f(.016,.035,.018);
+    return dot(p,p) <= 1.0;
+  }
+  return false;
+}
+
 fn nearestRegion(worldPoint: vec3f) -> i32 {
   // Husk fills the entire solo body, including the buttocks, outer elbow
   // and toes that reach beyond the original capture capsules. The caller
@@ -414,7 +443,7 @@ fn regionAt(uv: vec2f, z: f32, worldPoint: vec3f) -> i32 {
 }
 `;
 
-export const dreamCapture = (w: number, h: number) => shared(w, h) + /* wgsl */ `
+export const dreamCapture = (w: number, h: number, overlap = false) => shared(w, h, overlap) + /* wgsl */ `
 @group(0) @binding(1) var world: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> pixels: array<Pixel>;
 
@@ -427,7 +456,7 @@ fn capture(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) gr
   let at = vec2i(uv * vec2f(textureDimensions(world)));
   var c = clamp(textureLoad(world, at, 0).rgb, vec3f(0), vec3f(1));
   let z = textureLoad(depth, at, 0);
-  let inverseDistance = (z + frame.clip.x) / frame.clip.y;
+  var inverseDistance = (z + frame.clip.x) / frame.clip.y;
   let point = positionAt(uv, z);
   let region = regionAt(uv, z, point);
   // Keep geometry, actor tags and lighting cues from this capture. Echo borrows
@@ -435,8 +464,20 @@ fn capture(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) gr
   if (latest.amount > 0.0) {
     selectPortrait(region);
     let history = newest(point, region, 0.0);
-    c = mix(c, history.rgb, latest.amount * history.a);
+    ${overlap ? `
+    // Borrow only solid overlaps. The sign carries the lock through GPU
+    // readback. Restore positive distance before sending depth to SD.
+    if (region >= 0 && history.a > .90) {
+      c = history.rgb;
+      inverseDistance = -inverseDistance;
+    }` : 'c = mix(c, history.rgb, latest.amount * history.a);'}
   }
+  ${overlap ? '' : `
+  // Mark live kit pixels for the matching thumbnail, before the worker
+  // sees the input. Projection still checks the live depth every frame.
+  if (preserveKit(region,point,uv,z)) {
+    inverseDistance = -inverseDistance;
+  }`}
   let srgb = select(1.055 * pow(c, vec3f(1.0/2.4)) - 0.055, 12.92 * c, c < vec3f(0.0031308));
   var slot = 0u;
   if (region >= 0) { slot = u32(frame.regions[region].saved.w); }
@@ -620,9 +661,6 @@ fn redEyes(point: vec3f, region: i32) -> vec3f {
 // about the live hinge before testing the closed head's projection sphere.
 // The cut planes themselves keep the marcher's tissue and wet highlights.
 struct PaintHit { point: vec3f, region: i32, inverse: vec4f, edge: f32 }
-fn turned(q: vec4f, v: vec3f) -> vec3f {
-  return v + 2.0*cross(q.xyz, cross(q.xyz,v) + q.w*v);
-}
 fn paintHit(point: vec3f) -> PaintHit {
   let identity = vec4f(0,0,0,1);
   for (var i = 0; i < ${MAX_ACTORS}; i++) {
@@ -669,13 +707,6 @@ fn splitPaint(hit: PaintHit, paint: vec4f, lip: vec4f) -> vec4f {
 struct PaintLayers { front: vec4f, infill: vec4f }
 ${crowd ? HUSK_HIDE : ''}
 
-// Keep the arm paint off Husk's moving metal cuff and claws. Preserve
-// the original take over the hardware embedded in its face and hump.
-fn requiresSkin(region: i32) -> bool {
-  let part = frame.regions[region];
-  return part.axis.w >= 2.0 || (part.axis.w == 1.5 && (u32(part.saved.w) >> 4u) >= 3u);
-}
-
 // Fill only intact flesh. Keep the real metal, claws, wounds and torn
 // sections. The returned alpha is the share supplied by the wrap.
 fn coverHusk(paint: vec4f, hit: PaintHit, mask: vec2f, uv: vec2f, z: f32, at: vec2i) -> PaintLayers {
@@ -695,7 +726,7 @@ fn reproject(p: vec4f, skinOnly: bool) -> vec4f {
   var hit = PaintHit(world,-1,vec4f(0,0,0,1),1.0);
   if (frame.count > 0.0 && visibleBody(uv,z)) {
     hit = paintHit(world);
-    if (hit.region >= 0 && requiresSkin(hit.region) && !exactSkin(uv,z)) { return vec4f(0); }
+    if (preserveKit(hit.region,hit.point,uv,z)) { return vec4f(0); }
   }
   let point = hit.point;
   let region = hit.region;
@@ -836,7 +867,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   // Toes can extend past the shin region and still be visible SDF flesh.
   let hit = paintHit(point);
   let region = hit.region;
-  if (region >= 0 && requiresSkin(region) && !exactSkin(uv,z)) { return vec4f(0); }
+  if (preserveKit(region,hit.point,uv,z)) { return vec4f(0); }
   if (region < 0) { return vec4f(fallback, frame.amount); }
   selectPortrait(region);
   let arm = armField(point, region);
