@@ -44,8 +44,12 @@ opposite a planted foot. The chest rises as the free arm swings through.
 Cruise is 1.92 m/s with a 0.20 s step. The [16 ms shutter](../../src/lab/sdf-zombie/webgpu/mauler-shutter.ts)
 follows fast arms and lower legs in the forward renderer. Append
 `&maulerShutter=0` to compare the same run without it.
-The 1.28 s swing winds up for 0.50 s and crosses the target at 0.68 s.
-The trial hit deals 18 damage within 1.38 m. The studio links use god mode.
+
+At full speed the Mauler starts drawing a claw back about 2.53 m away.
+It keeps stepping through the 0.50 s wind-up, then drives straight along
+its committed heading. The claw crosses the target 0.68 s into the 1.28 s
+swing. Try stepping back or sideways as the arm comes forward. The trial
+hit still deals 18 damage within 1.38 m. The studio links use god mode.
 
 Only Husk replaces the [skull primitives](../../src/lab/sdf-zombie/characters/mauler-husk.head)
 and jaw kit. [Compare the original Iron head](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamLook=mauler-iron-husk&dreamHusk=0)

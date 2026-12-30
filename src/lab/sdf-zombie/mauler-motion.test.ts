@@ -12,7 +12,8 @@ import { motionProfileFor } from './motion-profile';
 import { bindRig } from './rig-bind';
 import { len, sub } from './vec';
 import { makeRng } from './wander';
-import { makeMaulerRehearsal } from './webgpu/enemy-mind';
+import { makeMaulerMind, makeMaulerRehearsal } from './webgpu/enemy-mind';
+import { createZombieActor, type ActorOptions } from './webgpu/game-actor';
 
 const iron = characterEntry('mauler-iron');
 const body = buildFromBlob(iron.src);
@@ -27,6 +28,73 @@ const calm: MotionSignals = {
 const idle: MotionConfig = { enabled: true, wander: false, profile: iron.profile };
 
 describe('Iron Mauler', () => {
+  function chase() {
+    const mind = makeMaulerMind();
+    let hits = 0;
+    const actor = createZombieActor({
+      id: 1, room: 1, seed: 42, start: [0, 0, 0], bounds, body, furniture: [],
+      view: { setRootShift() {}, update() {}, setHeadRotation() {}, setTime() {} } as unknown as ActorOptions['view'],
+      profile: iron.profile, mind, onMeleeContact: () => { hits++; },
+    });
+    return { mind, actor, hits: () => hits };
+  }
+
+  it.each([30, 60, 120])('carries a running start through the strike at %i Hz', hz => {
+    const { mind, actor, hits } = chase();
+    const player = { x: 0, z: 6, room: 1 };
+    let start = 0, release = 0, impact = 0, minSpeed = Infinity;
+    for (let i = 0; i < 4 * hz; i++) {
+      actor.setBrainInput(player, true);
+      actor.setRingInput(true, 0);
+      const before = actor.pose().pos[2];
+      actor.step(1 / hz);
+      const z = actor.pose().pos[2];
+      const debug = mind.debug();
+      if (debug.state !== 'attack' || impact) continue;
+      if (!start) start = before;
+      if (!release && debug.swingT >= RAKE_TUNING.windupEnd) release = before;
+      if (debug.swingT < RAKE_TUNING.strikeEnd) minSpeed = Math.min(minSpeed, (z - before) * hz);
+      if (hits()) {
+        impact = z;
+        const hand = actor.rigJoints().points[idx[`hand${debug.side}`]]!;
+        expect(Math.abs(hand[2] - player.z)).toBeLessThan(.20);
+        expect(Math.abs(hand[0])).toBeLessThan(.32);
+      }
+    }
+    expect(hits()).toBe(1);
+    expect(player.z - start).toBeGreaterThan(2.3);
+    expect(minSpeed).toBeGreaterThan(1);
+    expect(impact - release).toBeGreaterThan(.25);
+    expect(impact - start).toBeGreaterThan(1);
+    expect(player.z - impact).toBeLessThanOrEqual(RAKE_TUNING.reach);
+    expect(player.z - actor.pose().pos[2]).toBeGreaterThan(1.02);
+  });
+
+  it.each(['sidestep', 'retreat'])('commits to the last stride and misses a %s', dodge => {
+    const { mind, actor, hits } = chase();
+    const player = { x: 0, z: 6, room: 1 };
+    let committedAt = 0;
+    for (let i = 0; i < 4 * 60; i++) {
+      if (!committedAt && mind.debug().swingT >= RAKE_TUNING.windupEnd) {
+        committedAt = actor.pose().pos[2];
+        if (dodge === 'sidestep') player.x += .9;
+        else player.z += .9;
+      }
+      actor.setBrainInput(player, true);
+      actor.setRingInput(true, 0);
+      actor.step(1 / 60);
+      // The Mauler can face the player again during cooldown.
+      if (committedAt && mind.debug().swingT >= RAKE_TUNING.holdEnd) break;
+    }
+    expect(committedAt).toBeGreaterThan(0);
+    const { pos, yaw } = actor.pose();
+    expect(pos[2] - committedAt).toBeGreaterThan(.25);
+    expect(pos[2] - committedAt).toBeLessThan(.65);
+    expect(pos[0]).toBeCloseTo(0);
+    expect(yaw).toBeCloseTo(0);
+    expect(hits()).toBe(0);
+  });
+
   it.each([30, 60])('braces alternating hands opposite the support foot at pursuit speed (%i Hz)', hz => {
     expect(motionProfileFor('mauler-iron')).toBe(iron.profile);
     const rng = makeRng(7);

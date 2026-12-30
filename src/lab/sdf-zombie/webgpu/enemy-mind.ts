@@ -35,6 +35,8 @@ import { hurtStalkBrain, makeStalkBrain, stepStalkBrain } from '../stalk-brain';
 export interface MindInput {
   dt: number;
   self: BrainSelf;
+  /** Actual speed of the last planted step, in m/s. */
+  travelSpeed?: number;
   player: BrainPlayer | null;
   /** A shot was fired in this mind's room since the last step. */
   alerted: boolean;
@@ -202,14 +204,16 @@ export function makeZombieMind(tuning: BrainTuning = BRAIN_TUNING): EnemyMind {
   };
 }
 
-/** The Mauler watches its target through the coil, then plants and rakes
- *  across the committed heading. A sidestep after the coil can beat it. */
+/** The Mauler winds up on the run and commits to the last bearing as the
+ *  arm comes through. A standing Mauler still has to be inside claw reach. */
 export function makeMaulerMind(): EnemyMind {
   const T = RAKE_TUNING;
-  const ring = makeZombieMind({
+  const tuning: BrainTuning & { meleeRadius: number } = {
     ...BRAIN_TUNING, meleeRadius: T.reach, swingSec: T.swingSec, cooldownSec: 0.45,
     pickVariant: () => 'rake',
-  });
+  };
+  const ring = makeZombieMind(tuning);
+  let carry = 0;
   let prevPhase = 0;
   let side: 'L' | 'R' = 'R';
   let armed = true;
@@ -219,25 +223,45 @@ export function makeMaulerMind(): EnemyMind {
     step(input) {
       const { self, player, missing } = input;
       armed = !(missing?.armL && missing.armR);
+      const visible = !!player && (input.lineOfSight ?? player.room === self.room);
+      const dx = player ? player.x - self.x : 0, dz = player ? player.z - self.z : 0;
+      const dist = Math.hypot(dx, dz);
+      const forward = dx * Math.sin(self.yaw) + dz * Math.cos(self.yaw);
+      // Enlarge only this actor's start window. Never extend the hit test.
+      const speed = input.travelSpeed ?? 0;
+      const running = visible && speed >= T.minRunSpeed && forward > .85 * dist
+        && !missing?.legL && !missing?.legR && !input.ordered;
+      tuning.meleeRadius = running ? Math.min(T.reach + speed * T.leadSec, tuning.engageRange) : T.reach;
       const out = ring.step(armed ? input : { ...input, hasToken: false });
       const a = out.attack;
-      const visible = !!player && (input.lineOfSight ?? player.room === self.room);
       if (!a || !player) {
+        carry = 0;
         prevPhase = 0;
-        if (visible && player && out.target) out.faceHeading = Math.atan2(player.x - self.x, player.z - self.z);
+        if (visible && out.target) out.faceHeading = Math.atan2(dx, dz);
         return out;
       }
 
       // Select a surviving claw only at the start. Losing it mid-swing
       // cannot teleport the attack to the other shoulder.
-      if (a.phase === 0) side = missing?.armR ? 'L' : missing?.armL ? 'R' : a.side;
-      const dx = player.x - self.x, dz = player.z - self.z;
+      if (a.phase === 0) {
+        side = missing?.armR ? 'L' : missing?.armL ? 'R' : a.side;
+        carry = running ? speed : 0;
+      }
       out.faceHeading = a.phase < T.windupEnd && visible ? Math.atan2(dx, dz) : self.yaw;
       out.attack = armed ? { ...a, side } : null;
+      // Ease onto the rear leg, then push through contact. Drive the feet
+      // through the usual collision path. Direct root offsets slide both feet.
+      if (!visible || missing?.[`arm${side}`] || missing?.legL || missing?.legR
+          || dist <= T.brakeDistance || a.phase >= T.strikeEnd + .05) carry = 0;
+      if (carry > 0) {
+        out.halt = false;
+        out.runSpeed = carry * (a.phase < T.windupEnd * .5 ? .78 : 1.12);
+        // The final step goes straight even if the player has dodged.
+        out.target = [self.x + Math.sin(self.yaw), 0, self.z + Math.cos(self.yaw)];
+      }
       if (prevPhase < T.strikeEnd && a.phase >= T.strikeEnd && visible && !missing?.[`arm${side}`]) {
-        const sin = Math.sin(self.yaw), cos = Math.cos(self.yaw);
-        const forward = dx * sin + dz * cos, across = dx * cos - dz * sin;
-        out.contact = forward > 0 && Math.hypot(dx, dz) <= T.reach && Math.abs(across) <= PLAYER.radius + T.clawRadius;
+        const across = dx * Math.cos(self.yaw) - dz * Math.sin(self.yaw);
+        out.contact = forward > 0 && dist <= T.reach && Math.abs(across) <= PLAYER.radius + T.clawRadius;
       }
       prevPhase = a.phase;
       return out;
@@ -257,7 +281,7 @@ export function makeMaulerRehearsal(): EnemyMind {
     ...mind,
     step(input) {
       const { x, z, room } = input.self;
-      const out = mind.step({ ...input, player: { x, z: z + RAKE_TUNING.reach - .05, room },
+      const out = mind.step({ ...input, travelSpeed: 0, player: { x, z: z + RAKE_TUNING.reach - .05, room },
         hasToken: true, alerted: true, lineOfSight: true });
       return { ...out, target: null, halt: true, committed: true, contact: false, faceHeading: 0 };
     },

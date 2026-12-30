@@ -61,6 +61,21 @@ describe('Mauler claw rake', () => {
     player: { x: 0, z: T.reach, room: 3 }, hasToken: true, ...over,
   });
 
+  it('only anticipates the strike on a clear running approach, and never grants extra reach', () => {
+    const far = near({ player: { x: 0, z: 2.4, room: 3 }, travelSpeed: 1.92 });
+    for (const change of [{ travelSpeed: 0 }, { hasToken: false }, { lineOfSight: false },
+      { ordered: true }, { self: { ...far.self, yaw: Math.PI / 2 } }]) {
+      expect(makeMaulerMind().step({ ...far, ...change }).attack).toBeNull();
+    }
+    const mind = makeMaulerMind();
+    expect(mind.step(far)).toMatchObject({ halt: false, attack: { variant: 'rake' } });
+    // Hold the body back as if blocked. Planned travel cannot deal damage.
+    expect(mind.step({ ...far, dt: T.strikeEnd * T.swingSec + .01 }).contact).toBe(false);
+    mind.stagger();
+    expect(mind.step(far)).toMatchObject({ halt: true, attack: null, contact: false });
+    expect(makeMaulerMind().step(near())).toMatchObject({ halt: true, attack: { variant: 'rake' } });
+  });
+
   it.each([30, 60, 120])('alternates arms and connects once per swing at %i Hz', hz => {
     const mind = makeMaulerMind();
     const hits: string[] = [];

@@ -56,18 +56,22 @@ export function poseMauler(input: MotionInput, movement: Movement, stride: Strid
     ? ((swing?.side ?? footwork.next) === 0 ? -1 : 1) * Math.cos(Math.PI * u)
     : Math.cos(phase * 2 * Math.PI);
   const loadArm = sig.missing[support > 0 ? 'armR' : 'armL'] ? 0 : bound * support;
+  // The feet finish their steps under the swing. Let the shoulders lead
+  // the punch rather than yawing the fist away with the next footfall.
+  const strideWeight = 1 - load + release;
+  const driveIn = blend * (coil + hit);
   const shift = fromBody([
     .046 * support - .068 * loadArm + side * (.052 * coil - .024 * hit - .064 * follow),
     (footwork ? -.018 * blend - gaitProfile.bobAmp * (blend - support * support) * (1 - bound) : 0)
       - bound * (.063 + .048 * support * support)
       - .066 * coil - .029 * hit - .095 * follow,
-    -.052 * coil + .105 * hit + .056 * follow,
+    -.052 * coil * (1 - blend) + .105 * hit + .056 * follow,
   ]);
   const hips = targets[idx.hips]!;
-  const pitch = .072 * blend + .018 * breath + .298 * bound - .095 * coil + .14 * hit + .20 * follow;
+  const pitch = .072 * blend + .018 * breath + .298 * bound - .095 * coil + .14 * hit + .20 * follow + .05 * driveIn;
   const roll = -.066 * support + .216 * loadArm + side * (.16 * coil - .075 * hit - .155 * follow);
   const tilt = qMul(qFromAxisAngle(Z, roll), qFromAxisAngle(X, pitch));
-  const twist = .13 * lead * (1 - bound) + .21 * reach * bound + side * (.39 * coil - .40 * hit - .53 * follow);
+  const twist = .13 * lead * (strideWeight - bound) + .21 * reach * bound + side * (.39 * coil - .40 * hit - .53 * follow);
   const chest = targets[idx.chest]!;
   const carried = (v: Vec3) => add(add(hips, shift), fromBody(qRotate(tilt, inBody(sub(v, hips)))));
   for (const joint of ['pelvis', 'hips', 'hipL', 'hipR'] as const) targets[idx[joint]] = add(targets[idx[joint]]!, shift);
@@ -90,7 +94,7 @@ export function poseMauler(input: MotionInput, movement: Movement, stride: Strid
     targets[s] = carried(add(chest, rotateYaw(sub(targets[s]!, chest), twist)));
     const active = attack?.side === limb;
     const pendulum = -sign * (lead + support * .24) * gaitProfile.armSwing
-      * (sig.wounded[`arm${limb}`] ? .48 : 1) * (1 - load + release);
+      * (sig.wounded[`arm${limb}`] ? .48 : 1) * strideWeight;
     const raise = pendulum + .028 * breath + (active
       ? 1.23 * coil + 1.89 * hit + 1.16 * follow
       : .29 * coil - .35 * hit - .22 * follow);

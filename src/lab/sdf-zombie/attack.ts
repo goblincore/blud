@@ -159,6 +159,11 @@ export const RAKE_TUNING = {
   swingSec: 1.28,
   reach: 1.38,
   clawRadius: 0.12,
+  // Start winding up just under one contact interval ahead. The remaining
+  // time lets the claw get inside real reach before the damage check.
+  leadSec: .60,
+  minRunSpeed: .95,
+  brakeDistance: 1.16,
 } as const;
 
 /** THE THROW'S BEATS (the imp): a long cock, a fast whip and a long follow-through, where a melee swing is quick
