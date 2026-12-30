@@ -24,6 +24,50 @@ function swatch(key: keyof typeof HUSK_SWATCHES, u: string, v: string) {
 }
 
 export const HUSK_HIDE = /* wgsl */ `
+struct HuskSurface { rest: vec3f, local: vec3f, rotation: vec4f }
+
+// The hollow and the high eye are on one sheet of skin. Interpolate
+// positions in the saved pose before projecting, so each fold appears
+// once even when the skull counter-rotates against the dipping spine.
+fn huskSurface(point: vec3f, region: i32) -> HuskSurface {
+  let part = latest.regions[region];
+  let local = turned(part.rotation,point-part.current.xyz);
+  let rigid = HuskSurface(part.saved.xyz+local,local,part.rotation);
+  let tag = u32(part.saved.w) >> 4u;
+  if (tag != 1u && tag != 2u) { return rigid; }
+
+  // These regions are adjacent while intact. Check both saved tags in
+  // case one has been severed or belongs to another actor.
+  let i = select(region - 1,region,tag == 1u);
+  if (i < 0 || i+1 >= i32(latest.count)) { return rigid; }
+  let head = latest.regions[i];
+  let spine = latest.regions[i+1];
+  let layer = u32(part.saved.w) & 15u;
+  if (head.saved.w != f32(16u+layer) || spine.saved.w != f32(32u+layer)) { return rigid; }
+
+  let a = turned(head.rotation,point-head.current.xyz);
+  let b = turned(spine.rotation,point-spine.current.xyz);
+  // Keep the jaw on the skull and finish the stretch below the
+  // spine-mounted socket. Measure height in the socket's frame.
+  let side = length(a)/head.current.w - length(b)/spine.current.w;
+  // Spread the pull down to the jaw. On the first step the skull can
+  // pitch by half a radian. Limit its pull to 7 cm across the forehead
+  // but keep the lower paint attached to the jaw and its splints.
+  let travel = distance(head.saved.xyz+a,spine.saved.xyz+b);
+  let pull = mix(1.0,.070/max(.070,travel),smoothstep(-.22,.04,a.y));
+  let weight = pull * (1.0-smoothstep(-.30,.24,side))
+             * (1.0-smoothstep(-.17,.32,b.y));
+  let rest = mix(spine.saved.xyz+b,head.saved.xyz+a,weight);
+  // Equivalent quaternions can have opposite signs across a yaw wrap.
+  let q = select(head.rotation,-head.rotation,dot(head.rotation,spine.rotation)<0.0);
+  return HuskSurface(rest,rest-spine.saved.xyz,normalize(mix(spine.rotation,q,weight)));
+}
+
+fn huskRay(s: HuskSurface, layer: u32) -> vec3f {
+  let inverse = vec4f(-s.rotation.xyz,s.rotation.w);
+  return turned(inverse,projections[layer].eye.xyz-s.rest);
+}
+
 fn huskSample(pixel: vec2f, layer: u32) -> vec3f {
   let uv = pixel * projections[layer].grid.w / vec2f(textureDimensions(painted));
   return textureSampleLevel(painted, linearFilter, uv, layer, 0.0).rgb;
@@ -88,7 +132,8 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   let layer = (u32(part.saved.w) & 15u) - 1u;
   let eye = frame.worldFromClip[2];
   let view = normalize(eye.xyz/eye.w - hit.point);
-  let sourceDir = normalize(sourceRay(hit.point,hit.region));
+  let surface = huskSurface(hit.point,hit.region);
+  let sourceDir = normalize(huskRay(surface,layer));
   let aligned = smoothstep(.972,.999,dot(view,sourceDir));
   if (aligned == 1.0 && paintedAlpha >= 1.0) { return vec4f(0); }
   let x = tangentAt(at,vec2i(2,0),hit.point);
@@ -107,9 +152,9 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   let forearm = id == 4u || id == 6u;
   // Unpose each sample into the capture before adding detail. The same
   // 3D grain continues across the elbow in the original rest position.
-  let local = turned(part.rotation, hit.point - part.current.xyz);
-  let rest = local + part.saved.xyz;
-  let axis = turned(part.rotation, part.axis.xyz);
+  let local = surface.local;
+  let rest = surface.rest;
+  let axis = turned(surface.rotation, part.axis.xyz);
   let down = select(vec3f(0,-1,0), axis/max(.001,length(axis)), limb);
   let across = normalize(cross(down,select(vec3f(0,0,1),vec3f(1,0,0),abs(down.z) > .96)));
   let along = dot(local,down);
@@ -141,7 +186,7 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   let energy = dot(native,vec3f(.28,.59,.13));
   let relief = .70 + .41*energy/(.08+energy);
   var fold = 1.0;
-  if (id == 2u) {
+  if (id <= 2u) {
     let back = smoothstep(.04,.19,-local.z);
     let groove = wide + .009*(creases-.5);
     let spine = 1.0-smoothstep(.005,.047,groove);
@@ -158,7 +203,7 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   let delta = local - down * clamp(along,-length(axis),length(axis));
   let radial = delta / max(.001,length(delta));
   let p = rest + vec3f(4.8,0,7.25);
-  let maps = huskViews(p,radial,id,turned(part.rotation,n));
+  let maps = huskViews(p,radial,id,turned(surface.rotation,n));
   let colour = maps.rgb * vec3f(.84,.87,.92) * (.73+.43*key) / (1.0+.87*cavity);
   var muscle = mix(wrap,colour,maps.a);
   if (id <= 2u) {
@@ -180,48 +225,39 @@ fn huskHide(hit: PaintHit, at: vec2i, native: vec3f, paintedAlpha: f32) -> vec4f
   return vec4f(muscle,amount);
 }
 
-// Cross-fade the painted colours with the same capsule distances as
-// nearestRegion. Interpolating the coordinates instead stretches the
-// last column of skin across the chest when the shoulder rotates.
+// The skull and spine share one lookup. Keep the arm projections
+// independent so a rotating shoulder cannot pull paint across the chest.
 fn huskJoint(hit: PaintHit, at: vec2i, native: vec3f, front: vec4f) -> PaintLayers {
   let id = u32(latest.regions[hit.region].saved.w) >> 4u;
   if (id > 6u) { return PaintLayers(front,huskHide(hit,at,native,front.a)); }
 
   // The first six capture tags are the skull, chest and two arm chains.
   // Live indices can change on amputation. Gather only connected parts.
-  var indices = vec4i(-1);
-  var cost = vec4f(8);
+  var indices = vec3i(-1);
+  var cost = vec3f(8);
   for (var i = 0; i < min(6,i32(latest.count)); i++) {
     let part = latest.regions[i];
     if (part.saved.w < 0.0) { continue; }
     let tag = u32(part.saved.w) >> 4u;
     if (tag < 1u || tag > 6u) { continue; }
-    var slot = tag-1u;
+    var slot = 0u;
     if (tag > 2u) {
       if (id > 2u && (tag-3u)/2u != (id-3u)/2u) { continue; }
-      slot = 2u+(tag-3u)%2u;
+      slot = 1u+(tag-3u)%2u;
     }
     let d = sqrt(regionCost(hit.point,part));
     if (d < cost[slot]) { cost[slot] = d; indices[slot] = i; }
   }
 
-  // Finish the skull-to-hump blend below the high eye. Then blend that
-  // entire surface into the shoulder, so three-way joins have no line.
-  var hump = smoothstep(-.12,.20,cost.x-cost.y);
-  if (indices.x >= 0 && indices.y >= 0) {
-    let head = latest.regions[indices.x];
-    let y = turned(head.rotation,hit.point-head.current.xyz).y;
-    hump = max(hump,smoothstep(.115,.285,y));
-  }
   // A fist passing in front of the face can only borrow the upper arm.
-  let trunk = select(smoothstep(-.38,.38,cost.z-min(cost.x,cost.y)),0.0,id == 4u || id == 6u);
-  let fore = select(smoothstep(-.32,.32,cost.z-cost.w),0.0,id <= 2u);
-  let weights = vec4f(trunk*vec2f(1.0-hump,hump),(1.0-trunk)*vec2f(1.0-fore,fore));
+  let trunk = select(smoothstep(-.38,.38,cost.y-cost.x),0.0,id == 4u || id == 6u);
+  let fore = select(smoothstep(-.32,.32,cost.y-cost.z),0.0,id <= 2u);
+  let weights = vec3f(trunk,(1.0-trunk)*vec2f(1.0-fore,fore));
 
   // Preserve separate lighting for the captured paint and the infill.
   var over = vec4f(0);
   var under = vec4f(0);
-  for (var k = 0; k < 4; k++) {
+  for (var k = 0; k < 3; k++) {
     let i = indices[k];
     if (weights[k] <= 0.0 || i < 0) { continue; }
     var pigment = front;

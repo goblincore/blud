@@ -74,8 +74,13 @@ painted cuff stays off the skin.
 Append `&dreamHuskViews=0` to see the original samples without the rear
 and side images. A strip of the captured shoulder wraps around the chest
 under the deltoid when the upper arm lifts. The high eye follows the spine.
-The skull, trunk and arm each project their own paint before the shader
-mixes the colours across the joints. Check the fold at full wind-up.
+On Husk the skull and hump share a continuous patch of skin. The shader
+blends their positions in the saved pose before sampling the paint. The
+jaw carries the lower folds while the forehead stretches up to 7 cm on
+the first stride. Each arm still projects separately. Check the high
+socket during the dip and the shoulder at full wind-up with VHS off.
+The [GPU test](../../scripts/character-skin-lab/husk.gpu.test.ts) checks
+that both sides of the moving boundary sample the same patch.
 
 The [projection tests](../../src/lab/sdf-zombie/webgpu/dream-husk.test.ts)
 check the pivot against both rest bodies and the sample windows against

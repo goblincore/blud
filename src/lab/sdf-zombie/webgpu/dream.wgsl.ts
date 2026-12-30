@@ -16,19 +16,20 @@ function lookup(name: string, pose: string, pixels: string, image: string, crowd
 fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
   var point = worldPoint;
   var slot = 0u;
-  var collarTag = 0u;
+  var collar = false;
+  var shoulder = false;
   if (region >= 0) {
     let part = ${pose}.regions[region];
     if (part.saved.w < 0.0) { return vec4f(0); }
     slot = u32(part.saved.w);
-    let d = point - part.current.xyz;
-    let q = part.rotation;
-    point = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w * d);
-    // Iron's first two tags share skin at the crown. Keep the two
-    // projections rigid. huskJoint blends their colours after lookup.
+    // The two tags cover the same continuous skin on Husk.
     let limb = slot >> 4u;
-    if (part.axis.w == 1.5 && (limb == 1u || limb == 2u)) {
-      collarTag = select(16u,32u,limb == 1u) | (slot & 15u);
+    collar = part.axis.w == 1.5 && (limb == 1u || limb == 2u);
+    shoulder = part.axis.w == 1.5 && (limb == 3u || limb == 5u);
+    ${crowd ? 'if (collar) { point = huskSurface(worldPoint,region).rest; } else' : ''} {
+      let d = point - part.current.xyz;
+      let q = part.rotation;
+      point = part.saved.xyz + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w * d);
     }
   }
   ${crowd ? `
@@ -60,7 +61,14 @@ fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
   let saved = ${pixels}[${crowd ? 'u32(capture.grid.z) + ' : ''}at.y * grid.x + at.x];
   let tag = saved.rgba >> 24u;
   // Articulated limbs and reusable paint also require a matching region.
-  if (select(tag & 15u, tag, slot > 15u) != slot && !(collarTag > 0u && tag == collarTag)) { return vec4f(0); }
+  // The saved tag changes abruptly at Husk's shoulder caps. Let the two
+  // projections overlap there, still depth-tested. Never borrow a fist.
+  let sourcePart = tag >> 4u;
+  let onCollar = sourcePart == 1u || sourcePart == 2u;
+  let onShoulder = sourcePart == 3u || sourcePart == 5u;
+  let overlap = (slot & 15u) == (tag & 15u) &&
+    ((collar && (onCollar || onShoulder)) || (shoulder && onCollar));
+  if (select(tag & 15u, tag, slot > 15u) != slot && !overlap) { return vec4f(0); }
   let mismatch = abs(old.w * saved.inverseDistance - 1.0);
   // Relative depth tolerance alone lets a distant actor's front leak
   // through its back. Fade to the rest-space skin over a few centimetres.
@@ -69,10 +77,9 @@ fn ${name}(worldPoint: vec3f, region: i32, edgeGuard: f32) -> vec4f {
   // At a large portrait wound's edge only the original outer skin may keep its paint.
   let intact = 1.0 - edgeGuard * smoothstep(.003, .011, gap);
   // Husk's sunken orbit and recessed jaw differ from the capture by up to
-  // seven cm. Keep the wound test and reject the back of the skull.
-  let refit = collarTag > 0u && ((slot >> 4u) == 1u || tag == collarTag ||
-    point.y > ${pose}.regions[region].saved.y + .16);
-  let fade = select(vec2f(0.018, 0.065), vec2f(0.073, 0.118), refit);
+  // seven cm. Use the same tolerance on either side of the moving
+  // head/chest boundary. Wounds and the back still fail the depth test.
+  let fade = select(vec2f(0.018, 0.065), vec2f(0.073, 0.118), collar);
   let visibility = intact * (1.0 - select(smoothstep(0.035, 0.12, mismatch), smoothstep(fade.x, fade.y, gap), onBody)) *
                    smoothstep(0.0, 0.018, min(edge.x,edge.y));
   ${crowd ? `
@@ -793,6 +800,9 @@ ${RELIGHT_NETWORK}
 // of the paint lookup. Do this per limb so the source light travels with it.
 fn sourceRay(point: vec3f, region: i32) -> vec3f {
   let part = latest.regions[region];
+  ${crowd ? `if (part.axis.w == 1.5) {
+    return huskRay(huskSurface(point,region),(u32(part.saved.w) & 15u) - 1u);
+  }` : ''}
   let d = ${crowd ? 'projections[(u32(part.saved.w) & 15u) - 1u].eye' : 'frame.sourceEye'}.xyz - part.saved.xyz;
   let q = vec4f(-part.rotation.xyz, part.rotation.w);
   return part.current.xyz - point + d + 2.0 * cross(q.xyz, cross(q.xyz,d) + q.w*d);
