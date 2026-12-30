@@ -15,6 +15,7 @@ import { WOUND_LIST_BLOCK } from './blocks/setup/wound-list.wgsl';
 import { HULL_BOUNDS_BLOCK } from './blocks/setup/hull-bounds.wgsl';
 import { RAY_WINDOW_BLOCK } from './blocks/setup/ray-window.wgsl';
 import { STEP_CONFIG_BLOCK } from './blocks/setup/step-config.wgsl';
+import { crossStart } from '../cross-bound.wgsl';
 import { startBounds } from './blocks/setup/start-bounds.wgsl';
 import { DEBUG_COUNTERS_BLOCK } from './blocks/loop/debug-counters.wgsl';
 import { RAY_MASK_PROBE as RAYMASK } from '../raymask-flag';
@@ -153,7 +154,7 @@ export function traceLoop(mesh: boolean) {
   var hitSplitF = 0.0;
 ${RAYMASK ? `  // RAY-MASK PROBE (?raymask): the walk's samples all lie on this ray.
   gMaskRo = camPos; gMaskInv = 1.0 / rd; gMaskOn = 1.0; gMaskSkip = 0.0;
-` : ''}  for (var i = 0; i < 512; i = i + 1) {
+` : ''}${crossStart}  for (var i = 0; i < 512; i = i + 1) {
     if (i >= steps) { break; }
     if (debugCfg.x > 0.5) { gDebugSteps = gDebugSteps + 1.0; }
     // 0.0, not marchCfg.z: the field mapBody returns stays SMOOTH — the fbm

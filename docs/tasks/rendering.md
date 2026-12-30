@@ -6,6 +6,15 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## The bound across bodies: skip what cannot win — 2026-12-29 (on by default, owner look pending)
+
+- [x] In a crowd the march folded every body in a pixel's tile at every step. It now skips a body that is further than the
+  nearest answer so far, plus how far that body's own wounds stand proud. 22 bodies, six badly wounded: about 3 ms a
+  frame, same hits and depths to the bit. `?crossbound=0` turns it off. Detailed center is off by default too (it cost
+  about 28 ms of frame in the same scene). [Notes, and seven ideas that did not pay](../dev-notes/2026-12-29-cross-body-bound/NOTES.md)
+- [ ] Owner: compare splash and chainsaw wounds in play against `?crossbound=0`. They should look the same.
+- [ ] The temporal start costs 0.3 ms in a crowd and gains nothing close up (`?tstart=0`). Try more scenes, then drop it.
+
 ## POM spike: parallax for body detail, crater-wall relief, crown wounds — 2026-12-03 (merged 2026-12-06, flagged)
 
 Findings, scripts and stills: [`docs/dev-notes/2026-12-03-pom-spike/`](../dev-notes/2026-12-03-pom-spike/README.md).

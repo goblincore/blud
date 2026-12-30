@@ -1,0 +1,182 @@
+{
+ "clean Original none": {
+  "rays": 89664,
+  "hits": 78187,
+  "steps": 341515,
+  "prims": 7486759,
+  "tests": 9407443,
+  "visited": 1828201,
+  "folded": 1828201,
+  "rows": 0,
+  "woundCalls": 0,
+  "idleTests": 0,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "clean Original bound": {
+  "rays": 89664,
+  "hits": 78187,
+  "steps": 341515,
+  "prims": 3176235,
+  "tests": 9407443,
+  "visited": 1828201,
+  "folded": 699078,
+  "rows": 0,
+  "woundCalls": 0,
+  "idleTests": 5175657,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "clean Hybrid none": {
+  "rays": 54241,
+  "hits": 45459,
+  "steps": 216814,
+  "prims": 4941104,
+  "tests": 6067095,
+  "visited": 1192396,
+  "folded": 1192396,
+  "rows": 0,
+  "woundCalls": 0,
+  "idleTests": 0,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "clean Hybrid bound": {
+  "rays": 54241,
+  "hits": 45459,
+  "steps": 216814,
+  "prims": 2143506,
+  "tests": 6067095,
+  "visited": 1192396,
+  "folded": 465809,
+  "rows": 0,
+  "woundCalls": 0,
+  "idleTests": 3288000,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "gore": {
+  "crowns": 18,
+  "cuts": 6,
+  "wounds": [
+   24,
+   24,
+   24,
+   24,
+   24,
+   24
+  ]
+ },
+ "wounded Original none": {
+  "rays": 89664,
+  "hits": 78443,
+  "steps": 381493,
+  "prims": 8490099,
+  "tests": 10991922,
+  "visited": 2113336,
+  "folded": 2113336,
+  "rows": 2450422,
+  "woundCalls": 794465,
+  "idleTests": 0,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "wounded Original bound": {
+  "rays": 89664,
+  "hits": 78443,
+  "steps": 381493,
+  "prims": 3727763,
+  "tests": 10991922,
+  "visited": 2113336,
+  "folded": 886153,
+  "rows": 2413812,
+  "woundCalls": 550692,
+  "idleTests": 6017731,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "wounded Hybrid none": {
+  "rays": 55221,
+  "hits": 46094,
+  "steps": 239887,
+  "prims": 5559530,
+  "tests": 7070693,
+  "visited": 1361300,
+  "folded": 1361300,
+  "rows": 1350390,
+  "woundCalls": 496530,
+  "idleTests": 0,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ },
+ "wounded Hybrid bound": {
+  "rays": 55221,
+  "hits": 46094,
+  "steps": 239887,
+  "prims": 2471700,
+  "tests": 7070693,
+  "visited": 1361300,
+  "folded": 580331,
+  "rows": 1329328,
+  "woundCalls": 337488,
+  "idleTests": 3836218,
+  "diff": {
+   "missing": 0,
+   "lost": 0,
+   "gained": 0,
+   "moved": 0,
+   "over1mm": 0,
+   "over1cm": 0,
+   "steps": 0
+  }
+ }
+}
