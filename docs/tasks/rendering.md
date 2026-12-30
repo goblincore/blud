@@ -12,13 +12,13 @@ open ideas below are historical, and the opt-in path remains available.
   GPU time in a crowd of 22, nothing close up, outline pixels lost. Not worth it, code removed.
   [Notes](../dev-notes/2026-12-30-raster-seed-ceiling/NOTES.md)
 
-## The bound across bodies: skip what cannot win — 2026-12-29 (on by default, owner look pending)
+## The bound across bodies: skip what cannot win — 2026-12-29 (on by default, accepted by the owner 2026-12-30)
 
 - [x] In a crowd the march folded every body in a pixel's tile at every step. It now skips a body that is further than the
   nearest answer so far, plus how far that body's own wounds stand proud. 22 bodies, six badly wounded: about 3 ms a
   frame, same hits and depths to the bit. `?crossbound=0` turns it off. Detailed center is off by default too (it cost
   about 28 ms of frame in the same scene). [Notes, and seven ideas that did not pay](../dev-notes/2026-12-29-cross-body-bound/NOTES.md)
-- [ ] Owner: compare splash and chainsaw wounds in play against `?crossbound=0`. They should look the same.
+- [x] Owner played it and accepted the look (2026-12-30, [#189](https://github.com/goblincore/blud/pull/189)).
 - [ ] The temporal start costs 0.3 ms in a crowd and gains nothing close up (`?tstart=0`). Try more scenes, then drop it.
 
 ## POM spike: parallax for body detail, crater-wall relief, crown wounds — 2026-12-03 (merged 2026-12-06, flagged)
