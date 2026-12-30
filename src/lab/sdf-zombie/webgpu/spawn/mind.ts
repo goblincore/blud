@@ -3,12 +3,13 @@
 // Select the enemy mind and connect ranged attacks to projectiles, encounter alerts and muzzle effects.
 
 import type { GameContext } from '../game-context';
+import { maulerStudio } from '../dream-crowd-stage';
 import { characterEntry } from '../../character-registry';
 import { ROCKET, spawnRocket } from '../../rockets';
 import { GUNNER_TUNING } from '../../soldier-brain';
 import type { Vec3 } from '../../types';
 import {
-  makeGibbetMind, makeHoundMind, makeImpMind, makeSoldierMind, makeSwordMind, makeTallowMind, makeWarbullMind,
+  makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
@@ -28,7 +29,12 @@ export const SMG_TARGET_CHEST_Y = 1.25;
 export function spawnMind(ctx: GameContext, name: string, zombieId: number, character: CharacterView,
   sectorGround: LevelGround | null, getActor: () => ZombieActor): Pick<ActorOptions, 'mind' | 'onFire'> {
   const profile = characterEntry(name).profile;
+  const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
+    ? new URLSearchParams(globalThis.location?.search) : undefined;
   return {
+    ...(profile.melee?.kind === 'rake' ? {
+      mind: maulerStudio(params) && params?.get('dreamRake') === '1' ? makeMaulerRehearsal() : makeMaulerMind(),
+    } : {}),
     // A SWORD profile (motion-profile.ts `melee.kind === 'sword'`, the
     // bride) gets the ring brain on SWORD_TUNING plus strike contact and
     // the lunge's root advance (enemy-mind.ts makeSwordMind).

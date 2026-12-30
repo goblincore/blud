@@ -5,9 +5,11 @@
 # npx tsx scripts/blender-kit.ts mauler-iron .lab-tmp/mauler-iron-parts.glb
 from pathlib import Path
 import bpy
+import sys
 from math import sin, pi
 
 root = Path(__file__).resolve().parents[2]
+husk = '--husk' in sys.argv
 exec((root / 'assets-source/twinhead-kit/kit_sculpt.py').read_text())
 bpy.ops.wm.read_factory_settings(use_empty=True)
 material = bpy.data.materials.new('tooth')
@@ -71,7 +73,7 @@ def collar(label, center, axis, radius, width, mat, segs=10):
          [radius*.87, radius, radius, radius*.87], mat, segs, False)
 
 
-for s, side in ((1, 'l'), (-1, 'r')):
+def iron_jaw(s):
     # Two broken arcades, with a missing incisor and one sheared canine.
     ivory = (.465, .35, .212)
     for i, length in enumerate((.055, .041, .069, .117, .064)):
@@ -110,6 +112,56 @@ for s, side in ((1, 'l'), (-1, 'r')):
     for k in [3, 28, 31]:
         collar('skull|crimp', pts[k], pts[k+1]-pts[k-1], .045, .024, brass if k==28 else iron)
 
+
+def husk_jaw():
+    # A shrunken arcade tied to the cheek on the low side. Two splinters
+    # run down the open part of the face, bracing the collapsing nasal wall.
+    bone = finish('horn', (.137, .082, .051))
+    shadow = finish('void', (.009, .003, .002))
+    eye = finish('cacoeye', (.051, .008, .005))
+    # The little eye above the split is on the hump in the saved depth
+    # map. Seat it on the spine so it stays buried when the head dips.
+    pit = bv(-.124, 1.56, .489)
+    gaze = bv(-.26, .73, .63).normalized()
+    side = bv(0, 1, 0).cross(gaze).normalized()
+    up = gaze.cross(side)
+    angles = [i * pi/8 for i in range(17)]
+    lid = [pit + side*(.041*math.cos(t)) + up*(.057*sin(t))
+           + gaze*(.008+.009*sin(t-.53)) for t in angles]
+    pipe('spine|socket', lid, [.018+.005*sin(t+.37) for t in angles], shadow, 8)
+    pipe('spine|eye', [pit+gaze*t for t in (-.036, .008, .022, .027)],
+         [.026, .036, .027, .008], eye, 12)
+    pipe('spine|pupil', [pit+gaze*t for t in (.025, .027, .028)],
+         [.012, .010, .005], shadow, 8)
+    pipe('skull|splint', [bv(-.165, 1.255, .698), bv(-.167, 1.208, .728),
+         bv(-.156, 1.134, .739), bv(-.163, 1.041, .742), bv(-.147, .97, .756)],
+         [.031, .023, .018, .014, .026], bone)
+    pipe('skull|splint', [bv(-.065, 1.221, .749), bv(-.068, 1.174, .757),
+         bv(-.051, 1.134, .746), bv(-.061, 1.041, .737), bv(-.043, .97, .756)],
+         [.021, .016, .013, .009, .017], bone)
+    pipe('skull|septum', [bv(-.12, 1.27, .678), bv(-.095, 1.209, .775),
+         bv(-.108, 1.113, .781), bv(-.134, 1.03, .736)], [.033,.018,.011,.007], shadow)
+    # A crooked bite. The broken stumps sit behind the curled bottom lip.
+    for i, length in enumerate((.043, .031, .052, .023, .037, .074)):
+        x = -.018 + .027*i
+        z = .787 - 3.9*x*x
+        y = .976 + x*.17
+        hook('skull|stump', (x, y, z), (x+.007, y+.021, z+.019),
+             (x+.012, y+length, z+.012), .014, (.24,.172,.095))
+    # An incomplete raised rim around the collapsed socket. Both ends
+    # disappear into the cheek. The high orbit keeps its deep shadow.
+    pipe('skull|orbit', [bv(x,y,z) for x,y,z in [
+        (-.018, 1.286, .717), (.012, 1.223, .779), (.041, 1.166, .78),
+        (.084, 1.143, .758), (.14, 1.158, .729), (.178, 1.20, .684), (.189, 1.272, .625)]],
+        [.021,.014,.010,.014,.012,.017,.030], bone)
+
+
+if husk:
+    husk_jaw()
+
+for s, side in ((1, 'l'), (-1, 'r')):
+    if not husk:
+        iron_jaw(s)
     # The three knuckles taper into separate, deeply hooked talons.
     for i in range(3):
         x = s*(.482+.078*i)
@@ -132,22 +184,23 @@ for i in range(3):
     collar(mount+'flange', end-axis*.026, axis, .063, .025, brass)
     collar(mount+'bore', end+axis*.006, axis, .048, .01, black)
 
-# Reverse the visual weight across the body with a cuff on the other fist.
-wrist = bv(-.58, .714, .406)
-fore = bv(.13, -.285, .329).normalized()
-collar('foreArm.r|cuff', wrist, fore, .136, .137, iron, 14)
-for f in [-1, 1]:
-    collar('foreArm.r|lip', wrist+fore*.058*f, fore, .142, .025, rust, 14)
+if not husk:
+    # Iron balances the stacks with a cuff. Husk has bare wrists.
+    wrist = bv(-.58, .714, .406)
+    fore = bv(.13, -.285, .329).normalized()
+    collar('foreArm.r|cuff', wrist, fore, .136, .137, iron, 14)
+    for f in [-1, 1]:
+        collar('foreArm.r|lip', wrist+fore*.058*f, fore, .142, .025, rust, 14)
 
-for a in [-.89, -.36, .17, .7]:
-    normal = bv(1,0,0).cross(fore).normalized()
-    radial = normal*math.cos(a)+fore.cross(normal)*math.sin(a)
-    collar('foreArm.r|rivet', wrist+radial*.136, radial, .016, .014, brass, 6)
+    for a in [-.89, -.36, .17, .7]:
+        normal = bv(1,0,0).cross(fore).normalized()
+        radial = normal*math.cos(a)+fore.cross(normal)*math.sin(a)
+        collar('foreArm.r|rivet', wrist+radial*.136, radial, .016, .014, brass, 6)
 
-# An inset lock breaks up the chin rail.
-collar('skull|lock', bv(0,.915,.835), bv(0,0,1), .047, .056, rust, 8)
-collar('skull|bolt', bv(0,.915,.865), bv(0,0,1), .026, .02, iron, 6)
+    # An inset lock breaks up the chin rail.
+    collar('skull|lock', bv(0,.915,.835), bv(0,0,1), .047, .056, rust, 8)
+    collar('skull|bolt', bv(0,.915,.865), bv(0,0,1), .026, .02, iron, 6)
 
-out = root / '.lab-tmp/mauler-iron-parts.glb'
+out = root / ('.lab-tmp/mauler-husk-parts.glb' if husk else '.lab-tmp/mauler-iron-parts.glb')
 out.parent.mkdir(exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB', export_vertex_color='ACTIVE')

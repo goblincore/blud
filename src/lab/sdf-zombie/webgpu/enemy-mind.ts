@@ -24,7 +24,8 @@ import { GIBBET_TUNING, HOUND_TUNING, houndContact, isHoundVariant, pounceAdvanc
 import { CHARGE_REST, stepCharge, type ChargeState } from '../charge';
 import { IMP_TUNING, TALLOW_VOLLEY, throwFires, volleyShot } from '../fireball';
 import { BRAIN_TUNING, type BrainTuning } from '../brain';
-import type { SwingVariant } from '../attack';
+import { RAKE_TUNING, type SwingVariant } from '../attack';
+import { PLAYER } from './game-player';
 import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
 
@@ -181,6 +182,68 @@ export function makeZombieMind(tuning: BrainTuning = BRAIN_TUNING): EnemyMind {
       aimT: 0,
       cooldown: brain.cooldown,
     }),
+  };
+}
+
+/** The Mauler watches its target through the coil, then plants and rakes
+ *  across the committed heading. A sidestep after the coil can beat it. */
+export function makeMaulerMind(): EnemyMind {
+  const T = RAKE_TUNING;
+  const ring = makeZombieMind({
+    ...BRAIN_TUNING, meleeRadius: T.reach, swingSec: T.swingSec, cooldownSec: 0.45,
+    pickVariant: () => 'rake',
+  });
+  let prevPhase = 0;
+  let side: 'L' | 'R' = 'R';
+  let armed = true;
+  return {
+    ...ring,
+    get meleeCapable() { return armed; },
+    step(input) {
+      const { self, player, missing } = input;
+      armed = !(missing?.armL && missing.armR);
+      const out = ring.step(armed ? input : { ...input, hasToken: false });
+      const a = out.attack;
+      const visible = !!player && (input.lineOfSight ?? player.room === self.room);
+      if (!a || !player) {
+        prevPhase = 0;
+        if (visible && player && out.target) out.faceHeading = Math.atan2(player.x - self.x, player.z - self.z);
+        return out;
+      }
+
+      // Select a surviving claw only at the start. Losing it mid-swing
+      // cannot teleport the attack to the other shoulder.
+      if (a.phase === 0) side = missing?.armR ? 'L' : missing?.armL ? 'R' : a.side;
+      const dx = player.x - self.x, dz = player.z - self.z;
+      out.faceHeading = a.phase < T.windupEnd && visible ? Math.atan2(dx, dz) : self.yaw;
+      out.attack = armed ? { ...a, side } : null;
+      if (prevPhase < T.strikeEnd && a.phase >= T.strikeEnd && visible && !missing?.[`arm${side}`]) {
+        const sin = Math.sin(self.yaw), cos = Math.cos(self.yaw);
+        const forward = dx * sin + dz * cos, across = dx * cos - dz * sin;
+        out.contact = forward > 0 && Math.hypot(dx, dz) <= T.reach && Math.abs(across) <= PLAYER.radius + T.clawRadius;
+      }
+      prevPhase = a.phase;
+      return out;
+    },
+    debug() {
+      const state = ring.debug();
+      return state.state === 'attack' ? { ...state, side } : state;
+    },
+  };
+}
+
+/** The studio gives the real mind a mark just inside claw reach. Keep that
+ * mark fixed as the camera moves around the swing. Never damage the viewer. */
+export function makeMaulerRehearsal(): EnemyMind {
+  const mind = makeMaulerMind();
+  return {
+    ...mind,
+    step(input) {
+      const { x, z, room } = input.self;
+      const out = mind.step({ ...input, player: { x, z: z + RAKE_TUNING.reach - .05, room },
+        hasToken: true, alerted: true, lineOfSight: true });
+      return { ...out, target: null, halt: true, committed: true, contact: false, faceHeading: 0 };
+    },
   };
 }
 

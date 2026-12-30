@@ -8,8 +8,12 @@ SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TA
 Start with the [contact sheet and replay controls](../../assets-source/mauler-kit/README.md).
 
 - [x] Archive eight Iron projections plus the original Tusk, Barb and Flayed. Preserve both rest bodies.
-- [ ] Give the prowl weight. Check planted feet, shoulder roll, arm clearance and the turn into pursuit from the front and three-quarter view. Walk and run currently share the same reduced arm swing in [motion-profile.ts](../../src/lab/sdf-zombie/motion-profile.ts).
-- [ ] Prototype a readable wind-up, strike and recovery. The inherited zombie attack timing still runs, but the swing gait skips the attack arm rotation in [motion/standing.ts](../../src/lab/sdf-zombie/motion/standing.ts). Compare the visible hit with the actual reach and damage frame, including a near miss. No attack type is locked in.
+- [x] Start with the 07:47 Husk capture. [Refit the skull and jaw](../../assets-source/mauler-kit/README.md#husk-motion-study) while keeping the original projection, skeleton, hands and other heads available.
+- [x] Give both Maulers a low, gorilla-like run at 1.92 m/s. Each hand braces opposite the planted foot in [motion/mauler.ts](../../src/lab/sdf-zombie/motion/mauler.ts). [Rig tests](../../src/lab/sdf-zombie/mauler-motion.test.ts) cover slip, reach and both wrists at 30 and 60 Hz.
+- [x] Try the [VHS chase](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook=mauler-iron-husk&frozen=1&dreamChase=1) with the [limb shutter](../../src/lab/sdf-zombie/webgpu/mauler-shutter.ts). Compare with `&maulerShutter=0`.
+- [x] Prototype alternating claw rakes. The attacker tracks the player during wind-up and commits before contact. [Mind tests](../../src/lab/sdf-zombie/webgpu/enemy-mind.test.ts) cover sidesteps, lost sight, severed claws and damage timing.
+- [x] Keep Husk's SD front and add [ImageGen rear and side views](../../assets-source/mauler-kit/README.md#husk-motion-study) at 224 × 224 on replay. Wrap the exposed chest from the original shoulder. Remove the inset wrist and skull hardware from Husk, including the painted rear cuff.
+- [ ] Playtest the wind-up and recovery from the front and three-quarter view. Judge the 1.38 m reach and 18 damage against a near miss. Check projection stretch around the forehead and elbow at close range. No attack or skin is final.
 - [ ] If testing a bite, articulate the jaw first. The Iron jaw flesh, teeth and brace currently ride the skull. Check the hoses and projected mouth through the full motion. Compare the unpainted body with Grin, Fly, Snarl and Husk in Sprite and Lit.
 
 ## The zombie's skeleton kit (a believable bare skeleton) — built 2026-11-15

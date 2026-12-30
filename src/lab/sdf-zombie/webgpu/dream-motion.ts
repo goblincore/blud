@@ -8,7 +8,7 @@ import type { Primitive } from '../types';
 import { segmentQuat } from '../rig-frames';
 import { jointForBoneEnd } from '../gait/joints';
 import type { Vec3, ClusterInfo, ResolvedBone } from '../types';
-import { add, cross, len, scale, sub, qFromAxisAngle, qMul, type Quat } from '../vec';
+import { add, cross, len, scale, sub, qFromAxisAngle, qMul, qRotate, type Quat } from '../vec';
 
 export const MAX_ACTORS = 10;
 export const MAX_REGIONS = MAX_ACTORS * 10;
@@ -79,6 +79,7 @@ export interface DreamActor {
   soldier?: boolean;
   // First-generation saves store true. Preserve that rig on recapture.
   mauler?: boolean | 'iron';
+  husk?: boolean;
   redEyes?: boolean;
   jaw?: ReturnType<typeof zombieJaw>;
   expression?: { fire: number; hit: number; squint: number };
@@ -230,9 +231,13 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         (part.limb === 'armL' || part.limb === 'armR') ? sign * (previous.armSeed ?? 1) : 0;
       const at = 36 + count++ * 16;
       out.set(part.halfAxis ?? [0, 0, 0], at + 12);
-      // axis.w marks rigid (0), articulated (1), soldier body (2) or soldier head (3).
-      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.articulated ? 1 : 0;
-      out.set(part.center, at);
+      // axis.w marks rigid (0), articulated (1), Husk (1.5),
+      // soldier body (2) or soldier head (3).
+      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : actor.articulated ? 1 : 0;
+      // Cluster centres are means of primitive endpoints. Keep the original
+      // Iron capture pivot as the asymmetric replacement turns with the skull.
+      const refit = actor.husk && part.limb === 'head' && !previous?.husk;
+      out.set(refit ? add(part.center, qRotate(part.orientation, [.0138, .0197, -.0008])) : part.center, at);
       out[at + 3] = part.radius;
       // Zero belongs to static geometry. A new limb has no valid source pixel.
       // High nibble identifies the captured limb for reusable projections.

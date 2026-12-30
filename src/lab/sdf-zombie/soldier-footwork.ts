@@ -11,7 +11,7 @@ type Side = 0 | 1;
 export interface SoldierFootwork {
   root: Vec3;
   feet: [Vec3, Vec3];
-  swing: { side: Side; from: Vec3; to: Vec3; age: number } | null;
+  swing: { side: Side; from: Vec3; to: Vec3; age: number; duration?: number } | null;
   next: Side;
   /** Controller intent, independent of waiting for a supporting foot. */
   driveSpeed: number;
@@ -27,6 +27,9 @@ interface FootworkInput {
   homes: [Vec3, Vec3];
   reach: [number, number];
   lift: [number, number];
+  /** Choose the next step's duration at toe-off. Changes in speed must
+   * never retime the foot that's already in the air. */
+  duration?: number;
   /** Per-side stride reach, used by persistent injury shuffles. */
   stepScale?: [number, number];
   groundY: number;
@@ -42,7 +45,8 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
   const { fromRoot, desiredRoot, yaw, groundY, dt } = input;
   const delta = sub(desiredRoot, fromRoot);
   const speed = dt > 0 ? Math.hypot(delta[0], delta[2]) / dt : 0;
-  const ahead: Vec3 = dt > 0 ? [delta[0] * STEP.duration / dt, 0, delta[2] * STEP.duration / dt] : [0, 0, 0];
+  const duration = input.duration ?? STEP.duration;
+  const ahead: Vec3 = dt > 0 ? [delta[0] * duration / dt, 0, delta[2] * duration / dt] : [0, 0, 0];
   const homes = input.homes.map(p => add(fromRoot, rotateYaw(p, yaw)));
   // Collision/crowd corrections may have translated the whole actor since
   // the last step. Rebase its contacts by exactly that external correction.
@@ -57,7 +61,9 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
 
   if (swing) {
     swing.age += Math.max(0, dt);
-    const u = Math.min(1, swing.age / STEP.duration);
+    const seconds = swing.duration ?? STEP.duration;
+    // Twelve 60 Hz ticks add to just under 0.2. Touch down on that tick.
+    const u = swing.age >= seconds - 1e-9 ? 1 : swing.age / seconds;
     // A definite lift, transfer and touchdown; no spring chasing a curve.
     const p = lerp(swing.from, swing.to, u * u * (3 - 2 * u));
     feet[swing.side] = [p[0], groundY + input.lift[swing.side] * Math.sin(Math.PI * u), p[2]];
@@ -81,7 +87,8 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
       const span = Math.hypot(x, across[2]);
       const scale = span > .64 ? .64 / span : 1;
       target = add(support, rotateYaw([x * scale, across[1], across[2] * scale], yaw));
-      swing = { side: next, from: feet[next], to: [target[0], groundY, target[2]], age: 0 };
+      swing = { side: next, from: feet[next], to: [target[0], groundY, target[2]], age: 0,
+        ...(input.duration === undefined ? {} : { duration }) };
     }
   }
 

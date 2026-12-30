@@ -77,6 +77,8 @@ export const ATTACK_TUNING = {
 } as const;
 
 export type SwingVariant = 'hook' | 'overhead' | 'shove' | 'cleave' | 'sweep' | 'lunge'
+  // The Mauler's claw tracks are authored against its bent arms in motion/mauler.ts.
+  | 'rake'
   // The quadrupeds' (hound-attack.ts: the gorehound's, the gibbet's): motion.ts routes these to houndPose.
   | 'bite' | 'pounce' | 'stab' | 'squirt'
   // The imp's overhand fireball throw (fireball.ts): the right arm only, never a contact.
@@ -119,6 +121,7 @@ export const SWING_ARCS: Record<SwingVariant, {
   hook: { windupPitch: 0.35, strikePitch: 0.95, windupYaw: -0.85, strikeYaw: 0.90 },
   overhead: { windupPitch: 1.35, strikePitch: -0.75, windupYaw: -0.15, strikeYaw: 0.10 },
   shove: { windupPitch: 0, strikePitch: 0, windupYaw: 0, strikeYaw: 0 },
+  rake: { windupPitch: 0, strikePitch: 0, windupYaw: 0, strikeYaw: 0 },
   // The REACH-arm fallback only — a carry character's arms are driven by
   // sword-swing.ts's tracks, not these.
   cleave: { windupPitch: 1.35, strikePitch: -0.75, windupYaw: -0.15, strikeYaw: 0.10 },
@@ -145,6 +148,18 @@ export const SWING_ARCS: Record<SwingVariant, {
 };
 
 export type AttackTuning = { readonly [K in keyof typeof ATTACK_TUNING]: number };
+
+/** The Mauler tracks through the coil, then commits to a short inward rake.
+ *  Its claw crosses the centre line at strikeEnd, before following through. */
+export const RAKE_TUNING = {
+  ...ATTACK_TUNING,
+  windupEnd: 0.39,
+  strikeEnd: 0.53,
+  holdEnd: 0.65,
+  swingSec: 1.28,
+  reach: 1.38,
+  clawRadius: 0.12,
+} as const;
 
 /** THE THROW'S BEATS (the imp): a long cock, a fast whip and a long follow-through, where a melee swing is quick
  *  in and holds. The wind-up takes 42% of the throw (the telegraph: the body draws back and the off arm points at
@@ -195,8 +210,9 @@ export function cannonKick(phase: number, side: 'L' | 'R'): number {
   return k < 1e-3 ? 0 : k;
 }
 
-/** The beats a variant swings on: the throw's and the brace's own, every other the melee swing's. */
+/** The beats a variant swings on. */
 export function tuningOf(variant: SwingVariant): AttackTuning {
+  if (variant === 'rake') return RAKE_TUNING;
   return variant === 'throw' ? THROW_TUNING : variant === 'brace' ? BRACE_TUNING : ATTACK_TUNING;
 }
 
@@ -311,7 +327,8 @@ export function attackPose(
   const T = tuning;
   const d = attackDrive(phase, T);
   const arc = armArc(phase, variant, T);
-  if (d === 0 && arc.active === 0) {
+  // The Mauler's pose already includes the weight shift and both arms.
+  if (variant === 'rake' || (d === 0 && arc.active === 0)) {
     return {
       offsets: {
         chest: ZERO, neck: ZERO, head: ZERO,

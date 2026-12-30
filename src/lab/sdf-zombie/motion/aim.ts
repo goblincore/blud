@@ -86,7 +86,9 @@ export function poseAim(
       && (cfg.faceHeading !== undefined || arms.carryUsed === profile.carries?.fire);
     const stepped = stepAim(aim, targets[idx.neck!]!, restDir, look, [joints.neck[1]], {
       maxYaw: IK_TUNING.headMaxYaw,
-      maxPitch: braced ? .14 : IK_TUNING.headMaxPitch,
+      // The Mauler's head points up in bind space. A full tuck points
+      // the projected skull straight down as soon as pursuit starts.
+      maxPitch: profile.melee?.kind === 'rake' ? .055 : braced ? .14 : IK_TUNING.headMaxPitch,
       turnRate: IK_TUNING.headTurnRate,
     }, dt);
     aim = stepped.state;

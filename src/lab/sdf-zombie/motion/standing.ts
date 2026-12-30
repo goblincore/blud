@@ -13,6 +13,7 @@ import { scale, add, qFromAxisAngle, qMul, qRotate, sub, len } from '../vec';
 import { isSoldierFamily } from '../motion-profile';
 import { joystickOffset } from '../joystick';
 import { burnFlailPose } from '../burn-flail';
+import { poseMauler } from './mauler';
 
 /** The share of a hung mass's walking swing (GaitProfile.hemSwing) it keeps while the body stands. */
 const HEM_IDLE = 0.4;
@@ -47,6 +48,7 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
     crouchPosture,
   } = movement;
   const { armStyle, gait, travelYaw, strideScale, attack } = stride;
+  const mauler = profile.melee?.kind === 'rake' && !collapsed && !cfg.burnFlail;
 
   // --- assemble the standing rest targets ----------------------------------
   // The whole authored pose is rotated by bodyYaw about the root's vertical
@@ -74,7 +76,8 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
     const name = joints.names[i]!;
     // Footwork already places the weight-bearing frame over its supports.
     // Adding the clip's unrelated hip sway moves it off those contacts.
-    const rawGaitLocal = footwork && (name === 'pelvis' || name === 'hips' || name === 'hipL' || name === 'hipR')
+    const rawGaitLocal = (mauler && (footwork || ARM_JOINTS.has(name))) ||
+      footwork && (name === 'pelvis' || name === 'hips' || name === 'hipL' || name === 'hipR')
       ? Z : name === 'pelvis' ? gait.pose.rootOffset : gait.pose.offsets[name];
     // Quiet the old clip's upper-body oscillation in the heavy patrol walk.
     const gaitLocal = walkPosture === 0 ? rawGaitLocal : scale(rawGaitLocal, 1 - .75 * walkPosture);
@@ -266,6 +269,7 @@ export function buildStandingPose(input: MotionInput, reaction: Reaction, moveme
     applyArm('R');
   }
 
+  if (mauler) poseMauler(input, movement, stride, targets);
   return { targets, armPresence, pivot, before, shift, burnPose };
 }
 

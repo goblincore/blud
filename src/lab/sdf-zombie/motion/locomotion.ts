@@ -9,7 +9,7 @@ import { clamp, FALL_DROP_M, FALL_GRAVITY, FLOOR_EASE_MPS, MOTION_TUNING, SOLDIE
 import { stepWander, wrapPi } from '../wander';
 import type { Vec3 } from '../types';
 import { stepSoldierFootwork } from '../soldier-footwork';
-import { blendProfiles } from '../gait';
+import { blendProfiles, rotateYaw } from '../gait';
 
 export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   const { state, profile, sig, dt, cfg, rng, bounds, joints, havePoints, points, idx } = input;
@@ -100,6 +100,9 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   // authoring previews keep their existing treadmill clip.
   const groundedSoldier = isSoldierFamily(profile) && (aimedSoldier || cfg.forceSpeed === undefined)
     && !collapsed && !sig.missing.legL && !sig.missing.legR;
+  const mauler = profile.melee?.kind === 'rake' && cfg.forceSpeed === undefined
+    && !collapsed && !sig.missing.legL && !sig.missing.legR;
+  const pursuit = mauler ? runWeight(profile, cfg.wander ? wander.speed : 0) : 0;
   const stanceBlend = clamp((state.stanceBlend ?? 0) + (groundedSoldier ? 1 : -1) * SOLDIER_STANCE.blendRate * dt, 0, 1);
   const stanceDrop = SOLDIER_STANCE.hipDrop * stanceBlend + .16 * crouchPosture;
   const walkPosture = clamp((state.walkPosture ?? 0) + (groundedSoldier && !aimedSoldier ? 1 : -1) * 3 * dt, 0, 1);
@@ -113,27 +116,39 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
       from: [state.footwork.swing.from[0], state.footwork.swing.from[1] + fallDy, state.footwork.swing.from[2]] as Vec3,
       to: [state.footwork.swing.to[0], state.footwork.swing.to[1] + fallDy, state.footwork.swing.to[2]] as Vec3 } : null,
   } : state.footwork;
-  let footwork = groundedSoldier ? stepSoldierFootwork(footworkFrom, {
+  let footwork = groundedSoldier || mauler ? stepSoldierFootwork(footworkFrom, {
     fromRoot: state.wander.pos, desiredRoot: wander.pos, yaw: bodyYaw, dt,
-    feet: [havePoints ? points[idx.footL]!.pos : joints.base[idx.footL]!, havePoints ? points[idx.footR]!.pos : joints.base[idx.footR]!],
+    feet: (['L', 'R'] as const).map(side => {
+      const i = idx[`foot${side}`];
+      if (havePoints) return points[i]!.pos;
+      const p = joints.base[i]!;
+      if (!mauler) return p;
+      const off = rotateYaw([p[0] - joints.pelvis[0], 0, p[2] - joints.pelvis[2]], state.bodyYaw);
+      return [state.wander.pos[0] + off[0], worldGround, state.wander.pos[2] + off[2]];
+    }) as [Vec3, Vec3],
+    ...(mauler ? { duration: .5 / (profile.gait.walk.strideFreq +
+      pursuit * (profile.gait.run.strideFreq - profile.gait.walk.strideFreq)) } : {}),
     hips: (['L', 'R'] as const).map(side => {
       const p = joints.base[idx[`hip${side}`]]!;
       return [p[0] - joints.pelvis[0], p[1] - stanceDrop, p[2] - joints.pelvis[2]] as Vec3;
     }) as [Vec3, Vec3],
     homes: (['L', 'R'] as const).map(side => {
       const p = joints.base[idx[`foot${side}`]]!;
-      return [Math.sign(p[0] - joints.pelvis[0]) * SOLDIER_STANCE.stanceWidth, joints.groundY, p[2] - joints.pelvis[2]] as Vec3;
+      const lane = p[0] - joints.pelvis[0];
+      return [mauler ? lane : Math.sign(lane) * SOLDIER_STANCE.stanceWidth, joints.groundY, p[2] - joints.pelvis[2]] as Vec3;
     }) as [Vec3, Vec3],
     reach: [joints.leg.L[0] + joints.leg.L[1] - SOLDIER_STANCE.supportReserve * stanceBlend,
       joints.leg.R[0] + joints.leg.R[1] - SOLDIER_STANCE.supportReserve * stanceBlend],
     lift: (['L', 'R'] as const).map(side => {
       const injured = sig.mobilityInjury?.side === side || sig.mobilityInjury?.side === 'both';
       const wounded = sig.wounded[`leg${side}`];
+      if (mauler) return wounded ? .052 : profile.gait.walk.footLift +
+        pursuit * (profile.gait.run.footLift - profile.gait.walk.footLift);
       return (wounded ? .04 : .07) * (1 - mobilityPosture * (injured ? .55 : .25));
     }) as [number, number],
     stepScale: (['L', 'R'] as const).map(side => {
       const injured = sig.mobilityInjury?.side === side || sig.mobilityInjury?.side === 'both';
-      return 1 - mobilityPosture * (injured ? .62 : .38);
+      return mauler ? 1.28 : 1 - mobilityPosture * (injured ? .62 : .38);
     }) as [number, number],
     groundY: worldGround,
   }) : undefined;

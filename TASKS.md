@@ -10,7 +10,7 @@
 
 ## In flight / next
 
-- [~] **Iron Mauler** · [Eight saved looks and three early studies](assets-source/mauler-kit/README.md) are in the skin lab. Keep the variants open. Next up are [movement and a readable attack](docs/tasks/characters.md#iron-mauler--movement-and-attack).
+- [~] **Iron Mauler** · [Eight saved looks and three early studies](assets-source/mauler-kit/README.md) are in the skin lab. [Try the Husk head and alternating claw rake](assets-source/mauler-kit/README.md#husk-motion-study) before settling on a skin or attack.
 - [ ] **Goblin hand skin.** Revisit knuckle and finger definition through VHS separately from the accepted pistol grip. Compare the shared arms, pistol, pump and machine gun under the same light. Run `npm run context -- goblin-arms` and see [the skin and pose files](docs/architecture/repository-map.md#first-person-weapons-and-wrists).
 - [x] **Starter pistol and per-weapon settings** · [#185](https://github.com/goblincore/blud/pull/185). Press 1 in dev to draw the pistol or alternate with the flail. Use `?pistol=1` to start with the pistol. Esc → Weapon settings edits individual slots. Run `npm run context -- weapon-settings`.
 - [x] **Machine gun and shared wrists** · [#184](https://github.com/goblincore/blud/pull/184) and [#183](https://github.com/goblincore/blud/pull/183). Press 0 or X in dev for the machine gun. Use `?machinegun=1` to start with it. Esc → Debug controls fire rate and adrenaline.

@@ -148,8 +148,13 @@ export function finishFrame({
           ? (['pelvis', 'hips', 'hipL', 'hipR', 'kneeL', 'kneeR', 'footL', 'footR', 'toeL', 'toeR'] as const) : [];
         // Never pin a MISSING arm's joints (a severed left arm under the
         // one-armed carry; the right arm cannot reach here, canHold is off).
-        const arms = swordArmPins && !stagger.staggered && recoil.joint === null
+        // The wrist braces on the floor in pursuit and crosses the hit
+        // point in very few frames. Soft targets visibly trail both marks.
+        const maulerArms = !collapsed && !cfg.burnFlail && (cfg.attack?.variant === 'rake'
+          || (profile.melee?.kind === 'rake' && blend > .28 && !!footwork));
+        const arms = (swordArmPins || maulerArms) && !stagger.staggered && recoil.joint === null
           ? ([
+            ...(maulerArms ? ['shoulderL', 'shoulderR'] as const : []),
             ...(sig.missing.armR ? [] : ['elbowR', 'handR', 'handTipR'] as const),
             ...(sig.missing.armL ? [] : ['elbowL', 'handL', 'handTipL'] as const),
           ]) : [];

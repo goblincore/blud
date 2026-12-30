@@ -12,6 +12,7 @@ import { clearMeshGibs } from '../game-mesh-gibs';
 import { releaseSkeletonActor } from '../game-skeleton-actors';
 import { headShape } from '../game-zombie-face';
 import { maulerBody, maulerStudio, crowdCount, crowdPositions, patrolLooks, patrolSlots } from '../dream-crowd-stage';
+import { huskAppearance } from '../dream-husk';
 import { chaingunnerFace, characterEntry } from '../../character-registry';
 import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
@@ -31,7 +32,11 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
       const x = (room.minX + room.maxX) / 2;
       const z = (room.minZ + room.maxZ) / 2 - 2.45;
       if (gunner || mauler) {
-        const actor = spawnEnemy(ctx, gunner ? 'chaingunner' : maulerBody(stage?.get('dreamLook')), room, [x, 0, z], errs);
+        const name = gunner ? 'chaingunner' : maulerBody(stage?.get('dreamLook'));
+        const appearance = name === 'mauler-iron' ? huskAppearance(characterEntry(name).src, stage) : undefined;
+        // Leave a full orbit around both shoulders during the swipe loop.
+        const stageZ = mauler && stage?.get('dreamRake') === '1' ? (room.minZ + room.maxZ)/2 : z;
+        const actor = spawnEnemy(ctx, name, room, [x, 0, stageZ], errs, appearance);
         ctx.world.actors.push(actor);
         if ((mauler || stage?.has('frozen')) && actor.character) {
           // Settle the heavy carry. Keep the Mauler's elbows in the authored
