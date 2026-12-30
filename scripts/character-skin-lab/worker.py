@@ -43,7 +43,33 @@ MAULER_PROMPT = ('grotesque hulking undead cyborg, hunched rippling shoulders, b
                   'sinewy muscular arms, tiny red eyes, huge gaping black mouth, ivory fangs, '
                   'bruised grey decaying skin, carved muscle striations, veins, rusted metal jaw, '
                   'hand sculpted clay horror maquette, stop motion, dramatic overhead light, deep shadows')
+WINDLASS_PROMPT = ('hulking horned biomechanical ogre, twisted knots of muscle, sinews under tension, '
+                   'leathery ochre skin, tendons threaded around oily steel pistons, oxidized iron drill arm, '
+                   'scarred tusked jaw, jagged teeth, red eyes, detailed hand sculpted clay horror miniature, '
+                   'stop motion, deep crevices, dramatic overhead lighting, dirty shadows')
 MAULER_NEG = NEG + ', human face, man, clothes, armor, multiple heads, extra limbs, smooth plastic, toy'
+BACK_PROMPT = ('rear view from behind, massive biomechanical creature facing away, back of the neck, '
+               'twisted back muscles, shoulder blades, scarred leathery russet skin wrapped around oily steel gears, '
+               'cables threaded through spine, deep crevices, sculpted horror clay miniature, stop motion, dirty shadows')
+BRISTLE_PROMPT = ('hulking biomechanical wild boar ogre, broad flat pig snout with two dark nostrils, '
+                  'small red eyes, closed mouth, short tusks at cheeks, interlocked russet muscle and sinew, '
+                  'rusty cannon arm, oily machinery, sculpted horror clay miniature, stop motion, deep shadows')
+RAKER_PROMPT = ('hulking biomechanical star-nosed mole monster, tiny milky blind eyes, '
+                'short fleshy pink tendrils radiating around its nose, wrinkled muzzle, '
+                'knotted muscle and stringy sinews, scarred russet hide, oxidized steel cannon arm, '
+                'sculpted horror clay miniature, dramatic overhead lighting, deep crevices')
+ORB_PROMPT = ('cyclops monster with one large amber eye in the middle of the forehead, small boar snout, '
+              'twisted knots of muscle, scarred russet hide, oily steel pistons, oxidized iron cannon arm, '
+              'sculpted horror clay miniature, dramatic overhead lighting, deep crevices')
+CYCLOPS_PROMPT = ('hulking biomechanical star-nosed mole cyclops, a single amber eye nestled among '
+                  'short fleshy pink sensory tendrils, wrinkled muzzle, knotted muscle and sinew, '
+                  'scarred russet hide, oxidized iron cannon arm, sculpted horror clay miniature, '
+                  'dramatic overhead lighting, deep crevices')
+IRIS_FACES = {
+    'Sinew': 'raw maroon muscle fibres twisting into the eyelid, exposed sinews',
+    'Ivory': 'cracked pale bone ridges, scarred leathery skin, wet red creases',
+    'Veins': 'swollen purple veins, translucent pink cartilage, mottled rust skin',
+}
 MAULER_FACES = {
     'Gums': 'raw gums, crooked yellow fangs, folds of purplish flesh',
     'Scars': 'deep scars, cracked ashen hide, knotted sinews, flared nostrils',
@@ -76,6 +102,28 @@ for model in (pipe.unet, control):
     model.set_attn_processor(AttnProcessor2_0())
 scheduler = pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
 mauler_positive, mauler_negative = pipe.encode_prompt(MAULER_PROMPT, 'mps', 1, True, negative_prompt=MAULER_NEG)
+windlass_positive = pipe.encode_prompt(WINDLASS_PROMPT, 'mps', 1, False)[0]
+creature_prompts = {
+    'mauler': (mauler_positive, mauler_negative),
+    'windlass': (windlass_positive, mauler_negative),
+    'bristle': pipe.encode_prompt(BRISTLE_PROMPT, 'mps', 1, True,
+                                  negative_prompt=MAULER_NEG + ', gaping mouth, large teeth, ivory ring, nose ring'),
+    'raker': pipe.encode_prompt(RAKER_PROMPT, 'mps', 1, True,
+                                negative_prompt=MAULER_NEG + ', large eyes, pig, gaping mouth, large teeth, tusks'),
+    'orb': pipe.encode_prompt(ORB_PROMPT, 'mps', 1, True,
+                              negative_prompt=MAULER_NEG + ', two eyes, many eyes, gaping mouth, large teeth, nose ring'),
+    'cyclops': pipe.encode_prompt(CYCLOPS_PROMPT, 'mps', 1, True,
+                                  negative_prompt=MAULER_NEG + ', multiple eyes, pig, tusks, gaping mouth, large teeth'),
+    'back': pipe.encode_prompt(BACK_PROMPT, 'mps', 1, True,
+                               negative_prompt=MAULER_NEG + ', face, eyes, teeth, mouth, front view, portrait'),
+}
+iris_faces = {
+    label: pipe.encode_prompt('close up of a star-nosed mole cyclops, single staring amber eye with a slit pupil '
+                              'in the center of a ring of fleshy sensory tendrils, ' + cue + ', '
+                              'hand sculpted clay horror miniature, dramatic overhead light, deep shadows',
+                              'mps', 1, False)[0]
+    for label, cue in IRIS_FACES.items()
+}
 mauler_faces = {
     label: pipe.encode_prompt('close up snarling monster face, ' + cue + ', huge black maw, sharp fangs, '
                               'glowing red eyes, bruised grey skin, iron jaw, hand sculpted clay horror maquette, '
@@ -122,6 +170,7 @@ def shuffled_cues(choices):
 
 face_cues = shuffled_cues(FACE_CUES)
 mauler_cues = shuffled_cues(MAULER_FACES)
+iris_cues = shuffled_cues(IRIS_FACES)
 soldier_cues = shuffled_cues(SOLDIER_FACES)
 original = pipe.get_timesteps
 
@@ -152,8 +201,10 @@ def render(rgb, depth, cue=None, soldier=False, mauler=False):
         # depth tight on the body, loosen it for the separate mouth study.
         pipe.get_timesteps = original
         try:
-            return pipe(prompt_embeds=mauler_faces[cue] if cue else mauler_positive,
-                        negative_prompt_embeds=mauler_negative, image=rgb, control_image=depth,
+            creature_pos, creature_neg = creature_prompts[mauler]
+            faces = iris_faces if mauler == 'cyclops' else mauler_faces
+            return pipe(prompt_embeds=faces[cue] if cue else creature_pos,
+                        negative_prompt_embeds=creature_neg, image=rgb, control_image=depth,
                         strength=.64 if cue else .57, controlnet_conditioning_scale=.79 if cue else .96,
                         num_inference_steps=16, guidance_scale=7.5, generator=gen).images[0]
         finally:
@@ -217,6 +268,7 @@ def from_game(body, width, height, cue=None, offset=None, soldier=False, mauler=
 
 gate = Lock()
 origin = f'http://127.0.0.1:{port}'
+creature_paths = {'/' + name for name in creature_prompts}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -237,13 +289,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204 if self.headers.get('Origin') == origin else 403)
 
     def do_POST(self):
-        if (self.path not in ('/world', '/soldier', '/mauler') or self.headers.get('Origin') != origin or
+        if (self.path not in creature_paths | {'/world', '/soldier'} or self.headers.get('Origin') != origin or
                 self.headers.get('Host') != f'127.0.0.1:{port+1}' or
                 self.headers.get('Content-Type') != 'application/octet-stream' or
                 self.headers.get('Content-Length') not in SIZES):
             return self.reply(403)
         soldier = self.path == '/soldier'
-        mauler = self.path == '/mauler'
+        mauler = self.path[1:] if self.path in creature_paths else None
         width, height = SIZES[self.headers['Content-Length']]
         if mauler and (width, height) in ((320, 320), (448, 640)):
             return self.reply(403)
@@ -257,7 +309,8 @@ class Handler(BaseHTTPRequestHandler):
             start = perf_counter()
             cue = next(face_cues) if (width, height) == (320, 320) else None
             if width == 512:
-                cue = next(mauler_cues if mauler else soldier_cues if soldier else face_cues)
+                choices = iris_cues if mauler == 'cyclops' else mauler_cues
+                cue = next(choices if mauler else soldier_cues if soldier else face_cues)
             shift = self.headers.get('X-Studio-Offset')
             offset = int(shift) if cue and shift in {str(i) for i in range(-32, 33, 8)} else None
             pixels = from_game(data, width, height, cue, offset, soldier, mauler)

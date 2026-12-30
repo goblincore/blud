@@ -2,6 +2,7 @@
 //
 // Snapshot posed body regions for the dream renderer and map them back to the same actor at capture.
 
+import { windlassKitHead, type WindlassBody } from '../windlass';
 import { MAX_WOUNDS, woundDirToWorld, woundWorldPos, type Wound } from '../damage';
 import { REGION_MARGIN, type SplitWarp } from '../head-split';
 import type { Primitive } from '../types';
@@ -31,7 +32,8 @@ export const PORTRAIT_FLOATS = SOLDIER_SKIN + 4 - EYE_RECT;
 export const JAWS = EYE_RECT + MAX_ACTORS * PORTRAIT_FLOATS;
 export const SPLITS = JAWS + 8 * MAX_ACTORS;
 export const SPLIT_FLOATS = 20; // hinge, plane, up + region, two inverse rotations
-export const FRAME_FLOATS = SPLITS + SPLIT_FLOATS * MAX_ACTORS;
+export const PUPILS = SPLITS + SPLIT_FLOATS * MAX_ACTORS;
+export const FRAME_FLOATS = PUPILS + 8 * MAX_ACTORS;
 
 // Loose jaw on the shamble, stretch on the lunge, snap at contact.
 // All offsets are fractions of a head crop and leave the original gape intact at rest.
@@ -78,8 +80,10 @@ export interface DreamActor {
   zombie?: boolean;
   soldier?: boolean;
   // First-generation saves store true. Preserve that rig on recapture.
-  mauler?: boolean | 'iron';
+  mauler?: boolean | 'iron' | WindlassBody;
   husk?: boolean;
+  // Present only on Iris rolls made with the pupil-only mask.
+  pupil?: Vec3;
   redEyes?: boolean;
   jaw?: ReturnType<typeof zombieJaw>;
   expression?: { fire: number; hit: number; squint: number };
@@ -164,7 +168,7 @@ export function poseDreamLimbs(actor: DreamActor, bones: ReadonlyMap<string, Res
 
 export function packMotion(out: Float32Array, current: DreamActor[], captured: DreamActor[], tagParts = false) {
   out.fill(0, EYE_RECT, FRAME_FLOATS);
-  let count = 0, woundCount = 0, jaws = 0, splits = 0;
+  let count = 0, woundCount = 0, jaws = 0, splits = 0, pupils = 0;
   for (const actor of current.slice(0, MAX_ACTORS)) {
     const first = woundCount;
     for (const wound of actor.wounds ?? []) {
@@ -231,9 +235,18 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
         (part.limb === 'armL' || part.limb === 'armR') ? sign * (previous.armSeed ?? 1) : 0;
       const at = 36 + count++ * 16;
       out.set(part.halfAxis ?? [0, 0, 0], at + 12);
-      // axis.w marks rigid (0), articulated (1), Husk (1.5),
-      // soldier body (2) or soldier head (3).
-      out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : actor.articulated ? 1 : 0;
+      // axis.w marks rigid (0), articulated (1), soldier body (2) or soldier head (3).
+      // Husk uses 1.5. 1.75 keeps the whole skull kit. New Iris takes (1.25) leave only
+      // the pupil exposed. Legacy saves retain their original coverage.
+      const kitHead = part.limb === 'head' && windlassKitHead(actor.mauler);
+      if (kitHead && actor.mauler === 'windlass-iris' && actor.pupil && previous?.pupil) {
+        const eye = PUPILS + 8 * pupils++;
+        const [x, y, z, w] = part.orientation;
+        out.set([...actor.pupil, count, -x, -y, -z, w], eye);
+        out[at + 15] = 1.25;
+      } else {
+        out[at + 15] = actor.soldier ? (part.limb === 'head' ? 3 : 2) : actor.husk ? 1.5 : kitHead ? 1.75 : actor.articulated ? 1 : 0;
+      }
       // Cluster centres are means of primitive endpoints. Keep the original
       // Iron capture pivot as the asymmetric replacement turns with the skull.
       const refit = actor.husk && part.limb === 'head' && !previous?.husk;

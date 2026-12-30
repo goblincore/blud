@@ -1,0 +1,101 @@
+# Windlass. A living pile driver. All proportions eyeballed for an original
+# miniature, with roughly half the standing height below the hip joint.
+model windlass
+  height 2.10
+
+skeleton
+  root pelvis at 0.965 len=0.14
+  # Project the jaw clear of the chest but keep the eyes below the horn roots.
+  bone spine parent=pelvis dir=up pitch=16 len=0.65
+  bone neck parent=spine dir=up pitch=61 len=0.24
+  bone skull parent=neck dir=up len=0.18
+  mirror
+    # Elbows flare behind the waist to leave daylight beside the ram.
+    bone clavicle parent=spine dir=side tilt=3 len=0.485
+    bone upperArm parent=clavicle dir=down tilt=20 pitch=-12 len=0.515
+    bone foreArm parent=upperArm dir=down tilt=-7 pitch=34 len=0.50
+    # Braced knees ahead of the toes and short, planted hocks.
+    bone thigh parent=pelvis dir=down side=0.163 tilt=14 pitch=21 len=0.53
+    bone shin parent=thigh dir=down pitch=-22 tilt=-5 len=0.528
+    bone foot parent=shin dir=fwd len=0.22
+  end
+
+body
+  # Pelvic saddle, narrow gut and a broad shelf of ribs. The red stays
+  # inside the pale obliques where they cinch under the suspended chest.
+  blob torso on pelvis at=0.48 r=0.193 wide=1.37 deep=1.12 blend=0.057
+  bar torso on spine from=0.04 to=0.90 r=0.177 r2=0.287 wide=1.22 blend=0.062 core
+  bar torso on spine from=0.04 to=0.57 offset=(0,0,0.125) r=0.125 r2=0.147 wide=1.23 blend=0.035
+  bar torso on spine from=0.01 to=0.54 offset=(0.184,0,0.092) tip=(0.066,0,0.024) r=0.083 r2=0.101 bend=(-0.039,0,0.036) blend=0.025 both
+  # Paired fans crossing in depth. Underarm to sternum, nape to shoulder,
+  # then the lat coming back over the hip. Leave flat space for the spindle.
+  bar torso on spine from=0.71 to=0.92 offset=(0.123,0,0.219) tip=(0.235,0,-0.088) r=0.153 r2=0.111 bend=(0,0.022,0.038) blend=0.031 both
+  bar torso on spine from=1 to=1 offset=(0.094,0.199,-0.098) tip=(0.32,-0.171,0.068) r=0.142 r2=0.128 deep=1.35 blend=0.042 both
+  bar torso on spine from=0.41 to=0.84 offset=(0.142,0,-0.151) tip=(0.151,0,-0.037) r=0.099 r2=0.151 bend=(0.045,0,-0.024) blend=0.038 both
+  bar torso on spine from=0.88 to=1 offset=(0.158,0,-0.242) tip=(0.217,0.04,0.103) r=0.105 r2=0.119 blend=0.028 both
+
+  # The front flexor wraps around a long triceps. The socket takes the
+  # right forearm down to a hidden core inside the machine.
+  blob arm on upperArm at=0.072 r=0.206 deep=1.14 tall=1.028 blend=0.051 mirror core
+  bar arm on upperArm from=0.22 to=1 offset=(0,0,-0.055) tip=(0,0,0.047) r=0.166 r2=0.104 bend=(0.027,0,-0.022) blend=0.045 mirror
+  bar arm on upperArm from=0.29 to=0.91 offset=(-0.055,0,0.094) tip=(0.09,0,-0.033) r=0.101 r2=0.073 bend=(0,0,0.058) blend=0.024 mirror
+  bar arm on foreArm from=0 to=0.93 r=0.076 r2=0.048 side=r blend=0.031
+  bar arm on foreArm from=0.19 to=0.98 r=0.15 r2=0.074 bend=(0.029,0,0.018) side=l blend=0.036
+  blob arm on foreArm at=1.055 r=0.115 tall=1.29 deep=0.84 side=l blend=0.037
+  bar arm on foreArm from=0.89 to=1.12 offset=(-0.061,0,0.022) tip=(-0.072,0,0) r=0.055 r2=0.042 side=l blend=0.022
+
+  # Sweep the outer quad over the knee, against the inner teardrop.
+  bar leg on thigh from=0.15 to=0.99 r=0.182 r2=0.108 deep=1.19 bend=(0.034,0,0) blend=0.045 mirror core
+  bar leg on thigh from=0.22 to=0.89 offset=(0.107,0.025,0.07) tip=(-0.124,0,0.037) r=0.096 r2=0.073 bend=(0.039,0,0.047) blend=0.031 mirror
+  bar leg on shin from=0 to=1 r=0.117 r2=0.081 bend=(0.007,0,-0.013) blend=0.037 mirror
+  bar leg on shin from=0.27 to=0.69 offset=(0.034,0,-0.066) tip=(-0.044,0,-0.01) r=0.107 r2=0.063 blend=0.035 mirror
+  blob leg on foot at=0.28 offset=(0,-0.032,0) r=0.11 wide=1.12 deep=1.54 blend=0.034 mirror
+
+  # A low wedge skull, a tight underslung jaw and twin coals. The upper
+  # teeth sit under the slope of the muzzle with dark gum behind them.
+  bar head on neck from=0 to=0.98 r=0.153 r2=0.121 blend=0.044
+  blob head on skull at=0.39 r=0.158 wide=1.13 deep=1.08 blend=0.031
+  bar head on skull from=0 to=0 offset=(0.142,0.016,0.063) tip=(-0.067,-0.125,0.062) r=0.065 r2=0.049 blend=0.021 both
+  blob head on skull at=0 offset=(0,-0.056,0.128) r=0.097 wide=1.14 deep=0.91 tall=0.78 color=280f12 blend=0.017
+  blob head on skull at=0 offset=(0,-0.119,0.153) r=0.09 wide=1.26 tall=0.58 blend=0.019
+  blob head on skull at=0 offset=(0,0.004,0.156) r=0.083 wide=1.24 tall=0.76 deep=1.07 blend=0.022
+  blob head on skull at=0 offset=(0.086,0.063,0.145) r=0.046 wide=1.33 tall=0.78 deep=0.76 color=1d0d0c both blend=0.008
+  bar head on skull from=0 to=0 offset=(0.052,0.061,0.178) tip=(0.058,0.013,-0.012) r=0.012 r2=0.009 color=ff3604 glow=0.98 blend=0.003 both
+  bar head on skull from=0 to=0 offset=(0.018,0.099,0.167) tip=(0.135,0.051,-0.105) r=0.038 r2=0.052 both blend=0.014
+face
+  # No generated face: the head is prims and kit (twinhead's blanking block).
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  # Fired ochre with a warm specular roll on the clay. The atlas puts
+  # the shadow back between the bundles even in frontal light.
+  baseColor 0.49 0.293 0.181
+  deepColor 0.32 0.045 0.029
+  charColor 0.055 0.022 0.016
+  specIntensity 0.38
+  specRoughness 0.54
+  fresnelBoost 0.23
+  translucency 0.07
+  wetness 0.086
+  surfaceNoiseAmp 0.009
+  silhouetteNoiseAmp 0.005
+  mottleAmp 0.152
+  mottleScale 3.3
+  mottleColor 0.18 0.048 0.036
+  grain 0.057
+
+sheet
+  enabled 0

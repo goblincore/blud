@@ -17,6 +17,7 @@ export interface DreamLook {
   height?: number;
   portrait?: Uint32Array;
   faceDetail?: DreamReference['faceDetail'];
+  backs?: DreamLook[];
   actor: DreamActor;
   vp: number[];
   // Triples of source pixel index, RGB plus local region, and float inverse depth bits.
@@ -47,7 +48,8 @@ export function extractLooks(ref: DreamReference, time = Date.now()): DreamLook[
     const { width = DREAM_W, height = DREAM_H, portrait } = ref;
     const faceDetail = ref.actors.length === 1 ? ref.faceDetail : undefined;
     const bytes = samples.byteLength + (portrait?.byteLength ?? 0) + (faceDetail?.pixels.byteLength ?? 0);
-    const prefix = actor.soldier ? 'soldier-' : actor.mauler === 'iron' ? 'mauler-iron-' : actor.mauler ? 'mauler-' : '';
+    const prefix = actor.soldier ? 'soldier-' : typeof actor.mauler === 'string'
+      ? 'mauler-' + actor.mauler + '-' : actor.mauler ? 'mauler-' : '';
     looks.push({ width, height, portrait, faceDetail, bytes, time, kept: 0,
       id: prefix + time + '-' + actor.id, actor, vp: ref.vp, samples });
   });

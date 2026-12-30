@@ -2,6 +2,7 @@
 //
 // Review, pin, export and replay locally captured character projections.
 
+import { windlassLook, windlassBodies } from '../windlass';
 import { drawFaceDetail } from './dream-face';
 import { isSoldierLook } from './dream-soldier';
 import { archiveNames, getLook, listLooks, pairIds, updateLook } from './dream-library';
@@ -23,8 +24,9 @@ function report() {
 
 function exportLook(look: DreamLook) {
   const blob = new Blob([JSON.stringify({
-    version: look.faceDetail ? 3 : look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
+    version: look.backs?.length ? 4 : look.faceDetail ? 3 : look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
     faceDetail: look.faceDetail && { rect: look.faceDetail.rect, pixels: Array.from(look.faceDetail.pixels) },
+    backs: look.backs?.map(b => ({ ...b, samples: Array.from(b.samples) })),
     portrait: look.portrait && Array.from(look.portrait), samples: Array.from(look.samples),
   })], { type: 'application/json' });
   const link = document.createElement('a');
@@ -38,6 +40,7 @@ function exportLook(look: DreamLook) {
 async function preview(canvas: HTMLCanvasElement, id: string) {
   const look = await getLook(id);
   if (!look || !canvas.isConnected) return;
+  if (look.backs?.length) canvas.closest('article')!.querySelector('small')!.textContent += ' · 360°';
   const { rgba, width, height, head } = restoreLook(look);
   if (look.portrait) head.forEach((i, k) => { rgba[i] = look.portrait![4*k]!; });
   const src = document.createElement('canvas');
@@ -86,13 +89,15 @@ async function render() {
   for (const row of items) {
     const soldier = isSoldierLook(row.id);
     const mauler = row.id.startsWith('mauler-');
+    const body = windlassLook(row.id);
     const card = document.createElement('article');
     card.innerHTML = '<div class="row"><small></small><button></button></div><canvas></canvas>' +
       '<footer><a>Try in motion</a><a>+ Room</a><button>Export</button><button class="remove">Delete</button></footer>';
     const canvas = card.querySelector('canvas')!;
     canvas.dataset.id = row.id;
     card.querySelector('small')!.textContent = archived ? archiveNames[row.id]! : new Date(row.time).toLocaleTimeString() +
-      (soldier ? ' · Soldier' : mauler ? ' · Mauler' : ' · #' + row.id.split('-')[1]) + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
+      (soldier ? ' · Soldier' : body ? ' · ' + windlassBodies[body].label
+        : mauler ? ' · Mauler' : ' · #' + row.id.split('-')[1]) + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
     const pin = card.querySelector('button')!;
     if (archived) {
       pin.remove();
