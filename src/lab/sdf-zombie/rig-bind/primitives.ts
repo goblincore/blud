@@ -42,7 +42,7 @@ export function primitiveBinder(body: BuildResult, positions: Vec3[], indexOf: J
     const bone = p.bone && ARM_BONE_RE.test(p.bone) ? body.bones.get(p.bone) : undefined;
     if (bone) binding.armFrame = { head: indexOf(bone.head), tail: indexOf(bone.tail),
       restDir: normalize(sub(bone.tail, bone.head)) };
-    const lies = !bone && p.bone && ((p.limb === 'torso' && !/\.[lr]$/.test(p.bone)) || /^(hand|foot)/i.test(p.bone));
+    const lies = !bone && p.bone && ((p.limb === 'torso' && !/\.[lr]$/.test(p.bone)) || /^(hand|foot|toes)/i.test(p.bone));
     const own2 = lies ? body.bones.get(p.bone!) : undefined;
     if (own2 && indexOf(own2.head) !== indexOf(own2.tail)) {
       binding.lieFrame = { head: indexOf(own2.head), tail: indexOf(own2.tail), restDir: normalize(sub(own2.tail, own2.head)) };

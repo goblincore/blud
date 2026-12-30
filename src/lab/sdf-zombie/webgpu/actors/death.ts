@@ -7,6 +7,7 @@ import { addToVolley, BLOW_THROW, EMPTY_VOLLEY, planBlowAway, VOLLEY_SEC, type K
 import { addSpin, deathThrowVelocities, launchPoints, planDeath, type DeathPlan } from '../../soft-death';
 import { DEATH_FALL, pickBurnFall, pickDeathFall, type DeathFallChoice } from '../../death-fall';
 import { applyDeathState, hasDeathState } from '../../death-state';
+import { travel } from '../../motion/agile';
 import { inflateHead, SWELL_SEC } from '../../head-pop';
 import type { Wound } from '../../damage';
 import type { LimbId, Vec3 } from '../../types';
@@ -29,6 +30,9 @@ import type { ActorWounds } from './wounds';
 export const SOFT_TUNING = { hitsToKill: 2, severRange: 6 } as const;
 /** A death this soon after the last volley (sim s) is that volley's kill: it may blow him away (blow-away.ts). */
 const KILL_VOLLEY_SEC = 0.5;
+/** Killed going forward faster than this he pitches onto his face; backward faster than this he reels over (m/s). */
+const RUN_FALL_MPS = 1.6;
+const REEL_FALL_MPS = 0.9;
 
 export function createActorDeath(
   opts: ActorOptions, live: ActorBody, wounds: ActorWounds,
@@ -65,8 +69,21 @@ export function createActorDeath(
     blowAwayRolled = true;
     const t = volleyAge < KILL_VOLLEY_SEC ? planBlowAway(volley, blowRng) : null;
     const struck = !volley.upper && volleyAge < KILL_VOLLEY_SEC ? 'legs' : volleyHead ? 'head' : 'body';
-    const choice = pickDeathFall({ blown: t ? t.base / BLOW_THROW.gun.base : null, struck }, blowRng);
-    return Math.hypot(volley.dirWorld[0], volley.dirWorld[2]) > 1e-6 && volleyAge < KILL_VOLLEY_SEC
+    const fresh = Math.hypot(volley.dirWorld[0], volley.dirWorld[2]) > 1e-6 && volleyAge < KILL_VOLLEY_SEC;
+    const facing = headingDir(live.bodyYaw), along = (v: Vec3) => v[0] * facing[0] + v[2] * facing[2];
+    // What he was doing when he died goes into the fall: his run, and the push of the hits (motion/stumble.ts).
+    const agile = live.state.agile, momentum = agile ? travel(agile) : null;
+    const behind = fresh && along(normalize([volley.dirWorld[0], 0, volley.dirWorld[2]])) > 0.55;
+    const running = !!momentum && along(momentum) > RUN_FALL_MPS;
+    const picked = pickDeathFall({
+      blown: t ? t.base / BLOW_THROW.gun.base : null, struck,
+      ...(behind || running ? { forward: true } : {}),
+      ...(momentum && along(momentum) < -REEL_FALL_MPS ? { reeling: true } : {}),
+    }, blowRng);
+    const choice: DeathFallChoice = momentum && Math.hypot(momentum[0], momentum[2]) > 0.05 ? { ...picked, momentum } : picked;
+    // Cut down running, he goes the way he was going, not the way of the round.
+    if (picked.kind === 'pitch' && running && !behind) return { ...choice, impact: normalize([momentum![0], 0, momentum![2]]) };
+    return fresh
       ? { ...choice, impact: [...volley.dirWorld] as Vec3 } : choice;
   }
 
@@ -250,6 +267,8 @@ export function createActorDeath(
       return;
     }
 
+    // The slump kneels over planted feet: a body on all fours, or in a leap, has none to kneel on.
+    if (opts.profile?.stalker) return;
     const plan = planSlump(blowRng);
     const forward = plan && kneeForward();
     if (!plan || !forward) return;

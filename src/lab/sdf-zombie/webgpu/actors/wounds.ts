@@ -207,7 +207,8 @@ export function createActorWounds(opts: ActorOptions, live: ActorBody) {
       // pins read sig.missing, and CALM would re-pin a severed arm's joints
       // to guard targets the frame after the cut (Task 11 review). Other
       // profiles keep CALM exactly (the zombie no-op contract).
-      : opts.profile?.melee ? { ...CALM, dt: sdt, missing: missingLimbs() } : { ...CALM, dt: sdt };
+      // The stalker stands on his arms, so he needs the same.
+      : opts.profile?.melee || opts.profile?.stalker ? { ...CALM, dt: sdt, missing: missingLimbs() } : { ...CALM, dt: sdt };
   }
 
   function finishFrame(dt: number) {

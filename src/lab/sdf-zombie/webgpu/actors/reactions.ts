@@ -7,7 +7,8 @@ import type { Wound } from '../../damage';
 import type { Vec3 } from '../../types';
 import type { MotionSignals } from '../../motion';
 import { isSoldierFamily } from '../../motion-profile';
-import { soldierStaggerDuration } from '../../soldier-stagger';
+import { soldierStaggerDuration, type SoldierStaggerLevel } from '../../soldier-stagger';
+import { offBalance } from '../../motion/stumble';
 import type { ActorBlastEffect, ActorOptions } from './contract';
 import { BODY_KNOCK } from './corpse';
 import type { createActorFlesh } from './flesh';
@@ -27,6 +28,12 @@ const SLUG_GAIN = 1.3;
  *  per second. ∫ v0·e^(−kt) ≈ v0/k metres of total travel. */
 const BLAST_KNOCK_MPS = 1.2;
 const BLAST_KNOCK_DECAY = 7;
+/** The agile soldier's hold after he has caught himself (s). */
+const AGILE_HOLD_SEC = 0.1;
+/** Pellets of one shell that knock a stalker off his feet. */
+const STALKER_PELLETS = 5;
+/** How hard a knock-down throws him back (m/s; it dies away as BLAST_KNOCK_DECAY). */
+const STALKER_KNOCK_MPS = 7.5;
 
 export function createActorReactions(
   opts: ActorOptions, live: ActorBody, wounds: ActorWounds, death: ActorDeath,
@@ -34,6 +41,10 @@ export function createActorReactions(
 ) {
   const soldierDamage = isSoldierFamily(opts.profile);
   const softTarget = !!opts.profile?.soft;
+  const stalker = !!opts.profile?.stalker;
+  /** The agile soldier is held for exactly as long as he is off his balance (advance, below); a hit only starts it. */
+  const agile = !!opts.profile?.agile;
+  const holdFor = (level: SoldierStaggerLevel, full = false) => agile ? AGILE_HOLD_SEC : soldierStaggerDuration(level, full);
   let pendingShot: MotionSignals['shot'] = null;
   let reactionTime = 0;
   let shotWindow: number[] = [];
@@ -57,7 +68,7 @@ export function createActorReactions(
       ...(soldierDamage ? { soldierLevel: 'medium' as const } : {}),
       gain: SLUG_GAIN * gain,
     });
-    if (soldierDamage) mind.stagger(soldierStaggerDuration('medium'));
+    if (soldierDamage) mind.stagger(holdFor('medium'));
     knockV = Math.max(knockV, Math.min(BODY_KNOCK.knockMax, speed * BODY_KNOCK.knockPerMps));
     knockDir = dirWorld;
     return true;
@@ -110,11 +121,26 @@ export function createActorReactions(
     }
   }
 
+  const shove = (dirWorld: Vec3) => {
+    const l = Math.hypot(dirWorld[0], dirWorld[2]);
+    if (l < 1e-6) return;
+    knockV = STALKER_KNOCK_MPS;
+    knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
+  };
   function finishPellets() {
+    // Most of a shell at once puts a stalker over as a slug does; less only makes him move.
+    if (stalker && pendingPelletHits > 0) {
+      if (pendingPelletHits >= STALKER_PELLETS && pendingPelletShot) {
+        mind.stagger();
+        selectPendingShot({ ...pendingPelletShot, type: 'blast' });
+        shove(pendingPelletShot.dirWorld);
+      } else mind.flinch?.();
+    }
     if (soldierDamage && pendingPelletHits >= 4) {
       const soldierLevel = pendingPelletShot?.fullStagger || pendingPelletHits >= 10 ? 'heavy' : 'medium';
-      mind.stagger(soldierStaggerDuration(soldierLevel));
-      if (pendingPelletShot) selectPendingShot({ ...pendingPelletShot, type: 'blast', soldierLevel, gain: Math.min(1.25, pendingPelletHits / 8) });
+      mind.stagger(holdFor(soldierLevel));
+      if (pendingPelletShot) selectPendingShot({ ...pendingPelletShot, type: 'blast', soldierLevel,
+        gain: Math.min(1.25, agile ? 0.5 + pendingPelletHits / 16 : pendingPelletHits / 8) });
     }
     pendingPelletHits = 0;
     pendingPelletShot = null;
@@ -127,7 +153,8 @@ export function createActorReactions(
     // STAGGER RESISTANCE (the juggernaut): pellets never stagger him, even on
     // bare flesh; slugs and blasts still do.
     const resist = !!opts.profile?.armor && wound.type === 'pellet';
-    const fullStagger = !resist && progressiveHit(wound, batch);
+    // The agile soldier's hits add up by themselves (motion/stumble.ts): no count of trigger pulls.
+    const fullStagger = !resist && !agile && progressiveHit(wound, batch);
     const shot: NonNullable<MotionSignals['shot']> = {
       type: fullStagger ? 'blast' : wound.type,
       dirWorld: [...dirWorld] as Vec3,
@@ -142,15 +169,15 @@ export function createActorReactions(
       ...(softReact ?? {}),
     };
     if (!resist) selectPendingShot(shot);
-    if (fullStagger) mind.stagger(soldierStaggerDuration('heavy', true));
+    if (fullStagger) mind.stagger(holdFor('heavy', true));
     if (wound.type === 'pellet' && !resist) { pendingPelletHits++; pendingPelletShot = shot; }
     if (wound.type === 'blast') {
       // Interrupt immediately. Soldier motion owns severity-scaled recovery
       // travel; Zombies retain the existing actor-level root knock.
-      mind.stagger(soldierDamage ? soldierStaggerDuration('medium') : undefined);
+      mind.stagger(soldierDamage ? holdFor('medium') : undefined);
       const l = Math.hypot(dirWorld[0], dirWorld[2]);
       if (!soldierDamage && !softTarget && l > 1e-6) {
-        knockV = BLAST_KNOCK_MPS;
+        knockV = stalker ? STALKER_KNOCK_MPS : BLAST_KNOCK_MPS;
         knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
       }
     }
@@ -178,13 +205,13 @@ export function createActorReactions(
         ...(soldierDamage ? { soldierLevel: 'medium' as const } : {}),
         gain: SLUG_GAIN * (effect.gain ?? 1),
       });
-      if (soldierDamage) {
-        mind.stagger(soldierStaggerDuration('medium'));
+      if (soldierDamage || stalker) {
+        mind.stagger(holdFor('medium'));
       }
       if (!soldierDamage || effect.forceKnock) {
         const l = Math.hypot(dirWorld[0], dirWorld[2]);
         if (l > 1e-6) {
-          knockV = Math.max(knockV, BLAST_KNOCK_MPS * (effect.gain ?? 1));
+          knockV = Math.max(knockV, (stalker ? STALKER_KNOCK_MPS : BLAST_KNOCK_MPS) * (effect.gain ?? 1));
           knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
         }
       }
@@ -220,7 +247,7 @@ export function createActorReactions(
       if (wound.type === 'blast') {
         selectPendingShot({ type: 'blast', dirWorld: [...dirWorld] as Vec3, woundWorld: [...hitWorld] as Vec3,
           torso: live.posed.prims[wound.primIdx]?.limb === 'torso', soldierLevel: 'medium', gain: SLUG_GAIN });
-        mind.stagger(soldierStaggerDuration('medium'));
+        mind.stagger(holdFor('medium'));
       }
     },
     beginBatch: () => ++diagnosticShotSerial,
@@ -231,6 +258,7 @@ export function createActorReactions(
     finishFrame() { pendingShot = null; },
     advance(dt: number) {
       reactionTime += Math.max(0, dt);
+      if (agile && offBalance(live.state.agile?.stumble)) mind.stagger(AGILE_HOLD_SEC);
       bodyKnockCool = Math.max(0, bodyKnockCool - Math.max(0, dt));
     },
   };

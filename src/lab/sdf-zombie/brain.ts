@@ -56,6 +56,9 @@ export interface BrainPlayer {
   x: number; z: number; room: number;
   /** The player's feet height: set on SECTOR levels only (floor-relative sight); absent on room levels. */
   y?: number;
+  /** The way the player looks (world bearing), and whether his gun is being loaded. Only the stalker reads them. */
+  facing?: number;
+  busy?: boolean;
 }
 
 export interface BrainInput {

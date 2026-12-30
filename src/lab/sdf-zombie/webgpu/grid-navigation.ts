@@ -41,12 +41,18 @@ export interface EncounterNavigation {
   /** The furthest waypoint of `path` reachable from `from` in a straight line, or null. */
   follow(from: Vec3, path: readonly Vec3[]): Vec3 | null;
   roomAt(p: Vec3): number;
+  /** The doorway or short passage p is in (an id), or -1: floor too narrow for two men abreast, with room beyond it.
+   *  A long corridor is not one. */
+  passageAt?(p: Vec3): number;
   /** The floor under p: 0 everywhere on room levels; the sector's floor on sector levels, NaN off the map. */
   floorAt(p: Vec3): number;
 }
 
 /** How far `nearest` looks for a grid cell (m). */
 const NEAREST_M = 1.5;
+
+/** A passage is at most this many cells across, and this many cells in all. */
+const PASSAGE_ACROSS = 3, PASSAGE_CELLS = 30;
 
 export function createGridNavigation(spec: GridNavSpec): EncounterNavigation {
   const { bounds, step, canStand, canTravel, roomAt, floorAt, oneWay = false } = spec;
@@ -67,6 +73,33 @@ export function createGridNavigation(spec: GridNavSpec): EncounterNavigation {
         if (open[j] && canTravel(point(i), point(j)))
           edges[i]!.push(j);
       }
+  // Doorways: cells with a wall close on both sides, joined up. -1 = open floor (or a corridor too long to wait for).
+  const passage = new Int32Array(open.length).fill(-1);
+  {
+    const across = (i: number, by: number, room: (n: number) => boolean) => {
+      let n = 1;
+      for (const s of [by, -by]) for (let j = i, k = 1; room(k * Math.sign(s)) && open[j + s]; k++, j += s) if (++n > PASSAGE_ACROSS) return n;
+      return n;
+    };
+    // Walls to the sides and walls ahead and behind, joined up apart, or a doorway runs on into the gap beside a crate.
+    for (const by of [1, nx]) {
+    const tight = Uint8Array.from(open, (o, i) => {
+      const at = by === 1 ? i % nx : Math.floor(i / nx), size = by === 1 ? nx : nz;
+      return o && across(i, by, k => at + k >= 0 && at + k < size) <= PASSAGE_ACROSS ? 1 : 0;
+    });
+    const seen = new Uint8Array(open.length);
+    for (let i = 0; i < open.length; i++) if (tight[i] && !seen[i]) {
+      const cells = [i];
+      seen[i] = 1;
+      for (let at = 0; at < cells.length; at++) for (const j of edges[cells[at]!]!) if (tight[j] && !seen[j]) { seen[j] = 1; cells.push(j); }
+      if (cells.length <= PASSAGE_CELLS) for (const j of cells) if (passage[j] === -1) passage[j] = i;
+    }
+    }
+  }
+  const passageAt = (p: Vec3): number => {
+    const x = Math.floor((p[0] - bounds.minX) / step), z = Math.floor((p[2] - bounds.minZ) / step);
+    return x < 0 || x >= nx || z < 0 || z >= nz ? -1 : passage[z * nx + x]!;
+  };
   // Visits only the window of cells that can lie within NEAREST_M of p, in index order, so `nearest`
   // picks the same cell as a scan of the whole grid.
   const inWindow = (p: Vec3, visit: (i: number) => void) => {
@@ -147,5 +180,5 @@ export function createGridNavigation(spec: GridNavSpec): EncounterNavigation {
         return path[i]!;
     return null;
   };
-  return { bounds, canStand, canTravel, route, follow, roomAt, floorAt };
+  return { bounds, canStand, canTravel, route, follow, roomAt, passageAt, floorAt };
 }

@@ -25,7 +25,7 @@ export function poseMauler(input: MotionInput, movement: Movement, stride: Strid
   // Positive weight is on the left foot (+x). Travel and a pivot in place
   // both come from actual support. Only the treadmill has a free-running clock.
   const swing = footwork?.swing;
-  const u = swing?.duration ? swing.age / swing.duration : 0;
+  const u = swing?.sec ? swing.age / swing.sec : 0;
   const support = footwork
     ? (swing?.side === 0 ? -1 : 1) * Math.sin(Math.PI * u)
     : Math.sin(phase * 2 * Math.PI) * blend;

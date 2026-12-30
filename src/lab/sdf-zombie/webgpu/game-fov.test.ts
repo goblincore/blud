@@ -61,11 +61,12 @@ describe('field of view', () => {
     }
   });
 
-  it('starts new games on Balanced with 59% extra detail and honors explicit lens choices', () => {
+  it('starts new games on Balanced without the second center draw and honors explicit lens choices', () => {
     const fresh = new URL(levelUrl('https://example.org/sdf-game.html?vhs=on', NEW_GAME_LEVEL));
     for (const dev of [true, false]) {
       const lens = initialLensFov(fresh.searchParams, dev);
-      expect(lens).toMatchObject({ renderFovDeg: 71, centerFovDeg: 42, focus: true, focusPct: 59 });
+      expect(lens).toMatchObject({ renderFovDeg: 71, centerFovDeg: 42 });
+      expect(lens.focus).toBeFalsy();
       expect(fovControlScale(lens.centerFovDeg, lens.strafePct)).toBe(1);
       expect(fovControlScale(lens.centerFovDeg, lens.turnPct)).toBe(1);
       expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('balanced');
@@ -124,12 +125,16 @@ describe('field of view', () => {
 
   it('keeps explicit full, reduced and disabled detail across level changes at the default angles', () => {
     for (const pct of [20, 59, 100]) {
-      const lens = boot('fov=balanced&focusPct=' + pct);
+      const lens = boot('fov=balanced&fovDetail=1&focusPct=' + pct);
       const url = fovUrl('https://example.org/?fov=close', lens);
       const next = boot(new URL(levelUrl(url, 'night-train')).search);
       expect(next.focus).toBe(true);
       expect(next.focusPct ?? 100).toBe(pct);
     }
+    // The menu toggle flips focus alone, so turning it on starts from the reduced draw and survives a reload.
+    const on = { ...boot(''), focus: true };
+    expect(boot(new URL(fovUrl('https://example.org/', on)).search)).toMatchObject({ focus: true, focusPct: 59 });
+    expect(new URL(fovUrl('https://example.org/', { ...on, focus: false, focusPct: 80 })).search).toBe('?fov=balanced');
     expect(boot('fovDetail=0').focus).toBeFalsy();
     expect(boot('fov=71-42').focus).toBeFalsy();
   });

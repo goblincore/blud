@@ -11,21 +11,25 @@ The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned t
 
 ## Ownership
 
+- [agile.ts](agile.ts) — The AGILE body layer (MotionProfile.agile, the soldier): velocity steering, and a trunk that moves with the feet.
 - [aim.ts](aim.ts) — Follow hands and feet with their tips, then aim the head and open the jaw.
 - [carry.ts](carry.ts) — Solve weapon carry, grip, support hand and flailing arm targets.
 - [contract.ts](contract.ts) — Define motion state, configuration, signals and frame output and initialize persistent state.
 - [fall.ts](fall.ts) — Resolve authored deaths, corpse poses, ledge release and topple impulses.
 - [floor-contact.ts](floor-contact.ts) — Apply corpse floor contact, lift and rest release to the simulated rig.
 - [frame.ts](frame.ts) — Commit motion state and assemble rig targets, impulses and pose controls.
+- [gun-recoil.ts](gun-recoil.ts) — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - [joints.ts](joints.ts) — Index rig joints and derive foot, grip and body dimensions from the authored pose.
 - [locomotion.ts](locomotion.ts) — Advance wander, ground height, facing, stance and footwork.
 - [mauler.ts](mauler.ts) — Transfer weight between the Mauler's feet and swing its hooked claws from the shoulder.
 - [plants.ts](plants.ts) — Apply fire kicks and solve foot and hand plants against the ground.
 - [reaction.ts](reaction.ts) — Resolve collapse, judder, hit stagger and flailing before movement.
 - [recoil.ts](recoil.ts) — Apply hit recoil and burning overrides to the posed body and weapon.
+- [stalker.ts](stalker.ts) — The STALKER body (MotionProfile.stalker, the imp): it runs on all fours, rears up to throw, and leaps.
 - [standing.ts](standing.ts) — Build standing joint targets with lean, stagger, attack and crouch offsets.
 - [step.ts](step.ts) — Run one deterministic motion step in order from hit reactions to the final rig frame.
 - [stride.ts](stride.ts) — Choose gait, arm style and attack timing from movement and fire hold.
+- [stumble.ts](stumble.ts) — Hits as MOMENTUM (the agile soldier): every hit shoves him, shoves add up, and his feet have to catch him.
 - [tuning.ts](tuning.ts) — Define motion tuning, shared limits and deterministic rig substeps.
 
 ## Tests

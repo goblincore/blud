@@ -14,6 +14,7 @@
 // spliced into map-body.wgsl.ts / trace.wgsl.ts under the flag instead.
 import { LIVE_WOUNDED_LEAN, WOUNDED_LEAN, WOUND_LEAN, gridMiss } from './wound-work.wgsl';
 import { TILE_REF as TR } from './tile-ref-flag';
+import { CROSS_BOUND, crossRef, crossSkip, crossState, crossTest, crossWound } from './cross-bound.wgsl';
 import { MAX_CROWD_INSTANCES, REC_ANCHOR_BAND, REC_COUNTS, REC_COUNTS2, REC_NOISE_YAW, REC_WOUND_BOUND, REC_HEAD_WCOUNT, REC_MELT, REC_SPLIT_N, REC_VEC4S, REC_VOL_POSE0, REC_WIND_ALIVE } from '../crowd-records';
 
 // Share the tile fold, cull, union and hit bookkeeping. In the wounded version
@@ -63,18 +64,18 @@ ${TR ? `    // THE TILE REFERENCE LIST (tile-ref-flag.ts): this slot's run of th
     gFoldBestIdx = -1.0;
     gFoldBestDistort = 1.0;
     // UPPER-BOUND CULL, mapBody's expression for a closed slot (piece 0, no limb mode).
-    gCullRef = select(1e9, gCullUB, base + s == gCullSlot && gCullPiece == 0);
-${TR ? `    for (var e = rFirst; e < rEnd; e = e + 1) {
+    gCullRef = select(1e9, gCullUB, base + s == gCullSlot && gCullPiece == 0);${CROSS_BOUND ? crossRef(wounded, `(*inst)[rb + ${REC_HEAD_WCOUNT}].w`, surfaceHead ? 'max(noiseCfg.x, 0.0)' : undefined) : ''}
+${TR ? `    for (var e = rFirst; e < rEnd; e = e + 1) {${CROSS_BOUND ? crossTest : ''}
       d = foldGroup(d, pIn, data, counts, band, tileBounds(data, e, band), tileRange(data, e, band));
     }
 ` : `    for (var e = gPixFirst[k]; e < gPixEnd[k]; e = e + 1) {
       d = foldGroup(d, pIn, data, counts, band, gTileBounds[e], gTileGrp[e]);
     }
-`}    gCullRef = 1e9;
+`}    gCullRef = 1e9;${CROSS_BOUND ? crossSkip : ''}
     let carved = applyCarves(d, pIn, data, counts, band);
 ${wounded ? `    var result = vec2<f32>(carved, 0.0);
     let wc = (*inst)[rb + ${REC_HEAD_WCOUNT}].w;
-    if (wc > 0.5) {
+    if (wc > 0.5) {${CROSS_BOUND ? crossWound : ''}
       gInstWoundCount = wc;
       gInstYaw = (*inst)[rb + ${REC_NOISE_YAW}].w;
       // Bit 3 of counts2.z survives mapBody's high-flag decoding.
@@ -131,7 +132,7 @@ export function meshSurfaceField(head: string): string {
   return leanMap(true, head);
 }
 
-export const MAP_LEAN = leanMap(false) + (WOUNDED_LEAN ? '\n' + leanMap(true) : '');
+export const MAP_LEAN = leanMap(false) + (WOUNDED_LEAN ? '\n' + leanMap(true) : '') + (CROSS_BOUND ? crossState : '');
 
 export const LEAN_TEST_BLOCK = /* wgsl */ `  // LEAN WALK (lean-walk-flag.ts). Once per pixel, after the tile preload, the slot table and the wound
   // list. True only when mapLean is exact for EVERY slot of the pixel's table (the argument, branch by branch, is in

@@ -54,12 +54,12 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/head-damage/](#webgpuhead-damage) | 13 | Apply head damage events, projectile bursts and attached pieces to live actors. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
-| [motion/](#motion) | 17 | Character motion from hit reactions to the final rig targets. |
+| [motion/](#motion) | 21 | Character motion from hit reactions to the final rig targets. |
 | [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
-| [webgpu/march/](#webgpumarch) | 88 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 89 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 30 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -93,10 +93,10 @@ Each line is the first sentence of the module's header comment.
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
 | [Gibs and gore (logic)](#gibs-and-gore-logic) | 12 | Gib parts, launch, tearing, entrails, strands. |
-| [AI and actors (logic)](#ai-and-actors-logic) | 12 | Brains, the soldier, crowd logic. |
+| [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 38 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 39 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -435,21 +435,25 @@ Actor setup, simulation, movement, damage and death.
 Character motion from hit reactions to the final rig targets.
 
 - `motion.ts` — Expose the character motion API.
+- `motion/agile.ts` — The AGILE body layer (MotionProfile.agile, the soldier): velocity steering, and a trunk that moves with the feet.
 - `motion/aim.ts` — Follow hands and feet with their tips, then aim the head and open the jaw.
 - `motion/carry.ts` — Solve weapon carry, grip, support hand and flailing arm targets.
 - `motion/contract.ts` — Define motion state, configuration, signals and frame output and initialize persistent state.
 - `motion/fall.ts` — Resolve authored deaths, corpse poses, ledge release and topple impulses.
 - `motion/floor-contact.ts` — Apply corpse floor contact, lift and rest release to the simulated rig.
 - `motion/frame.ts` — Commit motion state and assemble rig targets, impulses and pose controls.
+- `motion/gun-recoil.ts` — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - `motion/joints.ts` — Index rig joints and derive foot, grip and body dimensions from the authored pose.
 - `motion/locomotion.ts` — Advance wander, ground height, facing, stance and footwork.
 - `motion/mauler.ts` — Transfer weight between the Mauler's feet and swing its hooked claws from the shoulder.
 - `motion/plants.ts` — Apply fire kicks and solve foot and hand plants against the ground.
 - `motion/reaction.ts` — Resolve collapse, judder, hit stagger and flailing before movement.
 - `motion/recoil.ts` — Apply hit recoil and burning overrides to the posed body and weapon.
+- `motion/stalker.ts` — The STALKER body (MotionProfile.stalker, the imp): it runs on all fours, rears up to throw, and leaps.
 - `motion/standing.ts` — Build standing joint targets with lean, stagger, attack and crouch offsets.
 - `motion/step.ts` — Run one deterministic motion step in order from hit reactions to the final rig frame.
 - `motion/stride.ts` — Choose gait, arm style and attack timing from movement and fire hold.
+- `motion/stumble.ts` — Hits as MOMENTUM (the agile soldier): every hit shoves him, shoves add up, and his feet have to catch him.
 - `motion/tuning.ts` — Define motion tuning, shared limits and deterministic rig substeps.
 
 ## webgpu/sdf-layer/
@@ -585,6 +589,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/body/trace.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): march trace setup/loop/post and assembled trace.
 - `webgpu/march/compute-flag.ts` — COMPILE-TIME switch for the COMPUTE MARCH (2026-11-10; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march/cone-march.wgsl.ts` — WGSL for the cone march, the depth prepass and the quad empty-tile gate.
+- `webgpu/march/cross-bound.wgsl.ts` — THE CROSS-BODY BOUND: the lean walk skips a body that cannot win the union (2026-12-29; numbers and argument in…
 - `webgpu/march/crown-flag.ts` — CROWN WOUNDS SPIKE (2026-12-03; docs/dev-notes/2026-12-03-pom-spike/README.md section 6).
 - `webgpu/march/fields/bones.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): bone fold and bone application.
 - `webgpu/march/fields/carves.wgsl.ts` — Phase-1 split of march.wgsl.ts (2026-09-18): carve/noise anchor helpers.
@@ -1499,7 +1504,10 @@ Brains, the soldier, crowd logic.
 - `soldier-damage.ts` — Soldier injury rules: points per wound, per-class tuning tables, and which limbs sever, wound or down the soldier.
 - `soldier-fall.ts` — The soldier's articulated fall pose (soldierFallPose): joint targets that keep bone lengths while the body topples.
 - `soldier-footwork.ts` — Soldier footwork controller: alternating foot swings and planted feet that follow the root (stepSoldierFootwork).
+- `soldier-pace.ts` — How fast an agile soldier takes the move he has been given, and which way he faces while he makes it.
+- `soldier-poses.ts` — How an agile soldier fires a burst: shouldered, low, kneeling, or walking with the gun at his ribs.
 - `soldier-stagger.ts` — Soldier stagger state: hit-reaction levels, their durations and travel, and the per-frame stagger step.
+- `soldier-temperament.ts` — One lean per soldier: he rushes, he works round your side, or he plants himself and fires.
 - `soldier-wounds.ts` — Soldier visual wounds: turns the wound list into the craters the shader draws, with the ragged-crater toggle.
 - `status-lights.ts` — The warbull's BLINKING LIGHTS as plain data (spec 2026-09-27-warbull- design.md, "Blinking lights").
 - `zombie.ts` — The WebGL ZombieView (a ShaderMaterial raymarch of one body) and ChunkView (a gib chunk view), with their uniform upload.
@@ -1585,5 +1593,6 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `skull-fracture.ts` — Anatomical skull damage and ray selection.
 - `slump-death.ts` — THE FORWARD SLUMP (owner playtest 2026-11-03: "it's not possible for the zombie to die like his knees bend and he falls over, back bent, rear in the…
 - `squash.ts` — HEAD SQUASH AND STRETCH (goblin expressions Task 18; owner on PR #48: "make his face distort more, like when he grins it should be a bit cartoonish…
+- `stalk-brain.ts` — The STALKER's decisions (the imp): he circles in quick rushes, watches from low down, and then throws or leaps.
 - `wound-grid.ts` — THE CRATER GRID, pure half (`?woundgrid`; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stages 1 and 2).
 - `wound-volume-stamp.ts` — THE BAKED WOUND VOLUME, pure half (`?woundvol`; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").

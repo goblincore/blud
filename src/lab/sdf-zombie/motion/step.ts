@@ -17,6 +17,7 @@ import { poseAim } from './aim';
 import { applyRecoil } from './recoil';
 import { stepFall } from './fall';
 import { finishFrame } from './frame';
+import { stepStalker } from './stalker';
 
 /**
  * One motion step — pure and deterministic apart from the injected RNG.
@@ -49,5 +50,17 @@ export function stepMotion(
   const aiming = poseAim(input, reaction, movement, stride, pose, arms);
   const effects = applyRecoil(input, reaction, movement, pose, arms);
   const falls = stepFall(input, reaction, movement, pose, plants);
-  return finishFrame({ input, reaction, movement, stride, pose, arms, plants, aiming, effects, falls });
+  if (!movement.stalker) return finishFrame({ input, reaction, movement, stride, pose, arms, plants, aiming, effects, falls });
+  // THE STALKER places every joint himself: the walk above still runs (its state stays warm) but none of it is drawn.
+  const { before, vel, turn } = movement.stalker, shot = sig.shot && sig.shot.type !== 'burn' ? sig.shot : null;
+  const body = stepStalker(before, {
+    dt: input.dt, root: movement.wander.pos, yaw: movement.bodyYaw, turn, vel, joints, missing: sig.missing,
+    cmd: cfg.stalk ?? { mode: 'prowl', phase: 0 },
+    hit: shot && { dirWorld: shot.dirWorld, heavy: shot.type === 'blast', at: shot.woundWorld },
+    ...(cfg.floorAt ? { floorAt: cfg.floorAt } : {}),
+  });
+  body.targets.forEach((p, i) => { pose.targets[i] = p; });
+  plants.kicks.length = 0;
+  const out = finishFrame({ input, reaction, movement, stride, pose, arms, plants, aiming, effects, falls: { ...falls, poseActive: true } });
+  return { ...out, state: { ...out.state, stalker: body.state } };
 }

@@ -16,7 +16,7 @@ import {
   makeBrain, staggerNow, stepBrain, type Brain, type BrainPlayer, type BrainSelf,
 } from '../brain';
 import {
-  makeSoldierBrain, staggerSoldierNow, stepSoldierBrain, SOLDIER_TUNING,
+  makeSoldierBrain, staggerSoldierNow, stepSoldierBrain, GUNNER_BASE, SOLDIER_TUNING,
   type SoldierBrain, type SoldierTuning,
 } from '../soldier-brain';
 import { SWORD_TUNING, isSwordVariant, lungeAdvance, swordContact } from '../sword-swing';
@@ -28,6 +28,9 @@ import { RAKE_TUNING, type SwingVariant } from '../attack';
 import { PLAYER } from './game-player';
 import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
+import type { FirePose } from '../soldier-poses';
+import type { StalkCommand } from '../motion/stalker';
+import { hurtStalkBrain, makeStalkBrain, stepStalkBrain } from '../stalk-brain';
 
 export interface MindInput {
   dt: number;
@@ -47,8 +50,12 @@ export interface MindInput {
    *  mind ignores it. */
   rollDrift: number;
   lineOfSight?: boolean;
+  /** The encounter director is moving him: any move of his own is off (the soldier). */
+  ordered?: boolean;
   mayFire?: boolean;
   bounds?: WanderBounds;
+  /** The stalker's: can he cross to there in a straight line, and stand there? */
+  canReach?: (point: Vec3) => boolean;
   canMoveTo?: (point: Vec3) => boolean;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   /** The profile's disarm plate is gone (game-actor disarmed(); the
@@ -59,6 +66,8 @@ export interface MindInput {
 export interface MindOutput {
   /** Wander-target override; null = leave it alone. */
   target: Vec3 | null;
+  /** The target is a corner of the route there, not the place itself (wander.ts `through`). */
+  through?: boolean;
   /** True = locomotion off this frame. */
   halt: boolean;
   /** Melee swing to compose, or null. Always null for a soldier. */
@@ -69,6 +78,8 @@ export interface MindOutput {
    *  through the whole aim/fire/recover/settle beat. Always false for a
    *  zombie, which carries nothing. */
   weaponUp: boolean;
+  /** How he holds himself while the weapon is up (soldier-poses.ts); absent or null = the plain stance. */
+  firePose?: FirePose | null;
   /** Bearing to write into wander.heading while halted; null = leave it.
    *  Always null for a zombie, which turns only while walking. */
   faceHeading: number | null;
@@ -88,6 +99,8 @@ export interface MindOutput {
   /** Which of a two-gun body's muzzles `fire` leaves (the tallow's cannons: MotionProfile.spit is the right,
    *  spitL the left). Absent = the right / the only one. */
   fireSide?: 'L' | 'R';
+  /** What a stalker's body is doing (motion/stalker.ts). */
+  stalk?: StalkCommand;
 }
 
 /** Fields every mind reports, merged into ZombieActor.debug() by the actor. */
@@ -110,6 +123,8 @@ export interface MindDebug {
   /** Ranged vocabulary. Zombies report the neutral defaults. */
   aimT: number;
   cooldown: number;
+  /** The soldier's current or last firing pose. */
+  firePose?: string | null;
 }
 
 export interface EnemyMind {
@@ -133,6 +148,8 @@ export interface EnemyMind {
   step(input: MindInput): MindOutput;
   /** Force the stagger state NOW, on the frame the hit lands. */
   stagger(holdSec?: number): void;
+  /** A light hit (the stalker's only). */
+  flinch?(): void;
   debug(): MindDebug;
 }
 
@@ -248,9 +265,10 @@ export function makeMaulerRehearsal(): EnemyMind {
 }
 
 /** The shooting brain. `tuning` is the weapon's (soldier-brain.ts):
- *  SOLDIER_TUNING for the soldier's shotgun, SMG_TUNING for the cultist. */
-export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMind {
-  let brain: SoldierBrain = makeSoldierBrain();
+ *  SOLDIER_TUNING for the soldier's shotgun, SMG_TUNING for the cultist. A function is read every step (the soldier's
+ *  temperament). `drift` is the side he first works round. */
+export function makeSoldierMind(tuning: SoldierTuning | (() => SoldierTuning) = SOLDIER_TUNING, drift: -1 | 1 = 1): EnemyMind {
+  let brain: SoldierBrain = { ...makeSoldierBrain(), drift };
   let aimT = 0;
   let lastAttack: MindOutput['attack'] = null;
   let melee = false;
@@ -274,7 +292,8 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
         missing: input.missing,
         hasToken: input.hasToken,
         drift: input.drift,
-      }, tuning);
+        ordered: input.ordered,
+      }, typeof tuning === 'function' ? tuning() : tuning);
       brain = out.brain;
       aimT = out.aimT;
       lastAttack = out.attack;
@@ -284,6 +303,7 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
         attack: out.attack,
         fire: out.fire,
         weaponUp: out.weaponUp,
+        firePose: out.pose,
         faceHeading: out.faceHeading,
         // Not in any ring: there is no ranged arbiter, and submitting a lone
         // soldier at the wider engaged radius would only push him around.
@@ -303,6 +323,7 @@ export function makeSoldierMind(tuning: SoldierTuning = SOLDIER_TUNING): EnemyMi
       holdSecs: brain.holdSecs,
       hasToken: false,
       aimT,
+      firePose: brain.pose,
       cooldown: brain.cooldown,
     }),
   };
@@ -516,6 +537,37 @@ export function makeImpMind(): EnemyMind {
   };
 }
 
+/** The STALKER's mind (stalk-brain.ts): he circles, throws, leaps and claws. He takes no melee token; he is met alone. */
+export function makeStalkerMind(): EnemyMind {
+  let brain = makeStalkBrain();
+  return {
+    kind: 'zombie',
+    meleeCapable: false,
+    step(input) {
+      const out = stepStalkBrain(brain, {
+        dt: input.dt, self: input.self, player: input.player, alerted: input.alerted,
+        sight: input.lineOfSight !== false, roll: input.roll, roll2: input.rollDrift,
+        clear: input.canReach ?? (() => true), arm: !input.missing?.armR,
+      });
+      brain = out.brain;
+      const phase = out.command?.phase ?? 0;
+      const attack = out.contact ? { phase, side: 'R' as const, variant: out.contact }
+        : out.command?.mode === 'throw' ? { phase, side: 'R' as const, variant: 'throw' as const } : null;
+      return {
+        target: out.target, halt: out.halt, attack, fire: out.fire, weaponUp: false, faceHeading: null,
+        engaged: false, committed: out.halt, contact: out.contact !== null, aimError: 0, advance: out.advance,
+        runSpeed: out.speed, ...(out.command ? { stalk: out.command } : {}),
+      };
+    },
+    stagger() { brain = hurtStalkBrain(brain, true); },
+    flinch() { brain = hurtStalkBrain(brain, false); },
+    debug: () => ({
+      state: brain.state, alert: brain.state !== 'idle', side: 'R', variant: brain.state, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
+      holdSecs: 0, hasToken: false, aimT: 0, cooldown: brain.throwIn,
+    }),
+  };
+}
+
 /** THE TALLOW'S MIND: the zombie mind's club up close, and at range a two-cannon VOLLEY (fireball.ts TALLOW_VOLLEY).
  *  Seeing a player between band.min and band.max with the volley off cooldown, no swing running and at least one
  *  cannon arm on, it halts, turns to face, braces both cannons level (attack.ts 'brace') and fires four rounds through
@@ -574,7 +626,7 @@ export function makeTallowMind(): EnemyMind {
  *  size and in his rage. A longer reach and engage range (a 2.4 m body), a
  *  slower heavier swing, a shorter gap between swings. */
 export const WARBULL_BRAWL_TUNING: SoldierTuning = {
-  ...SOLDIER_TUNING,
+  ...GUNNER_BASE,
   noticeRange: 12,
   meleeRadius: 1.9,
   meleeEngageRange: 3.6,

@@ -203,6 +203,53 @@ Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
+## Trace the soldier
+
+Run `npm run context -- soldier`. Paths are under `src/lab/sdf-zombie/`.
+The soldier alone has `MotionProfile.agile`. Other gunners keep the older
+motion, `GUNNER_BASE` tuning and `soldier-stagger.ts`.
+
+1. `webgpu/encounter-director.ts` runs once for the whole fight. `LANES`
+   grants permission to fire: up to three soldiers together, one at a time
+   for other gunners. `COMMIT` makes orders hold for a moment. `DOOR` sends
+   soldiers through a narrow doorway one by one.
+2. `soldier-brain.ts` decides when to aim, fire and move. A clear shot is
+   taken at once the first time and after `patience` seconds at most.
+   `soldier-temperament.ts` changes the tuning by actor id: rush, flank or plant.
+3. `soldier-pace.ts` picks walk or run and `soldier-poses.ts` the firing pose.
+   `soldier-footwork.ts` places the feet.
+4. `motion/agile.ts` leads the trunk from the feet, `motion/gun-recoil.ts`
+   adds the kick and `motion/stumble.ts` adds up hits until he stumbles.
+   `death-fall.ts` plays the falls, shared with other enemies.
+
+`webgpu/actors/movement.ts` moves every enemy. Its collision clearance must
+match the routes in `webgpu/grid-navigation.ts`. When it was larger, enemies
+ran on the spot at crates and doorways.
+
+Judge changes with one soldier and with a group. Flipping, doorway jams and
+firing delays only appear in groups. God mode is on in the arena, so add
+`god=0` to feel the damage.
+
+## Trace the imp
+
+Run `npm run context -- stalker`. Paths are under `src/lab/sdf-zombie/`.
+The imp alone has `MotionProfile.stalker`. He is meant to be met alone or in pairs.
+
+1. `stalk-brain.ts` picks what he does: rush, watch, throw, leap, claw or reel.
+   `STALK` holds the tuning. `makeStalkerMind` in `webgpu/enemy-mind.ts` wires it in.
+   He takes no orders to attack from the encounter director.
+2. `motion/stalker.ts` places the body. Four limbs hold world contacts on one
+   stride clock, the trunk lies between them, and every joint is pinned. `STALKER`
+   holds stance, reach, lanes, stride and the hard hit (`reel`, `blow`).
+3. `rig-bind/` turns the trunk's flesh and kit with the bones when
+   `rig.trunkFollows` is set. A body that leaves the upright needs it.
+4. `webgpu/actors/reactions.ts` decides what counts as a hard hit and how far it
+   throws him. `webgpu/actors/rig.ts` lets him go limp with his own speed when he dies.
+
+The `toes` bone (joints `toeTipL/R`) keeps a foot flat under a leaning ankle. Any
+character can use it. For body changes follow the imp notes in
+[biomech-style.md](../../.claude/skills/authoring-sdf-characters/biomech-style.md).
+
 ## Trace a body field
 
 Run `npm run context -- body-field` or ask `npm run context -- "check bones sticking out of the skin"`.

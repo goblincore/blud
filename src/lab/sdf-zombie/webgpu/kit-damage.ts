@@ -136,7 +136,7 @@ export function piecesOf(mesh: THREE.SkinnedMesh): Piece[] {
  * their support is the shin. Shoulder plates may be weighted to a clavicle
  * while the flesh starts at upperarm. */
 export function kitSupportKey(bone:string):string {
-  return boneKey(bone).replace('foot','shin').replace('clavicle','upperarm');
+  return boneKey(bone).replace(/foot|toes/,'shin').replace('clavicle','upperarm');
 }
 
 /** One pass over the body per update: the limbs with a live cluster, and per

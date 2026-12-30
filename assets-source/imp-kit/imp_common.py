@@ -9,8 +9,10 @@ SKIN = json.load(open(os.path.join(KIT_DIR, 'skin.json')))
 BONE = {n: (bv(*b['head']), bv(*b['tail'])) for n, b in SKIN['bones'].items()}
 bell = lambda x, w=1.0: max(0.0, 1 - (x / w) ** 2)
 sn = lambda t: math.sin(math.pi * min(1.0, max(0.0, t)))
-# The torso tables keep the heights they were designed at: the short legs (imp.blob) lowered everything above the hips.
-LOWER = 0.24
+# The torso tables keep the heights they were designed at: the short legs lowered everything above the hips
+# by 0.24, the long waist put 0.270 of it back and carried it 0.132 forward (imp.blob).
+LOWER = -0.030
+FORWARD = 0.1315
 
 # Base colours (LINEAR; biomech-style.md: a fresh material exports white and renders as chrome). The look of each is
 # kit-overlay.ts LOOK by name; `impmetal` and `impclaw` also burn orange from their baked `_glow` (GLOW_FROM_ATTRIBUTE).

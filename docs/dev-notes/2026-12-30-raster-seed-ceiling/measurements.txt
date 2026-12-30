@@ -1,0 +1,139 @@
+=== seed-crowd
+Staging crowd http://localhost:5692/sdf-game.html?frozen=1&seed=12345&rendercompare=1&selective=hybrid&woundedlean=1&splitmarch=scan&fovDetail=0&rasterseed=1&sawslice=0&crownage=1&sawage=1
+{"crowns":18,"cuts":6,"mode":"Hybrid · Target 30 FPS"}
+capture dispatches {"mesh":340}
+off     {"px":92131,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+offagain {"px":92131,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+notstart {"px":92131,"lost":0,"gained":0,"moved1mm":6358,"moved5mm":3640,"moved2cm":884,"colour":3593,"maxDepth":1.1021880344224906,"meanColour":0.006308678104164789} {"mesh":24}
+floor   {"px":92131,"lost":0,"gained":0,"moved1mm":7,"moved5mm":0,"moved2cm":0,"colour":3,"maxDepth":0.003000331244394694,"meanColour":0.0000018221218262218613} {"floor":24}
+hits    {"px":92131,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"hits":24}
+near2   {"px":92131,"lost":311,"gained":0,"moved1mm":65370,"moved5mm":28486,"moved2cm":2624,"colour":31202,"maxDepth":2.480760737980951,"meanColour":0.06109429700941762} {"near2":24}
+one0    {"px":92131,"lost":787,"gained":0,"moved1mm":204,"moved5mm":197,"moved2cm":102,"colour":758,"maxDepth":0.27803881524403695,"meanColour":0.0022342462182443506} {"one0":24}
+one5    {"px":92131,"lost":604,"gained":0,"moved1mm":64985,"moved5mm":29962,"moved2cm":4570,"colour":29997,"maxDepth":0.2793875859867281,"meanColour":0.0586728102830013} {"one5":24}
+one12   {"px":92131,"lost":164,"gained":0,"moved1mm":61910,"moved5mm":26541,"moved2cm":3402,"colour":27701,"maxDepth":0.1624175887690701,"meanColour":0.05160379949932095} {"one12":24}
+lone2   {"px":92131,"lost":733,"gained":0,"moved1mm":65075,"moved5mm":28329,"moved2cm":2205,"colour":30776,"maxDepth":0.277444431424023,"meanColour":0.0585366146572934} {"lone2":24}
+round 0 off 7.2/23.3 | offagain 7.3/23.4 | notstart 6.6/22.7 | floor 3.7/16.1 | hits 6.2/21.9 | near2 4.1/19.7 | one0 1.9/17.8 | one5 2.7/19.0 | one12 2.8/19.3 | real5 5.1/21.2 | real12 5.3/21.4 | lone2 2.2/17.9
+round 1 off 7.3/23.2 | offagain 7.2/23.0 | notstart 6.7/22.5 | floor 4.0/15.5 | hits 6.4/21.8 | near2 4.6/20.4 | one0 2.2/20.0 | one5 2.6/18.1 | one12 2.7/17.8 | real5 5.1/20.8 | real12 5.2/20.8 | lone2 2.2/17.4
+round 2 off 7.2/22.9 | offagain 7.1/23.0 | notstart 6.6/22.6 | floor 4.0/15.9 | hits 6.2/21.6 | near2 4.1/19.3 | one0 1.8/17.3 | one5 2.5/17.9 | one12 2.8/18.5 | real5 5.1/21.0 | real12 5.2/20.6 | lone2 2.3/17.7
+round 3 off 7.3/23.0 | offagain 7.0/23.3 | notstart 6.7/22.2 | floor 4.0/15.8 | hits 6.1/21.8 | near2 4.5/21.3 | one0 2.1/19.1 | one5 2.6/18.1 | one12 2.7/18.0 | real5 5.1/20.3 | real12 5.2/20.8 | lone2 2.2/17.5
+round 4 off 7.3/22.7 | offagain 7.2/22.8 | notstart 6.7/22.6 | floor 4.0/15.5 | hits 6.2/21.8 | near2 4.2/18.9 | one0 2.1/18.3 | one5 2.7/18.4 | one12 2.9/19.4 | real5 5.1/20.5 | real12 5.2/20.9 | lone2 2.2/17.4
+round 5 off 7.2/23.1 | offagain 7.3/23.1 | notstart 6.6/22.1 | floor 3.7/15.5 | hits 6.1/21.5 | near2 4.4/20.9 | one0 2.2/18.8 | one5 2.7/19.2 | one12 2.8/18.0 | real5 5.1/21.1 | real12 5.2/20.6 | lone2 2.1/17.6
+round 6 off 7.2/22.7 | offagain 7.2/22.6 | notstart 6.8/22.6 | floor 3.6/15.3 | hits 6.1/21.6 | near2 4.1/19.3 | one0 2.0/17.2 | one5 3.0/19.6 | one12 2.8/18.7 | real5 5.1/20.4 | real12 5.2/21.0 | lone2 2.3/17.6
+round 7 off 7.2/22.8 | offagain 7.3/22.6 | notstart 6.8/22.3 | floor 4.0/15.6 | hits 6.3/22.0 | near2 4.2/19.8 | one0 1.9/17.1 | one5 2.8/18.8 | one12 2.7/18.0 | real5 5.1/20.6 | real12 5.1/20.6 | lone2 2.1/17.3
+round 8 off 7.1/22.9 | offagain 7.3/22.9 | notstart 6.7/22.2 | floor 3.7/15.6 | hits 6.2/21.7 | near2 4.2/19.2 | one0 2.0/17.4 | one5 2.7/18.4 | one12 3.1/20.0 | real5 5.1/20.5 | real12 5.2/20.7 | lone2 2.2/17.6
+round 9 off 7.1/22.9 | offagain 7.2/23.1 | notstart 6.6/21.9 | floor 4.0/15.5 | hits 6.2/21.8 | near2 4.3/20.2 | one0 2.1/18.5 | one5 2.7/18.6 | one12 3.1/19.3 | real5 5.2/21.0 | real12 5.3/21.1 | lone2 2.2/17.3
+off     wall 25.07  cpu 7.70  gpu 22.93  geometry 7.21  shading 4.92  upscale 1.31
+offagain wall 25.10  cpu 7.80  gpu 22.99  geometry 7.24  shading 4.94  upscale 1.31
+notstart wall 24.63  cpu 7.80  gpu 22.39  geometry 6.66  shading 4.95  upscale 1.32
+floor   wall 17.68  cpu 7.30  gpu 15.57  geometry 3.95  shading 4.98  upscale 1.30
+hits    wall 23.93  cpu 7.50  gpu 21.79  geometry 6.20  shading 4.93  upscale 1.31
+near2   wall 21.77  cpu 7.48  gpu 19.75  geometry 4.20  shading 4.98  upscale 1.32
+one0    wall 20.17  cpu 7.28  gpu 18.03  geometry 2.01  shading 5.20  upscale 1.36
+one5    wall 20.70  cpu 7.30  gpu 18.53  geometry 2.71  shading 5.16  upscale 1.35
+one12   wall 20.45  cpu 7.30  gpu 18.63  geometry 2.82  shading 5.04  upscale 1.33
+lone2   wall 19.65  cpu 7.35  gpu 17.53  geometry 2.20  shading 4.92  upscale 1.31
+paired vs off
+offagain geometry 0.05 (5/10 faster)  shading 0.01 (4/10 faster)  march 0.02 (4/10 faster)  gpu 0.06 (3/10 faster)  wall -0.05 (5/10 faster)
+notstart geometry -0.54 (10/10 faster)  shading 0.02 (3/10 faster)  march -0.57 (10/10 faster)  gpu -0.68 (10/10 faster)  wall -0.38 (9/10 faster)
+floor   geometry -3.33 (10/10 faster)  shading 0.06 (3/10 faster)  march -3.28 (10/10 faster)  gpu -7.26 (10/10 faster)  wall -7.37 (10/10 faster)
+hits    geometry -1.01 (10/10 faster)  shading 0.01 (3/10 faster)  march -1.00 (10/10 faster)  gpu -1.24 (10/10 faster)  wall -1.07 (10/10 faster)
+near2   geometry -2.96 (10/10 faster)  shading 0.06 (2/10 faster)  march -3.08 (10/10 faster)  gpu -3.25 (10/10 faster)  wall -3.50 (10/10 faster)
+one0    geometry -5.22 (10/10 faster)  shading 0.29 (4/10 faster)  march -5.02 (10/10 faster)  gpu -4.98 (10/10 faster)  wall -5.17 (10/10 faster)
+one5    geometry -4.48 (10/10 faster)  shading 0.24 (2/10 faster)  march -4.35 (10/10 faster)  gpu -4.34 (10/10 faster)  wall -4.35 (10/10 faster)
+one12   geometry -4.39 (10/10 faster)  shading 0.14 (3/10 faster)  march -4.32 (10/10 faster)  gpu -4.22 (10/10 faster)  wall -4.40 (10/10 faster)
+lone2   geometry -5.02 (10/10 faster)  shading -0.02 (6/10 faster)  march -5.06 (10/10 faster)  gpu -5.39 (10/10 faster)  wall -5.47 (10/10 faster)
+=== seed-solo
+Staging solo http://localhost:5692/sdf-game.html?frozen=1&seed=12345&rendercompare=1&selective=hybrid&woundedlean=1&splitmarch=scan&fovDetail=0&rasterseed=1&sawslice=0&crownage=1&sawage=1
+{"crowns":3,"cuts":1,"mode":"Hybrid · Target 30 FPS"}
+capture dispatches {"mesh":468}
+off     {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+offagain {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+notstart {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+hits    {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"hits":24}
+near2   {"px":33295,"lost":221,"gained":0,"moved1mm":24965,"moved5mm":13779,"moved2cm":1131,"colour":14268,"maxDepth":2.4982721753612864,"meanColour":0.08382652031411524} {"near2":24}
+one0    {"px":33295,"lost":307,"gained":0,"moved1mm":74,"moved5mm":74,"moved2cm":32,"colour":133,"maxDepth":0.09619841919733574,"meanColour":0.0010022506964248764} {"one0":24}
+one12   {"px":33295,"lost":32,"gained":0,"moved1mm":23728,"moved5mm":12666,"moved2cm":1802,"colour":13461,"maxDepth":0.14427432207782043,"meanColour":0.08264865914433132} {"one12":24}
+round 0 off 4.4/18.3 | offagain 2.3/12.2 | notstart 4.8/21.8 | hits 2.7/16.3 | near2 3.9/18.3 | one0 2.9/19.2 | one12 2.8/19.2 | real12 3.9/18.1
+round 1 off 4.5/18.6 | offagain 4.3/18.1 | notstart 4.4/17.9 | hits 3.3/17.2 | near2 3.9/18.7 | one0 2.9/17.1 | one12 2.9/18.5 | real12 4.0/18.2
+round 2 off 4.3/17.6 | offagain 4.6/19.3 | notstart 4.4/18.4 | hits 3.5/18.9 | near2 3.8/18.7 | one0 3.0/18.5 | one12 2.7/17.6 | real12 4.3/17.6
+round 3 off 4.4/18.2 | offagain 4.3/18.1 | notstart 3.6/15.4 | hits 3.4/18.1 | near2 3.7/16.7 | one0 2.9/19.0 | one12 2.5/16.0 | real12 4.1/17.5
+round 4 off 4.0/17.5 | offagain 3.9/17.3 | notstart 4.7/18.4 | hits 3.4/18.2 | near2 4.1/20.7 | one0 2.9/19.1 | one12 2.9/18.0 | real12 4.7/19.1
+round 5 off 4.0/17.2 | offagain 5.2/21.5 | notstart 4.0/17.1 | hits 4.0/21.5 | near2 3.8/17.8 | one0 2.9/18.3 | one12 2.4/15.9 | real12 4.7/19.0
+round 6 off 3.9/16.7 | offagain 4.2/18.0 | notstart 3.9/17.8 | hits 3.4/17.9 | near2 3.9/18.6 | one0 2.8/17.1 | one12 2.9/18.1 | real12 4.7/18.5
+round 7 off 4.2/17.9 | offagain 4.3/17.9 | notstart 4.2/18.3 | hits 3.5/19.3 | near2 3.9/17.6 | one0 2.9/18.6 | one12 2.6/16.2 | real12 4.3/18.0
+off     wall 19.67  cpu 6.55  gpu 17.75  geometry 4.23  shading 3.15  upscale 1.18
+offagain wall 19.90  cpu 6.57  gpu 18.08  geometry 4.31  shading 3.26  upscale 1.29
+notstart wall 19.88  cpu 6.57  gpu 18.12  geometry 4.31  shading 3.21  upscale 1.30
+hits    wall 20.02  cpu 6.65  gpu 18.14  geometry 3.41  shading 3.55  upscale 1.36
+near2   wall 20.35  cpu 6.75  gpu 18.41  geometry 3.87  shading 3.50  upscale 1.33
+one0    wall 20.55  cpu 6.52  gpu 18.52  geometry 2.86  shading 3.68  upscale 1.34
+one12   wall 19.60  cpu 6.48  gpu 17.80  geometry 2.78  shading 3.56  upscale 1.34
+paired vs off
+offagain geometry -0.13 (5/8 faster)  shading -0.06 (5/8 faster)  march -0.28 (5/8 faster)  gpu -0.18 (4/8 faster)  wall -0.03 (4/8 faster)
+notstart geometry 0.28 (3/8 faster)  shading 0.15 (3/8 faster)  march 0.45 (3/8 faster)  gpu 0.64 (3/8 faster)  wall 0.70 (3/8 faster)
+hits    geometry -0.63 (7/8 faster)  shading 0.52 (1/8 faster)  march -0.23 (6/8 faster)  gpu 1.10 (2/8 faster)  wall 0.92 (3/8 faster)
+near2   geometry -0.37 (6/8 faster)  shading 0.38 (0/8 faster)  march -0.06 (5/8 faster)  gpu 0.12 (3/8 faster)  wall 0.28 (3/8 faster)
+one0    geometry -1.38 (8/8 faster)  shading 0.54 (0/8 faster)  march -0.56 (8/8 faster)  gpu 1.17 (3/8 faster)  wall 1.05 (3/8 faster)
+one12   geometry -1.80 (8/8 faster)  shading 0.35 (3/8 faster)  march -1.44 (7/8 faster)  gpu -0.50 (4/8 faster)  wall -0.50 (4/8 faster)
+=== mesh-crowd
+Staging crowd http://localhost:5692/sdf-game.html?frozen=1&seed=12345&rendercompare=1&selective=hybrid&woundedlean=1&splitmarch=scan&fovDetail=0&rasterseed=1&sawslice=0&crownage=1&sawage=1
+{"crowns":18,"cuts":6,"mode":"Hybrid · Target 30 FPS"}
+capture dispatches {"mesh":508}
+mesh against no temporal start {"px":92139,"lost":55,"gained":8,"moved1mm":8867,"moved5mm":3553,"moved2cm":397,"colour":3850,"maxDepth":2.501198661777,"meanColour":0.007247282546885631,"edgeMiss":53,"edgeJump":2,"inner":0}
+off     {"px":92131,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+offagain {"px":92131,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+notstart {"px":92131,"lost":0,"gained":0,"moved1mm":6358,"moved5mm":3640,"moved2cm":884,"colour":3593,"maxDepth":1.1021880344224906,"meanColour":0.006308678104164789} {"mesh":24}
+mesh    {"px":92139,"lost":55,"gained":8,"moved1mm":13843,"moved5mm":6669,"moved2cm":1217,"colour":6874,"maxDepth":2.501198661777,"meanColour":0.012824182368865907,"edgeMiss":53,"edgeJump":2,"inner":0} {"mesh":24}
+meshnt  {"px":92139,"lost":55,"gained":8,"moved1mm":13843,"moved5mm":6669,"moved2cm":1217,"colour":6874,"maxDepth":2.501198661777,"meanColour":0.012824182368865907,"edgeMiss":53,"edgeJump":2,"inner":0} {"mesh":24}
+one12   {"px":92131,"lost":164,"gained":0,"moved1mm":61910,"moved5mm":26541,"moved2cm":3402,"colour":27701,"maxDepth":0.1624175887690701,"meanColour":0.05160379949932095,"edgeMiss":68,"edgeJump":95,"inner":1} {"one12":24}
+round 0 off 7.7/24.7 | offagain 7.7/24.3 | notstart 6.9/24.5 | mesh 6.2/22.9 | meshnt 6.0/22.8 | one12 2.9/18.9
+round 1 off 7.4/23.6 | offagain 7.7/25.2 | notstart 7.0/24.2 | mesh 6.1/23.2 | meshnt 6.0/23.1 | one12 2.8/19.0
+round 2 off 8.0/24.6 | offagain 7.9/25.0 | notstart 7.2/24.1 | mesh 6.1/23.3 | meshnt 6.1/23.5 | one12 3.1/19.6
+round 3 off 8.1/26.0 | offagain 7.9/26.7 | notstart 7.2/24.0 | mesh 6.1/22.5 | meshnt 5.9/22.0 | one12 2.9/18.9
+round 4 off 7.7/23.4 | offagain 7.6/23.6 | notstart 7.0/23.6 | mesh 6.1/22.9 | meshnt 6.0/22.8 | one12 2.9/19.4
+round 5 off 7.5/23.6 | offagain 7.5/24.1 | notstart 6.8/23.2 | mesh 6.1/22.2 | meshnt 5.9/22.5 | one12 2.8/18.9
+round 6 off 7.6/23.9 | offagain 7.8/24.6 | notstart 6.8/23.7 | mesh 5.9/22.4 | meshnt 5.9/22.9 | one12 2.9/18.9
+round 7 off 7.8/24.1 | offagain 7.4/23.9 | notstart 6.9/23.0 | mesh 6.0/23.3 | meshnt 5.9/22.9 | one12 3.0/19.0
+round 8 off 7.5/23.9 | offagain 7.7/24.4 | notstart 7.1/23.2 | mesh 6.1/22.9 | meshnt 5.9/22.3 | one12 2.9/18.7
+round 9 off 7.5/24.2 | offagain 7.5/24.0 | notstart 7.1/24.0 | mesh 6.1/22.5 | meshnt 5.9/22.0 | one12 2.9/19.0
+round 10 off 7.6/24.2 | offagain 7.5/24.6 | notstart 7.2/24.2 | mesh 6.0/22.9 | meshnt 6.0/22.7 | one12 3.0/18.8
+round 11 off 7.9/25.2 | offagain 7.6/24.5 | notstart 7.0/23.4 | mesh 6.0/23.2 | meshnt 6.0/22.8 | one12 3.1/19.7
+off     wall 26.62  cpu 8.67  gpu 24.12  geometry 7.62  shading 5.16  upscale 1.32
+offagain wall 27.05  cpu 8.63  gpu 24.47  geometry 7.64  shading 5.14  upscale 1.32
+notstart wall 26.28  cpu 8.65  gpu 23.84  geometry 7.02  shading 5.18  upscale 1.33
+mesh    wall 25.57  cpu 9.10  gpu 22.88  geometry 6.05  shading 5.19  upscale 1.34
+meshnt  wall 25.07  cpu 8.73  gpu 22.78  geometry 5.95  shading 5.17  upscale 1.33
+one12   wall 21.40  cpu 8.22  gpu 18.96  geometry 2.90  shading 5.06  upscale 1.32
+paired vs off
+offagain geometry -0.05 (7/12 faster)  shading -0.04 (8/12 faster)  march 0.06 (5/12 faster)  gpu 0.42 (4/12 faster)  wall 0.38 (4/12 faster)
+notstart geometry -0.69 (12/12 faster)  shading 0.04 (3/12 faster)  march -0.45 (12/12 faster)  gpu -0.30 (10/12 faster)  wall -0.35 (9/12 faster)
+mesh    geometry -1.56 (12/12 faster)  shading 0.04 (4/12 faster)  march -1.49 (12/12 faster)  gpu -1.37 (12/12 faster)  wall -1.45 (12/12 faster)
+meshnt  geometry -1.68 (12/12 faster)  shading 0.03 (5/12 faster)  march -1.58 (12/12 faster)  gpu -1.35 (12/12 faster)  wall -1.95 (12/12 faster)
+one12   geometry -4.73 (12/12 faster)  shading -0.07 (10/12 faster)  march -4.78 (12/12 faster)  gpu -5.13 (12/12 faster)  wall -5.30 (12/12 faster)
+=== mesh-solo
+Staging solo http://localhost:5692/sdf-game.html?frozen=1&seed=12345&rendercompare=1&selective=hybrid&woundedlean=1&splitmarch=scan&fovDetail=0&rasterseed=1&sawslice=0&crownage=1&sawage=1
+{"crowns":3,"cuts":1,"mode":"Hybrid · Target 30 FPS"}
+capture dispatches {"mesh":372}
+mesh against no temporal start {"px":33303,"lost":13,"gained":8,"moved1mm":2178,"moved5mm":327,"moved2cm":57,"colour":646,"maxDepth":2.3476552732088027,"meanColour":0.002764824545274845,"edgeMiss":13,"edgeJump":0,"inner":0}
+off     {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+offagain {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+notstart {"px":33295,"lost":0,"gained":0,"moved1mm":0,"moved5mm":0,"moved2cm":0,"colour":0,"maxDepth":0,"meanColour":0} {"mesh":24}
+mesh    {"px":33303,"lost":13,"gained":8,"moved1mm":2178,"moved5mm":327,"moved2cm":57,"colour":646,"maxDepth":2.3476552732088027,"meanColour":0.002764824545274845,"edgeMiss":13,"edgeJump":0,"inner":0} {"mesh":24}
+round 0 off 2.7/13.5 | offagain 2.4/13.6 | notstart 3.8/17.5 | mesh 4.8/21.7
+round 1 off 4.1/18.1 | offagain 4.4/18.7 | notstart 4.1/17.9 | mesh 3.7/17.9
+round 2 off 4.1/18.0 | offagain 4.8/18.6 | notstart 4.0/18.1 | mesh 4.1/18.3
+round 3 off 4.6/18.6 | offagain 4.9/20.1 | notstart 4.4/18.3 | mesh 4.6/19.8
+round 4 off 3.4/15.3 | offagain 4.5/18.3 | notstart 4.2/18.1 | mesh 3.8/17.5
+round 5 off 4.8/17.7 | offagain 2.4/12.1 | notstart 4.6/18.6 | mesh 4.6/18.5
+round 6 off 2.7/13.2 | offagain 4.0/16.5 | notstart 4.0/17.5 | mesh 4.2/18.2
+round 7 off 4.9/19.3 | offagain 3.9/15.4 | notstart 2.9/13.7 | mesh 3.7/16.7
+round 8 off 4.3/19.4 | offagain 3.8/16.2 | notstart 3.7/16.2 | mesh 4.6/18.7
+round 9 off 3.9/16.2 | offagain 3.9/16.4 | notstart 3.8/17.1 | mesh 3.7/17.7
+off     wall 19.57  cpu 6.80  gpu 17.85  geometry 4.09  shading 3.08  upscale 1.12
+offagain wall 18.20  cpu 6.60  gpu 16.42  geometry 3.94  shading 2.91  upscale 1.07
+notstart wall 19.60  cpu 6.73  gpu 17.71  geometry 4.01  shading 3.09  upscale 1.16
+mesh    wall 19.90  cpu 7.20  gpu 18.23  geometry 4.12  shading 3.24  upscale 1.27
+paired vs off
+offagain geometry 0.24 (3/10 faster)  shading 0.16 (3/10 faster)  march 0.31 (3/10 faster)  gpu 0.86 (3/10 faster)  wall 1.00 (3/10 faster)
+notstart geometry -0.09 (7/10 faster)  shading 0.13 (3/10 faster)  march 0.04 (5/10 faster)  gpu 0.51 (4/10 faster)  wall 0.52 (4/10 faster)
+mesh    geometry 0.10 (5/10 faster)  shading 0.17 (4/10 faster)  march 0.29 (3/10 faster)  gpu 1.26 (2/10 faster)  wall 0.85 (2/10 faster)

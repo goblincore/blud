@@ -735,19 +735,23 @@ describe('fire signal', () => {
     expect(carries[10 + Math.round(FIRE.holdSec * 60) + 2]).toBe('chest');
   });
 
+  /** The soldier family's rig-shove recoil, which the agile soldier no longer uses. */
+  const STIFF = { ...SOLDIER_PROFILE, agile: undefined };
+
   it('emits hand and shoulder kicks backward along body forward on the fire frame only', () => {
     const j = soldierJoints();
-    const { frame } = run(j, makeMotionState(3, [0, 0, 0]), CFG, 20, fireAt(19));
+    const CFG_KICK = { ...CFG, profile: STIFF };
+    const { frame } = run(j, makeMotionState(3, [0, 0, 0]), CFG_KICK, 20, fireAt(19));
     const fwd = headingDir(frame.bodyYaw);
     expect(frame.kicks.map(k => k.joint).sort()).toEqual(['handL', 'handR', 'shoulderR']);
     for (const k of frame.kicks) expect(dot(k.delta, fwd)).toBeLessThan(0);
-    const calm = run(j, makeMotionState(3, [0, 0, 0]), CFG, 20, fireAt(5));
+    const calm = run(j, makeMotionState(3, [0, 0, 0]), CFG_KICK, 20, fireAt(5));
     expect(calm.frame.kicks).toEqual([]);
   });
 
   it('rocks the shotgun soldier back behind the grip after ignition and recovers over planted hips', () => {
     const j = soldierJoints();
-    const cfg = { ...CFG, forceSpeed: 0, carryOverride: SOLDIER_PROFILE.carries!.fire };
+    const cfg = { ...CFG, profile: STIFF, forceSpeed: 0, carryOverride: SOLDIER_PROFILE.carries!.fire };
     const at = (i: number, fired: boolean) =>
       run(j, makeMotionState(3, [0,0,0]), cfg, 31+i, fired ? fireAt(30) : NO_SIGNALS).frame;
     expect(at(0,true).gun).toEqual(at(0,false).gun);
@@ -1133,6 +1137,9 @@ describe('soldier aimed movement', () => {
 });
 
 describe('soldier injury response', () => {
+  // The staged reaction (soldier-stagger.ts): the soldier family without `agile`. The soldier himself: motion-agile.test.ts.
+  const STAGED = { ...SOLDIER_PROFILE, agile: undefined };
+
   it('reports Soldier helper severity through the existing stagger diagnostic', () => {
     const j = soldierJoints();
     const frame = (level: 'small'|'medium'|'heavy') => stepMotion(makeMotionState(4, [0,0,0]), j,
@@ -1151,7 +1158,7 @@ describe('soldier injury response', () => {
     let readyGun = null as ReturnType<typeof stepMotion>['frame']['gun'];
     for (let i = 0; i < 45; i++) {
       const ready = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim', faceHeading: 0 },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim', faceHeading: 0 },
         NO_SIGNALS(), points, BOUNDS, makeRng(9));
       state = ready.state;
       readyGun = ready.frame.gun;
@@ -1166,7 +1173,7 @@ describe('soldier injury response', () => {
     let stepStarts = 0, priorSwing = false;
     for (let i = 0; i < 85; i++) {
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim', faceHeading: 0 },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim', faceHeading: 0 },
         { ...NO_SIGNALS(), shot: i === 0
           ? { type: 'blast' as const, dirWorld: [0, 0, -1] as Vec3, woundWorld: [0, 1, 0] as Vec3, torso: true, soldierLevel: 'heavy' as const }
           : null }, points, { minX: -.3, maxX: .3, minZ: -.46, maxZ: .3 }, makeRng(9));
@@ -1204,7 +1211,7 @@ describe('soldier injury response', () => {
       let state = makeMotionState(seed, [0,0,0]);
       let points = stubPoints(j);
       for (let i = 0; i < 45; i++) {
-        const r = stepMotion(state, j, { enabled: true, wander: false, profile: SOLDIER_PROFILE,
+        const r = stepMotion(state, j, { enabled: true, wander: false, profile: STAGED,
           carryOverride, faceHeading: 0 }, NO_SIGNALS(), points, BOUNDS, makeRng(seed));
         state = r.state; points = r.frame.restPose.map(p => ({ pos: [...p] as Vec3, prev: [...p] as Vec3, pinned: false }));
       }
@@ -1214,7 +1221,7 @@ describe('soldier injury response', () => {
       let offhandOutside = -Infinity, elbowTravel = 0;
       let peakElbow: Vec3 = [0,0,0], peakHand: Vec3 = [0,0,0];
       for (let i = 0; i < 24; i++) {
-        const r = stepMotion(state, j, { enabled: true, wander: false, profile: SOLDIER_PROFILE,
+        const r = stepMotion(state, j, { enabled: true, wander: false, profile: STAGED,
           carryOverride, faceHeading: 0 }, { ...NO_SIGNALS(), shot: i === 0 ? {
             type: 'blast' as const, dirWorld: [0,0,-1] as Vec3, woundWorld: [0,1,0] as Vec3,
             torso: false, soldierLevel: fullStagger ? 'heavy' as const : 'medium' as const, fullStagger } : null }, points, BOUNDS, makeRng(seed));
@@ -1270,7 +1277,7 @@ describe('soldier injury response', () => {
     let points = stubPoints(j);
     let aimMuzzle: Vec3 = [0,0,1];
     for (let i = 0; i < 45; i++) {
-      const ready = stepMotion(state, j, { enabled: true, wander: false, profile: SOLDIER_PROFILE,
+      const ready = stepMotion(state, j, { enabled: true, wander: false, profile: STAGED,
         carryOverride: 'aim', faceHeading: 0 }, NO_SIGNALS(), points, BOUNDS, makeRng(0));
       state = ready.state;
       points = ready.frame.restPose.map(p => ({ pos: [...p] as Vec3, prev: [...p] as Vec3, pinned: false }));
@@ -1286,7 +1293,7 @@ describe('soldier injury response', () => {
           ? { type: 'blast' as const, dirWorld: [0,0,-1] as Vec3, woundWorld: [0,1,0] as Vec3,
             torso: true, soldierLevel: 'heavy' as const, fullStagger: true }
           : null;
-      const r = stepMotion(state, j, { enabled: true, wander: false, profile: SOLDIER_PROFILE,
+      const r = stepMotion(state, j, { enabled: true, wander: false, profile: STAGED,
         carryOverride: 'aim', faceHeading: 0 }, { ...NO_SIGNALS(), shot }, points, BOUNDS, makeRng(0));
       const muzzle = qRotate(r.frame.gun!.quat, [0,0,1]);
       if (i === 10) escalationDot = dot(priorMuzzle!, muzzle);
@@ -1321,7 +1328,7 @@ describe('soldier injury response', () => {
       let points = stubPoints(j);
       for (let i = 0; i < 12; i++) {
         const result = stepMotion(state, j,
-          { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim' },
+          { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim' },
           { ...NO_SIGNALS(), shot: i === 0 ? { type: 'blast' as const, dirWorld: [0,0,-1] as Vec3,
             woundWorld: [0,1,0] as Vec3, torso, soldierLevel: 'heavy' as const } : null },
           points, BOUNDS, makeRng(1));
@@ -1349,7 +1356,7 @@ describe('soldier injury response', () => {
   it('keeps the gun on the right hand while a strong hit releases the support grip', () => {
     const j = soldierJoints();
     const result = stepMotion(makeMotionState(5, [0, 0, 0]), j,
-      { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim' },
+      { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim' },
       { ...NO_SIGNALS(), shot: { type: 'blast', dirWorld: [0, 0, -1], woundWorld: [0, 1, 0], torso: true } },
       stubPoints(j), BOUNDS, makeRng(5));
     expect(result.frame.gun).not.toBeNull();
@@ -1366,7 +1373,7 @@ describe('soldier injury response', () => {
         ? { type: 'blast' as const, dirWorld: [0, 0, -1] as Vec3, woundWorld: [0, 1, 0] as Vec3, torso: true }
         : null };
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim' },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim' },
         sig, points, BOUNDS, makeRng(5));
       const hand = result.frame.restPose[j.index.handL]!;
       if (i > 68) maxLateStep = Math.max(maxLateStep, len(sub(hand, prior)));
@@ -1375,7 +1382,7 @@ describe('soldier injury response', () => {
     }
     expect(maxLateStep).toBeLessThan(.04);
     expect(len(sub(gunPoint((stepMotion(state, j,
-      { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim' },
+      { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim' },
       NO_SIGNALS(), points, BOUNDS, makeRng(5))).frame.gun!, GUN_GRIP.foreHand), prior))).toBeLessThan(.06);
   });
 
@@ -1387,7 +1394,7 @@ describe('soldier injury response', () => {
     let atNineTenths: MotionState['carryPose'];
     for (let i = 0; i < 65; i++) {
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim' },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim' },
         { ...NO_SIGNALS(), shot: i === 0
           ? { type: 'blast' as const, dirWorld: [0, 0, -1] as Vec3, woundWorld: [0, 1, 0] as Vec3, torso: true }
           : null },
@@ -1414,7 +1421,7 @@ describe('soldier injury response', () => {
     let before: ReturnType<typeof stepMotion>['frame'] | null = null;
     for (let i = 0; i < 8; i++) {
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim', faceHeading: 0 },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim', faceHeading: 0 },
         { ...NO_SIGNALS(), shot: i === 0 ? { type: 'blast' as const, dirWorld: [0,0,-1] as Vec3,
           woundWorld: [0,1,0] as Vec3, torso: true, soldierLevel: 'heavy' as const } : null },
         points, BOUNDS, makeRng(1));
@@ -1422,7 +1429,7 @@ describe('soldier injury response', () => {
       points = result.frame.restPose.map(p => ({ pos: [...p] as Vec3, prev: [...p] as Vec3, pinned: false }));
     }
     const repeat = stepMotion(state, j,
-      { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: 'aim', faceHeading: 0 },
+      { enabled: true, wander: false, profile: STAGED, carryOverride: 'aim', faceHeading: 0 },
       { ...NO_SIGNALS(), shot: { type: 'blast', dirWorld: [0,0,-1], woundWorld: [0,1,0], torso: true,
         soldierLevel: 'heavy' } }, points, BOUNDS, makeRng(1));
     expect(len(sub(repeat.frame.rootShift, before!.rootShift))).toBeLessThan(.04);
@@ -1441,7 +1448,7 @@ describe('soldier injury response', () => {
     for (let i = 0; i < 75; i++) {
       if ((state.soldierStagger?.age ?? 0) >= .70) wantAim = true;
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: wantAim ? 'aim' : 'low' },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: wantAim ? 'aim' : 'low' },
         { ...NO_SIGNALS(), shot: i === 0
           ? { type: 'blast' as const, dirWorld: [0, 0, -1] as Vec3, woundWorld: [0, 1, 0] as Vec3, torso: true }
           : null },
@@ -1473,7 +1480,7 @@ describe('soldier injury response', () => {
     for (let i = 0; i < 90; i++) {
       const low = state.soldierStagger?.age !== undefined && state.soldierStagger.age >= .70;
       const result = stepMotion(state, j,
-        { enabled: true, wander: false, profile: SOLDIER_PROFILE, carryOverride: low ? 'low' : 'aim' },
+        { enabled: true, wander: false, profile: STAGED, carryOverride: low ? 'low' : 'aim' },
         { ...NO_SIGNALS(), shot: i === 0 ? { type: 'blast' as const, dirWorld: [0,0,-1] as Vec3,
           woundWorld: [0,1,0] as Vec3, torso: true, soldierLevel: 'heavy' as const } : null },
         points, BOUNDS, makeRng(8));
@@ -1554,7 +1561,7 @@ describe('soldier injury response', () => {
     const hp = hurt.frame.restPose[j.index.pelvis]!, hh = healthy.frame.restPose[j.index.pelvis]!;
     const hc = hurt.frame.restPose[j.index.chest]!, hs = healthy.frame.restPose[j.index.chest]!;
     expect(hp[1]).toBeLessThan(hh[1] - .12);
-    expect(hc[2] - hp[2]).toBeGreaterThan(hs[2] - hh[2] + .08);
+    expect(hc[2] - hp[2]).toBeGreaterThan(hs[2] - hh[2] + .06); // a healthy man hunches too now
     expect(hurt.state.wander.pos[2]).toBeLessThan(healthy.state.wander.pos[2] * .6);
     const feetY = [hurt.frame.restPose[j.index.footL]![1], hurt.frame.restPose[j.index.footR]![1]];
     expect(Math.min(...feetY)).toBeCloseTo(j.groundY, 5);

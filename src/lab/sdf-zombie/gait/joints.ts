@@ -17,6 +17,8 @@ export type GaitJointName =
   | 'hipL' | 'hipR' | 'kneeL' | 'kneeR' | 'footL' | 'footR'
   | 'spineA' | 'spineB' | 'clavicleL' | 'clavicleR'
   | 'handTipL' | 'handTipR' | 'toeL' | 'toeR'
+  // The far end of a `toes` bone off the foot's tail: toes that lie flat while a long digitigrade foot leans over them (imp).
+  | 'toeTipL' | 'toeTipR'
   // A CLOTH PENDULUM: the free end of a `hem` bone hanging off the pelvis.
   // No gait offset ever names it, so its target just rides the body's
   // translation and yaw while the Verlet rig swings it on its constraint —
@@ -40,7 +42,7 @@ export const GAIT_JOINTS: readonly GaitJointName[] = [
   'pelvis', 'hips', 'chest', 'neck', 'head',
   'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'handL', 'handR',
   'hipL', 'hipR', 'kneeL', 'kneeR', 'footL', 'footR',
-  'spineA', 'spineB', 'clavicleL', 'clavicleR', 'handTipL', 'handTipR', 'toeL', 'toeR',
+  'spineA', 'spineB', 'clavicleL', 'clavicleR', 'handTipL', 'handTipR', 'toeL', 'toeR', 'toeTipL', 'toeTipR',
   'hem', 'hem2', 'hem3', 'jaw',
 ];
 
@@ -65,6 +67,7 @@ const JOINT_AT: Record<string, { head: string; tail: string }> = {
   thigh:    { head: 'hip',      tail: 'knee' },
   shin:     { head: 'knee',     tail: 'foot' },
   foot:     { head: 'foot',     tail: 'toe' },
+  toes:     { head: 'toe',      tail: 'toeTip' },
   // Cloth pendulum off the pelvis (see GaitJointName 'hem').
   hem:      { head: 'hips',     tail: 'hem' },
   // A tail chained off the hem (see GaitJointName 'hem2').
@@ -77,7 +80,7 @@ const JOINT_AT: Record<string, { head: string; tail: string }> = {
 
 /** The joint names that carry a per-side suffix (centerline joints never do). */
 const SIDED: ReadonlySet<string> = new Set([
-  'clavicle', 'shoulder', 'elbow', 'hand', 'handTip', 'hip', 'knee', 'foot', 'toe',
+  'clavicle', 'shoulder', 'elbow', 'hand', 'handTip', 'hip', 'knee', 'foot', 'toe', 'toeTip',
 ]);
 
 /** Joint name for a resolved bone's head/tail, or null for unknown bones.

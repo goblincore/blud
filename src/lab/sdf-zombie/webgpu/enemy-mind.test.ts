@@ -124,7 +124,7 @@ describe('makeSoldierMind', () => {
 
   it('engages and reports the soldier vocabulary in debug', () => {
     const m = makeSoldierMind();
-    m.step(mindInput());
+    m.step(mindInput({ mayFire: false }));
     expect(m.debug().state).toBe('engage');
     expect(m.debug().aimT).toBe(0);
   });

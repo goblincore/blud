@@ -16,6 +16,57 @@ Start with the [contact sheet and replay controls](../../assets-source/mauler-ki
 - [ ] Playtest the wind-up and recovery from the front and three-quarter view. Judge the 1.38 m reach and 18 damage against a near miss. Check projection stretch around the forehead and elbow at close range. No attack or skin is final.
 - [ ] If testing a bite, articulate the jaw first. The Iron jaw flesh, teeth and brace currently ride the skull. Check the hoses and projected mouth through the full motion. Compare the unpainted body with Grin, Fly, Snarl and Husk in Sprite and Lit.
 
+## Soldier movement, recoil, stagger and deaths — built 2026-12-28, accepted 2026-12-29
+
+[Spec](../superpowers/specs/2026-12-28-soldier-fluidity-design.md). `MotionProfile.agile`, the soldier only; the juggernaut,
+chaingunner, warbull and the brain's other gunners keep their old movement. Owner: the stock kit is to be deprecated, so judge the
+reworked soldier (`&enemySkins=sd`). Same profile, same motion.
+
+- [x] **Movement**: velocity steering, walk 1.9 and run 3.1 m/s, long planted steps, hips and shoulders read off the feet
+  (`motion/agile.ts`, `soldier-footwork.ts`, `soldier-pace.ts`). Longer moves he commits to (`soldier-brain.ts`).
+- [x] **Recoil**: critically damped per part, arm first and hips last (`motion/gun-recoil.ts`). The upper body is held to its
+  pose unless he is hit, staggered or burning, so the loose wobble is left to those.
+- [x] Seen side-on in the arena on the stock and Salvage kits. Not yet looked at: the Undead kit (Face 4, Decayed).
+- [x] **Hits as momentum** (`motion/stumble.ts`): every hit shoves him, shoves add up, and his footwork catches him. Three slugs
+  half a second apart send him back about 2.4 m in the arena. Where he is hit picks the reaction: chest back, gut folded, shoulder
+  spun, leg buckled, head snapped. The old staged stagger (`soldier-stagger.ts`) stays for the cultist and the other gunners.
+- [x] **Shoots sooner**: he aims as soon as a move ends if he has the shot (`arriveFire`), with shorter gaps and a 7 m range.
+  Headless, against a player circling at 3 m/s: 33 shots in 30 s, was 3. The 0.5 s aim warning is unchanged.
+- [x] **Gun deaths** (`death-fall.ts`, shared by every enemy that plays them): they land at speed instead of easing onto the
+  floor. `blown` and `backward` reworked; new `reel`, `fold`, `pitch` (shot in the back or running) and `drop`. The soldier's
+  own speed and the push of the hits carry into the fall. Burn deaths unchanged.
+- [x] Owner playtest (2026-12-29: "seems good to me"), in the test rooms.
+- [ ] A long fight in Night Train with god mode off: is the damage fair? Do guns or arms poke into crates and walls, now that
+  soldiers stand closer? The Undead kit is also still to be looked at.
+- [x] **Firing poses** (`soldier-poses.ts`): each burst is fired shouldered, from a low crouch, from one knee, or walking with
+  the gun at his ribs. Picked by distance (kneels far off; within 2.6 m he stays on his feet, and gets up if you close in on him mid-burst), seldom twice running. A round leaves level from
+  the gun, so a kneeling shot comes in lower. `__sdfGame.setFirePose('low')` holds one pose; no argument goes back to picking.
+- [x] **Temperaments** (`soldier-temperament.ts`): by actor id, so three spawned together are one of each. Rush: in to about 2 m,
+  firing from the hip, gives no ground. Flank: a burst, then a run round your side. Plant: holds at 5 m, low or kneeling, longer
+  bursts and a longer pause. The encounter director posts each to his own kind of spot (`EncounterAgent.spots`). Same 0.5 s
+  warning. `__sdfGame.setTemperament('flank')` holds them all to one; no argument: each his own.
+- [x] **Soldiers flipping back and forth in a crowd**: the encounter director decided posts, route corners, giving way and sight
+  afresh each frame, and equal answers alternated. A soldier's orders now stick (`COMMIT` in `webgpu/encounter-director.ts`,
+  `PACE.dwell`); pinned by `soldier-orders.test.ts`. Other enemies' orders are as before.
+- [x] **Soldiers stuck and juddering in doorways**: routes keep 0.34 m from walls and crates, but collision pushed bodies out to 0.55 m, so
+  he ran for ever at a gap he had been sent through; and held on a door frame he kept his speed. An agile body now uses the routes'
+  clearance and slides (`actors/movement.ts`), and his turning has weight (`stepTurn` in `motion/agile.ts`). Soldiers go through a
+  narrow doorway one at a time and fight from the room, not the opening (`DOOR` in `encounter-director.ts`, `passageAt` in
+  `grid-navigation.ts`). Everything else still crowds in.
+- [x] **Other enemies stuck against crates**: the same mismatch, but only in an enemy's home room (the only crates it was pushed out from).
+  Every body with navigation now uses its clearance, for walking, crowd spacing and lunges, and slides along what stops it while
+  it is after someone (`actors/movement.ts`). `FURNITURE_MARGIN` is left for actors without navigation (tests, labs).
+  They also froze at tunnel mouths: 0.4 m from a corner of the route counted as arrived, and the next corner was not in view from
+  there. A corner is now walked right up to (`through` in `wander.ts`). Open: one warbull stood still for about 4 s on his way home,
+  seen once and not reproduced in four reruns.
+- [x] **Soldiers slow to shoot**: one man at a time was allowed to fire, whoever else was in view, and the rest were kept moving or
+  waiting. Up to three soldiers now share the firing lanes, joining 0.35 s apart, from their full 7 m (`LANES` in
+  `encounter-director.ts`; other gunners still take turns, one at a time). A soldier fires at the first clear shot and never goes
+  longer than `patience` without one (`soldier-brain.ts`). To judge: it is much more incoming fire (a player who hardly moves, god
+  mode off, now lasts 1-2.5 s instead of 3-9 s). `VITALS.soldierPellet` in `player-vitals.ts` is the knob for that.
+
+Capture trap: draw every tick. Several `__sdfGame.step`s between animation frames leave the kit behind the flesh in the picture.
+
 ## The zombie's skeleton kit (a believable bare skeleton) — built 2026-11-15
 
 Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the shoulder and hip.
@@ -160,6 +211,44 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
 - [ ] Follow-up: the flayer's spine-to-shoulder coupling reaches 7.3 cm into the left shoulder (and the butcher's and
   deadeye's, ~3 cm, into the right), and a twinhead skull cable 9 cm over the right shoulder: they stay on the torso
   when the arm goes. Split them at a coupling, as the imp's chest hose was.
+- [x] **The stalker 2026-12-29** (accepted by the owner; he was "basically a zombie that has a projectile attack"; branch
+  `claude/imp-stalker`). He is meant to be met alone or in pairs. He runs on all
+  fours, circles out of your view in quick rushes, watches from low down, rears up to throw, and flattens himself
+  before a leap that is aimed once. One claw rake, then away. A slug (or 5 pellets of a shell) knocks him over; any
+  hit knocks him out of the air. A reload, or looking away, is an opening he takes.
+  Body `motion/stalker.ts` (four world-locked limbs on one stride clock; every joint placed and pinned, so nothing
+  rings), decisions `stalk-brain.ts` (`STALK` holds the tuning), wired by `MotionProfile.stalker` and
+  `makeStalkerMind`. Tests: `motion-stalker.test.ts`, `stalk-brain.test.ts`. `makeImpMind` is unused now
+  and can be deleted with its tests in `fireball.test.ts`.
+- [x] **Stalker anatomy 2026-12-29** (owner: "a big orb sticking out his rump", torso "like a squashed frog"). Cause: a
+  living body's trunk flesh only ever took the body's yaw, so on all fours the belly and pelvis stood upright out of a
+  level spine. `rig.trunkFollows` (set from `MotionProfile.stalker`) turns it with the bones, as a corpse's already
+  did, and `kitFrames` takes the same turn (the heart and spines slid up to 12 cm off a twisting chest). Any new body
+  that leaves the upright needs that flag. Also: the waist 0.12 m longer (`spine` 0.34 -> 0.46; normal map, `skin.json`
+  and the kit's torso re-made), the pelvis tapered, knees kept below his back (`kneeUnder`), the hind foot trailing
+  through its swing. Then (owner: "his arms clip through his legs during his movement") hands and feet each got a lane,
+  `STALKER.lane`: hands and elbows outside, legs driving through between them, held to it even in a hard turn. The test
+  measures arm against leg through every move.
+- [x] **Stalker stance, feet and gait 2026-12-29** (owner: feet "angle up instead of being on the ground", "too squat and
+  compact in four legged mode", "moving with his arms and swinigng both legs between"). `imp.blob`: spine 0.54, neck 0.18,
+  arms 0.34 + 0.33, feet 0.74 of their size, height 2.00, and a new `toes` bone past the foot (joints `toeTipL/R`; any
+  body can use it) that stays level under the leaning foot. He stands and crouches higher, and at a run each limb
+  lands in turn (`BEAT`) instead of a two-footed bound. The body map, `skin.json` and the kit were rebuilt.
+- [x] **Stalker hit reaction and reach 2026-12-29** (owner's `imphit.mov`: "he flaots and turns on his side in the air and
+  wiggles"; "still seems abit too compact"). The old knock-over rolled the whole body 66 degrees and lifted it until its
+  lowest fingertip cleared the floor. A hard hit now drops the end that took it (`STALKER.reel`: shoulders from the
+  front, hips from behind), leaning the way it drove him; hands and feet drag along the floor, then he pushes up
+  and runs. Shot out of a leap he drops on his belly and slides (`STALK.skid`). Dead, he goes limp at once with the speed
+  he had (`webgpu/actors/rig.ts`): the collapse's pull toward the standing pose used to swing him upright in mid-air.
+  Reach: `spine` 0.64, height 2.09, feet planted behind the hips and hands ahead of the shoulders (`STALKER.reach`),
+  more so when he watches. Test: `webgpu/game-actor-stalker.test.ts`.
+  Then "make it more violent": `STALKER.blow` (a 1.9 m/s hop, the struck limbs torn 34 cm up and slapped back down, twice
+  the wrench on trunk and head), the struck end slams to the floor, he is thrown back about a metre
+  (`STALKER_KNOCK_MPS` 7.5, was 4.2), and stays down 0.9 s.
+  Fixed after: anywhere but x = 0 his limbs stood metres off his trunk (hip and shoulder width were read from the
+  spawn-placed rest pose; the arena spawns at x = 0 and hid it). With both arms shot off he now goes down on his chest.
+- [ ] Stalker, next (owner decides after playing): clinging to walls at chosen spots; open hands for running on (they
+  are fists round a coal).
 - [ ] Owner review. Open: the cut horn knob on each temple; metal skull parts
   on the head (a version is kept locally, to revisit); toes have no normal-map detail; a charging fireball visible in the socket through the wind-up; the in-flight look of the
   ball (a tinted tracer, like the bile); kit optimisation.

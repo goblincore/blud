@@ -62,7 +62,9 @@ export const REC_SPLIT_R = 20;     // x = r (the region sphere's radius about h)
  *  Per-body for the same reason as REC_GORE: the crowd copies ONE source view's uniforms onto the whole type
  *  (game-main.ts copyUniformValues), so with the origin in bodyNormCfg every crowd member but the source tested
  *  the map's regions at the source's spawn point and drew the sutures as stray lines or not at all (2026-11-06). */
-export const REC_NMAP_ORIGIN = 21; // xyz origin, w spare
+export const REC_NMAP_ORIGIN = 21; // xyz origin, w = how far the wounds stand proud (packProud)
+/** That lane's "unknown": a wounded body that never said how far its wounds stand out is never skipped. */
+export const NEVER_SKIP = 3;
 /** THE FACE SHEET'S HEAD SIZE (face.wgsl.ts): xyz = the head's semi-axes (headAxes), w spare. The face projection
  *  divides by these. Per-body for the same reason as REC_NMAP_ORIGIN: headCentre and headQuat rode the record, the
  *  axes did not, so every crowd member projected its face with the SOURCE body's head size, and one zombie melting
@@ -100,6 +102,9 @@ export interface RecordSource {
   split?: SplitWarp | import('../saw-slice').SlicePlane | null;
   /** Body normal map placement origin (REC_NMAP_ORIGIN). Omitted = the world origin. */
   nmapOrigin?: ArrayLike<number>;
+  /** How far the wounds can lower the field below its fold (march/cross-bound.wgsl.ts packProud). Omitted = unknown:
+   *  a wounded body is then never skipped. */
+  woundProud?: number;
   /** The face sheet's head semi-axes (REC_HEAD_AXES). Omitted = DEFAULT_HEAD_AXES. */
   headAxes?: ArrayLike<number>;
 }
@@ -147,7 +152,7 @@ export function createCrowdRecords(capacity = MAX_CROWD_INSTANCES): CrowdRecords
       const em = s.eyeMask;
       put4(b + REC_GORE * 4, [s.gore, em ? 1 - (em[0] ?? 1) : 0, em ? 1 - (em[1] ?? 1) : 0, em ? (em[2] ?? 0) : 0]);
       put4(b + REC_BURN * 4, [s.burn, s.burnSec, s.charAmount, 0]);
-      put4(b + REC_NMAP_ORIGIN * 4, s.nmapOrigin ?? [0, 0, 0], 0);
+      put4(b + REC_NMAP_ORIGIN * 4, s.nmapOrigin ?? [0, 0, 0], s.woundProud ?? NEVER_SKIP);
       put4(b + REC_HEAD_AXES * 4, s.headAxes ?? DEFAULT_HEAD_AXES, 0);
       const l = s.lights;
       const lo = b + REC_LIGHTS * 4;
