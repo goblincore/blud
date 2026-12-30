@@ -33,7 +33,7 @@ async function* measure(dir,vite,lean,split=false) {
     assert(file.meta.fromBoot && file.frames.length===3033);
     const cdp=Number(process.env.LAB_CDP_PORT);
     ({send,evaluate:ev}=await connectGame({vite,cdp,width:800,height:600}));
-    const q=new URLSearchParams(file.query);
+    const q=new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
     q.set('demo','replay');
     q.delete('woundedlean');
     q.delete('splitmarch');

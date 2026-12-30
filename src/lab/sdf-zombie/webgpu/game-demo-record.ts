@@ -8,6 +8,7 @@
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
 
+import { recordedQueryFor } from './demo-boot-mode';
 import { type GameContext } from './game-context';
 import { woundWorldPos, type Wound } from '../damage';
 import { type DemoFile, type DemoFrame, createDemoRecorder } from './demo-recorder';
@@ -157,7 +158,7 @@ export function demoRecordStart(ctx: GameContext, o: { fromBoot?: boolean } = {}
   beginDemoRun(ctx.demo.seed);
   ctx.demo.recorder = createDemoRecorder({
     seed: ctx.demo.seed,
-    query: location.search.replace(/^\?/, ''),
+    query: recordedQueryFor(location.search),
     room: playerRoomId(ctx),
     dt: 1 / 60,
     meta: {

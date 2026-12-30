@@ -25,7 +25,7 @@ and is no longer under development.
 | Command | Opens | Target |
 | --- | --- | --- |
 | `npm run dev:skins` | `/dream-looks.html#archive` | [Rooms and saved character skins](scripts/character-skin-lab/README.md#rooms-playtest). Use `npm run context -- character-skins` for the code path. |
-| `npm run dev` / `npm run dev:fps` | `/sdf-game.html?level=night-train` | Active SDF FPS (Night Train; bare `/sdf-game.html` is the ring testbed, god mode on) |
+| `npm run dev` / `npm run dev:fps` | `/sdf-game.html?level=night-train` | Active SDF FPS (Night Train; bare `/sdf-game.html` is the ring testbed, god mode on). Soldiers and zombies wear the SD skins by default (`&enemySkins=original` for the old look) |
 | `npm run dev:arena` | `/sdf-game.html?level=arena&spawn=zombie` | Test arena: one big lit room, one enemy, god mode. `?spawn=<character>` picks it; `` ` `` respawns, `-`/`=` cycle characters |
 | `npm run dev:blood` | `/sdf-game.html?level=arena&spawn=zombie` | The arena for judging blood. The blood mix (baked burst, mist and droplets per hit; `?bloodmix=0` off, `__sdfGame.setBloodMix(true \| false \| 'slug' \| {...})`) and blood decals (`?surfaceblood=0` off; `__sdfGame.setSurfaceBlood(bool)`) are ON by default since 2026-12-08. Floor blood is baked paint by default (`?bloodpaint=0` for the old stains, `?bloodpaintlayers=N` starting layers; `__sdfGame.setBloodPaint(bool)`, stats `__sdfGame.bloodPaint()`) |
 | `/` or `/index.html` | `/sdf-game.html?level=night-train` | Defaults to Night Train and preserves an explicit level |

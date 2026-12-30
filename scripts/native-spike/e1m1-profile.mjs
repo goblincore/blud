@@ -22,7 +22,7 @@ mkdirSync(out);
 const file = JSON.parse(
   readFileSync(process.argv[3] || 'docs/dev-notes/demos/2026-11-30T19-50-28-942Z-room5.dem.json', 'utf8'),
 );
-const q = new URLSearchParams(file.query);
+const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
 assert(file.meta.fromBoot && q.get('level') === 'doom-e1m1');
 for (const [k, v] of new URLSearchParams(
   woundSampling('hybrid') + '&demo=replay&woundedlean=1&splitmarch=scan',

@@ -47,6 +47,19 @@ export function demoFilePath(name: string): string {
   return `/docs/dev-notes/demos/${name.endsWith('.json') ? name : `${name}.dem.json`}`;
 }
 
+/** The query to store in a new recording. Name the skins even when the page left them to the default: they change
+ *  the soldier's body, so a replay must not follow a later change of default. */
+export function recordedQueryFor(search: string): string {
+  return withSkins(search, 'sd');
+}
+
+/** A recording that names no skins predates SD as the default (2026-12-30) and ran with the original ones. */
+function withSkins(query: string, missing: 'sd' | 'original'): string {
+  const q = new URLSearchParams(query);
+  if (!q.has('enemySkins')) q.set('enemySkins', missing);
+  return q.toString();
+}
+
 /** The boot flags that decide the world: the query minus the demo switches. */
 function worldFlags(query: string): string {
   const q = new URLSearchParams(query);
@@ -58,7 +71,7 @@ function worldFlags(query: string): string {
 /** Did this page boot with the same world flags (level, seed, ...) the
  *  recording was made with? If not, it must reload with them before playing. */
 export function sameWorldFlags(recordedQuery: string, pageSearch: string): boolean {
-  return worldFlags(recordedQuery) === worldFlags(pageSearch);
+  return worldFlags(withSkins(recordedQuery, 'original')) === worldFlags(withSkins(pageSearch, 'sd'));
 }
 
 /** The one-click playback link for a saved recording: its world flags, replay
@@ -72,9 +85,9 @@ export function playbackQueryFor(recordedQuery: string, demofile: string): strin
 /** The query a replay page must boot with for a recording: the recorded boot
  *  query with `demo=record` swapped for `demo=replay` (and `demo=replay` added
  *  if the recording predates the flag). Everything else — level, seed, flags —
- *  is kept verbatim, because it is what decides the boot state. */
+ *  is kept verbatim, because it is what decides the boot state. An older recording also gets its skins named. */
 export function replayQueryFor(recordedQuery: string): string {
-  const q = new URLSearchParams(recordedQuery);
+  const q = new URLSearchParams(withSkins(recordedQuery, 'original'));
   q.set('demo', 'replay');
   return q.toString();
 }

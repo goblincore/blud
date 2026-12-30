@@ -112,7 +112,7 @@ describe('enemy spawning', () => {
     const { ctx, opts } = fixture();
     const previous = location.href;
     try {
-      history.replaceState(null, '', '?enemySkins=sd');
+      history.replaceState(null, '', '?level=night-train');
       spawnAll(ctx, []);
       ctx.world.actors.push(spawnEnemy(ctx, 'soldier', room, [1, 0, 3], []));
       expect(opts.map(o => o.characterName)).toEqual(['zombie', 'soldier', 'soldier']);

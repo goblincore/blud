@@ -8,8 +8,13 @@ import { MAX_ACTORS, type DreamActor } from './dream-motion';
 export const levelSoldiers = ['soldier-grim', 'soldier-four', 'soldier-decayed'];
 export const levelZombies = ['hollow-teeth', 'pair-2', 'pair-1', 'pair-mask'];
 
+// SD is the default. `enemySkins=original` keeps the older look.
+export function prefersSdSkins(params: URLSearchParams): boolean {
+  return params.get('enemySkins') !== 'original';
+}
+
 export function usesLevelSkins(params: URLSearchParams): boolean {
-  return params.get('enemySkins') === 'sd' && params.get('renderer') !== 'deferred'
+  return prefersSdSkins(params) && params.get('renderer') !== 'deferred'
     && params.get('dream') !== '1' && !params.has('gunnerFace');
 }
 

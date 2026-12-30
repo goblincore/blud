@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   demoBootMode, demoFileParam, demoFilePath, fromBootReplayProblem, playbackQueryFor, replayFreeAimPin, replayQueryFor,
-  sameWorldFlags, syncsAimStyle,
+  recordedQueryFor, sameWorldFlags, syncsAimStyle,
 } from './demo-boot-mode';
 import { asyncGate, bakesToAwait, beginReplayEvents, paceStep } from './demo-async-gate';
 import { createDemoPlayer, createDemoRecorder } from './demo-recorder';
@@ -52,6 +52,16 @@ describe('cause 1: a replay starts from the boot state its recording started fro
     expect(q.get('seed')).toBe('1234');
     expect(q.get('demo')).toBe('replay');
     expect(new URLSearchParams(replayQueryFor('seed=5')).get('demo')).toBe('replay');
+  });
+
+  it('a recording names its skins, and one that does not replays with the original ones', () => {
+    const skins = (q: string) => new URLSearchParams(q).get('enemySkins');
+    expect(skins(recordedQueryFor('?level=night-train&demo=record'))).toBe('sd');
+    expect(skins(recordedQueryFor('?enemySkins=original'))).toBe('original');
+    expect(skins(replayQueryFor('level=night-train&enemySkins=sd'))).toBe('sd');
+    expect(skins(replayQueryFor('level=night-train'))).toBe('original');
+    expect(sameWorldFlags('seed=7&enemySkins=sd', '?seed=7')).toBe(true);
+    expect(sameWorldFlags('seed=7', '?seed=7')).toBe(false);
   });
 
   it('refuses a from-boot recording on a page that was not booted to replay, or has ticked', () => {
@@ -274,14 +284,14 @@ describe('?demofile= playback links', () => {
   });
 
   it('the world flags ignore the demo switches and their order', () => {
-    expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', '?demofile=a&seed=7&demo=replay&level=doom-e1m1')).toBe(true);
+    expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', '?demofile=a&seed=7&demo=replay&level=doom-e1m1&enemySkins=original')).toBe(true);
     expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', '?demofile=a')).toBe(false);
     expect(sameWorldFlags('level=doom-e1m1&seed=7', '?level=doom-e1m1&seed=8')).toBe(false);
   });
 
   it('the playback link boots the recorded world in replay mode with the file', () => {
     const q = new URLSearchParams(playbackQueryFor('level=doom-e1m1&seed=7&demo=record', 'run1'));
-    expect(Object.fromEntries(q)).toEqual({ level: 'doom-e1m1', seed: '7', demo: 'replay', demofile: 'run1' });
+    expect(Object.fromEntries(q)).toEqual({ level: 'doom-e1m1', seed: '7', enemySkins: 'original', demo: 'replay', demofile: 'run1' });
     expect(sameWorldFlags('level=doom-e1m1&seed=7&demo=record', `?${q}`)).toBe(true);
   });
 });

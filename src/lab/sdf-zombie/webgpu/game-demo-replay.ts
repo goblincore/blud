@@ -13,7 +13,7 @@ import { DEMO_VERSION, createDemoPlayer, createDemoRecorder, type DemoFile, type
 import { actionsAt, buildFirefight, validateScenario } from './game-bench-scenario';
 import { awaitBakes, awaitRecordedBakes } from './game-chunk-bake';
 import { beginDemoRun, neutralInput, placeFromDemo } from './game-demo-record';
-import { fromBootReplayProblem, replayFreeAimPin } from './demo-boot-mode';
+import { fromBootReplayProblem, recordedQueryFor, replayFreeAimPin } from './demo-boot-mode';
 import { firstDivergence } from './sim-state-hash';
 import { beginReplayEvents, paceStep } from './demo-async-gate';
 import { applySdfScale } from './game-render-controls';
@@ -296,7 +296,7 @@ export async function demoSynthesize(ctx: GameContext, o: { room?: number; walkF
     ctx.player.currentInputFrame = { keys: [], dx: 0, dy: 0, fire: 0, reload: false, look: [ctx.player.player.yaw, ctx.player.player.pitch] };
     rec = createDemoRecorder({
       seed: ctx.demo.seed,
-      query: location.search.replace(/^\?/, ''),
+      query: recordedQueryFor(location.search),
       room,
       dt: 1 / 60,
       meta: {

@@ -8,7 +8,7 @@ Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](
 
 ### Compare skins in a level
 
-In the development game, open **Esc → Levels (dev)**, pick **Original** (the default) or **SD rework** under **Soldiers & zombies**, then click a level to start it fresh. [Night Train with SD skins](http://127.0.0.1:5581/sdf-game.html?level=night-train&enemySkins=sd) keeps the map's own spawns. The choice travels in the URL through level transitions. Use the forward renderer with FXAA enabled.
+In the development game, open **Esc → Levels (dev)**, pick **SD rework** (the default) or **Original** under **Soldiers & zombies**, then click a level to start it fresh. [Night Train with SD skins](http://127.0.0.1:5581/sdf-game.html?level=night-train) keeps the map's own spawns. **Original** adds `enemySkins=original` to the URL, which travels through level transitions. New recordings store which skins they used. Older ones replay with the original skins. Builds made with `vite build` still use the original skins. Use the forward renderer with FXAA enabled.
 
 Each kind cycles independently in spawn order. Soldiers use Grim, Face 4 and Decayed with their matching kits. Zombies use Hollow Teeth, Pale, Ember and Black Mask. The archive runs locally without the worker or saved browser looks. Other enemies keep their normal models. The experimental chaingunner stays in its separate preview.
 
