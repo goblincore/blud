@@ -22,7 +22,8 @@ export interface LensFov extends LensTuning {
   focus?: boolean;
 }
 
-const BALANCED = { id: 'balanced', label: 'Balanced (default)', ...FISHEYE_DEFAULTS, focus: true, focusPct: 59 } as const;
+// Detailed center draws the whole world a second time, so it is off here. focusPct is what the menu toggle starts from.
+const BALANCED = { id: 'balanced', label: 'Balanced (default)', ...FISHEYE_DEFAULTS, focusPct: 59 } as const;
 const TIGHT = { id: 'tight', label: 'Claustrophobic', renderFovDeg: 47, centerFovDeg: 38 };
 const WIDE = { id: 'wide', label: 'Wide fisheye', renderFovDeg: 110, centerFovDeg: 47, focus: true } as const;
 const EXTREME = { renderFovDeg: 40, centerFovDeg: 26 };
@@ -55,8 +56,7 @@ export const SPEED_MAX = 100;
 
 export function matchingPreset(lens: LensFov) {
   return FOV_PRESETS.find(p => p.renderFovDeg === lens.renderFovDeg && p.centerFovDeg === lens.centerFovDeg
-    && ('focus' in p) === !!lens.focus && (p.id === 'dynamic') === !!lens.dynamic
-    && (p !== BALANCED || lens.focusPct === BALANCED.focusPct));
+    && ('focus' in p) === !!lens.focus && (p.id === 'dynamic') === !!lens.dynamic);
 }
 
 export interface DynamicFov {
@@ -155,7 +155,7 @@ export function fovUrl(href: string, lens: LensFov): string {
   const preset = matchingPreset(lens);
   if (lens.focus && !lens.dynamic && !preset) url.searchParams.set('fovDetail', '1');
   else url.searchParams.delete('fovDetail');
-  if (lens.focus && !lens.dynamic && preset !== BALANCED && lens.focusPct !== undefined && lens.focusPct < 100) {
+  if (lens.focus && !lens.dynamic && lens.focusPct !== undefined && lens.focusPct < 100) {
     url.searchParams.set('focusPct', String(lens.focusPct));
   } else url.searchParams.delete('focusPct');
   url.searchParams.set('fov', preset?.id ?? `${lens.renderFovDeg}-${lens.centerFovDeg}`);
