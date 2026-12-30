@@ -27,11 +27,15 @@ it.each([undefined, 'plain', 'relic'] as const)(
     const relic = style !== 'plain';
     const load = vi.spyOn(T.TextureLoader.prototype, 'loadAsync').mockImplementation(async () => new T.Texture());
     try {
-      const { gun, slide, bolt, shells, setLoaded, heart } = await pumpModel(new T.Texture(), style);
+      const { gun, barrel, muzzle, slide, bolt, shells, setLoaded, heart } = await pumpModel(new T.Texture(), style);
+      expect(muzzle.parent).toBe(barrel);
+      expect(barrel.parent).toBe(gun);
       const dial = gun.getObjectByName('pump-counter');
       expect(!!dial).toBe(relic);
       if (dial) {
         const full = dial.quaternion.clone();
+        setLoaded(TUBE, 0.15);
+        expect(dial.quaternion.angleTo(full)).toBeCloseTo(0.15);
         const poses = new Set<string>();
         for (let n = TUBE; n >= 0; n--) {
           setLoaded(n);
@@ -57,6 +61,7 @@ it.each([undefined, 'plain', 'relic'] as const)(
       const materials = new Set();
       for (const group of [
         gun,
+        barrel,
         slide,
         bolt,
         ...shells,

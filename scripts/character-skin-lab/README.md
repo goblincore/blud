@@ -1,10 +1,10 @@
 # Character Skin Generator Lab
 
-Design a zombie or a corrupted soldier under the game's lights, hold a generated look on the moving character, and keep the useful takes. This development tool uses the forward WebGPU renderer.
+Design a zombie, a corrupted soldier or the Mauler under the game's lights, hold a generated look on the moving character, and keep the useful takes. This development tool uses the forward WebGPU renderer.
 
 ## Review without a model
 
-Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on two moving zombies. Backslash toggles the underlying Studio skins. The nine archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
+Run `npm ci` from the repository root, then `npm run dev:skins`. Open [Archive](http://127.0.0.1:5581/dream-looks.html#archive) in Chrome with WebGPU enabled. **Try in motion** replays a saved mapping on its matching character. Backslash toggles the underlying skin. The archived looks and the Studio, Pale and Hollow atlases live in `public/assets/character-skin-lab/`, outside the production asset list.
 
 ### Compare skins in a level
 
@@ -28,7 +28,7 @@ Open **Esc → Graphics → SD relighting** while playing with **SD rework**. Th
 
 ### Rooms playtest
 
-Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. New games start on **Balanced** (`fov=balanced`, 71° / 42°, 53.4° visible vertically at 4:3) with Detailed center on and 59% extra detail. Weapon FOV is 60° and both strafe speed and turn sensitivity start at 100%. **Close** (`fov=close`, 57° / 35°) keeps Detailed center off for the softer VHS look. **Standard** keeps the old 58° / 46° view. **Wide fisheye** (`fov=wide`, 110° / 47°) enables a second draw for a sharper center. Custom angles keep that option in the URL with `fovDetail=1`.
+Press **Esc → Field of view (FOV)** to switch presets or adjust the render and center angles live. New games start on **Balanced** (`fov=balanced`, 71° / 42°, 53.4° visible vertically at 4:3) with **Detailed center** off. It draws the whole world a second time, so it is opt-in. Turned on at this lens it starts at 59% extra detail. Weapon FOV is 60° and both strafe speed and turn sensitivity start at 100%. **Close** (`fov=close`, 57° / 35°) keeps Detailed center off for the softer VHS look. **Standard** keeps the old 58° / 46° view. **Wide fisheye** (`fov=wide`, 110° / 47°) enables a second draw for a sharper center. Custom angles keep that option in the URL with `fovDetail=1`.
 
 With **Detailed center** on, try **Extra detail** at 50% (`fov=wide&focusPct=50`). The slider scales the extra sampling density above the wide view. At 100% you get the original sharp center. Lower values crop the second draw and use the reconstructed checker surface directly when available. The wide view retains its neural upscale. Switch Detailed center off to skip the second draw entirely.
 
@@ -102,6 +102,43 @@ Run `bash "scripts/character-skin-lab/Start Lab.command"` from the repository ro
 Regular Solo starts with native color and Neural lighting on the Contrast curve. Append `&dreamNative=0` to start at 448 or `&dreamNeural=0` to start in Scene.
 
 Press **L** in Solo studio to cycle through three previews of the same roll. **Scene** shows the original painted frame. **Sprite** keeps the baked lighting on the zombie and shows the live room and shadows. **Lit** uses the flashlight’s cone, color and range on the moving body. It estimates surface normals from live depth for highlights and keeps a dim tint from the room outside the beam. **Shift+L** jumps directly to Lit. Press it again to switch between **Contrast** (the default) and **Soft** (the previous curve) on the same roll. Contrast makes pale skin catch the beam earlier than dark creases. Contrast starts with twice the room fill of Soft. Press **F** to switch the flashlight off, then back on. Sweep the beam across one shoulder to see the light fall away across the chest. The captured photo still contains some of its original shadows. All three use the same capture and save the same pixels. The preview follows the upper arms, forearms, thighs and shins separately. As a surface turns out of the captured view, its studio skin shows through. Older saves retain their original one-region-per-limb mapping.
+
+### Paint the back of a creature
+
+Try the [four archived Iris takes](../../assets-source/windlass-kit/README.md#iris-captures).
+Compare Lace and Hub to see how a rear pass fills in the same front.
+
+In Mauler or Windlass studios (including Bore and Bristle), start with **I** or
+open **Frozen** on a saved front. Press **Shift+B** or click **Paint back**.
+Keep the game tab visible while two 640 × 480 passes run. The studio turns
+to 130° and 230° and finishes facing the spine. Use **Shift+J** to cycle
+through six views. Press **Shift+B** again for a fresh pair with the same
+front. **O** saves a new copy with all three cameras in Kept. The original
+remains available. **I** in a live studio starts a new body from the current
+view, so turn to 0° first for another front.
+
+Each rear view receives reprojected color wherever the saved limb and depth
+agree. The second view also borrows from the first. The lab restores these
+pixels after diffusion and adjusts the new colors for drift. Each view moves
+with the skeleton. Check the shoulders, elbows and sides in motion with **M**.
+Occluded surfaces still show the sculpt. The kit retains its own materials.
+Kept exports with a back use version 4 and include both rear sample arrays.
+
+### Mauler studio
+
+The [eight Iron looks](../../assets-source/mauler-kit/README.md) are in
+[Archive](http://127.0.0.1:5581/dream-looks.html#archive) alongside the three early studies.
+Try **Grin** for the wide-eyed last roll, **Fly** for insect eyes, **Husk** for decay
+and **Snarl** for muscle definition. Playback uses the saved projections and needs no model.
+
+[Inspect the unpainted Iron Mauler](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0)
+without a worker. New captures use Iron. Tusk, Barb and Flayed retain their original rest body.
+
+[Open Mauler studio](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamManual=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=on&dreamSlow=0) with the local worker running. Wait for the teeth and claws to appear. Press **I** to paint the creature and room together, **Z** to vary the face and **Shift+M** to compare it with the original. **O** keeps the visible result. The body and face use fresh seeds. Body rolls use 16 scheduled steps with depth control at 0.96. Face passes loosen depth control to 0.79.
+
+Press **L** once from Scene to judge the baked light on the moving body in Sprite. Press it again for Lit. **M** starts or stops movement. Backtick restores the bent-arm capture pose. Side views expose the [underlying SDF, muscle bake and kit](../../assets-source/mauler-kit/README.md) where the frontal camera could not see.
+
+The [Archive](http://127.0.0.1:5581/dream-looks.html#archive) works without the worker. Compare **Tusk** for the heavy brow and hooked fangs, **Barb** for the 896-wide body with a separate Rot portrait, and **Flayed** for the striated shoulders. Choose **Frozen** to start on the capture pose. Mauler looks stay out of the zombie crowd.
 
 ### Soldier studio
 

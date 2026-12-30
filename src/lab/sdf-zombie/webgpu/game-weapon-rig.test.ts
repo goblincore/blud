@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { GameContext } from './game-context';
-import { aimDir, weaponAimPoint, convergedDir, fire, launchSlug, muzzleWorld } from './game-weapon-rig';
+import { aimDir, weaponAimPoint, convergedDir, fire, launchSingleRound, launchSlug, muzzleWorld } from './game-weapon-rig';
+import { makeWeaponControls } from './game-weapon-settings';
+import { selectRound } from './game-weapon-slots';
 import { ownsSlot } from './game-loop';
 import { eyeOf } from './game-player';
 import { SLUG, type Projectile } from './game-weapon';
@@ -28,6 +30,8 @@ function page(o: { pos?: Vec3; yaw?: number; pitch?: number; freeAim?: boolean; 
     vfx: { smokePuffs: [] },
     weapon: {
       slotState: { live: 'shotgun', phase: 'up' }, launcher: null, gunReady: true, cooldown: 0, reloadAge: Infinity,
+      controls: makeWeaponControls(),
+      roundChoices: { pump: 'standard', machinegun: 'standard', pistol: 'splash' },
       infiniteAmmo: true, shells: 2, slugMode: o.slug ?? true, shotAlert: false, recoilPitch: 0, flashAge: 9, fireAge: 9,
       fireBarrels: 0, flashGroup: null, flashTextures: [], muzzleNodes: [node(-0.02), node(0.02)], aim: o.aim ?? { x: 0, y: 0 }, pellets,
     },
@@ -171,4 +175,77 @@ it('tracks the pump muzzle, swaps the powder front each shot and preserves doubl
   ctx.weapon.slotState.live = 'shotgun';
   triggerMuzzleFlash(ctx, 1);
   expect(firedSides(ctx)).toEqual([first[1], first[0]]);
+});
+
+it.each(['machinegun', 'pistol'] as const)('anchors %s fire to the recoiling bore and restores shotgun flash depth settings', async (slot) => {
+  const { buildMuzzleFlash, stepMuzzleFlash, triggerMuzzleFlash } = await import('./game-muzzle-flash');
+  const { ctx } = page();
+  const textures = [new THREE.Texture()];
+  const group = buildMuzzleFlash(textures);
+  const aimRig = new THREE.Group(), barrel = new THREE.Group(), muzzleNode = new THREE.Object3D();
+  aimRig.add(barrel, group);
+  barrel.add(muzzleNode);
+  muzzleNode.position.z = -0.512;
+  Object.assign(ctx.weapon, { flashTextures: textures, flashGroup: group, aimRig, [slot]: { muzzleNode }, flashAge: .025 });
+  ctx.weapon.slotState.live = slot;
+  triggerMuzzleFlash(ctx, 1);
+  const core = group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const jet = group.children[2]!;
+  for (const kick of [0, .06]) {
+    barrel.rotation.set(.08 + kick, .25, 0);
+    barrel.position.set(.12, -.11, -.32 + kick);
+    stepMuzzleFlash(ctx);
+    const tip = muzzleNode.getWorldPosition(new THREE.Vector3());
+    const axis = tip.clone().sub(barrel.position).normalize();
+    const front = core.position.clone().sub(tip);
+    expect(jet.position.distanceTo(tip)).toBeLessThan(1e-6);
+    expect(front.dot(axis)).toBeGreaterThan(.1);
+    expect(front.cross(axis).length()).toBeLessThan(1e-6);
+    expect(core.material.depthTest).toBe(true);
+  }
+  ctx.weapon.slotState.live = 'shotgun';
+  triggerMuzzleFlash(ctx, 2);
+  expect(core.material.depthTest).toBe(false);
+});
+
+it.each(['pistol', 'machinegun', 'pump'] as const)('fires the selected projectile from the %s muzzle', (slot) => {
+  const { ctx, pellets, eye } = page({ slug: false });
+  const origin: Vec3 = [1.1, 1.5, 1.2];
+  ctx.weapon.slotState.live = slot;
+  Object.assign(ctx.weapon, { [slot]: { muzzle: () => origin, fire: () => true } });
+  for (const mode of ['slug', 'splash', 'standard'] as const) {
+    selectRound(ctx.weapon, mode);
+    if (slot === 'pump') fire(ctx, 1);
+    else launchSingleRound(ctx, origin, { speed: 40, spreadRad: 0.003 });
+    const p = pellets[0]!;
+    expect(p.pos).toEqual(origin);
+    expect(pellets).toHaveLength(mode === 'standard' && slot === 'pump' ? 10 : 1);
+    if (mode === 'standard') {
+      expect(p.kind).toBe('pellet');
+      expect(p.shot).toMatchObject({ weapon: 'shotgun', origin });
+    } else {
+      expect(p.kind).toBe('slug');
+      expect(p.shot).toMatchObject({ weapon: 'slug', aim: { eye } });
+      expect(!!(p.shot?.weapon === 'slug' && p.shot.splash)).toBe(mode === 'splash');
+    }
+    pellets.length = 0;
+  }
+});
+
+it('captures speed at launch independently of the next round or weapon', () => {
+  const { ctx, pellets } = page({ freeAim: true, aim: { x: .2, y: .1 } });
+  const w = ctx.weapon;
+  w.slotState.live = 'pistol';
+  launchSingleRound(ctx, [1, 1, 1], { speed: 80, spreadRad: 0 });
+  const p = pellets[0]!;
+  expect(p.hitscan).toBe(true);
+  expect(p.vel.map(v => v / SLUG.speed)).toEqual(aimDir(ctx));
+  w.controls.pistol.speed = 115;
+  selectRound(w, 'standard');
+  launchSingleRound(ctx, [1, 1, 1], { speed: 80, spreadRad: .003 });
+  expect(Math.hypot(...pellets[1]!.vel)).toBeCloseTo(115);
+  expect(pellets[1]!.hitscan).toBeUndefined();
+  expect(p.hitscan).toBe(true);
+  w.slotState.live = 'shotgun';
+  expect(Math.hypot(...launchSlug(ctx).vel)).toBeCloseTo(SLUG.speed);
 });

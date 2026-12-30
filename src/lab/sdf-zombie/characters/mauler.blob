@@ -1,0 +1,93 @@
+# Mauler. A walking mouth under a high mantle of muscle. +Z is forward.
+# Keep the span close to the height even when the arms swing in. The elbows
+# trail behind the face and the fists hook back in under the cheekbones.
+model mauler
+  height 1.62
+
+skeleton
+  root pelvis at 0.695 len=0.14
+  # Pitch each link in world space. The skull sits well out past the knees,
+  # low enough that the hump behind it breaks the front silhouette.
+  bone spine parent=pelvis dir=up pitch=27 len=0.52
+  bone neck parent=spine dir=down pitch=75 len=0.259
+  bone skull parent=neck dir=up len=0.18
+  mirror
+    bone clavicle parent=spine dir=side tilt=2 len=0.45
+    bone upperArm parent=clavicle dir=down tilt=18 pitch=-12 len=0.40
+    bone foreArm parent=upperArm dir=down tilt=-38 pitch=59 len=0.39
+    bone thigh parent=pelvis dir=down side=0.18 tilt=15 pitch=29 len=0.41
+    bone shin parent=thigh dir=down pitch=-24 tilt=-6 len=0.39
+    bone foot parent=shin dir=fwd len=0.21
+  end
+
+body
+  # Rib barrel, sloping back and a single transverse yoke. Let the normal
+  # atlas split the trapezius and pull the scapulae out of that surface.
+  blob torso on pelvis at=0.6 r=0.22 wide=1.22 deep=1.09 blend=0.07
+  bar torso on spine from=0.12 to=0.84 r=0.245 r2=0.34 wide=1.09 deep=1.14 blend=0.08
+  blob torso on spine at=0.93 r=0.28 wide=1.74 tall=0.88 deep=1.16 blend=0.085
+  blob torso on spine at=0.96 offset=(0,0.11,-0.105) r=0.22 wide=1.34 deep=1.27 blend=0.08
+
+  # The shoulder tapers right through to the elbow. A second, oblique
+  # swelling at its root gives the arm a cap without a ball joint.
+  blob arm on upperArm at=0.11 r=0.213 tall=1.08 deep=1.06 blend=0.085 mirror core
+  bar arm on upperArm from=0.15 to=1 r=0.179 r2=0.112 blend=0.05 mirror
+  bar arm on foreArm from=0.05 to=0.90 r=0.156 r2=0.093 blend=0.046 mirror
+  blob arm on foreArm at=1.04 r=0.129 wide=1.04 tall=0.91 deep=1.12 blend=0.035 mirror
+  bar arm on foreArm from=0.96 to=1.09 offset=(-0.072,0.048,0.022) tip=(-0.026,-0.044,0.042) r=0.066 r2=0.047 blend=0.017 mirror
+
+  # High folded haunches, dropped hock, broad divided hoof.
+  bar leg on thigh from=0.11 to=0.94 r=0.186 r2=0.132 deep=1.07 blend=0.052 mirror core
+  bar leg on shin from=0 to=1 r=0.134 r2=0.087 blend=0.042 mirror
+  blob leg on shin at=0.33 offset=(0,0,-0.072) r=0.11 tall=1.36 blend=0.042 mirror
+  blob leg on foot at=0.28 offset=(0,-0.03,0) r=0.104 wide=1.1 deep=1.45 blend=0.042 mirror
+  blob leg on foot at=0.94 offset=(0.06,-0.054,0) r=0.084 tall=0.9 deep=1.45 blend=0.019 mirror color=482638
+  blob leg on foot at=0.94 offset=(-0.06,-0.054,0) r=0.084 tall=0.9 deep=1.45 blend=0.019 mirror color=482638
+
+  # A dark throat set well behind the two arcades leaves actual air between
+  # them. Teeth, hook claws and the swept temples ride the rig as kit.
+  blob head on skull at=0.37 r=0.21 wide=1.26 tall=0.94 deep=1.08 blend=0.06
+  blob head on skull at=0 offset=(0,-0.135,0.054) r=0.174 wide=1.20 tall=1.22 deep=0.78 color=280819 blend=0.025
+  bar head on skull from=0 to=0 offset=(0.206,-0.025,0.039) tip=(-0.019,-0.255,0.114) r=0.087 r2=0.053 blend=0.038 both
+  blob head on skull at=0 offset=(0,-0.008,0.191) r=0.15 wide=1.59 tall=0.59 deep=1.09 blend=0.031
+  blob head on skull at=0 offset=(0,-0.333,0.198) r=0.14 wide=1.43 tall=0.52 deep=1.24 blend=0.031
+  blob head on skull at=0 offset=(0,-0.277,0.208) r=0.098 wide=1.38 tall=0.36 deep=1.33 color=8e2845 blend=0.014
+  # Shelve the brows over two narrow coals. Slope them up towards the temples.
+  bar head on skull from=0 to=0 offset=(0.025,0.099,0.226) tip=(0.176,0.063,-0.085) r=0.058 r2=0.088 blend=0.025 both
+  blob head on skull at=0 offset=(0.102,0.074,0.24) r=0.026 wide=1.22 tall=0.55 color=ff3519 glow=1 blend=0.004 both
+face
+  # No generated face: the head is prims and kit (twinhead's blanking block).
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+palette
+  # Bruised rose clay. Broad glints and quiet grain leave room for SD.
+  baseColor     0.49 0.215 0.305
+  deepColor     0.42 0.055 0.115
+  charColor     0.09 0.025 0.06
+  specIntensity 0.42
+  specRoughness 0.58
+  fresnelBoost  0.27
+  translucency  0.14
+  wetness       0.16
+  surfaceNoiseAmp    0.018
+  silhouetteNoiseAmp 0.009
+  mottleAmp     0.23
+  mottleScale   2.7
+  mottleColor   0.19 0.063 0.12
+  grain         0.09
+
+sheet
+  enabled 0

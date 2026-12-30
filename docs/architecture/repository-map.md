@@ -203,6 +203,53 @@ Melting has its own clock. `beginMelt` and `stepMelt` call `actors/melt.ts`
 for the melt front, bone release and deformed body. `uploadMelt` in
 `game-actor.ts` updates the view and wound rows.
 
+## Trace the soldier
+
+Run `npm run context -- soldier`. Paths are under `src/lab/sdf-zombie/`.
+The soldier alone has `MotionProfile.agile`. Other gunners keep the older
+motion, `GUNNER_BASE` tuning and `soldier-stagger.ts`.
+
+1. `webgpu/encounter-director.ts` runs once for the whole fight. `LANES`
+   grants permission to fire: up to three soldiers together, one at a time
+   for other gunners. `COMMIT` makes orders hold for a moment. `DOOR` sends
+   soldiers through a narrow doorway one by one.
+2. `soldier-brain.ts` decides when to aim, fire and move. A clear shot is
+   taken at once the first time and after `patience` seconds at most.
+   `soldier-temperament.ts` changes the tuning by actor id: rush, flank or plant.
+3. `soldier-pace.ts` picks walk or run and `soldier-poses.ts` the firing pose.
+   `soldier-footwork.ts` places the feet.
+4. `motion/agile.ts` leads the trunk from the feet, `motion/gun-recoil.ts`
+   adds the kick and `motion/stumble.ts` adds up hits until he stumbles.
+   `death-fall.ts` plays the falls, shared with other enemies.
+
+`webgpu/actors/movement.ts` moves every enemy. Its collision clearance must
+match the routes in `webgpu/grid-navigation.ts`. When it was larger, enemies
+ran on the spot at crates and doorways.
+
+Judge changes with one soldier and with a group. Flipping, doorway jams and
+firing delays only appear in groups. God mode is on in the arena, so add
+`god=0` to feel the damage.
+
+## Trace the imp
+
+Run `npm run context -- stalker`. Paths are under `src/lab/sdf-zombie/`.
+The imp alone has `MotionProfile.stalker`. He is meant to be met alone or in pairs.
+
+1. `stalk-brain.ts` picks what he does: rush, watch, throw, leap, claw or reel.
+   `STALK` holds the tuning. `makeStalkerMind` in `webgpu/enemy-mind.ts` wires it in.
+   He takes no orders to attack from the encounter director.
+2. `motion/stalker.ts` places the body. Four limbs hold world contacts on one
+   stride clock, the trunk lies between them, and every joint is pinned. `STALKER`
+   holds stance, reach, lanes, stride and the hard hit (`reel`, `blow`).
+3. `rig-bind/` turns the trunk's flesh and kit with the bones when
+   `rig.trunkFollows` is set. A body that leaves the upright needs it.
+4. `webgpu/actors/reactions.ts` decides what counts as a hard hit and how far it
+   throws him. `webgpu/actors/rig.ts` lets him go limp with his own speed when he dies.
+
+The `toes` bone (joints `toeTipL/R`) keeps a foot flat under a leaning ankle. Any
+character can use it. For body changes follow the imp notes in
+[biomech-style.md](../../.claude/skills/authoring-sdf-characters/biomech-style.md).
+
 ## Trace a body field
 
 Run `npm run context -- body-field` or ask `npm run context -- "check bones sticking out of the skin"`.
@@ -370,25 +417,79 @@ for the pure region model.
 Run `npm run context -- pump-shotgun` for the action and `npm run context -- goblin-arms`
 for the shared arm solver. Paths here are relative to `webgpu/`.
 
+Dev playtests load the pistol and machine gun automatically and keep the level’s normal
+starting weapon. In `game-weapon-slots.ts`, `playtestFirearm` distinguishes availability
+from starting selection. `game-weapon-setup.ts` uses that choice for each gun.
+Set `pistol=1` or `machinegun=1` to start with it, or set either to `0` to exclude it.
+Production builds require an explicit `1` for each of these weapons.
+
 | Change | Start here |
 | --- | --- |
-| Slot 0 pump | `game-pump.ts` applies the timing and shell transfers from `pump-cycle.ts`. The local scale gives 48° framing at the shared 60° weapon setting. |
+| 0 or X machine gun | Open `/sdf-game.html?room=1&machinegun=1&god=1`. Hold left to fire, R to reload. The test has a 60-round magazine and unlimited refills. Esc → Debug adjusts the rate live (180–900 RPM, default 525 before time scaling). |
+| Slot 1 pistol | Open `/sdf-game.html?room=1&pistol=1&god=1` to start with the pistol. Press 1 to alternate with the flail when owned. Each click fires once. R or an empty click reloads from unlimited reserves. With the pistol disabled, 1 keeps its melee binding. |
+| Slot 2 shotguns | Press 2 for the double, then 2 again for the pump. Without the machine gun, 0 still selects the pump. `game-pump.ts` applies the timing and shell transfers from `pump-cycle.ts`. The local scale gives 48° framing at the shared 60° weapon setting. |
 | Slot 2 double barrel | `game-shotgun-pose.ts` drives recoil and the break-action reload. `game-weapon-rig.ts` places the hands and handles firing for both shotguns. |
 | Shared flash | `game-muzzle-flash.ts` follows the live bore after posing. Keep the shared light on the aim rig so holstering a weapon keeps the light set stable. |
 | Shared arms | `game-arms.ts` loads the Blender rig and aims the forearm. `game-arms-math.ts` owns the node contract, arm basis and elbow solve. |
 
-The shared wrist is rigid. The pump attaches its own palm to the gun and
-`pump-hand.ts` blends the grip target `PumpWrist_L` toward `Wrist_L` while
-loading. The [pump hand export](../../assets-source/weapons/pump/README.md)
-only rebuilds `pump-hand.glb`. The saw takes another approach.
-[`bindSawGrip`](../../src/lab/sdf-zombie/webgpu/chainsaw/grip.ts) pivots
-the saw's forearm behind a fist fixed to the handle.
+[`game-wrist.ts`](../../src/lab/sdf-zombie/webgpu/game-wrist.ts) pivots the
+forearm behind a planted fist with a 36° swing limit. The chainsaw fixes the
+fists to its handles. For the double barrel, axe and flail, `seatOnBar` seats
+the curl and `aimArm` takes up the remaining handle slope at the wrist.
+Unseated arms retain their original pose solver.
+
+**Goblin hand skin.** `goblin-skin.ts` generates the repeating colour, normal and roughness maps.
+`makeSkinMaterial` in `game-arms.ts` filters them and uses the vertex colours from
+`paint_hand` in [the Blender generator](../../scripts/model_goblin_arm.py) for knuckle ridges and finger creases.
+Changing the maps only requires a reload. After changing the shared vertex paint, rebuild
+`goblin-arm.glb` with the default export and run the three separate exports
+(`--pistol-poses`, `--pump-poses`, `--machinegun-poses`). Compare the same lighting with VHS on and off.
+The next skin pass is separate from the accepted pistol pose.
+
+Esc → Debug (`game-menu-debug.ts`) hosts the live tuning panels. H toggles the floating set. The recorder toolbar starts hidden and F8 still starts a recording. Fire rate and the automatic adrenaline switch update `rpm` and `adrenaline` in the URL. For a fast test without automatic slowdown, add `&rpm=900&adrenaline=0`. Q still operates manual bullet time.
+
+#### Per-weapon settings
+
+Run `npm run context -- weapon-settings` for the code path. **Esc → Weapon settings** opens on the selected weapon. The picker edits any slot without equipping it. Changes last until page reload. **Reset this weapon** restores just that slot, respecting `?slug` and `?crown=off`.
+
+| Default | Aim | Dead zone | Crosshair | Round | Speed |
+| --- | --- | --- | --- | --- | --- |
+| Pistol | Free | 75% | Off | Splash | Hitscan |
+| Machine gun | Mouselook | 100% if enabled | On | Standard | Native |
+| Double and pump | Mouselook | 100% if enabled | On | Pellets | Native |
+| Other slots | Free | 100% | On | — | — |
+
+Edit `WEAPON_DEFAULTS` in `game-weapon-settings.ts`. Each game copies the controls. Read live values with `__sdfGame.weaponSettings()`. Use `currentRound` and `selectRound` for ammunition so the double's demo flags stay in sync. G changes aim and C changes all aiming markers for one weapon. The dead zone scales both axes of `FREE_AIM` before the strafe taper. The console methods `setFreeAim` and `setReticleVisible` still override all slots until cleared with `null` or changed on the equipped weapon.
+
+The speed slider runs from **Native** (the selected round's own speed and gravity) through 5–200 m/s to **Hitscan**. Speed is captured at launch. Hitscan sweeps 160 m from the eye down the current aim ray with the round's usual spread, resolves in one tick without drop and expires on a miss. Travelling rounds retain muzzle convergence. `game-pellet-hits.ts` clips against the environment before damage. Changing speed leaves fire cadence, wounds and enemy rounds alone.
+
+Press E with the pistol, machine gun, pump or double barrel to cycle standard rounds (pellets for shotguns), Slug and Splash. Each gun remembers its own choice for the session. The HUD shows the current and next round. Read the active choice through `__sdfGame.roundMode`. Splash can raise a crown on a close, square hit to fresh flesh. Use `?crownrule=always` for visual comparisons. With `?crown=off`, E skips Splash and the pistol starts on Slug.
+
+The first pistol draw plays a 0.9 s slide rack on the reload clock once the player has control. The hand closes before pulling and clears the returning slide. Switching away before the slide closes leaves the rack pending. After it closes, subsequent draws skip it. An empty reload still releases the locked slide after the magazine seats. A partial reload leaves it forward.
+
+Both pistol arms use `game-wrist-skin.ts` on private clones after `bindPumpWrist`. The skin interpolates the bend from the palm to the forearm. Keep the shoulders and elbow hints in view space and transform them into the moving pistol rig each frame. Check both upper corners in free aim at 90° weapon FOV to catch exposed arm ends. In the forward renderer, `pistol-grip.ts` shades the skin against the opposite palm and the slide in gun space. Other weapons retain their original joints. The pistol GLB contains a trigger hand with pull and index poses and a support hand that wraps around the firing hand by default, with separate magazine, open and catch poses.
+
+**Pistol grip.** The braced support palm slopes down under the firing thumb. Both thumbs
+touch the side of the frame, with the support claw farther forward. Inspect from above
+for gaps and from the side for overlap. Keep the palm adjustment in the support hand’s
+base pose so it releases during the rack and reload. If the upper thumb moves, align
+its contact shadow in `pistol-grip.ts` with the new pose.
+
+The pistol starts on Splash for a heavier impact. `game-weapon-rig.ts` routes standard pistol and automatic rounds through `spawnRound` and both heavier modes through `launchSlug`. The pistol fires at most once every 380 ms of player time. `pistol-cycle.ts` holds the muzzle steady for ignition, then drives slide travel, kick, recovery and the magazine swap. `game-pistol.ts` seats both hands on the grip and moves the support hand to the magazine during reload. The steel slide in `pistol-model.ts` carries the sights and ejection window. Inspect the magazine with `__sdfGame.pistol()`. Rebuild both hands with `blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pistol-poses`.
+
+The automatic uses `machinegun-cycle.ts` for timing and `game-machinegun.ts` for the rig and shots. Each standard bullet gets its own shot ID through `spawnRound` and uses the existing pellet hit and wound processing. The belt-fed viewmodel in `machinegun-model.ts` shares the worn-metal atlas and wrist solver with the pump. The bolt drives the exposed spring. A depth-tested shutter samples the moving bolt in one instanced draw. The flash starts at the barrel tip and its bright front follows the bore beyond the sight. The instanced belt advances by shot age and bends under overlapping impulses from `machinegun-motion.ts`. Spent brass leaves the receiver in rig space. `machinegun-reload.ts` times the 2.25-second box swap, belt pull and hammer-fist closure. The support hand follows the lead link, curls the fingers, wraps the thumb and follows the cover hinge. Rebuild its isolated grip and reload poses with `blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses`. The visible belt changes while the box is offscreen, and the ammo count updates on completion. Inspect the trigger, magazine and shot count with `__sdfGame.machinegun()`.
+
+Both pump hands use `bindPumpWrist`. The support hand in `pump-hand.ts`
+blends the heel marker `PumpWrist_L` toward `Wrist_L` with the carry and
+press poses. The [pump hand export](../../assets-source/weapons/pump/README.md)
+only rebuilds `pump-hand.glb`. In both finishes the sight and muzzle follow
+the short barrel stroke inside the fixed shroud, independently of the slide.
 
 For a wrist change, open `/sdf-game.html?room=1&pump=1&god=1&vhs=off`
 and leave `res` unset. At 60° weapon FOV, compare the thumb, wrist band
 and cuff at rest, under recoil, at full slide travel and during an **R**
 reload. Switch **0 → 2 → 0** and check the double's reload too. For shared
-rig changes also check the axe and both saw handles.
+rig changes also check the axe, flail and both saw handles.
 
 ## Trace a chainsaw bite
 

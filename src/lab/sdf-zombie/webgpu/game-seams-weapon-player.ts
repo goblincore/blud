@@ -7,6 +7,7 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import { currentRound } from './game-weapon-slots';
 import { rocketLightPoolView } from './rocket-light';
 import { muzzleSmokeLive } from './muzzle-smoke';
 import type { GameContext } from './game-context';
@@ -153,7 +154,8 @@ export function createWeaponPlayerSeams(ctx: GameContext) {
     get gunReady() { return ctx.weapon.gunReady; },
     get cooldown() { return ctx.weapon.cooldown; },
     // SLUG MODE surface + HUD-truthful flag.
-    get slugMode() { return ctx.weapon.slugMode; },
+    get roundMode() { return currentRound(ctx.weapon); },
+    get slugMode() { const mode = currentRound(ctx.weapon); return mode === 'slug' || mode === 'splash'; },
     /** A visible sphere in WORLD space, drawn through the normal geometry
      *  pass — so captures can mark predicted impacts vs actual craters.
      *  One marker at a time; pass null coords to remove. */

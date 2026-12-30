@@ -21,6 +21,7 @@ import { levelRelighting } from './level-relighting';
 import { levelSkinLayers, usesLevelSkins } from './level-skins';
 import { focusProjection, withFocusScissor } from './post-processing/focus';
 import { createDreamDraw } from './game-dream';
+import { createMaulerShutter } from './mauler-shutter';
 
 export function installGameDraw(
   ctx: GameContext,
@@ -36,6 +37,7 @@ export function installGameDraw(
   ctx.render.levelRelighting = relighting;
   const studio = import.meta.env.DEV && query.get('dream') === '1';
   let dream = studio ? createDreamDraw(ctx) : null;
+  const maulerShutter = query.get('maulerShutter') === '0' ? null : createMaulerShutter(ctx);
 
   ctx.boot.handle.setDrawFn(() => {
     if (!ctx.boot.drawReady) return;
@@ -66,6 +68,8 @@ export function installGameDraw(
       ctx.weapon.axe?.syncFill();
       ctx.weapon.chainsaw?.syncFill();
       ctx.weapon.pump?.syncFill();
+      ctx.weapon.pistol?.syncFill();
+      ctx.weapon.machinegun?.syncFill();
       syncHeldLights(ctx, camera);
       // The kit twin follows the flashlight's SWITCH like the spot and the bodies' beam do (night-train
       // starts dark until the coat-check pickup): ungated it lit kitted enemies at full strength first.
@@ -253,6 +257,8 @@ export function installGameDraw(
         }
       }
       drawWorld();
+      // Resolve the finished skin and kit once, before post-AA and the blood shutter.
+      maulerShutter?.();
     });
   });
 }

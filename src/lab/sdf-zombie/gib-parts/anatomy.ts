@@ -42,7 +42,7 @@ function boneKey(p: Primitive): string {
 /** Bone names that belong to the DISTAL half of a limb. */
 function isDistalBone(key: string): boolean {
   return key.startsWith('forearm') || key.startsWith('hand')
-    || key.startsWith('shin') || key.startsWith('foot');
+    || key.startsWith('shin') || key.startsWith('foot') || key.startsWith('toes');
 }
 
 /** Bone names that are the pelvic mass of the torso. */

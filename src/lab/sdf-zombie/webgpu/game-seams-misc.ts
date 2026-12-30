@@ -121,8 +121,7 @@ export function createMiscSeams(ctx: GameContext) {
       ctx.panels.gooPanel?.setVisible(on);
       return ctx.panels.gooPanel?.visible ?? false;
     },
-    /** Show/hide the WOUND tuning panel (ships visible but collapsed; see
-     *  woundPanel's declaration). Same shape as gooPanel so capture scripts
+    /** Show/hide the WOUND tuning panel. Same shape as gooPanel so capture scripts
      *  can guard it the same typeof way. */
     woundPanel(on: boolean) {
       ctx.panels.woundPanel?.setVisible(on);

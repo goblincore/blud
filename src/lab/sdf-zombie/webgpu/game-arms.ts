@@ -14,7 +14,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GOBLIN_SKIN, goblinAlbedoPixels, goblinNormalPixels, goblinRoughnessPixels } from './goblin-skin';
-import { ARM_NODES, FORE_LEN_M, UPPER_LEN_M, armBasis, armIk, armMaterialKind, type V3 } from './game-arms-math';
+import { swingWrist, wristPivot } from './game-wrist';
+import { ARM_MIN_BEND_RAD, ARM_NODES, FORE_LEN_M, UPPER_LEN_M, armBasis, armIk, armMaterialKind, type V3 } from './game-arms-math';
 
 export const GOBLIN_ARM_GLB = '/assets/lab/goblin-arm.glb';
 export const WATCH_SCREEN_SIZE = { w: 128, h: 112 } as const;
@@ -61,12 +62,19 @@ export function makeSkinMaterial(env: THREE.Texture, envMapIntensity: number): T
   const rough = new THREE.DataTexture(goblinRoughnessPixels(256), 256, 256, THREE.RGBAFormat);
   rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
   rough.needsUpdate = true;
+  // Filter the fine pores at distance so they do not drown out the knuckles.
+  for (const map of [albedo, normal, rough]) {
+    map.generateMipmaps = true;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+  }
   // Darker, rougher, less env than the first build (owner: "too pale and
   // bright versus the goblin character... better dark and rougher"): the
   // albedo already carries fpvExposure; roughness and the env share are the
   // other two levers, and the normal map is pushed so the texture reads.
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff,               // the map carries the colour
+    vertexColors: true, // painted hand anatomy, absent on the unpainted arm meshes
     map: albedo,
     normalMap: normal,
     normalScale: new THREE.Vector2(GOBLIN_SKIN.fpvNormalScale, GOBLIN_SKIN.fpvNormalScale),
@@ -185,6 +193,11 @@ function upperOf(arm: THREE.Object3D): THREE.Object3D | null {
   return found;
 }
 
+export { ARM_MIN_BEND_RAD } from './game-arms-math';
+
+const seated = new WeakMap<THREE.Object3D, { pivot: THREE.Group; axis: THREE.Vector3; limit: number }>();
+const _bar = new THREE.Vector3(), _wrist = new THREE.Vector3(), _fore = new THREE.Vector3();
+
 /**
  * Pose a two-bone arm. The arm root's origin is the hand and never moves;
  * armIk() puts the elbow between it and `shoulder` (a fixed rig-space point
@@ -195,10 +208,6 @@ function upperOf(arm: THREE.Object3D): THREE.Object3D | null {
  * always ends behind the camera, straight or bent -- which is what removes
  * the detached-arm end the one-piece stick showed at extreme view pitch.
  */
-/** The bend floor, radians (~34 deg): the forearm always leaves the hand at
- *  least this far off the hand-shoulder line, toward the hint. */
-export const ARM_MIN_BEND_RAD = 0.6;
-
 export function aimArm(
   arm: THREE.Object3D, shoulder: THREE.Vector3, bendHint: THREE.Vector3,
   roll: ArmRoll | null = null, baseDorsal?: THREE.Vector3,
@@ -221,6 +230,20 @@ export function aimArm(
   }
   const upper = upperOf(arm);
   if (!upper) return;
+  const seat = seated.get(arm);
+  if (seat) {
+    // Roll seats the curl in the plane perpendicular to the forearm. Take
+    // the remaining slope up at the wrist, releasing it on the shell pass.
+    _bar.copy(seat.axis).applyQuaternion(_qInv.copy(arm.quaternion).invert());
+    const tilt = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(_bar.y, -1, 1)), -seat.limit, seat.limit);
+    arm.rotateZ(tilt * (1 - THREE.MathUtils.clamp(roll?.w ?? 0, 0, 1)));
+    _qInv.copy(arm.quaternion).invert();
+    _wrist.copy(seat.pivot.position).applyQuaternion(arm.quaternion).add(arm.position);
+    _fore.copy(_elbow).sub(_wrist).applyQuaternion(_qInv);
+    _dir.copy(shoulder).sub(_wrist).applyQuaternion(_qInv);
+    swingWrist(seat.pivot, upper, _fore, _dir);
+    return;
+  }
   _dir.copy(shoulder).sub(_elbow);
   basisQuat(_qWorld, _dir);
   _qInv.copy(arm.quaternion).invert();
@@ -249,6 +272,18 @@ export function seatOnBar(
     arm.traverse((o) => { if (!grip && /^Grip_[LR]$/.test(o.name)) grip = o; });
     arm.userData['gripNode'] = grip;
   }
+  let seat = seated.get(arm);
+  if (grip && !seat) {
+    const side = thumbSign === 1 ? 'R' : 'L';
+    if (arm.getObjectByName('Wrist_' + side) && upperOf(arm)) {
+      // The open left hand cups a wide stock. Keep some thumb clearance
+      // beside the barrels. A closed right fist follows a narrower haft.
+      const limit = THREE.MathUtils.degToRad(side === 'L' ? 12 : 24);
+      seat = { pivot: wristPivot(arm, side, 'bar-wrist-' + side), axis: new THREE.Vector3(), limit };
+      seated.set(arm, seat);
+    }
+  }
+  seat?.axis.copy(barAxis).normalize().multiplyScalar(thumbSign);
   const dorsal = new THREE.Vector3(0, 0, 1);
   arm.position.copy(barPoint);
   aim(undefined);
@@ -263,6 +298,8 @@ export function seatOnBar(
       aim(dorsal);
     }
   }
+  // The last aim also turns the grip offset. Remove the residual slip.
+  if (grip) arm.position.copy(barPoint).sub(_gOff.copy(grip.position).multiply(arm.scale).applyQuaternion(arm.quaternion));
   return dorsal;
 }
 

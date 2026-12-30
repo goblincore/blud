@@ -2,6 +2,7 @@
 //
 // Create the default march uniforms, blank maps and refine-tail bindings.
 
+import { NEVER_SKIP } from '../march/cross-bound.wgsl';
 import * as THREE from 'three/webgpu';
 import { uniform, texture } from 'three/tsl';
 import { SHIP_COUNTS2_Z } from './defaults';
@@ -351,6 +352,9 @@ export function defaultUniforms(faceTex: THREE.Texture) {
      *  loop exactly as before. __sdfGame.setWoundCull flips w between the
      *  computed radius and 1e9 for the A/B bench. */
     woundBound: uniform(new THREE.Vector4(0, 0, 0, 1e9)),
+    /** How far the wounds stand proud of the fold, packed (march/cross-bound.wgsl.ts packProud); 3 = never skip.
+     *  setWounds sets it and writeViewRecord copies it: no shader reads the uniform. */
+    woundProud: uniform(NEVER_SKIP),
     /** Half extents of the view's proxy box, world space (perf round 2 task
      *  5): the accumulated-depth gate's conservative per-body ray entry —
      *  box ⊇ hull ⊇ flesh, so nothing of this body is nearer than the

@@ -1,6 +1,7 @@
 // src/lab/sdf-zombie/webgpu/enemy-mind.test.ts
 import { describe, it, expect } from 'vitest';
-import { makeZombieMind, makeSoldierMind, makeSwordMind, type MindInput } from './enemy-mind';
+import { makeZombieMind, makeSoldierMind, makeSwordMind, makeMaulerMind, type MindInput } from './enemy-mind';
+import { RAKE_TUNING, attackPose } from '../attack';
 import { SOLDIER_TUNING } from '../soldier-brain';
 import { BRAIN_TUNING } from '../brain';
 import { SWORD_TUNING } from '../sword-swing';
@@ -54,6 +55,79 @@ describe('makeZombieMind', () => {
   });
 });
 
+describe('Mauler claw rake', () => {
+  const T = RAKE_TUNING;
+  const near = (over: Partial<MindInput> = {}) => mindInput({
+    player: { x: 0, z: T.reach, room: 3 }, hasToken: true, ...over,
+  });
+
+  it('only anticipates the strike on a clear running approach, and never grants extra reach', () => {
+    const far = near({ player: { x: 0, z: 2.4, room: 3 }, travelSpeed: 1.92 });
+    for (const change of [{ travelSpeed: 0 }, { hasToken: false }, { lineOfSight: false },
+      { ordered: true }, { self: { ...far.self, yaw: Math.PI / 2 } }]) {
+      expect(makeMaulerMind().step({ ...far, ...change }).attack).toBeNull();
+    }
+    const mind = makeMaulerMind();
+    expect(mind.step(far)).toMatchObject({ halt: false, attack: { variant: 'rake' } });
+    // Hold the body back as if blocked. Planned travel cannot deal damage.
+    expect(mind.step({ ...far, dt: T.strikeEnd * T.swingSec + .01 }).contact).toBe(false);
+    mind.stagger();
+    expect(mind.step(far)).toMatchObject({ halt: true, attack: null, contact: false });
+    expect(makeMaulerMind().step(near())).toMatchObject({ halt: true, attack: { variant: 'rake' } });
+  });
+
+  it.each([30, 60, 120])('alternates arms and connects once per swing at %i Hz', hz => {
+    const mind = makeMaulerMind();
+    const hits: string[] = [];
+    for (let i = 0; i < 3 * hz; i++) {
+      const out = mind.step(near({ dt: 1 / hz }));
+      if (!out.contact) continue;
+      const a = out.attack!;
+      expect(a.variant).toBe('rake');
+      expect(a.phase).toBeGreaterThanOrEqual(T.strikeEnd);
+      expect(a.phase).toBeLessThan(T.strikeEnd + 1 / (T.swingSec * hz));
+      expect(attackPose(a.phase, a.side, a.variant)).toEqual(attackPose(0, a.side, 'hook'));
+      hits.push(a.side);
+    }
+    expect(hits).toEqual(['R', 'L']);
+  });
+
+  it('tracks a turning player until the coil ends, then commits and misses a sidestep', () => {
+    const mind = makeMaulerMind();
+    const stepAside = near({ player: { x: .5, z: 1.2, room: 3 } });
+    expect(mind.step(stepAside).faceHeading).toBeCloseTo(Math.atan2(.5, 1.2));
+    expect(mind.step({ ...stepAside, dt: T.windupEnd * T.swingSec + .01 }).faceHeading).toBe(0);
+    expect(mind.step({ ...stepAside, dt: .18 }).contact).toBe(false);
+    expect(mind.step(near()).contact).toBe(false);
+  });
+
+  it('checks reach, facing and visibility on the contact frame', () => {
+    for (const target of [
+      near({ player: { x: 0, z: T.reach + .01, room: 3 } }),
+      near({ player: { x: 0, z: -1, room: 3 } }),
+      near({ lineOfSight: false }),
+    ]) {
+      const mind = makeMaulerMind();
+      mind.step(near());
+      expect(mind.step({ ...target, dt: T.strikeEnd * T.swingSec + .01 }).contact).toBe(false);
+      expect(mind.step(near()).contact).toBe(false);
+    }
+  });
+
+  it('selects a surviving claw before winding up and cannot switch after a sever', () => {
+    const mind = makeMaulerMind();
+    const missing = { armR: true, armL: false, legL: false, legR: false };
+    const dt = T.strikeEnd * T.swingSec + .01;
+    expect(mind.step(near({ missing })).attack?.side).toBe('L');
+    expect(mind.step(near({ missing, dt })).contact).toBe(true);
+    const interrupted = makeMaulerMind();
+    expect(interrupted.step(near()).attack?.side).toBe('R');
+    expect(interrupted.step(near({ missing, dt })).contact).toBe(false);
+    expect(interrupted.step(near({ missing: { ...missing, armL: true } })).attack).toBeNull();
+    expect(interrupted.meleeCapable).toBe(false);
+  });
+});
+
 describe('makeSoldierMind', () => {
   it('never emits an attack, and is never engaged or committed', () => {
     const m = makeSoldierMind();
@@ -65,7 +139,7 @@ describe('makeSoldierMind', () => {
 
   it('engages and reports the soldier vocabulary in debug', () => {
     const m = makeSoldierMind();
-    m.step(mindInput());
+    m.step(mindInput({ mayFire: false }));
     expect(m.debug().state).toBe('engage');
     expect(m.debug().aimT).toBe(0);
   });

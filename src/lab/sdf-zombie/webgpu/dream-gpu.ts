@@ -2,11 +2,12 @@
 //
 // Keep capture and completed color/depth pairs separate while the local worker is drawing.
 
+import { isWindlass, windlassBodies, windlassKitHead } from '../windlass';
 import type {} from 'webgpu';
 import { Matrix4, Vector3, type PerspectiveCamera, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
 import { dreamCapture, dreamWarp, DREAM_UPSCALE, DREAM_W, DREAM_H } from './dream.wgsl';
 
-import { FACE_LEVELS, faceLevels, FACE_SIZE, headFrame, type FaceDetail } from './dream-face';
+import { FACE_LEVELS, faceLevels, FACE_SIZE, headFrame, kitHeadPixels, type FaceDetail } from './dream-face';
 import { soldierBodyMouth, tintSoldierSkin } from './dream-soldier';
 import { portraitRows } from './dream-portrait';
 import { shiftRows, variationOffset } from './dream-state';
@@ -19,13 +20,13 @@ import { CURVE_DATA, FACE_RECT, FRAME_FLOATS, LIGHT_DATA, SOURCE_EYE, packMotion
 
 type DreamLight = Pick<ZombieActor['view']['uniforms'], 'spotPos' | 'spotAxis' | 'spotColor' | 'spotCfg'>;
 export type Backend = { device: GPUDevice; get(o: object): { texture?: GPUTexture } };
-export async function requestPainting(body: ArrayBuffer, width: number, variation: number, mode: 'world' | 'studioFace' | 'soldier' = 'world') {
+export async function requestPainting(body: ArrayBuffer, width: number, variation: number, mode: 'world' | 'studioFace' | 'soldier' | 'mauler' | (typeof windlassBodies)[keyof typeof windlassBodies]['prompt'] | 'back' = 'world') {
   const offset = variationOffset(variation);
   const port = location.hostname === '127.0.0.1' && location.port ? Number(location.port) + 1 : 5582;
-  const response = await fetch('http://127.0.0.1:' + port + (mode === 'soldier' ? '/soldier' : '/world'), {
+  const response = await fetch('http://127.0.0.1:' + port + (mode === 'studioFace' ? '/world' : '/' + mode), {
     method: 'POST', body: shiftRows(body, width, 2, offset),
     headers: { 'Content-Type': 'application/octet-stream', ...(mode === 'studioFace' ? { 'X-Studio-Offset': String(offset) } : {}) },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(['world', 'studioFace', 'soldier'].includes(mode) ? 45000 : 120000),
   });
   if (!response.ok) throw Error('SD worker ' + response.status);
   const result = await response.arrayBuffer();
@@ -91,7 +92,7 @@ export function dreamComposite(device: GPUDevice, shader: GPUShaderModule) {
     pass.draw(3);
     pass.end();
   }
-  return { copy, smoothEdges };
+  return { copy, smoothEdges, dispose: () => snapshot?.destroy() };
 }
 
 export type DreamLighting = { uniforms: DreamLight | undefined; contrast: boolean; neural: boolean; hybrid: boolean; curve: LitCurve };
@@ -250,10 +251,19 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     }
     const body = await readFrame(read, bytes);
     const input = hiWidth ? await readFrame(hiRead!, hiWidth * hiHeight * 8) : body;
+    const protect = windlassKitHead(actors[0]?.mauler);
+    const pupilMask = actors[0]?.pupil ? new Uint8Array(input.byteLength / 8) : undefined;
+    const restoreKit = protect ? kitHeadPixels(input, pupilMask) : undefined;
+    const smallMask = pupilMask && hiWidth ? new Uint8Array(body.byteLength / 8) : pupilMask;
+    const restoreSmall = protect && hiWidth ? kitHeadPixels(body, smallMask) : undefined;
     const soldier = actors[0]?.soldier ? actors[0] : undefined;
-    const result = await requestPainting(input, hiWidth || width, variation, soldier ? 'soldier' : 'world');
+    const result = await requestPainting(input, hiWidth || width, variation, soldier ? 'soldier'
+      : isWindlass(actors[0]?.mauler) ? windlassBodies[actors[0].mauler].prompt
+      : actors[0]?.mauler ? 'mauler' : 'world');
+    restoreKit?.(result.pixels);
     if (soldier) tintSoldierSkin(input, result.pixels, hiWidth || width, soldier.regions, variation);
     const pixels = hiWidth ? reducePainting(result.pixels, hiWidth, hiHeight, width, height) : result.pixels;
+    restoreSmall?.(pixels);
     if (nativePaint && nativePaint.width !== hiWidth) {
       nativePaint.destroy();
       nativePaint = undefined;
@@ -269,7 +279,8 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     faceLayer.set();
     [latest, older] = [older, latest];
     const copy = device.createCommandEncoder();
-    copy.copyBufferToBuffer(pending, 0, latest.saved, 0, bytes);
+    if (protect) device.queue.writeBuffer(latest.saved, 0, body);
+    else copy.copyBufferToBuffer(pending, 0, latest.saved, 0, bytes);
     device.queue.writeTexture({ texture: raw ?? latest.painted }, pixels, { bytesPerRow: width * 4 }, [width, height]);
     if (upscale && raw) {
       const scale = copy.beginComputePass();
@@ -295,9 +306,9 @@ export function createDreamGpu(renderer: WebGPURenderer, sharp = true, roomOnly 
     latest.actors = subject?.soldier && subject.eyeRect ? [{ ...subject,
       mouth: soldierBodyMouth(subject.eyeRect, new Uint8Array(result.pixels), hiWidth || width, hiHeight || height),
     }] : actors;
-    const ref = { width, height, roomOnly, actors, vp: cameraAtCapture.toArray(), input: body, result: pixels, pose };
+    const ref = { width, height, roomOnly, actors, vp: cameraAtCapture.toArray(), input: body, result: pixels, pose, pupilMask: smallMask };
     // Saved native looks need their own matching depth and region samples for playback.
-    ready?.(ref, hiWidth ? { ...ref, width: hiWidth, height: hiHeight, input, result: result.pixels } : undefined);
+    ready?.(ref, hiWidth ? { ...ref, width: hiWidth, height: hiHeight, input, pupilMask, result: result.pixels } : undefined);
   }
 
   const composite = dreamComposite(device, shader);

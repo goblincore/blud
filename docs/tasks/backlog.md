@@ -5,6 +5,14 @@ asset tasks and tuning backlog are preserved in `git show d6d76867b:docs/tasks/b
 
 ## Side quests (off the critical path)
 
+- `X-raptor` [ ]  **A velociraptor, perhaps more dinosaurs** (owner idea, 2026-12-29: "there arent alot of dinosaur
+  games"). Not started. Reuses the imp's stalker: digitigrade legs with a `toes` joint, the circle, rush and leap
+  (`stalk-brain.ts`), `rig.trunkFollows` for a level trunk; ideally met as a small pack. New: a two-legged run with the
+  tail as counterweight, and flankers that coordinate.
+- `X-worm` [ ]  **A floating worm trailing loose pieces of itself** (owner idea, 2026-12-29, from a bug that tore the
+  imps' limbs off their trunks: "kinda creepy maybe we should consider a floating worm like enemy"). Not started. A
+  limbless ribbed trunk drifting level at chest height, its limbs hanging in the air near it and following late. The
+  floaters (`webgpu/floater-move.ts`) already have the movement.
 - `X-wind` [ ]  **Hair that SWINGS in the wind, not just ripples** — deferred
   by the owner 2026-09-05 after confirming the ripple ("subtle but it's
   there").

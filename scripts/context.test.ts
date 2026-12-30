@@ -458,6 +458,11 @@ describe('feature and source discovery', () => {
   it('distinguishes spawning gibs and chasing the player from spawning an enemy', () => {
     expect(json('spawn gibs').entry).toBe('webgpu/game-gib-spawn.ts');
     expect(json('zombie chase player').query).toBe('enemy-ai');
+    expect(json('enemies stuck in doorway').query).toBe('enemy-ai');
+    expect(json('soldier firing').query).toBe('soldier');
+    expect(json('soldier recoil').query).toBe('soldier');
+    expect(json('imp leap').query).toBe('stalker');
+    expect(json('stalker').entry).toBe('stalk-brain.ts');
   });
 
   it('routes spawn changes to integration tests, focused suites and raw source guards', () => {

@@ -58,6 +58,37 @@ describe('deathFallPose', () => {
   });
 });
 
+describe('a gun death has weight', () => {
+  const kinds = DEATH_FALL_KINDS;
+  const chestY = (kind: DeathFallKind, t: number) => at('chest', deathFallPose({ kind, strength: 1, side: 1 }, frame(), t))[1];
+  // The fold's chest is down with his knees already; he only rolls off it.
+  it.each(kinds.filter(k => k !== 'fold'))('%s: the chest reaches the floor at speed, not eased onto it', kind => {
+    const T = fallLength(kind);
+    expect((chestY(kind, T - 0.05) - chestY(kind, T)) / 0.05).toBeGreaterThan(1);
+  });
+  it.each(kinds)('%s: no joint jumps between ticks or goes through the floor', kind => {
+    let prev = deathFallPose({ kind, strength: 1, side: 1 }, frame(), 0);
+    for (let t = 1 / 60; t < fallLength(kind) + 1; t += 1 / 60) {
+      const p = deathFallPose({ kind, strength: 1, side: 1 }, frame(), t);
+      p.forEach((q, i) => {
+        expect(Math.hypot(...q.map((v, c) => v - prev[i]![c]!)), `${j.names[i]} at ${t.toFixed(2)}`).toBeLessThan(0.3);
+        expect(q[1]).toBeGreaterThan(-0.06); // a hand or a toe: neither holds him up
+      });
+      prev = p;
+    }
+  });
+  it('carries on the way he was moving when he died', () => {
+    const p = (momentum?: Vec3) => at('pelvis', deathFallPose({ kind: 'reel', strength: 1, side: 1, ...(momentum ? { momentum } : {}) }, frame(), 2));
+    expect(p()[2] - p([0, 0, -2])[2]).toBeGreaterThan(0.4);
+    expect(p([1, 0, 0])[0]).toBeGreaterThan(p()[0] + 0.2);
+  });
+  it('shot in the back he goes onto his face; already reeling he goes over backwards', () => {
+    const rng = makeRng(3), kinds = (o: object) => new Set(Array.from({ length: 80 }, () => pickDeathFall({ blown: null, struck: 'body', ...o }, rng).kind));
+    expect([...kinds({ forward: true })].sort()).toEqual(['pitch', 'spin']);
+    expect([...kinds({ reeling: true })].sort()).toEqual(['backward', 'reel']);
+  });
+});
+
 describe('the drape', () => {
   it.each(DEATH_FALL_KINDS)('%s: once settled every hand, elbow, knee and foot lies on the floor', kind => {
     const p = deathFallPose({ kind, strength: 1, side: 1 }, frame(), fallLength(kind) + SETTLE_SEC);
@@ -134,7 +165,7 @@ describe('pickDeathFall', () => {
     expect(pickDeathFall({ blown: 1, struck: 'body' }, rng).kind).toBe('blown');
     const seen = new Set<string>();
     for (let i = 0; i < 200; i++) seen.add(pickDeathFall({ blown: null, struck: 'body' }, rng).kind);
-    expect([...seen].sort()).toEqual(['backward', 'crumple', 'sit', 'spin']);
+    expect([...seen].sort()).toEqual(['backward', 'crumple', 'fold', 'reel', 'sit', 'spin']);
   });
   it('a leg volley never rocks him straight back', () => {
     const rng = makeRng(9);
@@ -214,6 +245,6 @@ describe('pickBurnFall', () => {
       const c = pickDeathFall({ blown: null, struck: (['legs', 'head', 'body'] as const)[i % 3]! }, rand);
       expect(BURN_FALL_KINDS).not.toContain(c.kind);
     }
-    expect(DEATH_FALL_KINDS).toHaveLength(5);
+    expect(DEATH_FALL_KINDS).toHaveLength(9);
   });
 });

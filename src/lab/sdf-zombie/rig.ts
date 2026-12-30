@@ -90,6 +90,9 @@ export interface RigState {
   /** A corpse's skull letting go of its look cone (0..1, MotionFrame.headFollow):
    *  0 clamps it as standing, 1 lies it with the neck. headFollowsRig wins. */
   headFollow?: number;
+  /** A LIVING body whose trunk leaves the upright (MotionProfile.stalker, on all fours): its trunk flesh turns with the
+   *  spine and pelvis bones as a corpse's does, while its head keeps its look cone. */
+  trunkFollows?: boolean;
   /** THE JAW's gape (rad, jaw.ts), from MotionFrame.jawGape: rig-bind opens
    *  the `on jaw` prims by it. Absent = shut. An explicit scalar rather than
    *  a read of the jaw point: the pivot moves ~2.5 cm a step at a walk, and

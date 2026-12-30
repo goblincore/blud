@@ -3,12 +3,14 @@
 // Select the enemy mind and connect ranged attacks to projectiles, encounter alerts and muzzle effects.
 
 import type { GameContext } from '../game-context';
+import { maulerStudio } from '../dream-crowd-stage';
 import { characterEntry } from '../../character-registry';
 import { ROCKET, spawnRocket } from '../../rockets';
 import { GUNNER_TUNING } from '../../soldier-brain';
+import { TEMPERAMENT_TUNING, temperamentOf } from '../../soldier-temperament';
 import type { Vec3 } from '../../types';
 import {
-  makeGibbetMind, makeHoundMind, makeImpMind, makeSoldierMind, makeSwordMind, makeTallowMind, makeWarbullMind,
+  makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
@@ -28,7 +30,12 @@ export const SMG_TARGET_CHEST_Y = 1.25;
 export function spawnMind(ctx: GameContext, name: string, zombieId: number, character: CharacterView,
   sectorGround: LevelGround | null, getActor: () => ZombieActor): Pick<ActorOptions, 'mind' | 'onFire'> {
   const profile = characterEntry(name).profile;
+  const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
+    ? new URLSearchParams(globalThis.location?.search) : undefined;
   return {
+    ...(profile.melee?.kind === 'rake' ? {
+      mind: maulerStudio(params) && params?.get('dreamRake') === '1' ? makeMaulerRehearsal() : makeMaulerMind(),
+    } : {}),
     // A SWORD profile (motion-profile.ts `melee.kind === 'sword'`, the
     // bride) gets the ring brain on SWORD_TUNING plus strike contact and
     // the lunge's root advance (enemy-mind.ts makeSwordMind).
@@ -59,7 +66,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
     // A THROWER (the imp): claws up close and, at range, a fireball thrown overhand from the right fist's socket
     // (MotionProfile.spit) at the player's chest (fireball.ts), enemy-mind.ts makeImpMind.
     ...(profile.throws === 'fireball' ? {
-      mind: makeImpMind(),
+      mind: profile.stalker ? makeStalkerMind() : makeImpMind(),
       onFire: ({ origin }: { origin: Vec3; direction: Vec3 }) => {
         ctx.world.encounter.shot(zombieId);
         const pp = ctx.player.player.pos;
@@ -91,6 +98,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
     ...(profile.gunner ? {
       mind: profile.charger
         ? makeWarbullMind(GUNNER_TUNING[profile.gunner.weapon])
+        : profile.agile ? makeSoldierMind(() => TEMPERAMENT_TUNING[temperamentOf(zombieId)], zombieId % 2 ? 1 : -1)
         : makeSoldierMind(GUNNER_TUNING[profile.gunner.weapon]),
       onFire: ({ origin: muz, direction: dir }) => {
         // A spitter (profile.spit) fires from its body and has no prop to lose.

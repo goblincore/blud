@@ -11,10 +11,12 @@ export function setupHud(ctx: GameContext): void {
   // ring, four ticks and a centre pip, drawn as one inline SVG so it stays crisp
   // at any size and costs no asset. It is the aim point in free-aim mode.
   {
+    ctx.player.centreDot = document.getElementById('cross');
+    if (ctx.player.centreDot) ctx.player.centreDot.hidden = true;
     ctx.player.reticleEl = document.createElement('div');
     ctx.player.reticleEl.setAttribute('style',
       'position:fixed; left:50%; top:50%; width:34px; height:34px; z-index:35;'
-      + ' margin:-17px 0 0 -17px; pointer-events:none;'
+      + ' margin:-17px 0 0 -17px; pointer-events:none; display:none;'
       + ' filter:drop-shadow(0 0 2px rgba(0,0,0,0.9));');
     ctx.player.reticleEl.innerHTML =
       '<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">'

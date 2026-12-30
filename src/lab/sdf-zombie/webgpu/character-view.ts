@@ -855,7 +855,10 @@ export function createCharacterView(opts: CharacterViewOpts): CharacterView {
       }
       // kitFrames = boneFrames, but a jaw bone takes the `on jaw` prims' own transform (rig-bind.ts; the cinematic goblin's lower
       // teeth): pass the bound applyRig was given, gape included.
-      const frames = kitFrames(body, bound, bodyYaw, entry.name === 'chaingunner');
+      // Anchor the Mauler's dentures to the same clamped head as the flesh during turns.
+      const rigidSkull = entry.name === 'windlass' || entry.name.startsWith('windlass-')
+        || entry.name === 'chaingunner' || entry.name === 'mauler-iron' || entry.name === 'mauler';
+      const frames = kitFrames(body, bound, bodyYaw, rigidSkull);
       const armorSpec = entry.profile.armor?.spec;
       const events=kit?.pose(frames, { body: damageBody ?? body, wounds: wounds.all(), bodyYaw, dt,
         armor: armor && armorSpec ? { spec: armorSpec, shed: armor.shed, hits: armor.hits } : null,

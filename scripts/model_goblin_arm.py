@@ -241,13 +241,58 @@ def seg_part(p0, p1, r0, r1, name, mat, parent, segs=8):
     rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
     return put(frustum(r0, r1, d.length, segs), name, mat, parent, loc=(a + b) / 2, rot=rot, uv=True)
 
-def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None):
+def paint_hand(palm, parts, sx, fingers):
+    """Bake broad anatomical colour into the FPV skin, beneath the repeating pores.
+    Paint before the join so the same vertices carry the folds through each morph.
+    """
+    for obj in [palm] + parts:
+        if obj.data.materials[0] != MATS['Skin']:
+            continue
+        paint = obj.data.color_attributes.new(name='SkinTone', type='BYTE_COLOR', domain='POINT')
+        # cyl_uv gives every part one turn. Repeat whole tiles on wider
+        # pads to keep the pores round and the wrap seam continuous.
+        turns = 5 if obj == palm else 3 if obj.name.startswith(('thenar', 'heel')) else 1
+        if turns > 1:
+            for loop in obj.data.uv_layers.active.data:
+                loop.uv.x *= turns
+        rotation = obj.rotation_euler.to_matrix()
+        for v in obj.data.vertices:
+            # Across each digit the sides face neighbouring fingers. Preserve a
+            # narrow dark valley between them even under the frontal lamp.
+            n = rotation @ v.normal
+            edge = abs(n.x)
+            tone, warmth = .87, 0.
+            if obj == palm:
+                x, y, z = v.co
+                if y < 0:
+                    # Dorsal tendons fan out towards the four knuckles.
+                    fan = .55 + .45 * min(1., max(0., (.018 - z) / .044))
+                    d = min(abs(sx * x - k * fan) for k, *_ in fingers)
+                    tone = .38 + .59 * math.exp(-(d / .0046)**2)
+                    warmth = .22 * math.exp(-((z + .023) / .010)**2)
+            elif obj.name.startswith(('k', 'f')):
+                tone = .78 - .65 * edge**1.4
+                if obj.name.startswith('k'):
+                    tone += .12 * (1. - edge)
+                    warmth = (1. - edge**2) * .59
+            elif obj.name.startswith('m'):
+                tone, warmth = .96, .09
+            elif obj.name.startswith('t') and not obj.name.startswith('thenar'):
+                tone = .31 + .67 * abs(n.y)**1.5
+                warmth = .46 if obj.name.startswith('tk') else .13
+            paint.data[v.index].color = (tone + warmth, tone - .25 * warmth, tone - .45 * warmth, 1.)
+
+def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None, bulk=1.0, thumb_root=None, thumb_reach=1.0):
     from mathutils import Quaternion
     P = lambda v: Vector((sx * v[0], v[1], v[2]))
     parts = []
     from mathutils import Matrix
+    # Keep the curl centreline and fingertip contacts fixed as the grip thickens.
+    extra = bulk - 1.0
+    joint = [r * bulk for r in JOINT_R]
+    digit = [r * bulk for r in DIGIT_R]
     pm = sphere(1.0, 20, 14)
-    pm.transform(Matrix.Diagonal((PALM[0], PALM[1], PALM[2], 1.0)))
+    pm.transform(Matrix.Diagonal((PALM[0] * (1 + .65 * extra), PALM[1] * bulk, PALM[2] * (1 + .35 * extra), 1.0)))
     palm = put(pm, name or f'hand_{tag}', 'Skin', root, uv=True)
     i = 0
     for (kx, splay, lens, curls) in fingers:
@@ -256,33 +301,46 @@ def build_hand(sx, tag, root, fingers=FINGERS, thumb=THUMB, name=None):
         p = Vector((kx, -0.002, -PALM[2] * 0.86))
         q = Quaternion((0, 1, 0), math.radians(-splay))      # fan in the palm plane
         lateral = q @ Vector((1, 0, 0))
-        parts.append(put(sphere(JOINT_R[0], 10, 7), f'k{i}0_{tag}', 'Skin', root, loc=P(p), uv=True))
+        parts.append(put(sphere(joint[0], 10, 7), f'k{i}0_{tag}', 'Skin', root, loc=P(p), uv=True))
         # Metacarpal ridge: a thin bone under the skin from the wrist end of
         # the palm to this knuckle, on the dorsal face -- the bony back.
-        m0 = Vector((kx * 0.55, -PALM[1] * 0.80, PALM[2] * 0.55))
+        m0 = Vector((kx * 0.55, -PALM[1] * bulk * 0.80, PALM[2] * 0.55))
         parts.append(seg_part(P(m0), P(p + Vector((0, -0.002, 0))), 0.0034, 0.0046, f'm{i}_{tag}', 'Skin', root, segs=6))
         for j, (ln, c) in enumerate(zip(lens, curls)):
             q = Quaternion(lateral, math.radians(c)) @ q      # curl toward the palm (+Y)
             nxt = p + q @ Vector((0, 0, -ln))
-            parts.append(seg_part(P(p), P(nxt), DIGIT_R[j], DIGIT_R[j + 1], f'f{i}{j}_{tag}', 'Skin', root))
+            parts.append(seg_part(P(p), P(nxt), digit[j], digit[j + 1], f'f{i}{j}_{tag}', 'Skin', root))
             if j < 2:
-                parts.append(put(sphere(JOINT_R[j + 1], 8, 6), f'k{i}{j + 1}_{tag}', 'Skin', root, loc=P(nxt), uv=True))
+                parts.append(put(sphere(joint[j + 1], 8, 6), f'k{i}{j + 1}_{tag}', 'Skin', root, loc=P(nxt), uv=True))
             p = nxt
         q = Quaternion(lateral, math.radians(CLAW_CURL)) @ q
         tip = p + q @ Vector((0, 0, -CLAW_LEN))
-        parts.append(seg_part(P(p), P(tip), DIGIT_R[3] * 0.95, 0.0005, f'c{i}_{tag}', 'Claw', root, segs=8))
+        parts.append(seg_part(P(p), P(tip), digit[3] * 0.95, 0.0005, f'c{i}_{tag}', 'Claw', root, segs=8))
         i += 1
     # THUMB: rooted low on the palmar side at the thumbward edge, it swings
     # across the front of the grip and hooks over the curled index.
-    t0 = Vector((PALM[0] * 0.80, 0.007, 0.006))
-    t1 = t0 + Vector(thumb[0]).normalized() * 0.030
-    t2 = t1 + Vector(thumb[1]).normalized() * 0.024
+    t0 = Vector(thumb_root or (PALM[0] * 0.80, 0.007, 0.006))
+    t1 = t0 + Vector(thumb[0]).normalized() * (0.030 * thumb_reach)
+    t2 = t1 + Vector(thumb[1]).normalized() * (0.024 * thumb_reach)
     t3 = t2 + Vector(thumb[2]).normalized() * CLAW_LEN
-    parts.append(put(sphere(0.0095, 10, 8), f't0_{tag}', 'Skin', root, loc=P(t0), uv=True))
-    parts.append(seg_part(P(t0), P(t1), 0.0078, 0.0062, f't1_{tag}', 'Skin', root))
-    parts.append(put(sphere(JOINT_R[1], 10, 8), f'tk_{tag}', 'Skin', root, loc=P(t1), uv=True))
-    parts.append(seg_part(P(t1), P(t2), 0.0062, DIGIT_R[3], f't2_{tag}', 'Skin', root))
-    parts.append(seg_part(P(t2), P(t3), DIGIT_R[3] * 0.95, 0.0005, f'tc_{tag}', 'Claw', root, segs=8))
+    # Tuck the support thumb back without thinning its pad or knuckle.
+    thumb_bulk = bulk * max(1.0, thumb_reach)
+    # Keep a smooth taper through the longer firing thumb's first joint.
+    parts.append(put(sphere(0.0095 * thumb_bulk, 10, 8), f't0_{tag}', 'Skin', root, loc=P(t0), uv=True))
+    parts.append(seg_part(P(t0), P(t1), 0.0078 * thumb_bulk, 0.0062 * bulk, f't1_{tag}', 'Skin', root))
+    parts.append(put(sphere(joint[1], 10, 8), f'tk_{tag}', 'Skin', root, loc=P(t1), uv=True))
+    parts.append(seg_part(P(t1), P(t2), 0.0062 * bulk, digit[3], f't2_{tag}', 'Skin', root))
+    parts.append(seg_part(P(t2), P(t3), digit[3] * 0.95, 0.0005, f'tc_{tag}', 'Claw', root, segs=8))
+    if extra > 0:
+        # Thumb pad and heel bridge the thumb root to the cuff. All pump
+        # poses need identical topology for the shell-carry morphs.
+        for label, centre, radii in [('thenar', (.019, .003, .010), (.015, .015, .020)),
+                                     ('heel', (.002, -.001, .021), (.026, .017, .018))]:
+            pad = sphere(1.0, 14, 10)
+            pad.transform(Matrix.Diagonal((*radii, 1.0)))
+            parts.append(put(pad, label, 'Skin', root, loc=P(centre), uv=True))
+    if not (name or '').startswith('kithand_'):
+        paint_hand(palm, parts, sx, fingers)
     # One mesh (`hand_<tag>`, or the pose's own name): the verify gate and the runtime see one fist.
     with bpy.context.temp_override(active_object=palm, object=palm,
                                    selected_objects=[palm] + parts,
@@ -412,6 +470,94 @@ def build_arm(sx, tag, watch):
     locator(f'Elbow_{tag}', root, (0, 0, ELBOW_Z))
     return root
 
+def pose_key(hand, pose):
+    key = hand.shape_key_add(name=pose.name, from_mix=False)
+    for dst, src in zip(key.data, pose.data.vertices, strict=True):
+        dst.co = src.co
+    bpy.data.objects.remove(pose, do_unlink=True)
+
+# blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pistol-poses
+# The service grip is deeper than a round haft. Reach into the guard with
+# the index alone, and keep the thumb high on the backstrap.
+if '--pistol-poses' in sys.argv:
+    def pistol_hand(name, index, fan=5):
+        fingers = (
+            (+.0205, fan, (.035, .026, .018), index),
+            (+.0063, 1, (.028, .033, .024), (30, 77, 77)),
+            (-.0085, -2, (.028, .033, .023), (31, 76, 77)),
+            (-.023, -5, (.027, .032, .021), (32, 75, 77)),
+        )
+        # Carry over the support palm, above and behind its thumbnail.
+        thumb = ((.45, .87, -.26), (.18, .14, -.97), (.09, .025, -.99))
+        return build_hand(1, 'R', None, fingers, thumb, name=name, bulk=1.39,
+                          thumb_root=(.025, .013, .012), thumb_reach=1.085)
+
+    hand = pistol_hand('pistol_hand', (16, 67, 68))
+    hand.shape_key_add(name='Basis')
+    pose_key(hand, pistol_hand('pull', (20, 81, 72)))
+    # Straighten along the frame while the other hand works the action.
+    pose_key(hand, pistol_hand('index', (16, 0, 0), fan=26))
+    # Cup the firing fingers below the guard, with the thumb pointing
+    # forward along the frame. Close tighter around a loose magazine.
+    wrap = (
+        (+.0186, 1, (.031, .029, .022), (32, 64, 56)),
+        (+.0062, 0, (.034, .031, .024), (34, 64, 57)),
+        (-.0062, -1, (.032, .029, .022), (36, 64, 58)),
+        (-.0186, -3, (.027, .026, .018), (38, 64, 59)),
+    )
+    # Keep the lower knuckle outside the palm, then turn the pad inward
+    # and run the claw along the side of the frame below the other thumb.
+    forward = ((.38, .29, -.88), (.41, .46, -.82), (.34, .35, -.94))
+    support = build_hand(-1, 'L', None, wrap, forward, name='pistol_support', bulk=1.14,
+                         thumb_root=(.019, -.004, .010), thumb_reach=.88)
+    # Roll the support palm down under the firing thumb. Compress the
+    # entire upper edge toward the heel so the pad stays convex. Fade
+    # out before the forward thumb joint and only shape the braced pose.
+    for v in support.data.vertices:
+        p = v.co
+        heel = max(0., min(1., (p.z + .026) / .032))
+        p.x += .25 * max(0., -p.x - .020) * heel
+    support.data.update()
+    support.shape_key_add(name='Basis')
+    pose_key(support, build_hand(-1, 'L', None, FINGERS_FIST, THUMB, name='magazine', bulk=1.14))
+    spread = ((-.22, .90, .33), (-.78, .61, .07), (-.88, .46, -.1))
+    pose_key(support, build_hand(-1, 'L', None, FINGERS_HOLD, spread, name='open', bulk=1.14))
+    catch = [(x, fan, lengths, curl) for (x, fan, lengths, _), curl in zip(FINGERS_FIST, (
+        (39, 59, 6), (40, 63, 4), (39, 61, 5), (29, 61, 8),
+    ))]
+    clamp = ((-.64, .69, -.35), (-.94, .30, -.10), (-.99, .04, .12))
+    pose_key(support, build_hand(-1, 'L', None, catch, clamp, name='catch', bulk=1.14))
+    path = os.path.join(os.path.dirname(OUT_GLB), 'pistol-hand.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_morph=True)
+    sys.exit(0)
+
+# blender -b --factory-startup -P scripts/model_goblin_arm.py -- --machinegun-poses
+# Keep the normal bar grip and open belt pinch. For the hammer strike, curl
+# the claws toward the palm before wrapping the thumb outside the index.
+if '--machinegun-poses' in sys.argv:
+    def belt_hand(name, fingers, thumb):
+        return build_hand(-1, 'L', None, fingers, thumb, name=name, bulk=1.24)
+
+    # Leave space for the box and keep the index claw clear of the thumb pad.
+    bar = [(x, fan, lengths, (70, 95, 103) if i == 0 else curl)
+           for i, (x, fan, lengths, curl) in enumerate(FINGERS_FIST)]
+    thumb = ((.51, .85, -.12), (.14, .78, -.61), (-.12, .52, -.85))
+    hand = belt_hand('machinegun_hand', bar, thumb)
+    hand.shape_key_add(name='Basis')
+    pose_key(hand, belt_hand('open', FINGERS_HOLD, THUMB_HOLD))
+    fist = [(x, fan, lengths, curl) for (x, _, lengths, _), fan, curl in zip(
+        FINGERS_FIST, (-2, 0, 1, 3),
+        ((67, 107, 94), (68, 108, 84), (69, 108, 83), (74, 102, 82)), strict=True)]
+    # Take the thumb around the side first. A direct blend cuts through
+    # the index knuckle as the fingers close.
+    out = ((.57, .80, -.18), (-.09, .92, -.38), (-.40, .80, -.45))
+    wrap = ((.41, .90, -.09), (-.79, .61, -.11), (-.98, .13, -.12))
+    pose_key(hand, belt_hand('curl', fist, out))
+    pose_key(hand, belt_hand('hammer', fist, wrap))
+    path = os.path.join(os.path.dirname(OUT_GLB), 'machinegun-hand.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_morph=True)
+    sys.exit(0)
+
 # blender -b --factory-startup -P scripts/model_goblin_arm.py -- --pump-poses
 # Standalone shape keys leave the other weapons' arm asset untouched. Each
 # pose uses the original knuckles, finger lengths, claw taper and skin UVs.
@@ -419,7 +565,7 @@ if '--pump-poses' in sys.argv:
     def hand_pose(name, angles, thumb):
         fingers = [(x, spread, lengths, curl) for (x, _, lengths, _), (spread, curl)
                    in zip(FINGERS_FORE, angles, strict=True)]
-        return build_hand(-1, 'L', None, fingers, thumb, name=name)
+        return build_hand(-1, 'L', None, fingers, thumb, name=name, bulk=1.36)
 
     hand = hand_pose('pump_hand',
                      [(5, (22, 68, 23)), (1, (20, 70, 27)), (-2, (22, 68, 26)), (-6, (20, 63, 32))],
@@ -435,20 +581,14 @@ if '--pump-poses' in sys.argv:
     locator('PumpWrist_L', None, Vector((0, 0, WRIST_Z)) + heel)
     hand.shape_key_add(name='Basis')
 
-    def pose_key(pose):
-        key = hand.shape_key_add(name=pose.name, from_mix=False)
-        for dst, src in zip(key.data, pose.data.vertices, strict=True):
-            dst.co = src.co
-        bpy.data.objects.remove(pose, do_unlink=True)
-
-    pose_key(hand_pose('carry',
+    pose_key(hand, hand_pose('carry',
                        [(4, (15, 66, 50)), (0, (14, 68, 47)), (-4, (14, 68, 49)), (-7, (17, 62, 54))],
                        ((.75, -.04, -.66), (-.05, .47, -.88), (.20, .70, -.68))))
-    pose_key(hand_pose('press',
+    pose_key(hand, hand_pose('press',
                        [(-6, (8, 45, 35)), (-12, (7, 43, 38)), (-17, (9, 44, 42)), (-23, (11, 50, 47))],
                        ((-.68, .22, -.70), (-.48, .71, -.55), (.15, .52, -.83))))
     path = os.path.join(os.path.dirname(OUT_GLB), 'pump-hand.glb')
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_morph=True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_morph=True)
     sys.exit(0)
 
 ARM_L = build_arm(-1, 'L', watch=True)
@@ -460,7 +600,7 @@ def export_glb(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True,
-                              export_yup=True, export_extras=False)
+                              export_yup=True, export_vertex_color='ACTIVE', export_extras=False)
     return os.path.getsize(path)
 
 def verify_glb(path):

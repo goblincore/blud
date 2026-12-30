@@ -267,7 +267,7 @@ Branch `claude/character-damage-ragdoll-9ca95f` · [spec](../superpowers/specs/2
   flies 2-2.7 m and lands in ~0.8 s at 1x and at 0.2x. Not for the soldier family or the cultist (their own deaths).
   **By range** (owner: "point blank should happen often, further less"): full chance (shotgun 0.85) inside 2.5 m, gone at 7 m.
 - [x] **Authored deaths** (owner: the free ragdoll still looked unnatural, wanted "a blended solution where we can have control
-  but still some dynamic physics"). `death-fall.ts`: every humanoid but a soft target (the cultist) plays one of five keyed
+  but still some dynamic physics"). `death-fall.ts`: every humanoid but a soft target (the cultist) plays one of nine (five until 2026-12-28) keyed
   falls the rig springs toward, the soldier family included (a soldier downed alive keeps his writhe): **blown** (thrown
   along the shot, legs up, onto his back; from the blow-away roll), **backward**, **crumple** (knees, then face down),
   **spin** (turns, drops on his side), **sit** (sits hard, slumps back). Hit spot weights the pick (legs: crumple/sit/spin).

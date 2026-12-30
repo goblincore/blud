@@ -17,6 +17,7 @@ async function saveLocal(capture: GameplayCapture): Promise<{ path: string }> {
 export function createTelemetryControls(log: GameTelemetry, metadata: () => Record<string, unknown> | Promise<Record<string, unknown>>, save = saveLocal, onActive = (_active: boolean) => {}, onMark = () => {}) {
   const element = document.createElement('div');
   element.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:10000;padding:8px 10px;background:#171b20ee;color:#eee;font:12px monospace;border:1px solid #687079;border-radius:5px;max-width:540px;pointer-events:auto';
+  element.hidden = true;
   const toggle = document.createElement('button');
   const marker = document.createElement('button');
   marker.textContent = 'Mark visual issue [F9]'; marker.disabled = true;
@@ -62,6 +63,8 @@ export function createTelemetryControls(log: GameTelemetry, metadata: () => Reco
   }
   async function start() {
     if (disposed || starting || saving || log.active || !saved) return;
+    // F8 can start a recording while the toolbar is tucked away in Debug.
+    element.hidden = false;
     starting = true;
     const generation = ++startGeneration;
     try {

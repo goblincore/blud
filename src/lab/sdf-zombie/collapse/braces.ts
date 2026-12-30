@@ -58,6 +58,9 @@ const BRACE_SPEC: ReadonlyArray<{ a: GaitJointName; b: GaitJointName; group: Bra
   { a: 'shoulderR', b: 'hipL', group: 'trunk' },
   { a: 'shoulderL', b: 'shoulderR', group: 'trunk' },
   { a: 'hipL', b: 'hipR', group: 'trunk' },
+  // Toes on a bone of their own: held at their angle to the foot, or they flop like a flag.
+  { a: 'footL', b: 'toeTipL', group: 'trunk' },
+  { a: 'footR', b: 'toeTipR', group: 'trunk' },
   { a: 'head', b: 'chest', group: 'head' },
   { a: 'head', b: 'pelvis', group: 'head' },
   { a: 'head', b: 'shoulderL', group: 'head' },

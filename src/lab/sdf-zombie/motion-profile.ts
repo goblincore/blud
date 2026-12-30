@@ -38,6 +38,8 @@ export interface MotionProfile {
   cruise: number;
   /** Body turn rate (rad/s); absent preserves the heavy zombie turn. */
   turnRate?: number;
+  /** By default the skull tip tracks the look target. Upright skulls can instead follow the gait and body yaw. */
+  headAim?: 'target' | 'gait';
   /** Arm style when the gait profile does not say 'carry'. */
   armStyle: ArmStyle;
   /** Which carry each locomotion state uses; absent = no held weapon. */
@@ -83,10 +85,9 @@ export interface MotionProfile {
    *  makeWarbullMind), the bull charge (charge.ts) over its gunner brain,
    *  and a brawl once disarmed. Needs `gunner`. */
   charger?: boolean;
-  /** A MELEE-WEAPON enemy: the game gives it that weapon's mind
-   *  (enemy-mind.ts makeSwordMind) and motion.ts drives the held prop through
-   *  the swing (sword-swing.ts). Absent = the zombie's unarmed swing. */
-  melee?: { kind: 'sword' | 'bite' | 'stab' | 'slam' };
+  /** Selects an enemy-specific melee mind and matching motion, including
+   *  the Mauler's rake. Absent means the zombie's unarmed swing. */
+  melee?: { kind: 'sword' | 'bite' | 'stab' | 'slam' | 'rake' };
   /** A JOYSTICK on the body's `hem` (the gamer, characters/gamer.blob): motion.ts adds joystick.ts's jiggle to
    *  the `hem` target, hard while he attacks and a faint twitch otherwise. Absent: `hem` is cloth or a hung mass. */
   joystick?: JoystickSpec;
@@ -104,7 +105,7 @@ export interface MotionProfile {
    *  hit in reach does `damage` instead of the zombie's bite (player-vitals.ts
    *  VITALS.zombieBite). Unlike `melee` there is no held prop: the weapon is kit
    *  on the arm, so the arm's own swing carries it. */
-  armWeapon?: { side: 'L' | 'R'; damage: number };
+  armWeapon?: { side: 'L' | 'R'; damage: number; hookScale?: { pitch: number; yaw: number } };
   /** A THROWER (the imp): the zombie's mind and claws up close, and at range a wind-up and an overhand throw of a
    *  fireball (fireball.ts, enemy-mind.ts makeImpMind) that leaves from `spit` (the hand). 'volley' (the tallow): both
    *  arm-cannons braced level and four fireballs, right and left in turn, from `spit` and `spitL`
@@ -139,6 +140,11 @@ export interface MotionProfile {
   /** The free physics death (collapse.ts) instead of an authored fall (death-fall.ts). The zombie's (owner
    *  2026-11-02: the five falls repeat in a crowd); the bodies built on his profile opt back out. */
   physicsDeath?: boolean;
+  /** AGILE movement (motion/agile.ts): a hunched combat walk, a real run on long moves (soldier-pace.ts), starts and
+   *  stops with weight, and a recoil that travels through the body. Absent = the measured march and its shuffle. */
+  agile?: { walkSpeed: number; runSpeed: number };
+  /** THE STALKER (motion/stalker.ts, stalk-brain.ts): runs on all fours, rears up to throw, and leaps. */
+  stalker?: boolean;
   /** HOW THIS BODY BURNS (burn-behaviour.ts): absent fields take BURN_TIER_DEFAULT. */
   burn?: Partial<BurnTier>;
 }
@@ -269,7 +275,9 @@ export const SOLDIER_PROFILE: MotionProfile = {
   cruise: 1.25,
   armStyle: 'carry',
   carries: { walk: 'low', run: 'chest', fire: 'aim' },
-  turnRate: 5.5,
+  turnRate: 7.5,
+  // Combat only. `cruise` above stays the patrol walk.
+  agile: { walkSpeed: 1.9, runSpeed: 3.1 },
   gunner: { weapon: 'shotgun' },
   prop: { url: '/assets/lab/soldier-shotgun.glb', scale: 1.2 },
 };
@@ -346,6 +354,7 @@ export const CULTIST_PROFILE: MotionProfile = {
 export const JUGGERNAUT_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
   name: 'juggernaut',
+  agile: undefined,
   burn: BURN_HEAVY,
   // MARCH only: a tank does not sprint. runBand at Infinity keeps runWeight 0.
   gait: { walk: MARCH, run: MARCH },
@@ -393,6 +402,7 @@ export const CHAINGUNNER_PROFILE: MotionProfile = {
 export const WARBULL_PROFILE: MotionProfile = {
   ...SOLDIER_PROFILE,
   name: 'warbull',
+  agile: undefined,
   burn: BURN_HEAVY,
   gait: { walk: STOMP, run: STOMP },
   runBand: { from: Infinity, to: Infinity },
@@ -685,16 +695,15 @@ export const TERATOMA_PROFILE: MotionProfile = {
 };
 
 /** The imp (characters/imp.blob): a gaunt hunched demon on the butcher's digitigrade legs that THROWS FIREBALLS.
- *  Quick and agile: the flayer's 2.0 Hz prowl with loose, low, swinging arms (gait.ts IMP_PROWL) at a faster
- *  cruise, and a quick turn. Up close the zombie mind's
- *  unarmed swing, which with talons for hands reads as a claw rake (the venus's lesson); at range it winds up and
- *  throws (enemy-mind.ts makeImpMind): the fireball is born in the right hand's burning socket and leaves from it. */
+ *  A STALKER: motion/stalker.ts places his whole body (all fours, reared up, leaping) and stalk-brain.ts decides; the
+ *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball is born in the right hand's burning socket and leaves from it. */
 export const IMP_PROFILE: MotionProfile = {
   ...ZOMBIE_PROFILE,
   name: 'imp',
   gait: { walk: IMP_PROWL, run: IMP_PROWL },
-  cruise: 1.6,
-  turnRate: 3.2,
+  cruise: 1.25,
+  turnRate: 8.5,
+  stalker: true,
   throws: 'fireball',
   // The fireball leaves the right fist's burning socket: the hand bone's tail (handTipR) is the socket's coal
   // (assets-source/imp-kit/make_hands.py EMBER, 0.96 down the bone); a few cm on clears the talons.
@@ -804,8 +813,64 @@ export const GOBLIN_PROFILE: MotionProfile = {
   prop: { url: '/assets/lab/shorty-double.glb', scale: 1, gripReach: 0.0518 },
 };
 
+// Each full stride has two fixed supports. The pursuit drops onto the
+// opposite hand on each step (motion/mauler).
+const maulerProwl: GaitProfile = {
+  ...PROWL, name: 'mauler-prowl', armStyle: 'swing', armSwing: .12,
+  strideFreq: 1.35, stanceDuty: .61, strideLen: .20, landAhead: .63, footLift: .085,
+  kneePole: [.39, 0, 1], swayPerStride: 1, swayAmp: .047, asymJitter: .08,
+};
+const maulerPursuit: GaitProfile = {
+  ...maulerProwl, name: 'mauler-pursuit', armSwing: .245,
+  strideFreq: 2.5, stanceDuty: .54, strideLen: .36, footLift: .14, bobAmp: .056,
+};
+const MAULER_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE, name: 'mauler', armStyle: 'swing',
+  gait: { walk: maulerProwl, run: maulerPursuit },
+  runBand: { from: .68, to: 1.78 }, cruise: 1.92, turnRate: 2.15,
+  melee: { kind: 'rake' },
+};
+
+// Keep the pile driver low between strikes. A zero pitch retains the
+// bent elbow and the reach pivot still takes the butcher's attack.
+const windlassStep: GaitProfile = {
+  ...STOMP, name: 'windlass-step', armStyle: 'reach',
+  reachPitch: 0, reachElbowDrop: 0, reachShoulderUp: 0,
+  // Keep the pelvis roll while damping the side-to-side swing of the horns.
+  upperSway: .32, reachSwing: .18, reachBobAmp: .025, reachSwayAmp: .02,
+};
+
+const WINDLASS_PROFILE: MotionProfile = {
+  ...BUTCHER_PROFILE, name: 'windlass', cruise: .93,
+  gait: { walk: windlassStep, run: windlassStep },
+};
+
+const BORE_PROFILE: MotionProfile = {
+  ...WINDLASS_PROFILE,
+  // The muzzle already projects forward. Keep it clear of the tusks
+  // during the hook and carry the added weight low between steps.
+  armWeapon: { side: 'R', damage: 25, hookScale: { pitch: .55, yaw: .54 } },
+};
+
 const BY_NAME: Record<string, MotionProfile> = {
   zombie: ZOMBIE_PROFILE,
+  mauler: MAULER_PROFILE,
+  'mauler-iron': MAULER_PROFILE,
+  windlass: WINDLASS_PROFILE,
+  'windlass-bore': BORE_PROFILE,
+  'windlass-bristle': BORE_PROFILE,
+  'windlass-raker': BORE_PROFILE,
+  'windlass-orb': BORE_PROFILE,
+  // The slit looks along local +Z, perpendicular to the skull bone (+Y).
+  // Aiming the tip at the player would drive the snout into the chest.
+  'windlass-iris': { ...BORE_PROFILE, headAim: 'gait' },
+  'windlass-augur': BORE_PROFILE,
+  'windlass-yoke': {
+    ...WINDLASS_PROFILE,
+    // The close-set ram swings from a wide shoulder. The full cross-body
+    // hook pulls the jaw behind the pecs when the elbow reaches the ribs.
+    armWeapon: { side: 'R', damage: 25, hookScale: { pitch: .76, yaw: .61 } },
+  },
   goblin: GOBLIN_PROFILE,
   // The goblin with the face rig (goblin expressions Task 13): the same body below the neck, so the same gait and gun.
   'goblin-cinematic': GOBLIN_PROFILE,

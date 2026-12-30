@@ -62,6 +62,10 @@ exports[`packBody byte pin > imp.blob packs the pinned bytes 1`] = `"713c0d8443e
 
 exports[`packBody byte pin > juggernaut.blob packs the pinned bytes 1`] = `"fb79d702e6b9c410"`;
 
+exports[`packBody byte pin > mauler.blob packs the pinned bytes 1`] = `"f0da77b28004055f"`;
+
+exports[`packBody byte pin > mauler-iron.blob packs the pinned bytes 1`] = `"fb8cc6b6228fca79"`;
+
 exports[`packBody byte pin > minotaur.blob packs the pinned bytes 1`] = `"7c26ed583a086900"`;
 
 exports[`packBody byte pin > mouse.blob packs the pinned bytes 1`] = `"c013fa83bfe86fc7"`;
@@ -89,5 +93,21 @@ exports[`packBody byte pin > twinhead.blob packs the pinned bytes 1`] = `"d10ab8
 exports[`packBody byte pin > venus.blob packs the pinned bytes 1`] = `"af4195ee33077eca"`;
 
 exports[`packBody byte pin > warbull.blob packs the pinned bytes 1`] = `"c6403051978c3781"`;
+
+exports[`packBody byte pin > windlass.blob packs the pinned bytes 1`] = `"a617aa39f3b6126e"`;
+
+exports[`packBody byte pin > windlass-augur.blob packs the pinned bytes 1`] = `"8eab6efc3d100254"`;
+
+exports[`packBody byte pin > windlass-bore.blob packs the pinned bytes 1`] = `"618ea75e18a97319"`;
+
+exports[`packBody byte pin > windlass-bristle.blob packs the pinned bytes 1`] = `"1071ed8366b8a895"`;
+
+exports[`packBody byte pin > windlass-iris.blob packs the pinned bytes 1`] = `"3b0ae8d495fd8731"`;
+
+exports[`packBody byte pin > windlass-orb.blob packs the pinned bytes 1`] = `"13c681a0167a7fc8"`;
+
+exports[`packBody byte pin > windlass-raker.blob packs the pinned bytes 1`] = `"e659aa19b1d8b6b9"`;
+
+exports[`packBody byte pin > windlass-yoke.blob packs the pinned bytes 1`] = `"4de8febcaa093c1c"`;
 
 exports[`packBody byte pin > zombie.blob packs the pinned bytes 1`] = `"69db159514ccd5a1"`;

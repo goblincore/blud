@@ -9,7 +9,7 @@ import type { GameContext } from './game-context';
 import { headShape } from './game-zombie-face';
 import { ownsSlot } from './game-loop';
 import { eyeOf } from './game-player';
-import { makeWeaponSlotState } from './game-weapon-slots';
+import { makeWeaponSlotState, playtestFirearm } from './game-weapon-slots';
 import { spawnImpactGout, burstVolume } from '../blood-sim';
 import { rngStreams } from './rng';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -46,6 +46,9 @@ const FORE_BAR_OFFSET = new THREE.Vector3(0.010, 0.012, 0);
 
 export async function setupWeapons(ctx: GameContext, mark: (name: string) => void, roomIdAt: (x: number, z: number) => number): Promise<void> {
   const { scene, camera } = ctx.boot.handle;
+  const params = new URLSearchParams(location.search);
+  const pistol = playtestFirearm(params.get('pistol'), import.meta.env.DEV);
+  const machinegun = playtestFirearm(params.get('machinegun'), import.meta.env.DEV);
   // The seam for the grapeshot dispatch: a view-model hangs off this group,
   // which rides the camera every frame.
   // The FOV-compensation rig sits between the camera and everything the
@@ -375,6 +378,22 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     } catch (error) {
       console.error('[sdf-game] Pump unavailable, keeping the regular loadout', error);
     }
+    if (pistol !== 'off') {
+      try {
+        const { createPistol } = await import('./game-pistol');
+        ctx.weapon.pistol = await createPistol(ctx, ctx.weapon.arms, env);
+      } catch (error) {
+        console.error('[sdf-game] Pistol unavailable', error);
+      }
+    }
+    if (machinegun !== 'off') {
+      try {
+        const { createMachineGun } = await import('./game-machinegun');
+        ctx.weapon.machinegun = await createMachineGun(ctx, ctx.weapon.arms, env);
+      } catch (error) {
+        console.error('[sdf-game] Machine gun unavailable', error);
+      }
+    }
     ctx.weapon.handMaterial = ctx.weapon.arms.skin;
     ctx.weapon.gripHandGroup = ctx.weapon.arms.right;
     ctx.weapon.foreHandGroup = ctx.weapon.arms.left;
@@ -502,6 +521,8 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     ctx.weapon.axe?.refreshLights();
     ctx.weapon.chainsaw?.refreshLights();
     ctx.weapon.pump?.refreshLights();
+    ctx.weapon.pistol?.refreshLights();
+    ctx.weapon.machinegun?.refreshLights();
     // …and the gun, the arms and the shells take the near-light list from here on (viewmodel-lights.ts).
     lightHeldMeshes(ctx);
     ctx.weapon.gunReady = true;
@@ -519,11 +540,15 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
   ctx.weapon.slotState = makeWeaponSlotState(
     !ownsSlot(ctx, 'shotgun') && ownsSlot(ctx, 'flail') ? 'flail' : 'shotgun');
   // Art pass only: asset/material compilation is opt-in and the start-slot rule above remains the default.
-  if (new URLSearchParams(location.search).get('launcher') === '1') {
+  if (params.get('launcher') === '1') {
     ctx.weapon.launcher = await createLauncherView(ctx);
     ctx.weapon.slotState = makeWeaponSlotState('launcher');
     ctx.weapon.launcher.updateRig();
-  } else if (new URLSearchParams(location.search).get('pump') === '1' && ownsSlot(ctx, 'pump')) {
+  } else if (pistol === 'start' && ctx.weapon.pistol) {
+    ctx.weapon.slotState = makeWeaponSlotState('pistol');
+  } else if (machinegun === 'start' && ctx.weapon.machinegun) {
+    ctx.weapon.slotState = makeWeaponSlotState('machinegun');
+  } else if (params.get('pump') === '1' && ownsSlot(ctx, 'pump')) {
     ctx.weapon.slotState = makeWeaponSlotState('pump');
   }
 }

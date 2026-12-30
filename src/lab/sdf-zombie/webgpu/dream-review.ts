@@ -2,6 +2,7 @@
 //
 // Review, pin, export and replay locally captured character projections.
 
+import { windlassLook, windlassBodies } from '../windlass';
 import { drawFaceDetail } from './dream-face';
 import { isSoldierLook } from './dream-soldier';
 import { archiveNames, getLook, listLooks, pairIds, updateLook } from './dream-library';
@@ -23,8 +24,9 @@ function report() {
 
 function exportLook(look: DreamLook) {
   const blob = new Blob([JSON.stringify({
-    version: look.faceDetail ? 3 : look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
+    version: look.backs?.length ? 4 : look.faceDetail ? 3 : look.portrait ? 2 : 1, width: DREAM_W, height: DREAM_H, ...look,
     faceDetail: look.faceDetail && { rect: look.faceDetail.rect, pixels: Array.from(look.faceDetail.pixels) },
+    backs: look.backs?.map(b => ({ ...b, samples: Array.from(b.samples) })),
     portrait: look.portrait && Array.from(look.portrait), samples: Array.from(look.samples),
   })], { type: 'application/json' });
   const link = document.createElement('a');
@@ -38,6 +40,7 @@ function exportLook(look: DreamLook) {
 async function preview(canvas: HTMLCanvasElement, id: string) {
   const look = await getLook(id);
   if (!look || !canvas.isConnected) return;
+  if (look.backs?.length) canvas.closest('article')!.querySelector('small')!.textContent += ' · 360°';
   const { rgba, width, height, head } = restoreLook(look);
   if (look.portrait) head.forEach((i, k) => { rgba[i] = look.portrait![4*k]!; });
   const src = document.createElement('canvas');
@@ -82,16 +85,19 @@ async function render() {
   document.querySelector('#usage')!.textContent = archived ? pairIds.length + ' archived looks · stored with the game' :
     rows.length + ' looks · ' + kept.length + ' kept · ' + mb.toFixed(1) + ' / 24 MiB';
   message.textContent = items.length ? '' : keptOnly ? 'Star a look to keep it here.' :
-    'No captures yet. Save a roll in either studio, then refresh.';
+    'No captures yet. Save a roll in a studio, then refresh.';
   for (const row of items) {
     const soldier = isSoldierLook(row.id);
+    const mauler = row.id.startsWith('mauler-');
+    const body = windlassLook(row.id);
     const card = document.createElement('article');
     card.innerHTML = '<div class="row"><small></small><button></button></div><canvas></canvas>' +
       '<footer><a>Try in motion</a><a>+ Room</a><button>Export</button><button class="remove">Delete</button></footer>';
     const canvas = card.querySelector('canvas')!;
     canvas.dataset.id = row.id;
     card.querySelector('small')!.textContent = archived ? archiveNames[row.id]! : new Date(row.time).toLocaleTimeString() +
-      (soldier ? ' · Soldier' : ' · #' + row.id.split('-')[1]) + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
+      (soldier ? ' · Soldier' : body ? ' · ' + windlassBodies[body].label
+        : mauler ? ' · Mauler' : ' · #' + row.id.split('-')[1]) + ' · ' + Math.ceil(row.bytes/1024) + ' KiB';
     const pin = card.querySelector('button')!;
     if (archived) {
       pin.remove();
@@ -101,13 +107,14 @@ async function render() {
       pin.setAttribute('aria-pressed', String(!!row.kept));
       pin.onclick = () => void updateLook(row.id, row.kept ? 'release' : 'keep').then(render).catch(report);
     }
-    const url = (soldier ? '/sdf-game.html?dream=1&dreamSolo=1&dreamSoldier=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook='
+    const url = (soldier || mauler ? '/sdf-game.html?dream=1&dreamSolo=1&' + (soldier ? 'dreamSoldier' : 'dreamMauler') + '=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook='
       : '/sdf-game.html?dream=1&dreamPair=1&room=1&dreamSkins=1&god=1&vhs=on&dreamLook=') +
       encodeURIComponent(row.id);
     const links = card.querySelectorAll('a');
     links[0]!.href = url;
     if (soldier) links[1]!.textContent = 'Body only';
-    links[1]!.href = url + (soldier ? '&frozen=1' : '&dreamRoom=1');
+    if (mauler) links[1]!.textContent = 'Frozen';
+    links[1]!.href = url + (soldier || mauler ? '&frozen=1' : '&dreamRoom=1');
     card.querySelector('footer button')!.addEventListener('click', () => {
       void getLook(row.id).then(look => look ? exportLook(look) : render()).catch(report);
     });

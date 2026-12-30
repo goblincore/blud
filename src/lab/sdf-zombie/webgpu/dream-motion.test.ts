@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { forcedSplit, REGION_MARGIN, splitWarpOf, warpPoint } from '../head-split';
-import { zombieJaw, JAWS, SPLITS, SPLIT_FLOATS, packMotion, poseDreamLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
+import { zombieJaw, JAWS, PUPILS, SPLITS, SPLIT_FLOATS, packMotion, poseDreamLimbs, snapshotActor, poseWounds, FRAME_FLOATS, WOUND_DATA, WOUND_RANGES } from './dream-motion';
 import { add, cross, qFromAxisAngle, qRotate, sub, type Quat } from '../vec';
 import type { ClusterInfo, Primitive, ResolvedBone, Vec3 } from '../types';
 
@@ -185,4 +185,22 @@ it('returns each split half to its captured face even when actors share a portra
   // A reset, a lost head or a stale saved look cannot reopen a live face.
   packMotion(out, [actor, { ...actor, split: both, regions: [] }], [{ ...actor, split: one }]);
   expect(out.slice(SPLITS).every(v => v === 0)).toBe(true);
+});
+
+it('tracks the slit per Iris head and preserves the kit on older looks and other sculpts', () => {
+  const iris = snapshotActor(2, [head(0)], .4, null);
+  iris.mauler = 'windlass-iris';
+  const legacy = { ...iris };
+  iris.pupil = [.4, 1.8, .9];
+  const augur = snapshotActor(1, [head(2)], 0, null);
+  augur.mauler = 'windlass-augur';
+  const out = new Float32Array(FRAME_FLOATS);
+  packMotion(out, [augur, iris], [iris, augur]);
+  expect(out[51]).toBe(1.75);
+  expect(out[67]).toBe(1.25);
+  expect(out.slice(PUPILS, PUPILS + 4)).toEqual(new Float32Array([...iris.pupil, 2]));
+  expect(out[PUPILS + 5]).toBeCloseTo(-Math.sin(.2));
+  packMotion(out, [iris], [legacy]);
+  expect(out[51]).toBe(1.75);
+  expect(out[PUPILS + 3]).toBe(0);
 });

@@ -8,10 +8,13 @@
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
 import type { GameContext } from './game-context';
+import { PISTOL_CAPACITY } from './pistol-cycle';
+import { MG_CAPACITY } from './machinegun-cycle';
 import { TUBE } from './pump-cycle';
 import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { bodiesOnScreen } from './game-hit-trace';
 import { WOUND_STEP_MUL } from './march.wgsl';
+import { currentRound, nextRound, type RoundMode } from './game-weapon-slots';
 import { CROWN_MODE } from './march/crown-flag';
 
 
@@ -19,11 +22,24 @@ export function updateHud(ctx: GameContext) {
   if (!ctx.boot.hudEl) return;
   const where = ctx.world.level.keyAt(ctx.player.player.pos[0], ctx.player.player.pos[2]);
   const S = ctx.weapon.slotState;
+  const pistol = S.live === 'pistol' && ctx.weapon.pistol?.state();
+  const mg = S.live === 'machinegun' && ctx.weapon.machinegun?.state();
   const pump = S.live === 'pump' ? ctx.weapon.pump?.state() : null;
+  const mode = currentRound(ctx.weapon);
+  const labels: Record<RoundMode, string> = {
+    standard: pistol || mg ? 'Round' : 'Pellets', slug: 'Slug', splash: 'Splash',
+  };
+  const ammoHint = mode && S.phase === 'up'
+    ? ` · ${labels[mode].toUpperCase()} (E = ${labels[nextRound(mode, CROWN_MODE !== 'off')].toLowerCase()})`
+    : '';
   const slot = S.phase !== 'up'
     ? `switching ${S.target}`
+    : pistol
+      ? `1 PISTOL · ${pistol.reload ? 'RELOADING' : pistol.loaded + '/' + PISTOL_CAPACITY} · R reload`
+    : mg
+      ? `0 MACHINE GUN · ${mg.rpm} RPM · ${mg.reload ? 'RELOADING' : mg.loaded + '/' + MG_CAPACITY} · R reload`
     : pump
-      ? `0 PUMP · ${pump.loaded}/${TUBE} · ${pump.phase} (R reload)`
+      ? `2 PUMP · ${pump.loaded}/${TUBE} · ${pump.phase} (R reload)`
     : S.live === 'flail'
       ? `1 FLAIL ${ctx.weapon.flail?.phase() ?? ''}`.trimEnd()
       : S.live === 'dynamite'
@@ -51,9 +67,7 @@ export function updateHud(ctx: GameContext) {
     (ctx.weapon.slotState.live === 'shotgun'
       ? ctx.weapon.infiniteAmmo ? ' · shells ∞' : ` · shells ${ctx.weapon.shells}/${MAGAZINE_CAPACITY}`
       : '') +
-    (ctx.weapon.slotState.live === 'shotgun' ? (CROWN_MODE !== 'off'
-      ? (ctx.weapon.slugMode ? (ctx.weapon.splashMode ? ' · ● SPLASH (E = pellets)' : ' · ● SLUG (E = splash)') : ' · PELLETS (E = slug)')
-      : (ctx.weapon.slugMode ? ' · ● SLUG (E to switch back)' : ' · PELLETS (E = slug)')) : '') +
+    ammoHint +
     (ctx.render.sdfLayer.halfRate
       ? ` · HALF30 ${ctx.render.sdfLayer.halfRateMode === 1 ? 'reproj' : 'hold'}`
       : '') +

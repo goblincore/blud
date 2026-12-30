@@ -47,9 +47,10 @@ function run(brain: SoldierBrain, over: Partial<SoldierInput>, seconds: number) 
   return out;
 }
 
-/** An already-alert brain, from one step with the player in front. */
+/** An already-alert brain, from one step with the player in front. He has only just shot, so the rolls decide what comes
+ *  next and not his patience (soldier-orders.test.ts has that, and the first shot). */
 function alerted(): SoldierBrain {
-  return stepSoldierBrain(makeSoldierBrain(), input()).brain;
+  return stepSoldierBrain({ ...makeSoldierBrain(), quiet: 0 }, input()).brain;
 }
 
 describe('stepSoldierBrain — perception', () => {
@@ -214,8 +215,8 @@ describe('stepSoldierBrain — the firing cycle', () => {
     expect(r.out.halt).toBe(true);
   });
 
-  it('never enters aim when the roll always refuses', () => {
-    const r = until(alerted(), { roll: 1 }, 6);
+  it('never enters aim when the roll always refuses, until his patience is up', () => {
+    const r = until(alerted(), { roll: 1 }, SOLDIER_TUNING.patience - 0.1);
     expect(r.fires).toBe(0);
     expect(r.out.brain.state).toBe('engage');
   });

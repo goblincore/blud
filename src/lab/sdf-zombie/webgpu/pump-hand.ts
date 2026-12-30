@@ -4,7 +4,7 @@
 
 import * as T from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { aimArm } from './game-arms';
+import { bindPumpWrist } from './game-wrist';
 import type { pumpMotion } from './pump-cycle';
 
 export async function pumpHand(left: T.Group, gun: T.Group, skin: T.Material) {
@@ -24,55 +24,51 @@ export async function pumpHand(left: T.Group, gun: T.Group, skin: T.Material) {
   source.visible = left.getObjectByName('handhold_L')!.visible = false;
   palm.name = 'pump-palm';
   gun.add(palm);
+  palm.scale.set(1.16, 1.1, 1.14);
   // The thumb runs forward on the wood, then turns towards the brass
   // as the empty hand drops below frame. The wrist stays joined throughout.
   const under = new T.Quaternion(0.5, -0.5, 0.5, 0.5);
   const cant = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.19);
   const cradle = cant.clone().multiply(under);
-  const grip = new T.Vector3(-0.031, -0.046, 0.03).applyQuaternion(cant);
+  // In both poses, local Y spans the grip, Z its height and X its length.
+  const grip = new T.Vector3(-0.034 * palm.scale.y, -0.046 * palm.scale.z, 0.03 * palm.scale.x).applyQuaternion(cant);
   const load = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI).multiply(under);
   const shoulder = new T.Vector3(-0.195, -0.32, 0.01),
-    bend = new T.Vector3(-0.85, -0.82, 0);
-  const dorsal = new T.Vector3(),
+    bend = new T.Vector3(-0.7, -1, 0);
+  const poseWrist = bindPumpWrist(left, 'L', shoulder, bend);
+  const heel = new T.Vector3(),
     offset = new T.Vector3(),
     axis = new T.Vector3();
   const inverse = new T.Quaternion();
   return (m: ReturnType<typeof pumpMotion>, slideZ: number) => {
     const { roll, reach, align, seat, release, withdraw, caseY, caseZ } = m;
     const drop = release * (1 - reach);
-    const turn = T.MathUtils.smoothstep(roll, 0.18, 0.82);
+    // Roll is already eased. A second smoothstep snaps the cuff through
+    // the middle of the release in just a handful of frames.
     for (const mesh of digits) {
       const keys = mesh.morphTargetDictionary!,
         weights = mesh.morphTargetInfluences!;
-      weights[keys.carry!] = turn * (1 - seat);
-      weights[keys.press!] = turn * seat;
+      weights[keys.carry!] = roll * (1 - seat);
+      weights[keys.press!] = roll * seat;
     }
-    axis.set(0, -0.042, -0.33 + slideZ).lerp(offset.set(0, caseY, caseZ), roll);
+    axis.set(0, -0.042, -0.336 + slideZ).lerp(offset.set(0, caseY, caseZ), roll);
     offset.set(-0.124 * drop, -0.33 * drop, 0).applyQuaternion(inverse.copy(gun.quaternion).invert());
     axis.add(offset);
-    palm.quaternion.copy(cradle).slerp(load, turn);
+    palm.quaternion.copy(cradle).slerp(load, roll);
     // As the thumb extends the palm travels only part of the shell stroke.
     // Peel away from the gate before drawing the wrist back.
     palm.position
       .copy(grip)
       .lerp(
         offset.set(
-          0.042 - 0.006 * seat,
-          -0.025 - 0.009 * align - 0.01 * seat - 0.065 * withdraw,
-          -0.018 + 0.07 * seat + 0.046 * withdraw,
+          (0.042 - 0.006 * seat) * palm.scale.y,
+          (-0.025 - 0.009 * align - 0.01 * seat) * palm.scale.z - 0.065 * withdraw,
+          (-0.018 + 0.07 * seat) * palm.scale.x + 0.046 * withdraw,
         ),
-        turn,
+        roll,
       )
       .add(axis);
-    left.position
-      .copy(gripWrist)
-      .lerp(wrist.position, turn)
-      .applyQuaternion(palm.quaternion)
-      .add(palm.position)
-      .applyMatrix4(gun.matrix);
-    dorsal.set(0, 0, 1).applyQuaternion(palm.quaternion).applyQuaternion(gun.quaternion);
-    aimArm(left, shoulder, bend, null, dorsal);
-    left.position.sub(offset.copy(wrist.position).applyQuaternion(left.quaternion));
+    poseWrist(palm, gun, heel.copy(gripWrist).lerp(wrist.position, roll).multiply(palm.scale));
     return axis;
   };
 }

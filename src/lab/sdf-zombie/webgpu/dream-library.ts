@@ -4,8 +4,21 @@
 
 import { BYTE_LIMIT, trimLooks, type DreamLook } from './dream-looks';
 
-// Archived zombie and soldier captures are independent of each browser's rolling library.
+// Archived character captures are independent of each browser's rolling library.
 export const archiveNames: Record<string, string> = {
+  'mauler-windlass-iris-lace': 'Iris · Lace', 'mauler-windlass-iris-hub': 'Iris · Hub',
+  'mauler-windlass-iris-halo': 'Iris · Halo', 'mauler-windlass-iris-rib': 'Iris · Rib',
+  'mauler-windlass-yoke-fault': 'Yoke · Fault', 'mauler-windlass-yoke-spindle': 'Yoke · Spindle',
+  'mauler-windlass-yoke-stare': 'Yoke · Stare', 'mauler-windlass-yoke-furrow': 'Yoke · Furrow',
+  'mauler-windlass-yoke-maw': 'Yoke · Maw',
+  'mauler-windlass-harp': 'Windlass · Harp', 'mauler-windlass-roar': 'Windlass · Roar',
+  'mauler-windlass-piston': 'Windlass · Piston', 'mauler-windlass-sinew': 'Windlass · Sinew',
+  'mauler-windlass-ring': 'Windlass · Ring',
+  'mauler-iron-husk': 'Iron Mauler · Husk', 'mauler-iron-rivet': 'Iron Mauler · Rivet',
+  'mauler-iron-tongue': 'Iron Mauler · Tongue', 'mauler-iron-sawtooth': 'Iron Mauler · Sawtooth',
+  'mauler-iron-snarl': 'Iron Mauler · Snarl', 'mauler-iron-fly': 'Iron Mauler · Fly',
+  'mauler-iron-split': 'Iron Mauler · Split', 'mauler-iron-grin': 'Iron Mauler · Grin',
+  'mauler-tusk': 'Mauler · Tusk', 'mauler-barb': 'Mauler · Barb', 'mauler-flayed': 'Mauler · Flayed',
   'soldier-grim': 'Soldier · Grim', 'soldier-four': 'Soldier · Face 4', 'soldier-decayed': 'Soldier · Decayed',
   'soldier-deadpan': 'Soldier · Deadpan',
   'hollow': 'Hollow · first pass', 'hollow-teeth': 'Hollow · teeth',
@@ -16,7 +29,7 @@ async function archivedLook(id: string): Promise<DreamLook> {
   const response = await fetch('/assets/character-skin-lab/' + id + '.json');
   if (!response.ok) throw new Error('Missing archived look ' + id);
   const look = await response.json();
-  return { ...look, portrait: look.portrait && new Uint32Array(look.portrait), samples: new Uint32Array(look.samples) };
+  return { ...look, backs: look.backs?.map((b: DreamLook) => ({ ...b, samples: new Uint32Array(b.samples) })), portrait: look.portrait && new Uint32Array(look.portrait), samples: new Uint32Array(look.samples) };
 }
 
 let database: Promise<IDBDatabase> | undefined;

@@ -100,6 +100,8 @@ export function stepGait(
     handTipR: armB.hand,
     toeL: legA.foot,
     toeR: legB.foot,
+    toeTipL: legA.foot,
+    toeTipR: legB.foot,
     // The cloth pendulum bobs with the hips but NEVER sways: the hips swing
     // side to side over a hem that stays put, and the Verlet constraint
     // between them tilts the skirt — the hem lagging the waist, as cloth does.

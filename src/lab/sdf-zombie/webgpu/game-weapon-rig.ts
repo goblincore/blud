@@ -18,9 +18,9 @@ import { type Frustum, shotAim } from './free-aim';
 import { muzzleWorldPosition } from '../muzzle-pos';
 import { type Vec3 } from '../types';
 import { eyeOf } from './game-player';
-import { slotLowerAmount, stepWeaponSlot, slotReady } from './game-weapon-slots';
+import { currentRound, slotLowerAmount, stepWeaponSlot, slotReady } from './game-weapon-slots';
 import { aimArm } from './game-arms';
-import { type Projectile, GRAPESHOT, PLAYER_GRAPESHOT, spawnPellets, spawnSlug } from './game-weapon';
+import { type Projectile, GRAPESHOT, PLAYER_GRAPESHOT, setProjectileSpeed, spawnPellets, spawnRound, spawnSlug } from './game-weapon';
 import { goreSpreadEnabled } from '../gore-spread';
 import { updateHud } from './game-hud';
 import { RELOAD, magazineAfterFire } from './game-viewmodel';
@@ -193,6 +193,8 @@ export function boreFrameInRig(ctx: GameContext, out: THREE.Vector3, side: THREE
  * re-deriving the basis by hand with the sign wrong.
  */
 export function muzzleWorld(ctx: GameContext): Vec3 {
+  if (ctx.weapon.pistol && ctx.weapon.slotState.live === 'pistol') return ctx.weapon.pistol.muzzle();
+  if (ctx.weapon.machinegun && ctx.weapon.slotState.live === 'machinegun') return ctx.weapon.machinegun.muzzle();
   if (ctx.weapon.pump && ctx.weapon.slotState.live === 'pump') return ctx.weapon.pump.muzzle();
   const eye = eyeOf(ctx.player.player);
   if (ctx.weapon.gunReady && ctx.weapon.muzzleNodes.length === 2) {
@@ -336,13 +338,36 @@ export function convergedDir(ctx: GameContext, origin: Vec3): Vec3 {
   return [d[0] / l, d[1] / l, d[2] / l];
 }
 
+// Hitscan traces from the eye in stepPelletHits, so it needs the exact free-aim ray.
+// Travelling rounds still converge from the animated muzzle.
+function launchDirection(ctx: GameContext, muzzle: Vec3) {
+  return ctx.weapon.controls[ctx.weapon.slotState.live].speed === 'hitscan' ? aimDir(ctx) : convergedDir(ctx, muzzle);
+}
+
+export function slugRay(ctx: GameContext) {
+  const origin = ctx.weapon.controls[ctx.weapon.slotState.live].speed === 'hitscan' ? eyeOf(ctx.player.player) : muzzleWorld(ctx);
+  return { origin, dir: launchDirection(ctx, origin) };
+}
+
 /** THE GUN'S SLUG, as fire() launches it: one lump from the muzzle down one known ray (the converged one), carrying
  *  where the player was aiming as it left: the eye and the crosshair's ray, the reticle's under free aim. The slug
  *  lands off that ray (the muzzle is beside and under the eye), so a shot's precision is read from the aim, not from
  *  the impact (head-burst.ts headShotRule). */
-export function launchSlug(ctx: GameContext): Projectile {
-  const muz = muzzleWorld(ctx);
-  return spawnSlug(muz, convergedDir(ctx, muz), { eye: eyeOf(ctx.player.player), dir: aimDir(ctx) }, ctx.weapon.splashMode);
+export function launchSlug(ctx: GameContext, muz = muzzleWorld(ctx)): Projectile {
+  const slug = spawnSlug(muz, launchDirection(ctx, muz), { eye: eyeOf(ctx.player.player), dir: aimDir(ctx) }, currentRound(ctx.weapon) === 'splash');
+  return setProjectileSpeed(slug, ctx.weapon.controls[ctx.weapon.slotState.live].speed);
+}
+
+// Preserve each gun's regular spread and falloff. Alternate ammunition
+// follows the same aimed projectile and wound path as the double.
+export function launchSingleRound(ctx: GameContext, origin: Vec3, ballistics: Parameters<typeof spawnRound>[3]) {
+  const p = currentRound(ctx.weapon) === 'standard'
+    ? setProjectileSpeed(spawnRound(origin, launchDirection(ctx, origin), seedFromUnit(rngStreams.misc()), ballistics),
+      ctx.weapon.controls[ctx.weapon.slotState.live].speed)
+    : launchSlug(ctx, origin);
+  if (p.shot?.weapon === 'shotgun') p.shot.origin = origin;
+  ctx.weapon.pellets.push(p);
+  ctx.telemetry.telemetry.event('shot', { kind: p.kind, barrels: 1 });
 }
 
 /** The two elbows, rig space. See aimArm. */
@@ -493,17 +518,21 @@ export const MUZZLE_VIEW = new THREE.Vector3(0.125, -0.105, -0.600);
 export const MUZZLE_VIEW_SIDES: [THREE.Vector3, THREE.Vector3] = [MUZZLE_VIEW.clone(), MUZZLE_VIEW.clone()];
 
 export function fire(ctx: GameContext, barrels: 1 | 2): boolean {
+  if (ctx.weapon.slotState.live === 'pistol') return ctx.weapon.pistol?.fire() ?? false;
+  if (ctx.weapon.slotState.live === 'machinegun') return ctx.weapon.machinegun?.fire() ?? false;
   if (ctx.weapon.slotState.live === 'pump') {
     const pump = ctx.weapon.pump;
     if (!pump || !pump.fire()) return false;
-    ctx.telemetry.telemetry.event('shot', { kind: 'pellet', barrels: 1 });
+    const standard = currentRound(ctx.weapon) === 'standard';
+    ctx.telemetry.telemetry.event('shot', { kind: standard ? 'pellet' : 'slug', barrels: 1 });
     ctx.weapon.shotAlert = true;
     ctx.weapon.recoilPitch += GRAPESHOT.kickRadPerBarrel;
     ctx.weapon.flashAge = 0;
     triggerMuzzleFlash(ctx, 1);
     const origin = pump.muzzle();
     if (ctx.weapon.aimRig) releaseSmoke(ctx, 1, ctx.weapon.aimRig.worldToLocal(new THREE.Vector3(...origin)));
-    launchPellets(ctx, origin, 1);
+    if (standard) launchPellets(ctx, origin, 1);
+    else ctx.weapon.pellets.push(launchSlug(ctx, origin));
     return true;
   }
   // SLOT GATE. The grapeshot only speaks while it is the live weapon and the
@@ -569,14 +598,17 @@ function releaseSmoke(ctx: GameContext, barrels: 1 | 2, pumpBore?: THREE.Vector3
 }
 
 function launchPellets(ctx: GameContext, muz: Vec3, barrels: 1 | 2): void {
-  const dir = convergedDir(ctx, muz);
+  const dir = launchDirection(ctx, muz);
   // spawnPellets spreads around `dir`; convergence just re-centres the cone.
   // One `misc` draw per volley is the pellet seed (mulberry32 inside). The player's volley flies flatter, faster
   // and denser than an enemy's (PLAYER_GRAPESHOT); enemy volleys keep GRAPESHOT's dodgeable band.
   const volley = spawnPellets(muz, dir, barrels, seedFromUnit(rngStreams.misc()), PLAYER_GRAPESHOT);
   // Where the volley left: the range falloff measures from here at impact (pellet-falloff.ts). The player's only.
   const origin: Vec3 = [muz[0], muz[1], muz[2]];
-  for (const p of volley) if (p.shot?.weapon === 'shotgun') p.shot.origin = origin;
+  for (const p of volley) {
+    setProjectileSpeed(p, ctx.weapon.controls[ctx.weapon.slotState.live].speed);
+    if (p.shot?.weapon === 'shotgun') p.shot.origin = origin;
+  }
   ctx.weapon.pellets.push(...volley);
 }
 

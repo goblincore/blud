@@ -33,6 +33,9 @@ export interface WanderState {
   target: Vec3 | null;
   /** Seconds of idle pause remaining (0 = moving). */
   idle: number;
+  /** The target is a corner of a route, not its end: walk right up to it. The next corner may only be in view from there,
+   *  so a body that stops short of it waits for ever. Set for one step at a time. */
+  through?: boolean;
 }
 
 /** A unit-interval random source. Create one with makeRng(seed). */
@@ -51,6 +54,8 @@ export const WANDER_TUNING = {
   idleMax: 2.4,
   /** Distance at which an arrival counts (m). */
   arriveRadius: 0.4,
+  /** The same for a corner on the way (`through`). */
+  cornerRadius: 0.04,
   /** Distance over which the body brakes to a stop (m). */
   brakeDist: 1.2,
   /** Targets and the body stay this far inside the injected bounds (m). */
@@ -137,7 +142,7 @@ export function stepWander(
     if (!target || dtc === 0) return { pos, heading, speed: 0, target, idle: 0 };
     const dx = target[0] - pos[0], dz = target[2] - pos[2];
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.15) return { pos, heading, speed: 0, target, idle: 0 };
+    if (dist < (state.through ? T.cornerRadius : 0.15)) return { pos, heading, speed: 0, target, idle: 0 };
     const wanted = cruiseSpeed * Math.min(1, dist / 0.65);
     speed = approach(speed, wanted, accel);
     const travel = Math.min(dist, speed * dtc);
@@ -162,7 +167,7 @@ export function stepWander(
   const dz = target[2] - pos[2];
   const dist = Math.hypot(dx, dz);
 
-  if (dist < T.arriveRadius) {
+  if (dist < (state.through ? T.cornerRadius : T.arriveRadius)) {
     return {
       pos,
       heading,
@@ -178,8 +183,13 @@ export function stepWander(
   heading = wrapPi(heading + clamp(wrapPi(desired - heading), -maxTurn, maxTurn));
 
   // Speed: accelerate toward cruise, brake as the target nears.
-  const cruise = cruiseSpeed * Math.min(1, dist / T.brakeDist);
-  speed = approach(speed, cruise, accel);
+  // A corner is walked through, not braked for. Close to one it turns before it walks, no faster than it can turn, or a
+  // quick body would circle it.
+  const near = state.through === true && dist < T.arriveRadius;
+  const cruise = near
+    ? Math.min(cruiseSpeed * T.arriveRadius / T.brakeDist, Math.max(0.3, dist * T.turnRate)) * Math.max(0, Math.cos(desired - heading))
+    : cruiseSpeed * Math.min(1, dist / T.brakeDist);
+  speed = approach(speed, cruise, near ? accel * 3 : accel);
 
   const dir = headingDir(heading);
   pos = [

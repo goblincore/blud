@@ -10,6 +10,8 @@ import { FLAT_GROUND } from './level-ground';
 import { spawnAll, spawnEnemy, rebuildCast } from './game-spawn';
 import { levelSkinLayers } from './level-skins';
 import { decapitationRule } from '../head-burst';
+import { makePlayerState } from './game-state-player';
+import { makeVitals, VITALS } from './player-vitals';
 
 const { build, create, crowdType, release } = vi.hoisted(() => ({
   build: vi.fn(), create: vi.fn(), crowdType: vi.fn(), release: vi.fn(),
@@ -70,6 +72,25 @@ function fixture() {
 }
 
 describe('enemy spawning', () => {
+  it('wires Iron Mauler damage to claw contact and exempts it from proximity bites', () => {
+    const { ctx, opts } = fixture();
+    const loop = { biteExempt: new Set<number>(), vitals: makeVitals(), hurts: [], el: { status: {} } };
+    Object.assign(ctx.world, { loop });
+    Object.assign(ctx.telemetry, { telemetry: { event: vi.fn() } });
+    ctx.player = makePlayerState();
+    const actor = spawnEnemy(ctx, 'mauler-iron', room, [2, 0, 3], []);
+    expect(loop.biteExempt.has(actor.id)).toBe(true);
+    const { mind, onMeleeContact } = opts[0]!;
+    const think = mind!.step({
+      dt: 1 / 60, self: { x: 2, z: 3, yaw: 0, room: 3 }, player: { x: 2, z: 4.2, room: 3 },
+      alerted: true, hasToken: true, drift: 0, roll: .2, rollDrift: .5,
+    });
+    expect(think.attack?.variant).toBe('rake');
+    onMeleeContact!({ actorId: actor.id, variant: think.attack!.variant });
+    expect(loop.vitals.health).toBe(VITALS.maxHealth - VITALS.maulerRake);
+    expect(ctx.player.hitFeedback.shake).toBeGreaterThan(0);
+  });
+
   it('seats feet on a finite sector floor only, preserves the ID seed and reads colliders live', () => {
     const { ctx, opts } = fixture();
     const spawn = () => spawnEnemy(ctx, 'zombie', room, [2, 7, 3], []);

@@ -112,9 +112,11 @@ describe('no floorAt: frames are exactly the frames before floorY existed', () =
     expect(digest(r.frames, r.states)).toBe(RECORDED.zombie);
   });
 
-  it('a soldier on footwork, aimed across his travel, then downed', () => {
+  // Without `agile`, so it also pins that the rest of the soldier family moves exactly as it did.
+  it('a soldier-family body on footwork, aimed across his travel, then downed', () => {
     const j = soldierJoints();
-    const r = run(j, cruising(11), i => ({ enabled: true, wander: true, profile: SOLDIER_PROFILE,
+    const profile = { ...SOLDIER_PROFILE, agile: undefined, turnRate: 5.5 };
+    const r = run(j, cruising(11), i => ({ enabled: true, wander: true, profile,
       ...(i > 40 ? { faceHeading: 1.2 } : {}) }), 240, i => SIG({ downed: i >= 170, fatal: i >= 170 }));
     expect(digest(r.frames, r.states)).toBe(RECORDED.soldier);
   });
@@ -132,7 +134,7 @@ describe('no floorAt: frames are exactly the frames before floorY existed', () =
 const RECORDED = {
   zombie: '5f646a5a:182431',
   // 2026-12-23: the aimed shotgun pose limits the chin tuck when faceHeading is set.
-  soldier: '9c5c6ac0:235942',
+  soldier: '33943ad3:235982',
 };
 
 describe('floorAt: the body stands on the floor under it', () => {

@@ -21,7 +21,7 @@ double-barrelled sawn-off), in a single hard-coded grey-box level.
 | **Bodies: deformation, wounds, gore, blood** | **Strong** | The game's core feel (P2) is already here |
 | **Character authoring** (`.blob` / `.wam`) | **Strong** | ~19 characters authored; only zombie and soldier are in play |
 | **Player movement** | Exists | Capsule vs. boxes, mouse look, flashlight |
-| **Enemy AI** | Basic | Zombie brain, soldier shoot-back (soldier deals no damage yet) |
+| **Enemy AI** | Basic | Zombie brain; soldiers rush, flank or plant, up to three fire at once, and their fire hurts (2026-12-28) |
 | **Weapons** | 1 | Sawn-off. Grapeshot model and dynamite exist only outside the game |
 | **Levels** | **Missing** | One hard-coded ring of box rooms (`webgpu/game-level.ts`). No editor, doors, triggers, pickups or exits |
 | **Game flow** | **Missing** | No player health, death, restart, level transitions, save/load |

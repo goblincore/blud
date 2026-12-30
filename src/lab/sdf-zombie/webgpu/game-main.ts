@@ -15,6 +15,7 @@ import { applyClothQuery } from './bench-cloth';
 import { createDoorSeams } from './game-seams-doors';
 import { levelCeilingM } from './game-level-rooms';
 import { createOutdoorSeams } from './game-outdoor';
+import { debugControls } from './game-menu-debug';
 import { mountGameMenu } from './game-menu-dom';
 import { createVoidSeams } from './game-void';
 import { createTrainSeams } from './game-train';
@@ -412,7 +413,7 @@ async function main() {
   // Everything the draw callback reads now exists — let frames draw. See the
   // boot-frame gate's note at setDrawFn.
   ctx.boot.drawReady = true;
-  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx), fovControls(ctx), godModeControls(ctx));
+  mountGameMenu(ctx.boot.canvas, ctx.world.level.id, installReprojection(ctx), fovControls(ctx), godModeControls(ctx), debugControls(ctx));
   (window as unknown as { __sdfGame: unknown }).__sdfGame = mergeSeams(
     // mergeSeams, NOT an object spread of the factories: a spread reads every getter
     // once and copies the value, which froze 95 seam getters at their boot

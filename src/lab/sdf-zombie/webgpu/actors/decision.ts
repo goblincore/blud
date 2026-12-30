@@ -11,6 +11,7 @@ import { makeZombieMind, type EnemyMind, type MindOutput } from '../enemy-mind';
 import type { MissingLimbs } from '../../collapse';
 import type { ActorOptions } from './contract';
 import { clearCombatMove } from './navigation';
+import { soldierPace } from '../../soldier-pace';
 import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
@@ -27,6 +28,9 @@ export function createActorDecision(
   let ringToken = false;
   let ringDrift: -1 | 0 | 1 = 0;
   let encounterOrder: EncounterOrder | null = null;
+  /** The agile soldier is in a run (soldier-pace.ts hysteresis). */
+  let running = false;
+  let sinceTurn = Infinity;
   let routeCache: { goal: Vec3; path: Vec3[]; age: number } | null = null;
   /** A SECOND, independent RNG for swing-variant rolls. It must not share the
    *  wander/motion generator: drawing an extra value per frame from that one
@@ -58,10 +62,15 @@ export function createActorDecision(
       ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
       hasToken: ringToken,
       drift: ringDrift,
+      ...(opts.profile?.melee?.kind === 'rake' ? { travelSpeed: state.wander.speed } : {}),
+      ...(encounterOrder?.moveTarget || encounterOrder?.halt ? { ordered: true } : {}),
       ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
       roll: swingRng(),
       rollDrift: swingRng(),
       missing: missingLimbs(),
+      ...(opts.profile?.stalker ? { canReach: (to: Vec3) => opts.navigation
+        ? opts.navigation.canStand(to) && opts.navigation.canTravel(state.wander.pos, to)
+        : clearCombatMove(state.wander.pos, to, opts.furniture) } : {}),
       ...(!mind.meleeCapable && !encounterOrder ? {
         bounds: opts.bounds,
         lineOfSight: brainPlayer !== null && rangedSight(state, brainPlayer),
@@ -89,6 +98,8 @@ export function createActorDecision(
           ...think, target: encounterOrder.moveTarget, halt: think.committed && think.halt,
           faceHeading: encounterOrder.visible ? think.faceHeading : null, fire: false, weaponUp: false,
         };
+        const { goal, moveTarget: to } = encounterOrder;
+        if (goal && encounterOrder.mode !== 'yield' && Math.hypot(goal[0] - to[0], goal[2] - to[2]) > 0.05) think = { ...think, through: true };
       }
       if (encounterOrder.halt || mind.debug().holdSecs > 0) think = { ...think, target: null, halt: true, fire: false };
       if (!encounterOrder.visible) think = { ...think, attack: null, fire: false, weaponUp: false };
@@ -96,8 +107,23 @@ export function createActorDecision(
       if (!encounterOrder.fireAllowed && mind.kind === 'soldier') think = { ...think, fire: false };
       if (think.target) {
         const routed = routeGoal(state.wander.pos, think.target, sdt);
-        think = { ...think, target: routed, halt: think.halt || routed === null };
+        think = { ...think, ...(routed && routed !== think.target ? { through: true } : {}), target: routed, halt: think.halt || routed === null };
       }
+    }
+    const agile = opts.profile?.agile;
+    if (agile && !doomed) {
+      const mode = encounterOrder?.mode;
+      const pace = soldierPace(running, {
+        self: { x: state.wander.pos[0], z: state.wander.pos[2] },
+        target: think.target, sinceTurn, halt: think.halt, weaponUp: think.weaponUp,
+        player: encounterOrder ? encounterOrder.player : brainPlayer,
+        ...(encounterOrder?.moveTarget && encounterOrder.goal && mode !== 'yield' ? { goal: encounterOrder.goal } : {}),
+        hunting: mode === 'pursue', easy: mode === 'return' || mode === 'yield',
+      }, agile);
+      sinceTurn = pace.running === running ? sinceTurn + sdt : 0;
+      running = pace.running;
+      if (pace.runSpeed !== undefined) think = { ...think, runSpeed: pace.runSpeed };
+      if (pace.faceHeading !== undefined) think = { ...think, faceHeading: pace.faceHeading };
     }
     return think;
   }

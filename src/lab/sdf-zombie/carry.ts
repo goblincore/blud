@@ -23,7 +23,7 @@ import {
   add, cross, dot, normalize, qFromAxisAngle, qMul, qRotate, scale, sub, type Quat,
 } from './vec';
 
-export type CarryName = 'low' | 'chest' | 'hip' | 'aim' | 'saw' | 'drag' | 'heavy' | 'swordGuard' | 'swordTrail' | 'launcher' | 'launcherLow' | 'pistol' | 'pistolLow';
+export type CarryName = 'low' | 'chest' | 'hip' | 'hipFire' | 'aim' | 'saw' | 'drag' | 'heavy' | 'swordGuard' | 'swordTrail' | 'launcher' | 'launcherLow' | 'pistol' | 'pistolLow';
 
 /** Right-arm rotations, radians. pitch: forward raise about the body's
  *  right axis (0 = the authored hang). yaw: about +y, positive swings the
@@ -69,6 +69,10 @@ export const CARRIES: Record<CarryName, CarrySpec> = {
   chest: { right: { pitch: -0.30, yaw: 0.50, fold: 2.10 }, gunPitch: -0.25, leftPole: [0.5, -0.3, 0.2] },
   // Legacy waist-level hold, swung a little across the body, elbow tucked.
   hip:   { right: { pitch: 0.00, yaw: 0.55, fold: 1.75 }, gunPitch: -0.35, leftPole: [0.5, -0.3, 0.3] },
+  // HIP FIRE: the soldier firing as he walks (soldier-poses.ts). Tucked under the ribs, elbow back, muzzle level and dead
+  // ahead: the wrist cocks out what the forearm angles in, as in `heavy`. Grid-solved with the left shoulder turned
+  // forward (agile.ts FIRE_STANCE.hip): his support hand reaches the fore-end at 87% of the arm.
+  hipFire: { right: { pitch: -0.50, yaw: 0.50, fold: 1.70 }, gunPitch: 0.252, gunYaw: 0.40, leftPole: [0.6, -0.7, 0.1] },
   // Shoulder aim: receiver above the vest, stock seated at the shoulder.
   // Bring the gun slightly inward so the support arm bends naturally instead
   // of locking straight across the face. Both elbows stay outside the vest;

@@ -1,44 +1,25 @@
 // src/lab/sdf-zombie/webgpu/aim-style.ts
 //
-// PER-WEAPON AIM STYLE (owner 2026-10-27): "the dead-zone free look (inspired
-// by Realms of the Haunting) will be a per-weapon setting. For the shotgun I
-// want it like a conventional FPS — no dead zone basically." Pure: which style
-// a slot uses, how the G / setFreeAim session override wins over it, the
-// mouselook turn, the anti-drift look pin, and the ease that hands a free-aim
-// reticle back to the centre when a weapon switch lands in mouselook.
+// Resolve each slot's aim style and handle mouselook, replay pinning and recentering on switch.
+// G edits one slot. The console override applies across weapons.
 //
 //   'free'       the mouse moves the RETICLE; the camera turns only once the
 //                reticle is shoved past the dead zone (free-aim.ts).
 //   'mouselook'  the mouse turns the camera directly; the crosshair sits at
 //                the screen centre and the shot goes down the view axis.
 //
-// The session override (G, __sdfGame.setFreeAim) is ONE flag for every weapon:
+// The session override (__sdfGame.setFreeAim) is ONE flag for every weapon:
 // null = each weapon's own style, true / false = free aim on / off for all of
 // them until the page reloads or setFreeAim(null) hands control back.
 
+import { WEAPON_DEFAULTS, type WeaponControls } from './game-weapon-settings';
 import type { AimPoint } from './free-aim';
 import type { WeaponSlot } from './game-weapon-slots';
 
 export type AimStyle = 'free' | 'mouselook';
 
-/** Each slot's style. Both shotguns use mouselook; every other weapon keeps the free-aim default. */
-export const SLOT_AIM_STYLE: Readonly<Record<WeaponSlot, AimStyle>> = {
-  flail: 'free',
-  shotgun: 'mouselook',
-  pump: 'mouselook',
-  dynamite: 'free',
-  launcher: 'free',
-  flare: 'free',
-  rod: 'free',
-  axe: 'free',
-  melter: 'free',
-  chainsaw: 'free',
-};
-
-/** Whether free aim is on for `slot`: the session override when set, else the slot's own style. */
-export function freeAimFor(slot: WeaponSlot, override: boolean | null, styles: Readonly<Record<WeaponSlot, AimStyle>> = SLOT_AIM_STYLE): boolean {
-  if (override !== null) return override;
-  return (styles[slot] ?? 'free') === 'free';
+export function freeAimFor(slot: WeaponSlot, override: boolean | null, controls: Readonly<Record<WeaponSlot, Pick<WeaponControls, 'aim'>>> = WEAPON_DEFAULTS): boolean {
+  return override ?? (controls[slot].aim === 'free');
 }
 
 /** Radians of view turn per pixel of mouse motion in mouselook. */

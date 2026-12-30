@@ -19,7 +19,7 @@ describe('makePanelsState', () => {
     expect(s.impactSplashLayer).toBeNull();
     expect(s.shutterGame).toBeNull();
     // And the two boolean literals.
-    expect(s.hidden).toBe(false);
+    expect(s.hidden).toBe(true);
     expect(s.impactSplashEnabled).toBe(false);
     // The blood mix is off, with nothing pending, and each state has its own lists.
     expect(s.bloodMix).toEqual({ enabled: false, override: null });

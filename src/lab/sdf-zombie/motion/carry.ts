@@ -21,7 +21,7 @@ import { solveChain } from '../ik';
 export function poseCarry(input: MotionInput, reaction: Reaction, movement: Movement, stride: Stride, pose: Pose) {
   const { idx, profile, state, cfg, dt, sig, havePoints, points, joints } = input;
   const { soldierStagger, collapsed, staggerDuration, stagger, flail } = reaction;
-  const { bodyYaw, rw, blend } = movement;
+  const { bodyYaw, rw, blend, agileBody } = movement;
   const { armStyle, canHold, fireHold, attack, gait } = stride;
   const { targets, armPresence } = pose;
 
@@ -57,9 +57,11 @@ export function poseCarry(input: MotionInput, reaction: Reaction, movement: Move
   }
   if (armStyle === 'carry' && carries && !collapsed && canHold) {
     const carryName: CarryName = cfg.carryOverride
-      ?? (fireHold > 0 ? carries.fire : (rw >= 0.5 ? carries.run : carries.walk));
+      // Breaking into a run, he brings the gun in rather than sprint with it shouldered.
+      ?? (fireHold > 0 && !(agileBody && movement.footwork && rw >= 0.5) ? carries.fire : (rw >= 0.5 ? carries.run : carries.walk));
     carryUsed = carryName;
-    const wanted = CARRIES[carryName];
+    // Firing as he walks, the shoulder hold is a hip hold (soldier-poses.ts).
+    const wanted = CARRIES[agileBody && cfg.firePose === 'hip' && carryName === carries.fire ? 'hipFire' : carryName];
     // A SWORD SWING owns the carry (sword-swing.ts): the track pose, UNSMOOTHED
     // — the swing is authored motion, and the exp(-9 dt) chase below would lag
     // a 0.9 s sweep by a third of its arc. Its phase-0 and phase-1 poses are
@@ -129,6 +131,20 @@ export function poseCarry(input: MotionInput, reaction: Reaction, movement: Move
       carry.gunPitch = soldierStaggerCarry.gunPitch * hold + carryTargetPose.gunPitch * (1 - hold);
     }
     carryPose = carry;
+    // The shot drives the upper arm back and folds the elbow by more, so the stock stays in and the muzzle climbs.
+    if (agileBody && agileBody.arm !== 0) {
+      const held = carry.right;
+      carry.right = { ...held, pitch: held.pitch - agileBody.arm, fold: held.fold + 1.35 * agileBody.arm };
+      carryPose = { ...carry, right: held };
+    }
+    // Off balance (motion/stumble.ts): the gun arm is flung out and up, the gun going with it.
+    const openR = agileBody?.openR ?? 0, openL = agileBody?.openL ?? 0;
+    if (openR > 0.01) {
+      const held = carry.right, up = 0.3 + 0.35 * agileBody!.wave;
+      carry.right = { pitch: held.pitch + up * openR, yaw: held.yaw - 0.95 * openR, fold: held.fold * (1 - 0.45 * openR) };
+      carryPose = { ...carry, right: held };
+      soldierStaggerGunYaw -= 0.95 * openR;
+    }
     const right = rotateYaw([1, 0, 0], bodyYaw);
     const pelvisX = joints.base[idx.pelvis!]![0];
     const restSeg = (a: GaitJointName, b: GaitJointName) =>
@@ -205,6 +221,12 @@ export function poseCarry(input: MotionInput, reaction: Reaction, movement: Move
         const maxOpen = broadOpen ? .90 : .07;
         if (len(fromGrip) > maxOpen) target = add(grip, scale(normalize(fromGrip), maxOpen));
       }
+      if (openL > 0.01) {
+        const out = Math.sign(joints.base[iS]![0] - pelvisX) || 1;
+        const flung = add(targets[iS]!, rotateYaw([out * 0.46, -0.1 - 0.24 * agileBody!.wave, 0.16], bodyYaw));
+        const w = smooth01(openL * 1.25);
+        target = add(scale(target, 1 - w), scale(flung, w));
+      }
       const chain = solveChain([targets[iS]!, targets[iE]!, targets[iH]!], joints.arm.L, target, SOLVE);
       const pole = rotateYaw(carry.leftPole, bodyYaw);
       const elbow = alignElbow(chain[0]!, chain[1]!, chain[2]!, pole);
@@ -273,7 +295,7 @@ export function poseCarry(input: MotionInput, reaction: Reaction, movement: Move
 
   return {
     fistTipR, gun, carryPose, carryTargetPose, soldierStaggerCarry, soldierStaggerSupport,
-    soldierStaggerGunYaw, soldierStaggerGunYawBase, soldierFullArmBase, swordArmPins, carryUsed,
+    soldierStaggerGunYaw, soldierStaggerGunYawBase, soldierFullArmBase, swordArmPins, carryUsed, oneHanded: !!carryTargetPose?.oneHanded,
   };
 }
 

@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { AIM_CENTRE_RATE, SLOT_AIM_STYLE, easeAimToCentre, freeAimFor, mouselookTurn, pinLook } from './aim-style';
+import { AIM_CENTRE_RATE, easeAimToCentre, freeAimFor, mouselookTurn, pinLook } from './aim-style';
+import { WEAPON_DEFAULTS } from './game-weapon-settings';
 import { WEAPON_SLOTS } from './game-weapon-slots';
 
 describe('freeAimFor (per-weapon aim style)', () => {
-  it('both shotguns use conventional mouselook; every other weapon keeps free aim', () => {
+  it('the shotguns and machine gun use conventional mouselook; every other weapon keeps free aim', () => {
     expect(freeAimFor('shotgun', null)).toBe(false);
     expect(freeAimFor('pump', null)).toBe(false);
-    for (const s of WEAPON_SLOTS) if (s !== 'shotgun' && s !== 'pump') expect(freeAimFor(s, null), s).toBe(true);
+    expect(freeAimFor('pistol', null)).toBe(true);
+    expect(freeAimFor('machinegun', null)).toBe(false);
+    for (const s of WEAPON_SLOTS) if (s !== 'shotgun' && s !== 'pump' && s !== 'machinegun' && s !== 'pistol') expect(freeAimFor(s, null), s).toBe(true);
   });
   it('every slot has a style', () => {
-    for (const s of WEAPON_SLOTS) expect(['free', 'mouselook']).toContain(SLOT_AIM_STYLE[s]);
+    for (const s of WEAPON_SLOTS) expect(['free', 'mouselook']).toContain(WEAPON_DEFAULTS[s].aim);
   });
-  it('the session override (G / setFreeAim) wins for every weapon', () => {
+  it('the session override (setFreeAim) wins for every weapon', () => {
     for (const s of WEAPON_SLOTS) {
       expect(freeAimFor(s, true)).toBe(true);
       expect(freeAimFor(s, false)).toBe(false);

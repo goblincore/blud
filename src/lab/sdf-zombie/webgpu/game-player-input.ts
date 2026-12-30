@@ -20,7 +20,7 @@ import { pushProbeWeight } from './game-probe-weight';
 import { applyUpscaleAbMode } from './game-render-controls';
 import { MAGAZINE_CAPACITY, RELOAD } from './game-viewmodel';
 import { startReload, fire } from './game-weapon-rig';
-import { requestSlot, slotForKey } from './game-weapon-slots';
+import { currentRound, nextRound, selectRound, requestSlot, slotForKey, type WeaponSlot } from './game-weapon-slots';
 import { applyMouseButton } from './mouse-button';
 import { type DemoFrame } from './demo-recorder';
 import { syncsAimStyle } from './demo-boot-mode';
@@ -45,25 +45,47 @@ export function applyMouseDelta(ctx: GameContext, dx: number, dy: number): void 
   }
 }
 
-/** PER-WEAPON AIM STYLE (aim-style.ts): when the selected slot changes, free aim follows that weapon's style (the
- *  shotgun is mouselook, the rest free aim) unless the session override (G / setFreeAim) is set. Only on a CHANGE,
+/** PER-WEAPON AIM STYLE (aim-style.ts): when the selected slot changes, free aim follows that weapon's style (see
+ *  game-weapon-settings.ts) unless the session override (setFreeAim) is set. Only on a CHANGE,
  *  so a replay or bench run that set freeAimOn from its recording keeps it. A reticle left off-centre by a switch
  *  into mouselook eases home in the tick (easeAimToCentre); the camera does not move. */
 export function syncAimStyle(ctx: GameContext): void {
   const slot = ctx.weapon.slotState.target;
   if (slot === ctx.player.aimStyleSlot) return;
   ctx.player.aimStyleSlot = slot;
-  const on = freeAimFor(slot, ctx.player.freeAimOverride);
+  const on = freeAimFor(slot, ctx.player.freeAimOverride, ctx.weapon.controls);
   if (on !== ctx.player.freeAimOn) { ctx.player.freeAimOn = on; updateHud(ctx); }
 }
 
 /** Set (true/false) or clear (null) the session free-aim override, and apply it now. */
 export function setFreeAimOverride(ctx: GameContext, on: boolean | null): boolean {
   ctx.player.freeAimOverride = on;
-  ctx.player.freeAimOn = freeAimFor(ctx.weapon.slotState.target, on);
+  ctx.player.freeAimOn = freeAimFor(ctx.weapon.slotState.target, on, ctx.weapon.controls);
   ctx.player.aimStyleSlot = ctx.weapon.slotState.target;
   updateHud(ctx);
   return ctx.player.freeAimOn;
+}
+
+export function toggleWeaponAim(ctx: GameContext, slot: WeaponSlot) {
+  const controls = ctx.weapon.controls[slot];
+  const selected = slot === ctx.weapon.slotState.target;
+  const free = selected ? ctx.player.freeAimOn : controls.aim === 'free';
+  controls.aim = free ? 'mouselook' : 'free';
+  if (selected) setFreeAimOverride(ctx, null);
+}
+
+export function toggleWeaponCrosshair(ctx: GameContext, slot: WeaponSlot) {
+  const controls = ctx.weapon.controls[slot];
+  const live = slot === ctx.weapon.slotState.live;
+  controls.crosshair = live ? ctx.player.reticleHidden ?? !controls.crosshair : !controls.crosshair;
+  if (live) ctx.player.reticleHidden = null;
+}
+
+export function cycleWeaponRound(ctx: GameContext, slot: WeaponSlot) {
+  const mode = currentRound(ctx.weapon, slot);
+  if (!mode) return;
+  selectRound(ctx.weapon, nextRound(mode, CROWN_MODE !== 'off'), slot);
+  if (slot === ctx.weapon.slotState.live) updateHud(ctx);
 }
 
 /** The player's room id, or -1 in a tunnel / the void. Zombies only notice
@@ -88,8 +110,9 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
   // the recording would diverge from the live run at the first slot press.
   for (const code of next) {
     if (ctx.player.prevInputKeys.has(code)) continue;
-    const wantSlot = slotForKey(code);
+    const wantSlot = slotForKey(code, ctx.weapon.slotState.target, !!ctx.weapon.machinegun, !!ctx.weapon.pump, !!ctx.weapon.pistol);
     if (wantSlot === null) continue;
+    if (code === 'KeyX' && (next.has('ShiftLeft') || next.has('ShiftRight') || next.has('AltLeft') || next.has('AltRight'))) continue;
     if (!ownsSlot(ctx, wantSlot)) continue;   // the game loop: only weapons the player has found
     if (ctx.vfx.cook.phase === 'cooking') {
       ctx.telemetry.telemetry.event('weapon-switch-refused', { slot: wantSlot, reason: 'cooking' });
@@ -106,31 +129,15 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     if (ctx.probes.weight > 0) { ctx.player.parked = ctx.probes.weight; pushProbeWeight(ctx, 0); }
     else pushProbeWeight(ctx, ctx.player.parked);
   }
-  if (pressed('KeyE') && ctx.weapon.slotState.live !== 'pump') {
-    // With ?crown (march/crown-flag.ts) E cycles pellet -> slug -> splash -> pellet; without it, pellet <-> slug.
-    if (CROWN_MODE !== 'off') {
-      if (!ctx.weapon.slugMode) { ctx.weapon.slugMode = true; ctx.weapon.splashMode = false; }
-      else if (!ctx.weapon.splashMode) ctx.weapon.splashMode = true;
-      else { ctx.weapon.slugMode = false; ctx.weapon.splashMode = false; }
-    } else ctx.weapon.slugMode = !ctx.weapon.slugMode;
-    updateHud(ctx);
-  }
+  if (pressed('KeyE')) cycleWeaponRound(ctx, ctx.weapon.slotState.live);
   // Neural upscale A/B (dev-only, P3): native -> nearest -> model while an
   // upscale config is active. One toggle per rising edge, as before
   // (the old handler's `!e.repeat` guard is the same thing here).
   if (pressed('KeyU') && ctx.render.upscaleAb.config) {
     applyUpscaleAbMode(ctx, ctx.render.upscaleAb.mode === 'native' ? 'nearest' : ctx.render.upscaleAb.mode === 'nearest' ? 'model' : 'native');
   }
-  // H hides/shows EVERY tuning panel together. They cover most of the
-  // viewport, and until now the only way to dismiss them was to know the
-  // console API -- which is no use to someone doing a look pass.
-  // G toggles free aim, so the two schemes can be A/B'd back to back. It is a SESSION override of the per-weapon
-  // style (aim-style.ts): after a press every weapon uses the toggled scheme until the page reloads (or
-  // __sdfGame.setFreeAim(null) hands it back to the weapons). The reticle eases home rather than snapping.
-  if (pressed('KeyG')) setFreeAimOverride(ctx, !ctx.player.freeAimOn);
-  // C hides/shows the crosshair and the strafe steering cursor (aiming is
-  // unchanged; only the markers go).
-  if (pressed('KeyC')) ctx.player.reticleHidden = !ctx.player.reticleHidden;
+  if (pressed('KeyG')) toggleWeaponAim(ctx, ctx.weapon.slotState.target);
+  if (pressed('KeyC')) toggleWeaponCrosshair(ctx, ctx.weapon.slotState.live);
   if (pressed('KeyH')) {
     ctx.panels.hidden = !ctx.panels.hidden;
     ctx.panels.woundPanel?.setVisible(!ctx.panels.hidden);
@@ -140,11 +147,14 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     ctx.panels.dynamitePanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.shutterPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.bulletTimePanel?.setVisible(!ctx.panels.hidden);
+    ctx.vfx.surfaceBlood?.panelVisible(!ctx.panels.hidden);
   }
   // Launcher R demonstrates a live-round reload; its reserve is unlimited.
   // Shotgun R still requires a partial finite magazine.
   if (pressed('KeyR')) {
-    if (ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+    if (ctx.weapon.slotState.live === 'machinegun') ctx.weapon.machinegun?.reload();
+    else if (ctx.weapon.slotState.live === 'pistol') ctx.weapon.pistol?.reload();
+    else if (ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
     else if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
     else if (ctx.weapon.slotState.live === 'shotgun' && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   }
@@ -207,7 +217,9 @@ export function applyInputFrame(ctx: GameContext, f: DemoFrame): void {
   ctx.weapon.launcher?.consumeEdge();
   // The KeyR edge above already covers a live press; this covers a recorded
   // frame whose reload was folded into the flag rather than the keys.
-  if (f.reload && ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
+  if (f.reload && ctx.weapon.slotState.live === 'machinegun') ctx.weapon.machinegun?.reload();
+  else if (f.reload && ctx.weapon.slotState.live === 'pistol') ctx.weapon.pistol?.reload();
+  else if (f.reload && ctx.weapon.slotState.live === 'pump') ctx.weapon.pump?.reload();
   else if (f.reload && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   ctx.player.prevInputKeys = next;
 }
