@@ -2,6 +2,12 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Windlass · Iris
+
+- [x] Archive [four Iris takes](../../assets-source/windlass-kit/README.md#iris-captures) on the playable base. Hub and Rib keep both rear cameras. The head follows the gait so the slit faces forward.
+- [ ] Refine the stride and shoulder weight with the cannon attached. Check the eye line and arm clearance from the front, side and rear in motion.
+- [ ] Decide how the cannon attacks and animate it. The current short hook deals melee damage only.
+
 ## Iron Mauler · movement and attack
 
 2026-12-27 · The owner likes the range of designs and has enough generations for now.

@@ -1,5 +1,32 @@
 # Windlass
 
+## Iris captures
+
+Four takes from 30 December 2026 are in the [Archive](http://127.0.0.1:5593/dream-looks.html#archive).
+These links use the Windlass lab on 5593. In a clean checkout, run
+`npm run dev:skins` and choose **Frozen** in the gallery on 5581.
+Playback needs neither the SD worker nor the original browser collection.
+
+| Local time | Replay | Views | Detail |
+| --- | --- | --- | --- |
+| 8:41 AM | [Lace](http://127.0.0.1:5593/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamLook=mauler-windlass-iris-lace) | Front | Fine strands around the jaw. |
+| 8:44 AM | [Hub](http://127.0.0.1:5593/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamLook=mauler-windlass-iris-hub) | Front and two rear angles | The same front as Lace, with a metal hub between the shoulders. |
+| 8:48 AM | [Halo](http://127.0.0.1:5593/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamLook=mauler-windlass-iris-halo) | Front | A bright central eye framed by long rays. |
+| 1:59 PM | [Rib](http://127.0.0.1:5593/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamLook=mauler-windlass-iris-rib) | Front and two rear angles | Ribbed chest and cords running down the back. |
+
+![Three distinct Iris fronts, with Lace and Hub sharing the first](iris-fronts.png)
+
+![Hub and Rib viewed from behind](iris-backs.png)
+
+Use **Shift+J** to turn and **M** to move. Try **Shift+B** with the worker
+running to reroll the rear cameras while keeping the front. **O** saves
+a separate copy in Kept.
+
+Iris carries its single eye on the end of the snout. The head follows the
+gait so the eye looks ahead as the creature moves. The cannon still uses
+a short melee hook. The [movement and attack work](../../docs/tasks/characters.md#windlass--iris)
+is open.
+
 ## Raker, Orb, Iris and Augur
 
 [Open Iris](http://127.0.0.1:5593/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&frozen=1&god=1&vhs=off&dreamSlow=0&dreamManual=1&spawn=windlass-iris&dreamNative=1)

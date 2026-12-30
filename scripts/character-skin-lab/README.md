@@ -105,6 +105,9 @@ Press **L** in Solo studio to cycle through three previews of the same roll. **S
 
 ### Paint the back of a creature
 
+Try the [four archived Iris takes](../../assets-source/windlass-kit/README.md#iris-captures).
+Compare Lace and Hub to see how a rear pass fills in the same front.
+
 In Mauler or Windlass studios (including Bore and Bristle), start with **I** or
 open **Frozen** on a saved front. Press **Shift+B** or click **Paint back**.
 Keep the game tab visible while two 640 × 480 passes run. The studio turns
