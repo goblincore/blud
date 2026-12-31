@@ -94,3 +94,12 @@ describe('buildSectorGround: floorUnder', () => {
   });
 });
 
+describe('buildSectorGround: impassable lines', () => {
+  it('block a body whatever the heights', () => {
+    const m = map();
+    const i = m.lines.findIndex(l => l.back >= 0 && !buildSectorGround(m).lineBlocks(m.lines.indexOf(l), 10));
+    expect(i).toBeGreaterThanOrEqual(0);
+    m.lines[i]!.impass = true;
+    expect(buildSectorGround(m).lineBlocks(i, 10)).toBe(true);
+  });
+});

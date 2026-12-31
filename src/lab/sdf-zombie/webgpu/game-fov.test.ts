@@ -65,10 +65,11 @@ describe('field of view', () => {
     const fresh = new URL(levelUrl('https://example.org/sdf-game.html?vhs=on', NEW_GAME_LEVEL));
     for (const dev of [true, false]) {
       const lens = initialLensFov(fresh.searchParams, dev);
-      expect(lens).toMatchObject({ renderFovDeg: 71, centerFovDeg: 42 });
+      expect(lens).toMatchObject({ renderFovDeg: 64, centerFovDeg: 36 });
       expect(lens.focus).toBeFalsy();
-      expect(fovControlScale(lens.centerFovDeg, lens.strafePct)).toBe(1);
-      expect(fovControlScale(lens.centerFovDeg, lens.turnPct)).toBe(1);
+      // 36 is just under the 38° full-speed point, so the automatic scale eases both a little.
+      expect(fovControlScale(lens.centerFovDeg, lens.strafePct)).toBe(0.92);
+      expect(fovControlScale(lens.centerFovDeg, lens.turnPct)).toBe(0.92);
       expect(new URL(fovUrl(fresh.href, lens)).searchParams.get('fov')).toBe('balanced');
     }
     expect(boot('fov=close')).toMatchObject({ renderFovDeg: 57, centerFovDeg: 35 });
@@ -136,7 +137,7 @@ describe('field of view', () => {
     expect(boot(new URL(fovUrl('https://example.org/', on)).search)).toMatchObject({ focus: true, focusPct: 59 });
     expect(new URL(fovUrl('https://example.org/', { ...on, focus: false, focusPct: 80 })).search).toBe('?fov=balanced');
     expect(boot('fovDetail=0').focus).toBeFalsy();
-    expect(boot('fov=71-42').focus).toBeFalsy();
+    expect(boot('fov=64-36').focus).toBeFalsy();
   });
 
   it('bounds extra detail and ignores it when the second draw is disabled', () => {

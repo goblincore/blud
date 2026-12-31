@@ -646,6 +646,21 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     pose: () => ({ pos: [...live.state.wander.pos] as Vec3, yaw: live.bodyYaw }),
     arcDrive: () => flesh.arcDrive(live.state, live.posed, live.bodyYaw),
     nudge(dx, dz) { live.state = movement.nudge(live.state, stationaryCapture, dx, dz); },
+    place(pos, yaw) {
+      if (live.state.collapse.phase !== 'standing' || live.melt || live.bakePaused) return false;
+      const from = live.state.wander.pos, d: Vec3 = sub(pos, from);
+      const go = (p: Vec3): Vec3 => add(p, d);
+      live.state = movement.place(live.state, pos, yaw);
+      // The rig's joints are world points: the pose goes along as it is, at rest (prev moves with pos).
+      live.bound = { ...live.bound, rig: { ...live.bound.rig, points: live.bound.rig.points.map(p => ({ ...p, pos: go(p.pos), prev: go(p.prev) })) } };
+      if (live.lastFrame) {
+        const f = live.lastFrame;
+        live.lastFrame = { ...f, rootShift: go(f.rootShift), restPose: f.restPose.map(go), floorY: f.floorY + d[1],
+          ...(f.gun ? { gun: { ...f.gun, root: go(f.gun.root) } } : {}) };
+      }
+      showPose();
+      return true;
+    },
     setEncounterOrder: decision.setEncounterOrder,
     setBrainInput: decision.setBrainInput,
     setBurning: burn.setBurning,

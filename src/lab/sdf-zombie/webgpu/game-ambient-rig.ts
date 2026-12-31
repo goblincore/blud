@@ -30,8 +30,9 @@ export function applyRig(ctx: GameContext, rig: AmbientRig) {
   }
   const fog = ctx.boot.handle.scene.fog as THREE.Fog | null;
   if (fog) {
-    fog.color.setRGB(...rig.fogColor);
-    const r = fogRange(rig, !!ctx.world.level?.def?.sectors, typeof location === 'undefined' ? '' : location.search);
+    const own = ctx.world.level?.def?.fog;
+    fog.color.setRGB(...(own?.color ?? rig.fogColor));
+    const r = fogRange(rig, !!ctx.world.level?.def?.sectors, typeof location === 'undefined' ? '' : location.search, own);
     fog.near = r.near;
     fog.far = r.far;
   }

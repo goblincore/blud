@@ -158,7 +158,7 @@ export interface VfxState {
   /** Blast light reach, the soft room-fill component (`?fxspread`). */
   spread: number;
   /** Live explosions lighting something, newest last. Bounded by the pool. */
-  explosionLights: { pos: Vec3; age: number }[];
+  explosionLights: { pos: Vec3; age: number; color?: Vec3; gain?: number }[];
   /** Procedural flash-sprite texture for the burst. */
   burstTex: THREE.DataTexture;
   /** Procedural smoke-sprite texture for the burst. */

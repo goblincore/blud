@@ -8,7 +8,7 @@ import {
   SDF_LAYER, PRECOMPILE_COLD_PASS_TIMEOUT_MS, PRECOMPILE_PASS_TIMEOUT_MS, CONE_LAYER, SHELL_LAYER,
   SHELL_EXIT_LAYER, DEPTH_PREPASS_LAYER, REFINE_LAYER,
 } from './layers';
-import type * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 
 export function createPrecompile(layer: LayerResources): Pick<SdfLayer, 'precompile' | 'precompileInBackground' | 'precompilePasses'> {
   const { renderer, frame, history, march, fields, depth, screens, seedPass } = layer;
@@ -42,8 +42,9 @@ export function createPrecompile(layer: LayerResources): Pick<SdfLayer, 'precomp
       const timeoutMs = opts?.timeoutMs ?? PRECOMPILE_COLD_PASS_TIMEOUT_MS;
       const previousTarget = renderer.getRenderTarget();
       // A CLONE, deliberately: the live loop is drawing between awaits, and the
-      // real camera's layer mask must not be SDF_LAYER for the whole compile.
-      const bgCamera = camera.clone();
+      // real camera's layer mask must not be SDF_LAYER for the whole compile. Not recursive: the viewmodel hangs under
+      // the camera, and a clone of it per compile (6 MB, kept by three's render lists) was 200 MB on MAP28's 30 crowd types.
+      const bgCamera = new THREE.PerspectiveCamera().copy(camera, false);
       bgCamera.layers.set(SDF_LAYER);
       bgCamera.updateMatrixWorld();
       bgCamera.matrixWorldInverse.copy(bgCamera.matrixWorld).invert();

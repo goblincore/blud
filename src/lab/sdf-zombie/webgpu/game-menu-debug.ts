@@ -6,6 +6,7 @@ import { weaponControls } from './game-menu-weapons';
 import { ADRENALINE, applyAdrenalineTuning } from '../adrenaline';
 import type { GameContext } from './game-context';
 import { MG_MAX_RPM, MG_MIN_RPM, MG_RPM } from './machinegun-cycle';
+import { PLAYER, WALK, WALK_MAX_MPS, WALK_MIN_MPS, setWalkSpeed } from './game-player';
 import type { PanelShell } from './panel-chrome';
 
 type Tool = Pick<PanelShell, 'el' | 'visible' | 'collapsed' | 'setVisible' | 'setCollapsed'>;
@@ -97,30 +98,45 @@ export function createDebugMenu(
     panel.scrollTop = el.scrollTop = 0;
   }
 
+  /** A live slider and its reset button. The value goes into the URL on release, so a reload keeps it. */
+  function slider(o: {
+    name: string; unit: string; key: string; min: number; max: number; step: number; standard: number;
+    read: () => number; write: (value: number) => void;
+  }): [HTMLElement, HTMLElement] {
+    const label = document.createElement('label');
+    const value = document.createElement('span');
+    const input = Object.assign(document.createElement('input'), {
+      type: 'range', min: String(o.min), max: String(o.max), step: String(o.step),
+    });
+    input.setAttribute('aria-label', o.name);
+    const update = () => {
+      input.value = String(o.read());
+      value.textContent = o.read() + ' ' + o.unit;
+      input.setAttribute('aria-valuetext', value.textContent);
+    };
+    const keep = () => save(o.key, o.read());
+    input.oninput = () => { o.write(input.valueAsNumber); update(); };
+    input.onchange = keep;
+    label.append(o.name, value, input);
+    update();
+    return [label, button('Reset to ' + o.standard + ' ' + o.unit, () => { o.write(o.standard); update(); keep(); })];
+  }
+
   function show() {
     closeTool();
     root.classList.add('menu-tune');
     panel.replaceChildren(line('menu-title', 'DEBUG'), line('menu-sub', 'PLAYTEST'));
     if (gun) {
       panel.append(line('menu-sub', '0 or X · Machine gun    2 · Cycle shotguns'));
-      const label = document.createElement('label');
-      const value = document.createElement('span');
-      const slider = Object.assign(document.createElement('input'), {
-        type: 'range', min: String(MG_MIN_RPM), max: String(MG_MAX_RPM), step: '1',
-      });
-      slider.setAttribute('aria-label', 'Machine gun fire rate');
-      const update = () => {
-        slider.value = String(gun.state().rpm);
-        value.textContent = slider.value + ' RPM';
-        slider.setAttribute('aria-valuetext', value.textContent);
-      };
-      const saveRate = () => save('rpm', gun.state().rpm);
-      slider.oninput = () => { gun.setRate(slider.valueAsNumber); update(); };
-      slider.onchange = saveRate;
-      label.append('Machine gun fire rate', value, slider);
-      update();
-      panel.append(label, button('Reset to ' + MG_RPM + ' RPM', () => { gun.setRate(MG_RPM); update(); saveRate(); }));
+      panel.append(...slider({
+        name: 'Machine gun fire rate', unit: 'RPM', key: 'rpm', min: MG_MIN_RPM, max: MG_MAX_RPM, step: 1, standard: MG_RPM,
+        read: () => gun.state().rpm, write: gun.setRate,
+      }));
     }
+    panel.append(...slider({
+      name: 'Player speed', unit: 'm/s', key: 'walk', min: WALK_MIN_MPS, max: WALK_MAX_MPS, step: 0.1, standard: PLAYER.walkSpeed,
+      read: () => WALK.mps, write: setWalkSpeed,
+    }));
     function toggle(name: string, read: () => boolean, change: (on: boolean) => void) {
       const b = button(name, () => { change(!read()); refresh(); });
       b.setAttribute('aria-label', name);

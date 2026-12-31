@@ -30,11 +30,13 @@ const PX_PER_M = PANEL_SIZE / PANEL_TILE_M;
 
 export type PanelKind =
   | 'techPanel' | 'metalSheet' | 'door' | 'rustBrick' | 'lightPanel'
-  | 'concreteSlab' | 'metalPlate' | 'floorTile'
+  | 'concreteSlab' | 'metalPlate' | 'floorTile' | 'redRock' | 'fleshWall'
+  | 'marble' | 'marbleFace' | 'woodPlank' | 'flagstone'
   | 'screenBank' | 'viewscreen' | 'fluorescent' | 'exitSign'
   | 'slideDoor';
 export const PANEL_KINDS: readonly PanelKind[] = [
-  'techPanel', 'metalSheet', 'door', 'rustBrick', 'lightPanel', 'concreteSlab', 'metalPlate', 'floorTile',
+  'techPanel', 'metalSheet', 'door', 'rustBrick', 'lightPanel', 'concreteSlab', 'metalPlate', 'floorTile', 'redRock', 'fleshWall',
+  'marble', 'marbleFace', 'woodPlank', 'flagstone',
   'screenBank', 'viewscreen', 'fluorescent', 'exitSign', 'slideDoor',
 ];
 /** The self-lit kinds whose glow is ANIMATED in the shader (webgpu/emitter-glow.wgsl.ts): their
@@ -344,6 +346,122 @@ const rustBrick: Shader = (x, y, seed, o) => {
   o.h = height; o.rough = clamp01(0.86 - 0.5 * wet + 0.08 * mortar); o.e = 0;
 };
 
+/** Red rock: cracked strata, broad ledges running across the wall, darker and redder in the cracks. */
+const redRock: Shader = (x, y, seed, o) => {
+  const warp = tfbm(x, y, seed + 11, 64) * 64;
+  const strata = tnoise2(wrapPx(x + warp), y, seed + 21, 256, 32) * 0.6 + tnoise2(wrapPx(x + warp), y, seed + 23, 128, 16) * 0.4;
+  const crack = smooth(0.0, 0.05, Math.abs(tfbm(x, y, seed + 31, 128, 2) - 0.5));
+  const grain = tfbm(x, y, seed + 41, 16) * 0.25;
+  o.h = clamp01(strata * 0.7 * crack + grain);
+  const shade = 0.55 + 0.6 * strata;
+  o.r = 112 * shade * (0.45 + 0.55 * crack); o.g = 44 * shade * (0.4 + 0.6 * crack); o.b = 30 * shade * (0.4 + 0.6 * crack);
+  o.rough = clamp01(0.92 - 0.1 * strata); o.e = 0;
+};
+
+/** Flesh: wet folds of meat run through with sinew and pale fat. The veins and their pulse are the shader's (sector-flesh.wgsl.ts). */
+const fleshWall: Shader = (x, y, seed, o) => {
+  const warp = (tfbm(x, y, seed + 13, 128, 2) - 0.5) * 96;
+  const fold = 1 - Math.abs(tfbm(wrapPx(x + warp), wrapPx(y + warp * 0.6), seed + 3, 128, 3) * 2 - 1);
+  const sinew = tnoise2(wrapPx(x + warp * 0.5), y, seed + 23, 8, 128);
+  const fat = smooth(0.66, 0.82, tfbm(x, y, seed + 37, 128, 2)) * 0.7;
+  o.h = clamp01(fold * fold * 0.78 + sinew * 0.14 + fat * 0.1);
+  const lit = 0.45 + 0.75 * fold;
+  const meat: [number, number, number] = [118 + 40 * sinew, 22 + 16 * sinew, 26 + 14 * sinew];
+  const pale: [number, number, number] = [150, 92, 70];
+  o.r = (meat[0] * (1 - fat) + pale[0] * fat) * lit; o.g = (meat[1] * (1 - fat) + pale[1] * fat) * lit; o.b = (meat[2] * (1 - fat) + pale[2] * fat) * lit;
+  o.rough = clamp01(0.5 - 0.18 * fold + 0.3 * fat); o.e = 0;
+};
+
+/** Marble's own colour at a pixel: near-black green clouded paler, cut by thin bone veins that follow a warped field. */
+function marbleTone(x: number, y: number, seed: number, tone: number, o: Px): number {
+  const cloud = tfbm(x, y, seed + 11, 128, 4);
+  const wx = wrapPx(x + (tfbm(x, y, seed + 17, 128, 3) - 0.5) * 220), wy = wrapPx(y + (tfbm(x, y, seed + 19, 128, 3) - 0.5) * 220);
+  const vein = (1 - smooth(0, 0.035, Math.abs(tfbm(wx, wy, seed + 23, 256, 3) - 0.5))) * smooth(0.35, 0.65, tfbm(x, y, seed + 29, 64, 2));
+  const k = (0.5 + 0.95 * cloud) * tone;
+  o.r = 74 * k + 92 * vein; o.g = 88 * k + 92 * vein; o.b = 72 * k + 74 * vein;
+  o.rough = clamp01(0.5 + 0.25 * cloud - 0.15 * vein); o.e = 0;
+  return vein;
+}
+
+/** Dark green marble in 2 m × 1 m blocks, laid like masonry. */
+const marble: Shader = (x, y, seed, o) => {
+  const row = Math.floor(y / 128), off = (row % 2) * 128;
+  const bx = Math.floor(wrapPx(x + off) / 256);
+  const edge = boxEdge(wrapPx(x + off) - bx * 256, y - row * 128, 256, 128);
+  const face = seam(edge, 2, 7);
+  // Each block is cut from its own part of the stone.
+  const own = Math.floor(hash2(bx, row, seed + 5) * 8) * 64;
+  const vein = marbleTone(wrapPx(x + own), wrapPx(y + own), seed, 0.8 + 0.4 * hash2(bx, row, seed + 3), o);
+  o.h = clamp01(0.62 * face + 0.22 * tfbm(x, y, seed + 41, 32) - 0.06 * vein + 0.12 * hash2(bx, row, seed + 7));
+  const k = 0.35 + 0.65 * face;
+  o.r *= k; o.g *= k; o.b *= k;
+};
+
+/** A horned face carved in one 4 m marble slab (row y runs up): brow, sunk eyes, a flat nose, an open mouth of teeth. */
+const marbleFace: Shader = (x, y, seed, o) => {
+  const u = Math.abs(x - 255.5) / 256, v = y / 512;             // mirrored: 0 at the middle, 1 at the edge; 0 at the chin, 1 on top
+  const oval = (cu: number, cv: number, ru: number, rv: number) => clamp01(1 - Math.hypot((u - cu) / ru, (v - cv) / rv));
+  const bump = (d: number) => Math.sqrt(clamp01(d * (2 - d)));
+  let h = 0.16 + 0.42 * bump(oval(0, 0.47, 0.66, 0.42));        // the head
+  h += 0.13 * bump(oval(0.3, 0.42, 0.24, 0.13));                // cheekbones
+  h += 0.10 * bump(oval(0, 0.16, 0.26, 0.09));                  // chin
+  const browV = 0.62 + 0.14 * u;                                 // brows sweep up and out
+  h += 0.24 * (1 - smooth(0, 0.055, Math.abs(v - browV))) * (1 - smooth(0.48, 0.62, u));
+  h -= 0.10 * (1 - smooth(0, 0.02, Math.abs(v - 0.73 - 0.05 * Math.cos(u * 9)))) * (1 - smooth(0.2, 0.36, u));   // furrows
+  h -= 0.42 * smooth(0, 0.5, oval(0.26, 0.55, 0.17, 0.075));    // eye sockets
+  h += 0.20 * bump(oval(0.25, 0.545, 0.07, 0.035));             // the eyes in them
+  h += 0.26 * bump(oval(0, 0.45, 0.12, 0.13)) - 0.24 * smooth(0, 0.5, oval(0.055, 0.385, 0.045, 0.028));         // nose, nostrils
+  const mouth = smooth(0, 0.35, oval(0, 0.265, 0.36, 0.085));
+  h -= 0.40 * mouth;
+  const tooth = Math.abs(((u * 9) % 1) - 0.5) * 2;              // 0 at a tooth's middle
+  const upper = 1 - smooth(0.0, 0.015, 0.275 + 0.05 * tooth - v), lower = 1 - smooth(0.0, 0.015, v - 0.25 + 0.04 * tooth);
+  const teeth = mouth * Math.max(upper, lower) * (1 - smooth(0.7, 0.95, tooth));
+  h += 0.34 * teeth;
+  const hornV = 0.80 + 0.17 * smooth(0.25, 0.75, u) - 0.5 * Math.max(0, u - 0.7), hornW = 0.075 * (1 - smooth(0.25, 0.92, u));
+  h += u > 0.2 ? 0.34 * bump(clamp01(1 - Math.abs(v - hornV) / Math.max(0.004, hornW))) * smooth(0.2, 0.3, u) : 0;             // horns
+  const edge = boxEdge(x, y, 512, 512), frame = 1 - smooth(20, 27, edge), groove = seam(edge, 2, 5);
+  h = h * (1 - frame) + 0.55 * frame;
+  marbleTone(x, y, seed, 1.05, o);
+  o.h = clamp01((h * 0.85 + 0.08 * tfbm(x, y, seed + 41, 16)) * groove);
+  const k = (0.3 + 0.9 * smooth(0.05, 0.7, h)) * (0.4 + 0.6 * groove);
+  o.r = (o.r * (1 - 0.6 * teeth) + 150 * 0.6 * teeth) * k; o.g = (o.g * (1 - 0.6 * teeth) + 138 * 0.6 * teeth) * k; o.b = (o.b * (1 - 0.6 * teeth) + 104 * 0.6 * teeth) * k;
+};
+
+/** Old planks standing on end, 25 cm wide, nailed at the joints, split along the grain. */
+const woodPlank: Shader = (x, y, seed, o) => {
+  const p = Math.floor(x / 32), lx = x - p * 32;
+  const joint = Math.floor(hash2(p, 1, seed) * 8) * 64, ly = wrapPx(y + joint);
+  const board = p * 2 + Math.floor(ly / 256), by = ly % 256;
+  const edge = boxEdge(lx, by, 32, 256), face = seam(edge, 1, 3);
+  const bow = (tfbm(x, y, seed + 13, 128, 2) - 0.5) * 24;
+  const grain = tnoise2(wrapPx(x + bow), y, seed + 21, 4, 128) * 0.6 + tnoise2(wrapPx(x + bow), y, seed + 23, 2, 64) * 0.4;
+  const split = smooth(0.8, 0.88, tnoise2(wrapPx(x + bow), y, seed + 31, 4, 256));
+  const nail = Math.max(dome(lx, by, 9, 12, 3.2), dome(lx, by, 23, 12, 3.2));
+  o.h = clamp01((0.5 + 0.18 * hash2(board, 2, seed) + 0.28 * grain - 0.35 * split) * face + 0.25 * nail);
+  const tone = (0.65 + 0.5 * hash2(board, 3, seed)) * (0.55 + 0.7 * grain) * (0.3 + 0.7 * face) * (1 - 0.6 * split);
+  o.r = 124 * tone * (1 - nail) + 46 * nail; o.g = 78 * tone * (1 - nail) + 42 * nail; o.b = 48 * tone * (1 - nail) + 40 * nail;
+  o.rough = clamp01(0.9 - 0.15 * grain - 0.3 * nail); o.e = 0;
+};
+
+/** Broken flagstones: uneven cells of dark warm stone with deep black joints. */
+const flagstone: Shader = (x, y, seed, o) => {
+  const C = 64, n = N / C, wx = x + (tfbm(x, y, seed + 13, 32, 2) - 0.5) * 14, wy = y + (tfbm(x, y, seed + 17, 32, 2) - 0.5) * 14;
+  const gx = Math.floor(wx / C), gy = Math.floor(wy / C);
+  let f1 = 1e9, f2 = 1e9, id = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = (((gx + i) % n) + n) % n, cy = (((gy + j) % n) + n) % n;
+    const px = (gx + i + 0.15 + 0.7 * hash2(cx, cy, seed + 1)) * C, py = (gy + j + 0.15 + 0.7 * hash2(cx, cy, seed + 2)) * C;
+    const d = Math.hypot(px - wx, py - wy);
+    if (d < f1) { f2 = f1; f1 = d; id = cy * n + cx; } else if (d < f2) f2 = d;
+  }
+  const face = smooth(1.5, 9, f2 - f1), tilt = hash2(id, 4, seed);
+  const grain = tfbm(x, y, seed + 41, 32, 4);
+  o.h = clamp01((0.45 + 0.25 * tilt + 0.25 * grain) * face);
+  const tone = (0.7 + 0.5 * tilt) * (0.6 + 0.8 * grain) * (0.2 + 0.8 * face);
+  o.r = 96 * tone; o.g = 84 * tone; o.b = 76 * tone;
+  o.rough = clamp01(0.88 - 0.2 * grain * face); o.e = 0;
+};
+
 /** A lit grid panel: 1 m cells of a diffuser behind a fine lattice, in a dark frame; a few cells
  *  have failed or dim. Emissive is the diffuser (modest: the sector mesh scales it by the sector light). */
 const lightPanel: Shader = (x, y, seed, o) => {
@@ -591,13 +709,13 @@ const exitSign: Shader = (x, y, seed, o) => {
 };
 
 const SHADERS: Record<PanelKind, Shader> = {
-  techPanel, metalSheet, door, rustBrick, lightPanel, concreteSlab, metalPlate, floorTile, screenBank, viewscreen, fluorescent, exitSign,
+  techPanel, metalSheet, door, rustBrick, lightPanel, concreteSlab, metalPlate, floorTile, redRock, fleshWall, marble, marbleFace, woodPlank, flagstone, screenBank, viewscreen, fluorescent, exitSign,
   slideDoor,
 };
 /** Height → normal gain per kind. Stone's is 3 × normalStrength over a field that is pebbled
  *  everywhere; these fields are flatter between their features, so the gain is higher. */
 const NORMAL_GAIN: Record<PanelKind, number> = {
-  techPanel: 5, metalSheet: 5, door: 5, rustBrick: 4.5, lightPanel: 4.5, concreteSlab: 4.5, metalPlate: 4.5, floorTile: 4.5,
+  redRock: 5.5, fleshWall: 6.5, marble: 5, marbleFace: 9, woodPlank: 5, flagstone: 5.5, techPanel: 5, metalSheet: 5, door: 5, rustBrick: 4.5, lightPanel: 4.5, concreteSlab: 4.5, metalPlate: 4.5, floorTile: 4.5,
   screenBank: 4.5, viewscreen: 4.5, fluorescent: 4, exitSign: 4, slideDoor: 5,
 };
 
@@ -613,6 +731,12 @@ const GRIME: Record<PanelKind, Grime> = {
   techPanel:    { relief: 1.5, grain: 0.07, dent: 0.05, gouge: 0.07, chip: 0.25, ao: 0.6,  drip: 0.6,  rust: 0.30, oil: 0,    dust: 0.25, mottle: 0.4,  wet: 0.35 },
   metalSheet:   { relief: 1.6, grain: 0.07, dent: 0.07, gouge: 0.08, chip: 0.2,  ao: 0.6,  drip: 0.6,  rust: 0.45, oil: 0,    dust: 0.2,  mottle: 0.45, wet: 0.35 },
   door:         { relief: 1.5, grain: 0.07, dent: 0.06, gouge: 0.1,  chip: 0.25, ao: 0.65, drip: 0.6,  rust: 0.5,  oil: 0,    dust: 0.3,  mottle: 0.4,  wet: 0.3 },
+  redRock:      { relief: 1.3, grain: 0.14, dent: 0.08, gouge: 0.02, chip: 0.4,  ao: 0.7,  drip: 0.2,  rust: 0,    oil: 0,    dust: 0.1,  mottle: 0.5,  wet: 0.1 },
+  fleshWall:    { relief: 1.3, grain: 0.03, dent: 0.05, gouge: 0,    chip: 0,    ao: 0.8,  drip: 0.3,  rust: 0,    oil: 0,    dust: 0,    mottle: 0.3,  wet: 0.2 },
+  marble:       { relief: 1.4, grain: 0.05, dent: 0.06, gouge: 0.04, chip: 0.5,  ao: 0.7,  drip: 0.5,  rust: 0,    oil: 0,    dust: 0.1,  mottle: 0.5,  wet: 0.4 },
+  marbleFace:   { relief: 1.5, grain: 0.05, dent: 0.05, gouge: 0.03, chip: 0.3,  ao: 1.0,  drip: 0.7,  rust: 0,    oil: 0,    dust: 0.1,  mottle: 0.4,  wet: 0.3 },
+  woodPlank:    { relief: 1.5, grain: 0.08, dent: 0.08, gouge: 0.08, chip: 0.4,  ao: 0.7,  drip: 0.3,  rust: 0,    oil: 0.2,  dust: 0.1,  mottle: 0.5,  wet: 0.2 },
+  flagstone:    { relief: 1.4, grain: 0.1,  dent: 0.08, gouge: 0.04, chip: 0.5,  ao: 0.75, drip: 0,    rust: 0,    oil: 0.3,  dust: 0,    mottle: 0.6,  wet: 0.5 },
   rustBrick:    { relief: 1.0, grain: 0.08, dent: 0.06, gouge: 0.04, chip: 0.35, ao: 0.5,  drip: 0.5,  rust: 0.2,  oil: 0,    dust: 0.2,  mottle: 0.4,  wet: 0.4 },
   lightPanel:   { relief: 1.4, grain: 0.05, dent: 0.04, gouge: 0.05, chip: 0.15, ao: 0.6,  drip: 0.45, rust: 0.25, oil: 0,    dust: 0.3,  mottle: 0.35, wet: 0.2 },
   concreteSlab: { relief: 1.4, grain: 0.14, dent: 0.06, gouge: 0.05, chip: 0.4,  ao: 0.6,  drip: 0.45, rust: 0.15, oil: 0.25, dust: 0.15, mottle: 0.5,  wet: 0.4 },

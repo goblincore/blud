@@ -523,9 +523,9 @@ describe('the region shell up close: the near accept reach', () => {
     expect(splitNearReach({ ...SHIPPED, near: 0 })).toBeCloseTo(GAME_AA_FADE_M * GAME_AA * SHIPPED.coneK * GAME_LAST_STEP_DEFAULT, 12);
   });
   it('keeps Balanced inside the region shell at 600 and 480 rows', () => {
-    expect(splitNearReach(SHIPPED) / REGION_MARGIN).toBeCloseTo(0.782, 3);
+    expect(splitNearReach(SHIPPED) / REGION_MARGIN).toBeCloseTo(0.685, 3);
     expect(splitNearReach(SHIPPED)).toBeLessThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
-    // At 480 rows the 71° pass reaches the shader cap tested above, still below the shell itself.
+    // At 480 rows the 64° pass still reaches the shader cap tested above, below the shell itself.
     const low = splitNearReach({ ...SHIPPED, coneK: coneK(480) });
     expect(low).toBeGreaterThan(SHELL_ACCEPT_FRAC * REGION_MARGIN);
     expect(low).toBeLessThan(REGION_MARGIN);

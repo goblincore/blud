@@ -99,7 +99,7 @@ export function flyOpening(map: SectorMap, ground: SectorGround, x: number, z: n
     if (l.front === l.back) continue;
     const [ax, az] = V[l.v[0]]!, [bx, bz] = V[l.v[1]]!;
     if (segDist2(x, z, ax, az, bx, bz) >= r2) continue;
-    if (l.back < 0) return null;
+    if (l.back < 0 || l.impass) return null;
     floor = Math.max(floor, S[l.front]!.floor, S[l.back]!.floor);
     ceil = Math.min(ceil, S[l.front]!.ceil, S[l.back]!.ceil);
   }

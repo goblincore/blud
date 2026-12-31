@@ -108,11 +108,11 @@ describe('fisheye reporting', () => {
   });
 
   it('matches the Balanced playtest at 4:3 and keeps the same center angle at 16:9', () => {
-    expect(FISHEYE_DEFAULTS).toEqual({ renderFovDeg: 71, centerFovDeg: 42 });
-    expect(DEF.k).toBeCloseTo(0.20627166, 7);
-    expect(visibleFovDeg(DEF)).toBeCloseTo(49.6925, 4);
+    expect(FISHEYE_DEFAULTS).toEqual({ renderFovDeg: 64, centerFovDeg: 36 });
+    expect(DEF.k).toBeCloseTo(0.22188475, 7);
+    expect(visibleFovDeg(DEF)).toBeCloseTo(43.3076, 4);
     const playtest = makeLens(DEF.renderFovDeg, FISHEYE_DEFAULTS.centerFovDeg, 4 / 3);
-    expect(visibleFovDeg(playtest).toFixed(1)).toBe('53.4');
+    expect(visibleFovDeg(playtest).toFixed(1)).toBe('46.8');
   });
 
   it('makeLens lands on exactly what clampFovDeg would, for any raw input', () => {

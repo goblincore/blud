@@ -4,7 +4,7 @@
 // point (even-odd crossing over that sector's lines, candidates from a uniform grid), its floor
 // and ceiling, and which lines block a body. A two-sided line blocks when the opening between the
 // two sectors is under SECTOR_HEADROOM_M or the higher floor is over SECTOR_STEP_M above the feet;
-// the same rule both ways, so drops are open and climbs are not.
+// the same rule both ways, so drops are open and climbs are not. A line marked `impass` always blocks.
 //
 // DOORS (sector-doors.ts): the ground owns the level's DoorField. A face line of a door that is not
 // fully open blocks a body with its leaf pieces only (blockingNear), whatever the height rule says;
@@ -111,7 +111,7 @@ export function buildSectorGround(map: SectorMap): SectorGround {
   };
   const blocks = (i: number, feetY: number): boolean => {
     const l = L[i]!;
-    if (l.back < 0) return true;
+    if (l.back < 0 || l.impass) return true;
     const a = S[l.front]!, b = S[l.back]!;
     const lo = Math.max(a.floor, b.floor), hi = Math.min(a.ceil, b.ceil);
     return hi - lo < SECTOR_HEADROOM_M || lo - feetY > SECTOR_STEP_M;
