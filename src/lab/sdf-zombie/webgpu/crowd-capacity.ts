@@ -20,12 +20,12 @@ export function crowdTypeKey(name: string, roomId: number, overflow = 0): string
   return overflow === 0 ? `${name}@${roomId}` : `${name}@${roomId}#${overflow + 1}`;
 }
 
-/** The level's cast counted per crowd type. */
-export function crowdCapacities(cast: readonly { name: string; roomId: number }[]): Map<string, number> {
+/** The level's cast counted per crowd type. `spare`: slots on top, for the copy a living body's mesh is made from (?livemesh=1). */
+export function crowdCapacities(cast: readonly { name: string; roomId: number }[], spare = 0): Map<string, number> {
   const out = new Map<string, number>();
   for (const c of cast) {
     const key = crowdTypeKey(c.name, c.roomId);
-    out.set(key, (out.get(key) ?? 0) + 1);
+    out.set(key, (out.get(key) ?? spare) + 1);
   }
   return out;
 }

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { crowdCapacities, crowdSizeOn, crowdTypeKey } from './crowd-capacity';
 
 describe('crowd capacity', () => {
+  it('adds the spare slots to every type', () => {
+    expect([...crowdCapacities([{ name: 'a', roomId: 1 }, { name: 'a', roomId: 1 }, { name: 'b', roomId: 1 }], 1).values()]).toEqual([3, 2]);
+  });
   it('counts the cast per character and room', () => {
     const c = crowdCapacities([{ name: 'butcher', roomId: 1 }, { name: 'butcher', roomId: 1 }, { name: 'butcher', roomId: 2 }, { name: 'zombie', roomId: 1 }]);
     expect(c.get('butcher@1')).toBe(2);

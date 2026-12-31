@@ -15,6 +15,7 @@ import { CORPSE_OUTSET } from './corpse-mesh.wgsl';
 import type { CrowdType } from './crowd-type';
 import { createLiveMeshes, type LiveMeshes } from './live-mesh';
 import { wantsMarch } from './live-mesh-plan';
+import { createCrowdGate, showsMesh, unwatched } from './live-mesh-switch';
 import type { ZombieActor } from './game-actor';
 import type { GameContext } from './game-context';
 import { withPassLabel } from './gpu-pass-timing';
@@ -50,7 +51,7 @@ interface Job {
 }
 
 /** `living`: also mesh enemies that are still up, bent to follow them (live-mesh.ts). */
-export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | null = null) {
+export function createCorpseMeshes(ctx: GameContext, living: { cell: number; crowd?: number } | null = null) {
   const { scene, camera, renderer } = ctx.boot.handle;
   const queue = createCorpseQueue();
   const kits = new Map<CrowdType, CorpseKit | 'building' | 'failed'>();
@@ -77,7 +78,12 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
 
   /** Living bodies marched for their shape (live-mesh-plan.ts wantsMarch), and whether that rule is on. */
   const close = new Set<number>();
-  let mix = true;
+  /** Living bodies whose mesh is on screen. One can be finished and wait: it takes over when nobody looks (live-mesh-switch.ts). */
+  const showing = new Set<number>();
+  const crowd = createCrowdGate(living?.crowd), aim = new THREE.Vector3(), lastAim = new THREE.Vector3();
+  /** The last changes between mesh and march, and why each was allowed: for tests. */
+  const switches: object[] = [];
+  let mix = true, turned = 0, over = 0;
   function upClose(a: ZombieActor): boolean {
     const wounds = [...a.wounds(), ...a.bakedWounds()], p = a.rigJoints().points[0]!;
     const yes = wantsMarch({
@@ -91,7 +97,6 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
   function liveRefusal(a: ZombieActor): string | null {
     if ((fleshMode?.value ?? 0) !== 0) return 'a flesh shader is on';
     if (!a.ownShape()) return 'coming apart';
-    if (mix && upClose(a)) return 'wounded up close';
     return live?.refusal(a) ?? null;
   }
 
@@ -109,7 +114,7 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
 
   function remove(id: number) {
     if (job?.id === id) { job.phase = 'dead'; thaw(job); job = null; }
-    if (live?.has(id)) { live.release(id); corpseMeshes.hidden.delete(id); }
+    if (live?.has(id)) { live.release(id); showing.delete(id); corpseMeshes.hidden.delete(id); }
     const s = shown.get(id);
     if (!s) return;
     shown.delete(id);
@@ -135,6 +140,13 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
     if (!wasActive) { if (shown.size || job || live?.stats().bodies.length) clear(); return; }
     const drawn = new Set(ctx.render.drawnActors);
     const bodies: CorpseState[] = [];
+    camera.getWorldDirection(aim);
+    // Over about 0.1 s: a short frame can carry a long frame's turn.
+    const fade = Math.exp(-dt / 0.1);
+    turned = turned * fade + aim.angleTo(lastAim); over = over * fade + dt;
+    const turn = over > 0 ? turned / over : 0;
+    lastAim.copy(aim);
+    const crowded = !mix || (living !== null && crowd.update(ctx.render.drawnActors.reduce((n, a) => n + (a.debug().phase === 'standing' ? 1 : 0), 0), dt));
     refused.clear();
     wanted.clear();
     dead = alive = 0;
@@ -145,12 +157,16 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
       if (up) alive++; else dead++;
       const why = refusal(a) ?? (up ? liveRefusal(a) : null), kit = a.crowd && kits.get(a.crowd.type);
       const built = typeof kit === 'object';
+      // Held, not refused: a mesh it already has stays good, out of sight.
+      const near = up && why === null && mix && upClose(a), held = up && (near || !crowded);
       if (why) count(why);
       else if (!built) { count(kit === 'failed' ? 'shaders failed' : 'waiting for shaders'); wanted.add(a.crowd!.type); }
       else if (!drawn.has(a) && !shown.has(a.id) && !live?.has(a.id)) count('out of view');
+      else if (up && !live?.has(a.id) && job?.type !== a.crowd!.type && !a.crowd!.type.hasFreeSlot()) count('no spare slot');
+      else if (held) count(near ? 'wounded up close' : 'no crowd');
       const points = a.rigJoints().points, p = points[0]!, look = fleshMode?.value ?? 0, hurt = a.damageRevision();
       bodies.push({
-        id: a.id, eligible: why === null, ready: built && drawn.has(a) && (!up || live?.has(a.id) === true || live?.room() === true),
+        id: a.id, eligible: why === null, ready: built && drawn.has(a) && (!up || (!held && live?.room() === true)),
         key: up ? `${look}/up/${hurt}/${a.crowd && live ? live.shape(a, a.crowd.type, a.crowd.slot) : ''}/${a.body.prims.reduce((n, q) => n + (q.dead ? 1 : 0), 0)}`
           : `${look}/${hurt}/${poseKey(points)}`,
         calm: !up ? undefined : hurt > 0 ? WOUND_CALM : LIVE_CALM,
@@ -159,7 +175,17 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
     }
     const { drop, next } = queue.update(bodies, dt);
     for (const id of drop) remove(id);
-    for (const id of live?.stats().bodies ?? []) { if (showLiving) corpseMeshes.hidden.add(id); else corpseMeshes.hidden.delete(id); }
+    if (live) for (const a of ctx.world.actors) {
+      if (!live.has(a.id)) continue;
+      const p = a.rigJoints().points[0]!;
+      const on = showsMesh({
+        shown: showing.has(a.id), needsMarch: mix && close.has(a.id), crowded,
+        unwatched: !mix || unwatched({ drawn: drawn.has(a), x: p[0] - camera.position.x, z: p[2] - camera.position.z, aimX: aim.x, aimZ: aim.z, turn }),
+      });
+      if (on !== showing.has(a.id)) switches.push({ id: a.id, mesh: on, drawn: drawn.has(a), near: close.has(a.id), turn: +turn.toFixed(2), x: p[0] - camera.position.x, z: p[2] - camera.position.z, aim: Math.atan2(aim.x, aim.z), at: Math.round(now) }), switches.splice(0, switches.length - 40);
+      if (on) showing.add(a.id); else { showing.delete(a.id); if (crowded && !close.has(a.id)) count('watched'); }
+      if (on && showLiving) corpseMeshes.hidden.add(a.id); else corpseMeshes.hidden.delete(a.id);
+    }
     const depthFirst = (fleshMode?.value ?? 0) > 2; // the two networks cost more a pixel than drawing the mesh twice
     for (const s of shown.values()) { s.mesh.visible = drawn.has(s.actor); s.mesh.children[0]!.visible = depthFirst; }
     if (next !== null) begin(ctx.world.actors.find(a => a.id === next)!);
@@ -253,7 +279,7 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
   }
 
   function done(j: Job) {
-    corpseMeshes.hidden.add(j.id); // from the next frame: this frame's march is already set up
+    if (!j.living) corpseMeshes.hidden.add(j.id); // from the next frame: this frame's march is already set up
     converted++;
     frames = j.frames;
     job = null;
@@ -299,14 +325,17 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
   return {
     setEnabled(on: boolean) { enabled = on; },
     setNudges: (n: number, all?: boolean) => live?.setNudges(n, all),
+    /** Off: every living body is a mesh, whatever it looks like and whoever looks. */
     setMix(on: boolean) { mix = on; },
+    /** Living enemies in view before any becomes a mesh; 0 = always. */
+    setCrowd(n: number) { crowd.setOn(n); },
     stretch: async (id: number) => await live?.stretch(id) ?? null,
     /** March the living again without giving up their meshes, to compare one pose both ways. */
     showLiving(on: boolean) { showLiving = on; },
     stats: () => ({
       enabled, active: active(), meshes: [...shown.keys()], converting: job?.id ?? null, converted, lastFrames: frames,
       triangles: [...shown.values()].reduce((n, s) => n + s.mesh.geometry.index!.count / 3, 0),
-      kits: [...kits.values()].map(k => typeof k === 'object' ? 'ready' : k), refused: Object.fromEntries(refused), limits: GRID_LIMITS, dead, off: offReason(), living: living ? { ...live?.stats(), alive, shown: showLiving } : null,
+      kits: [...kits.values()].map(k => typeof k === 'object' ? 'ready' : k), refused: Object.fromEntries(refused), limits: GRID_LIMITS, dead, off: offReason(), living: living ? { ...live?.stats(), alive, shown: showLiving, showing: [...showing], crowded: crowd.crowded(), crowd: crowd.limit(), switches } : null,
     }),
   };
 }

@@ -17,6 +17,8 @@ open ideas below are historical, and the opt-in path remains available.
 - [~] **The living, `?livemesh=1`, off by default.** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
   keeps its true shape. A frozen mob of 26 saves 4.9 ms of 18.7, or 3.0 with its six badly wounded bodies marched up close. Owner:
   good enough for a PR. [Notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)
+- [~] **Living meshes only in a crowd, and only switched while unwatched** (branch `claude/live-mesh-crowd`), because the change was
+  visible one on one. From 2 in view (`?livecrowd=N`). The frozen mob still saves 3.2 ms of 17.7. Owner: did not really notice the changes at 2.
 - [ ] Time a real fight, then decide whether the living default to it.
 - [ ] Flesh shaders on living meshes. They are refused now: the stored flesh normals have to turn with the body.
 

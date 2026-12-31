@@ -13,7 +13,7 @@ import { rayLists } from './march/body/trace.wgsl';
 export const LIVE_BODIES = 26;
 export const LIVE_VERTS = 20480;
 /** Enemy types that can have living meshes. */
-export const LIVE_TYPES = 32;
+export const LIVE_TYPES = 64;
 /** The pool, in vec4<u32>: two a point, then each body's header and moves, the bodies of each type, the binding table. */
 export const POOL = (() => {
   const table = LIVE_BODIES * LIVE_VERTS * 2, tableStride = 1 + LIVE_PRIMS * 2;
