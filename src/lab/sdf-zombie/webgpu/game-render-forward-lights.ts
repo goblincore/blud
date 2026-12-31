@@ -235,8 +235,8 @@ export function createForwardLighting(ctx: GameContext): () => void {
         if (!nearRoomPoint(e.pos, dynRoom)) continue;
         gatherLights.push({
           pos: [e.pos[0], e.pos[1], e.pos[2]],
-          color: [1.0, 0.55, 0.24],
-          intensity: EXPLOSION_LIGHT.gatherPeak * k * ctx.lighting.fxLightScale,
+          color: e.color ? [...e.color] : [1.0, 0.55, 0.24],
+          intensity: EXPLOSION_LIGHT.gatherPeak * (e.gain ?? 1) * k * ctx.lighting.fxLightScale,
           // The blast is the one light in the game that has to fill a ROOM
           // rather than pool around its own position — see `fxSpread`.
           fill: ctx.vfx.spread,

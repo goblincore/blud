@@ -28,7 +28,7 @@ const MAX_STAIR_RISE = 3;
 
 /** Allowed keys per element (spec §4). `states` is allowed on every element. */
 const KEYS: Record<string, readonly string[]> = {
-  top: ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'arena', 'palette', 'states', 'skyline', 'rooms', 'tunnels',
+  top: ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette', 'states', 'skyline', 'rooms', 'tunnels',
     'stairs', 'furniture', 'solids', 'gates', 'triggers', 'windows', 'lights', 'start', 'spawns', 'graves',
     'pickups', 'bells', 'portals', 'art', 'cues'],
   palette: ['wall', 'floor', 'ceil', 'tunnel', 'solid'],
@@ -39,7 +39,7 @@ const KEYS: Record<string, readonly string[]> = {
   stair: ['id', 'up', 'min', 'max', 'states'],
   box: ['min', 'max', 'states'],
   gate: ['id', 'opensOn', 'min', 'max', 'states'],
-  trigger: ['id', 'event', 'once', 'min', 'max', 'states'],
+  trigger: ['id', 'event', 'once', 'min', 'max', 'states', 'needs'],
   window: ['id', 'view', 'min', 'max', 'states'],
   light: ['pos', 'color', 'power', 'mood', 'fixture', 'spin', 'shadow', 'gain', 'tint', 'states', 'push'],
   cue: ['on', 'emit'],
@@ -107,6 +107,8 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
   const loadout = j.loadout === undefined ? [] : (Array.isArray(j.loadout) ? j.loadout : []).map((w, i) => str(w, `loadout[${i}]`));
   const completeOn = typeof j.completeOn === 'string' && j.completeOn ? j.completeOn : 'pickup.cd';
   if (j.arena !== undefined && typeof j.arena !== 'boolean') errors.push('arena: true or false');
+  if (j.next !== undefined && (typeof j.next !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(j.next))) errors.push('next: a level id');
+  const next = typeof j.next === 'string' ? j.next : undefined;
   const arena = j.arena === true;
 
   const oneOf = <T extends string>(v: string, known: readonly T[], what: string, where: string): v is T => {
@@ -304,7 +306,8 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
     keys(o, 'trigger', `trigger ${tid}`);
     const keep = present(o, `trigger ${tid}`);
     claim(tid);
-    const t = { id: tid, event: str(o.event, `trigger ${tid}.event`), once: o.once !== false, box: aabb(o, `trigger ${tid}`) };
+    const t = { id: tid, event: str(o.event, `trigger ${tid}.event`), once: o.once !== false, box: aabb(o, `trigger ${tid}`),
+      ...(o.needs !== undefined ? { needs: str(o.needs, `trigger ${tid}.needs`) } : {}) };
     if (keep) triggers.push(t);
   });
 
@@ -491,7 +494,7 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
   if (art !== null || rooms.some(r => r.shell === 'art')) requires.push('art');
 
   return {
-    id, name, ammo, palette, loadout, completeOn, ...(arena ? { arena } : {}), state, states, requires, skyline,
+    id, name, ammo, palette, loadout, completeOn, ...(next ? { next } : {}), ...(arena ? { arena } : {}), state, states, requires, skyline,
     rooms, tunnels, stairs, furniture, solids, gates, triggers, cues, windows,
     playerStart, spawns, graves, pickups, bells, portals, art,
   };

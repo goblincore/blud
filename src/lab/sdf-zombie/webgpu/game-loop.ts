@@ -16,7 +16,9 @@ import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { requestSlot, type WeaponSlot } from './game-weapon-slots';
 import { startSequence } from './game-sequence';
 import { switchOnFlashlight, runLightCommand } from './game-dynamic-light';
-import { commandsFor, expandCues, gatesOpenedBy, makeTriggerState, stepTriggers, type LevelCommand, type TriggerState } from './level-events';
+import type { TeleportDef } from './level-def';
+import { standingFloor } from './level-ground';
+import { arriveAt, commandsFor, expandCues, gatesOpenedBy, killsDue, makeTriggerState, stepTriggers, type LevelCommand, type TriggerState } from './level-events';
 import { collectPickups, makeInventory, reloadFromReserve, type Inventory } from './pickups';
 import { characterEntry, hasCharacter } from '../character-registry';
 import { newHazard, stepHazard, type HazardState } from './hazard-floor';
@@ -25,6 +27,10 @@ import { VITALS, applyDamage, bitesInReach, godMode, makeVitals, stepVitals, typ
 import { simTimeMs } from './sim-clock';
 import { levelBatchOn } from './level-batch';
 import { createPickupBatches, type PickupBatches } from './game-level-batch';
+import { saveCarry, takeCarry } from './level-chain';
+import { levelUrl } from './game-menu';
+import { createLevelGuide, type LevelGuide } from './game-level-guide';
+import { createMonsterTeleports, type MonsterTeleports } from './game-monster-teleports';
 
 export interface LoopRuntime {
   god: boolean;
@@ -36,6 +42,8 @@ export interface LoopRuntime {
   taken: ReadonlySet<string>;
   triggers: TriggerState;
   pending: string[];
+  /** Every level event so far (triggers that `needs` one, kill events that fire once). */
+  fired: Set<string>;
   done: boolean;
   /** Actors that fight with a weapon (the bride's sword) and so never bite. */
   biteExempt: Set<number>;
@@ -48,22 +56,34 @@ export interface LoopRuntime {
   /** One instanced draw per item type (game-level-batch.ts); null with `?batch=0`, where every pickup mesh is in the
    *  scene. With batches the meshes in `meshes` are logical only (never in the scene). */
   batches: PickupBatches | null;
-  el: { status: HTMLDivElement; hurt: HTMLDivElement; death: HTMLDivElement; complete: HTMLDivElement };
+  /** The playtest guide (game-level-guide.ts); null where the level file has no map for it. */
+  guide: LevelGuide | null;
+  /** Monsters that teleport out of sealed rooms (game-monster-teleports.ts); null where the level has none. */
+  arrivals: MonsterTeleports | null;
+  /** Seconds left of the notice line. */
+  noticeLeft: number;
+  el: { status: HTMLDivElement; notice: HTMLDivElement; hurt: HTMLDivElement; death: HTMLDivElement; complete: HTMLDivElement };
 }
 
-function overlay(title: string, hint: string): HTMLDivElement {
+function overlay(title: string, hint: string, onClick: () => void = () => location.reload()): HTMLDivElement {
   const d = document.createElement('div');
   d.setAttribute('style', 'position:fixed; inset:0; z-index:45; display:none; place-items:center; background:rgba(0,0,0,.6);'
     + ' font:700 42px/1.2 ui-monospace,Menlo,monospace; color:#f2e6d0; text-align:center; cursor:pointer;');
   d.innerHTML = `<div>${title}<small style="display:block; font-size:16px; margin-top:12px; opacity:.8">${hint}</small></div>`;
-  d.addEventListener('click', () => location.reload());
+  d.addEventListener('click', onClick);
   document.body.appendChild(d);
   return d;
 }
 
+/** A door key: a card on edge, taller than anything else on the floor. */
+function keyGeometry(): THREE.BufferGeometry { return new THREE.BoxGeometry(0.3, 0.44, 0.04); }
+
 /** Simple spinning stand-ins until real pickup models exist. */
 const LOOK: Record<string, { geo: () => THREE.BufferGeometry; color: number }> = {
   shotgun: { geo: () => new THREE.BoxGeometry(0.7, 0.08, 0.12), color: 0x8a6a4a },
+  'key-red': { geo: keyGeometry, color: 0xe01818 },
+  'key-yellow': { geo: keyGeometry, color: 0xf0b808 },
+  'key-blue': { geo: keyGeometry, color: 0x1a50f0 },
   shells: { geo: () => new THREE.BoxGeometry(0.18, 0.12, 0.12), color: 0xc23a2a },
   health: { geo: () => new THREE.OctahedronGeometry(0.16), color: 0xe8e0d0 },
   cd: { geo: () => new THREE.CylinderGeometry(0.12, 0.12, 0.012, 32), color: 0xd8e4ff },
@@ -84,6 +104,10 @@ export function createLoop(ctx: GameContext): LoopRuntime {
   status.setAttribute('style', 'position:fixed; left:16px; bottom:48px; z-index:33; pointer-events:none;'
     + ' font:700 18px/1.2 ui-monospace,Menlo,monospace; color:#f2e6d0; text-shadow:0 2px 0 #000; letter-spacing:.06em;');
   document.body.appendChild(status);
+  const notice = document.createElement('div');
+  notice.setAttribute('style', 'position:fixed; left:0; right:0; top:62%; z-index:33; pointer-events:none; text-align:center; opacity:0;'
+    + ' font:700 20px/1.2 ui-monospace,Menlo,monospace; color:#f2e6d0; text-shadow:0 2px 0 #000; letter-spacing:.08em;');
+  document.body.appendChild(notice);
   const hurt = document.createElement('div');
   hurt.setAttribute('style', 'position:fixed; inset:0; z-index:34; pointer-events:none; opacity:0;'
     + ' background:radial-gradient(ellipse at center, transparent 40%, rgba(160,0,0,.55) 100%);');
@@ -98,14 +122,30 @@ export function createLoop(ctx: GameContext): LoopRuntime {
     taken: new Set(),
     triggers: makeTriggerState(),
     pending: [],
+    fired: new Set(),
     done: false,
     biteExempt: new Set(),
     hazard: newHazard(),
     hurts: [],
     meshes: new Map(),
     batches: null,
-    el: { status, hurt, death: overlay('YOU DIED', 'click to restart'), complete: overlay('LEVEL COMPLETE', 'click to play again') },
+    guide: def?.guide ? createLevelGuide(def.guide, q.get('guide') === '1') : null,
+    arrivals: def?.arrivals?.length ? createMonsterTeleports(def.arrivals) : null,
+    noticeLeft: 0,
+    el: { status, notice, hurt, death: overlay('YOU DIED', 'click to restart'), complete: completeOverlay() },
   };
+  // LEVEL CHAIN: the exit's screen goes on to `next` with the player's health (a page load: the browser frees the old
+  // level); a level reached that way starts with the health carried in.
+  function completeOverlay(): HTMLDivElement {
+    const next = def?.next;
+    if (!next) return overlay('LEVEL COMPLETE', 'click to play again');
+    return overlay('LEVEL COMPLETE', 'click for the next level', () => {
+      saveCarry(sessionStorage, next, { health: rt.vitals.health });
+      location.assign(levelUrl(location.href, next));
+    });
+  }
+  const carried = def ? takeCarry(sessionStorage, def.id) : null;
+  if (carried) rt.vitals = { ...rt.vitals, health: Math.max(1, Math.min(VITALS.maxHealth, Math.round(carried.health))) };
   if (authored) {
     const batched = levelBatchOn(location.search);
     for (const p of def.pickups) {
@@ -130,6 +170,17 @@ export function createLoop(ctx: GameContext): LoopRuntime {
   return rt;
 }
 
+const KEY_CSS: Readonly<Record<string, string>> = { red: '#ff4030', yellow: '#ffc820', blue: '#5a8cff' };
+/** Seconds a line of the notice stays up. */
+const NOTICE_S = 2;
+
+/** A line over the status: a locked door's reason, a key found, a switch hit. */
+function notify(rt: LoopRuntime, text: string): void {
+  rt.el.notice.textContent = text;
+  rt.el.notice.style.opacity = '1';
+  rt.noticeLeft = NOTICE_S;
+}
+
 export function updateStatus(ctx: GameContext): void {
   const rt = ctx.world.loop;
   if (!rt) return;
@@ -139,7 +190,8 @@ export function updateStatus(ctx: GameContext): void {
   const pistol = ctx.weapon?.slotState?.live === 'pistol' && ctx.weapon.pistol?.state();
   const ammo = pistol ? `&nbsp;&nbsp; PISTOL ${pistol.reload ? 'RELOADING' : pistol.loaded} | ∞` : mg ? `&nbsp;&nbsp; MG ${mg.reload ? 'RELOADING' : mg.loaded} | ∞` : rt.finite && (pump || rt.inventory.weapons.includes('shotgun'))
     ? `&nbsp;&nbsp; SHELLS ${pump?.state().loaded ?? ctx.weapon.shells} | ${rt.inventory.shellsReserve}` : '';
-  rt.el.status.innerHTML = `<span${low}>HEALTH ${rt.vitals.health}</span>${ammo}${rt.god ? '&nbsp;&nbsp; GOD' : ''}`;
+  const keys = rt.inventory.keys.map(k => `&nbsp;&nbsp;<span style="color:${KEY_CSS[k] ?? '#f2e6d0'}">${k.toUpperCase()} KEY</span>`).join('');
+  rt.el.status.innerHTML = `<span${low}>HEALTH ${rt.vitals.health}</span>${ammo}${keys}${rt.god ? '&nbsp;&nbsp; GOD' : ''}`;
 }
 
 /** The menu shares the damage gate with the HUD and the level's initial ?god setting. */
@@ -210,6 +262,17 @@ export function emitLevelEvent(ctx: GameContext, event: string): void {
   ctx.world.loop?.pending.push(event);
 }
 
+/** Stand the player on a teleporter's far end, still, facing its way. */
+function teleportPlayer(ctx: GameContext, to: TeleportDef): void {
+  const p = ctx.player.player, rt = ctx.world.loop!;
+  p.pos = [to.pos[0], standingFloor(ctx.world.level.ground, to.pos[0], to.pos[2]), to.pos[2]];
+  p.vel = [0, 0, 0];
+  p.yaw = to.yaw;
+  p.grounded = true;
+  p.stepLag = 0;
+  rt.triggers = arriveAt(ctx.world.level.def!.triggers, rt.triggers, p.pos);
+}
+
 function runLevelCommand(ctx: GameContext, cmd: LevelCommand): void {
   const rt = ctx.world.loop!;
   if (cmd.kind === 'complete') {
@@ -227,7 +290,10 @@ export function stepLoop(ctx: GameContext, dt: number): void {
   const rt = ctx.world.loop;
   if (!rt) return;
   rt.vitals = stepVitals(rt.vitals, dt);
+  rt.arrivals?.step(ctx, dt);
+  rt.guide?.step(ctx);
   rt.el.hurt.style.opacity = String(Math.max(0, 0.9 - rt.vitals.hurtAge * 2.5));
+  if (rt.noticeLeft > 0 && (rt.noticeLeft -= dt) <= 0) rt.el.notice.style.opacity = '0';
   // The gun hides while the live slot is a weapon the player doesn't own yet.
   if (ctx.weapon.gunGroup) ctx.weapon.gunGroup.visible = ownsSlot(ctx, ctx.weapon.slotState.live);
   for (const m of rt.meshes.values()) if (!m.userData.still) m.rotation.y += dt * 1.6;
@@ -276,6 +342,7 @@ export function stepLoop(ctx: GameContext, dt: number): void {
       emitLevelEvent(ctx, `pickup.${p.item}`);
       ctx.telemetry.telemetry.event('pickup', { id: p.id, item: p.item });
       if (p.item === 'flashlight') switchOnFlashlight(ctx);
+      if (p.item.startsWith('key-')) notify(rt, `${p.item.slice(4).toUpperCase()} KEY`);
       if (p.item === 'shotgun' && !hadShotgun) {
         ctx.weapon.shells = MAGAZINE_CAPACITY;   // it comes loaded
         ctx.weapon.slotState = requestSlot(ctx.weapon.slotState, 'shotgun');
@@ -287,7 +354,17 @@ export function stepLoop(ctx: GameContext, dt: number): void {
     }
     updateStatus(ctx);
   }
-  const t = stepTriggers(def.triggers, rt.triggers, feet);
+  // The doors the player walked at that stayed shut.
+  for (const d of ctx.world.doors?.takeRefused() ?? []) notify(rt, d.sealed ? 'IT OPENS FROM SOMEWHERE ELSE' : `NEEDS THE ${d.key!.toUpperCase()} KEY`);
+  if (def.kills) {
+    // Dead: gone from the roster (gibbed) or down for good. A spawn that never came (?nospawn) holds nothing up.
+    const alive = (id: string) => {
+      const a = ctx.world.spawnActors.get(id);
+      return !!a && ctx.world.actors.includes(a) && !a.motionFrame()?.collapsed;
+    };
+    for (const ev of killsDue(def.kills, rt.fired, alive)) { rt.fired.add(ev); emitLevelEvent(ctx, ev); }
+  }
+  const t = stepTriggers(def.triggers, rt.triggers, feet, rt.fired);
   rt.triggers = t.state;
   for (const ev of t.events) emitLevelEvent(ctx, ev);
   if (rt.pending.length > 0) {
@@ -295,7 +372,12 @@ export function stepLoop(ctx: GameContext, dt: number): void {
     const open = gatesOpenedBy(def.gates, ctx.world.openGates, events);
     for (const id of open) if (!ctx.world.openGates.has(id)) openGate(ctx, id);
     for (const ev of events) {
+      rt.fired.add(ev);
       ctx.telemetry.telemetry.event('level-event', { event: ev });
+      const pad = def.teleports?.find(p => p.on === ev);
+      if (pad) teleportPlayer(ctx, pad);
+      ctx.world.doors?.levelEvent(ev);
+      ctx.world.closets?.levelEvent(ev);
       for (const cmd of commandsFor(ev, def.completeOn)) runLevelCommand(ctx, cmd);
     }
   }
@@ -344,5 +426,8 @@ export function createLoopSeams(ctx: GameContext) {
       return n;
     },
     levelComplete: () => !!ctx.world.loop?.done,
+    /** The playtest guide's readback (game-level-guide.ts), and the monsters that have teleported out or died waiting. */
+    guide: () => ctx.world.loop?.guide?.state() ?? null,
+    arrivals: () => [...(ctx.world.loop?.arrivals?.state.done ?? [])],
   };
 }

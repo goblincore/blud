@@ -16,7 +16,8 @@ describe('surfaceKind', () => {
   it('unknown families, default and glow names keep the stone of their role', () => {
     expect(surfaceKind('default', 'wall')).toBe('stoneWall');
     expect(surfaceKind('nukage', 'floor')).toBe('stoneFloor');
-    expect(surfaceKind('marble', 'ceil')).toBe('stoneCeil');
+    expect(surfaceKind('slate', 'ceil')).toBe('stoneCeil');
+    expect(surfaceKind('marble-face', 'wall')).toBe('marbleFace');
   });
   it('off (?sectormat=0) is the old stone set whatever the family', () => {
     expect(surfaceKind('tech', 'wall', false)).toBe('stoneWall');

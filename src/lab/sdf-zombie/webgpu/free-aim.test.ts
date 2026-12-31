@@ -221,9 +221,9 @@ describe('recentre', () => {
 describe('bobPose', () => {
   it('is still when the player is still', () => {
     const p = bobPose(12.34, 0);
-    expect(p.x).toBe(0);
+    expect(p.x).toBeCloseTo(0, 12);
     expect(p.y).toBe(-0);
-    expect(p.rollDeg).toBe(0);
+    expect(p.rollDeg).toBeCloseTo(0, 12);
   });
   it('is driven by DISTANCE, so it cannot slide out of phase with the stride', () => {
     // Same distance, wildly different elapsed time -> identical pose.
@@ -254,11 +254,11 @@ describe('bobPose', () => {
     expect(Math.abs(bobPose(0.3, 0.5).x)).toBeLessThan(Math.abs(bobPose(0.3, 1).x));
   });
 
-  it('has a long stride: a 1.4 m step, one lateral cycle per 2.8 m (owner 2026-10-27: "spastic")', () => {
-    expect(1 / BOB.cyclesPerMetre).toBeCloseTo(2.8, 9);
-    // A dip every 1.4 m: y returns to its rest at half the lateral period.
-    expect(bobPose(1.4, 1).y).toBeCloseTo(0, 9);
-    expect(bobPose(0.7, 1).y).toBeCloseTo(-BOB.amountY, 9);
+  it('has a long stride: a 2.06 m step, one lateral cycle per 4.125 m (owner 2026-10-27: "spastic")', () => {
+    expect(1 / BOB.cyclesPerMetre).toBeCloseTo(4.125, 9);
+    // A dip every 2.0625 m: y returns to its rest at half the lateral period.
+    expect(bobPose(2.0625, 1).y).toBeCloseTo(0, 9);
+    expect(bobPose(1.03125, 1).y).toBeCloseTo(-BOB.amountY, 9);
   });
 
   it('has no cusp at the footfall: the vertical slope is continuous through the top of each dip', () => {

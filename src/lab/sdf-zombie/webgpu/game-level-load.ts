@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { ENGINE_CAPABILITIES, authoredLevel, missingCapabilities, ringLevel, sectorActiveLevel } from './active-level';
 import { parseLevel } from './sector-json';
+import { scaleMoods, stripMoods } from './sector-moods';
 import { EMIT_PUSH } from './game-sector-light';
 import { loadLevelArt } from './game-level-art';
 import type { GameContext } from './game-context';
@@ -22,6 +23,9 @@ export async function loadGameLevel(ctx: GameContext): Promise<void> {
       const res = await fetch(`/assets/levels/${levelParam}.level.json`);
       if (!res.ok) throw new Error(`level ${levelParam}: HTTP ${res.status}`);
       const def = parseLevel(await res.json(), { state: q.get('state') ?? undefined, emitPush: EMIT_PUSH });
+      const moods = Number(q.get('moods') ?? 1);
+      if (moods === 0) stripMoods(def);
+      else if (moods > 0 && moods !== 1) scaleMoods(def, moods);
       const missing = missingCapabilities(def, ENGINE_CAPABILITIES);
       if (missing.length > 0) throw new Error(`level ${def.id} needs engine support for: ${missing.join(', ')}`);
       ctx.world.level = def.sectors ? sectorActiveLevel(def) : authoredLevel(def);

@@ -54,7 +54,7 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
       const st = ctx.telemetry.telemetry.begin();
       const h = sectorWorldHit(ctx, from, p.pos);
       ctx.telemetry.telemetry.end('hit:sector', st);
-      if (h) { p.pos = [h.point[0], h.point[1], h.point[2]]; wallHit = true; }
+      if (h) { p.pos = [h.point[0], h.point[1], h.point[2]]; wallHit = true; ctx.world.switches?.shot(h.line); }
     }
     if (!dead) {
       // Level geometry: the frame's SEGMENT against each box (segmentBoxHit), cut at the nearest entry. It
