@@ -254,11 +254,11 @@ describe('bobPose', () => {
     expect(Math.abs(bobPose(0.3, 0.5).x)).toBeLessThan(Math.abs(bobPose(0.3, 1).x));
   });
 
-  it('has a long stride: a 1.65 m step, one lateral cycle per 3.3 m (owner 2026-10-27: "spastic")', () => {
-    expect(1 / BOB.cyclesPerMetre).toBeCloseTo(3.3, 9);
-    // A dip every 1.65 m: y returns to its rest at half the lateral period.
-    expect(bobPose(1.65, 1).y).toBeCloseTo(0, 9);
-    expect(bobPose(0.825, 1).y).toBeCloseTo(-BOB.amountY, 9);
+  it('has a long stride: a 2.06 m step, one lateral cycle per 4.125 m (owner 2026-10-27: "spastic")', () => {
+    expect(1 / BOB.cyclesPerMetre).toBeCloseTo(4.125, 9);
+    // A dip every 2.0625 m: y returns to its rest at half the lateral period.
+    expect(bobPose(2.0625, 1).y).toBeCloseTo(0, 9);
+    expect(bobPose(1.03125, 1).y).toBeCloseTo(-BOB.amountY, 9);
   });
 
   it('has no cusp at the footfall: the vertical slope is continuous through the top of each dip', () => {

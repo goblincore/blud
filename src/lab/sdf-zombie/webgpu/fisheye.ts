@@ -68,13 +68,13 @@ export interface Lens {
 }
 
 /**
- * Balanced, the new-game lens (53.4° visible vertically at 4:3).
+ * Balanced, the new-game lens (46.8° visible vertically at 4:3; owner 2026-12-31, was 71/42).
  * Detailed center (game-fov.ts) is off with it, and starts at 59% when turned on.
  * Weapon framing stays independent via viewmodelFovScale() in game-viewmodel.ts.
  */
 export const FISHEYE_DEFAULTS = {
-  renderFovDeg: 71,
-  centerFovDeg: 42,
+  renderFovDeg: 64,
+  centerFovDeg: 36,
 } as const;
 
 /** Half the screen diagonal, in half-height units. */

@@ -40,13 +40,13 @@ export const PLAYER = {
   radius: 0.32,
   height: 1.75,
   eye: 1.62,
-  /** m/s (owner 2026-10-27: "make default player movement faster": 3.4 -> 4.4; 2026-12-30 "faster a bit": 4.4 -> 5.2, +18%). */
-  walkSpeed: 5.2,
-  /** Ground and air acceleration, m/s^2, raised WITH walkSpeed (40 -> 52 -> 61.5, 8 -> 10.4 -> 12.3) so the time to reach full
+  /** m/s (owner 2026-10-27: "make default player movement faster": 3.4 -> 4.4; 2026-12-30 "faster a bit": 4.4 -> 5.2; 2026-12-31, after trying the slider: 6.5). */
+  walkSpeed: 6.5,
+  /** Ground and air acceleration, m/s^2, raised WITH walkSpeed (40 -> 52 -> 61.5 -> 76.875, 8 -> 10.4 -> 12.3 -> 15.375) so the time to reach full
    *  speed (0.085 s on the ground) and the air control's share of it feel the same. Friction is a rate (1/s), so
    *  the stop takes as long as before and only covers more ground. */
-  accel: 61.5,
-  airAccel: 12.3,
+  accel: 76.875,
+  airAccel: 15.375,
   friction: 10,
   gravity: -18,
   jumpSpeed: 6.0,
@@ -240,7 +240,7 @@ export function stepPlayer(
   // Acceleration scales with the live speed, so a start takes as long at any setting.
   const accel = (s.grounded ? PLAYER.accel : PLAYER.airAccel) * (WALK.mps / PLAYER.walkSpeed);
   // The sided wall push (resolveSegments) is only reliable while one step stays well under
-  // PLAYER.radius (the default walk gives 0.173 m at the 1/30 s clamp, WALK_MAX_MPS 0.267 m); faster horizontal motion (knockback) needs sub-stepping.
+  // PLAYER.radius (the default walk gives 0.217 m at the 1/30 s clamp, WALK_MAX_MPS 0.267 m); faster horizontal motion (knockback) needs sub-stepping.
   s.vel[0] = clamp(s.vel[0] + clamp(nx * target - s.vel[0], -accel * dtc, accel * dtc), -60, 60);
   s.vel[2] = clamp(s.vel[2] + clamp(nz * target - s.vel[2], -accel * dtc, accel * dtc), -60, 60);
   if (s.grounded && wishLen < 1e-6) {

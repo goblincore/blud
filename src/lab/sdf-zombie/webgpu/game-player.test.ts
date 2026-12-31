@@ -176,8 +176,8 @@ describe('stepPlayer airScale (bullet time shootdodge hang)', () => {
 });
 
 describe('walk speed (owner 2026-10-27: "make default player movement faster")', () => {
-  it('cruises at 5.2 m/s (was 3.4, then 4.4), reaching it in about 0.085 s as before', () => {
-    expect(PLAYER.walkSpeed).toBe(5.2);
+  it('cruises at 6.5 m/s (was 3.4, then 4.4, then 5.2), reaching it in about 0.085 s as before', () => {
+    expect(PLAYER.walkSpeed).toBe(6.5);
     const s = fresh();
     let frames = 0;
     while (Math.hypot(s.vel[0], s.vel[2]) < PLAYER.walkSpeed - 1e-9 && frames < 600) {
@@ -206,7 +206,7 @@ describe('live walk speed (Esc > Debug > Player speed, ?walk=)', () => {
     };
     try {
       const standard = rampFrames();
-      expect(setWalkSpeed(7)).toBe(7);
+      expect(setWalkSpeed(5)).toBe(5);
       expect(rampFrames()).toBe(standard);
       expect(setWalkSpeed(99)).toBe(WALK_MAX_MPS);
       expect(WALK_MAX_MPS / 30).toBeLessThan(PLAYER.radius);
