@@ -3,7 +3,7 @@
 // Coordinate an enemy’s simulation, damage handlers, pose uploads and public controls.
 
 import type { BuildResult } from '../build-body';
-import { applyRig, headQuatOf, impulseAt } from '../rig-bind';
+import { type BoundRig, applyRig, headQuatOf, impulseAt } from '../rig-bind';
 import {
   TEAR_TUNING, ruptureGore, rupturePosed, ruptureProgress,
   type RuptureFrame, type RupturePlan, type TearState, type TearTuning,
@@ -101,10 +101,21 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   /** The head split's per-actor hook (setHeadSplit), asked after the deform on every re-pose. Null, or a null
    *  answer = closed: the pose carries no `split` at all. */
   let headSplit: ((p: BuildResult) => SplitWarp | null) | null = null;
+  /** A SLEEPING CORPSE KEEPS ITS POSE: applyRig of the same body, rig and facing gives the same body, so the last one
+   *  is handed back. Any damage or shove changes the key. */
+  let rigged: { body: BuildResult; bound: BoundRig; yaw: number; revision: number; still: boolean; pose: BuildResult } | null = null;
+  function riggedPose(): BuildResult {
+    const still = corpse.still(live.bound);
+    if (still && rigged?.still && rigged.body === live.current && rigged.bound === live.bound
+      && rigged.yaw === live.bodyYaw && rigged.revision === live.damageRevision) return rigged.pose;
+    const pose = applyRig(live.current, corpse.drawn(live.bound), live.bodyYaw);
+    rigged = { body: live.current, bound: live.bound, yaw: live.bodyYaw, revision: live.damageRevision, still, pose };
+    return pose;
+  }
   /** The one re-pose: applyRig, then the head deform (if any), then the pop's swell (if one is running), then the
    *  head split (if open). Every pose site (the per-frame step, stampBlast, blast(), flushHitTail) calls it. */
   function repose(): BuildResult {
-    const p = applyRig(live.current, corpse.drawn(live.bound), live.bodyYaw);
+    const p = riggedPose();
     const d0 = headDeform ? headDeform(p) : p;
     const d1 = sever.swellHead(d0);
     const d = flesh.deform(d1, live.bound);
@@ -146,6 +157,10 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const drawnPose = (): BuildResult => ruptureFrameNow()?.body ?? live.posed;
   /** setViewSync: whether step() uploads the view, and whether a skipped upload is owed. */
   let viewSync = true, viewStale = false;
+  /** The pose uploadPose last wrote, or null once anything else has written the view. */
+  let uploaded: BuildResult | null = null;
+  /** The view's previous-pose rows (motion between frames) hold that pose too: it was written twice running. */
+  let uploadedTwice = false;
   let meleeContacts = 0;
 
   let lastDebug: ReturnType<ZombieActor['debug']> | null = null;
@@ -199,6 +214,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   function uploadTear() {
     if (!tear) return;
     viewStale = false;
+    uploaded = null;
     // One frame computed once: the body, the wound carry and the face anchor must all read the SAME
     // transforms, or they disagree by a frame.
     const frame = ruptureFrameNow();
@@ -228,6 +244,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   function uploadMelt() {
     if (!live.melt) return;
     viewStale = false;
+    uploaded = null;
     // While it still moves, it melts about where it NOW stands.
     if (live.melt.state.t < MELT_MOTION_UNTIL) {
       live.melt.frame = actorMeltFrame(live.posed, live.state.floorY, motionFloor);
@@ -254,6 +271,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     // A melting body is drawn melted by every path that would re-draw it.
     if (live.melt) { uploadMelt(); return; }
     viewStale = false;
+    uploadedTwice = !tear && uploaded === live.posed;
+    uploaded = tear ? null : live.posed;
     view.update(drawnPose(), live.current);
     view.setHeadRotation(headQuatOf(live.bound, live.bodyYaw) ?? [0, 0, 0, 1]);
     refreshWounds();
@@ -452,8 +471,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     actorClock += dt;
     live.posed = repose();
     death.swell(dt, sever.popHead, repose);
-    if (viewSync) uploadPose();
-    else viewStale = true;
+    // The pose the view already holds (a sleeping corpse): only its wound rows can have changed.
+    if (viewSync) {
+      if (uploaded === live.posed && uploadedTwice) refreshWounds();
+      else uploadPose();
+    } else if (uploaded !== live.posed) viewStale = true;
     const d = live.lastFrame;
     if (d) {
       // The decision fields are the MIND's now. holdSecs rides MindDebug so
@@ -653,7 +675,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     injuryHistorySize: wounds.injuryHistorySize,
     // The baker writes the view itself both ways (the head-only partition, then the full pose on
     // restore): nothing is owed to setViewSync after either.
-    pauseForBake: (paused: boolean) => { live.bakePaused = paused; viewStale = false; },
+    pauseForBake: (paused: boolean) => { live.bakePaused = paused; viewStale = false; uploaded = null; },
     wounds: wounds.all,
     bakedWounds: wounds.bakedWounds,
     visualWounds: wounds.visualWounds,

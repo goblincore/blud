@@ -33,6 +33,7 @@ import {
   validateGibAssetManifest, validateGibAssetPiece,
   type GibAssetArchetype, type GibAssetManifest, type GibAssetRecipe,
 } from './gib-asset';
+import { deformGibAssetPiece } from './gib-asset-deform';
 import { buildGibAssetArchetype } from './gib-asset-build';
 import {
   gibLookFromMaterial, gibMaterialFor, gibPaletteName, gibSurfaceFromMaterial, makeGibAssetRecipe,
@@ -182,6 +183,30 @@ describe('gib-asset-build', () => {
         expect(out[1]).toBeCloseTo(q[1] + t[1], 5);
         expect(out[2]).toBeCloseTo(q[2] + t[2], 5);
       }
+    }
+  });
+
+  it('deforms a whole piece to the same floats as one vertex at a time', () => {
+    const { archetype, bin } = buildZombie();
+    for (const piece of archetype.pieces) {
+      const decoded = decodeGibAssetPiece(piece, bin);
+      const prims = piece.bind.prims;
+      // Turned, stretched, thinned and shifted, with one row that has no posed twin.
+      const posed = prims.map((p, i) => i === 1 ? undefined : ({
+        a: [p.a[2] + 0.1, p.a[1] * 1.1, -p.a[0]] as [number, number, number],
+        b: [p.b[2] + 0.1, p.b[1] * 1.1 - 0.02 * i, -p.b[0]] as [number, number, number],
+        radius: p.radius * 0.8, radiusB: p.radiusB, scale: p.scale,
+      }));
+      const pivot: [number, number, number] = [0.3, 0.9, -0.2];
+      const out = { positions: new Float32Array(piece.verts * 3), normals: new Float32Array(piece.verts * 3) };
+      deformGibAssetPiece(piece, decoded, posed, pivot, out);
+      const want = new Float32Array(piece.verts * 3);
+      for (let i = 0; i < piece.verts; i++) {
+        const q = [0, 1, 2].map(k => decoded.positions[i * 3 + k]! + piece.offset[k]!) as [number, number, number];
+        const m = deformBoundVertex(q, i, decoded.bindIndex, decoded.bindWeight, piece.bind.maxPrims, prims, posed);
+        for (let k = 0; k < 3; k++) want[i * 3 + k] = m[k]! - pivot[k]!;
+      }
+      expect(new Uint32Array(out.positions.buffer)).toEqual(new Uint32Array(want.buffer));
     }
   });
 });

@@ -12,6 +12,7 @@ import { boneExposureOf } from '../cut-wound';
 import { GIB_BLUR_LAYER, chunkBoneTubesNeeded } from './gib-motion-blur';
 import { meltGroupOf } from '../melt-bones';
 import { syncHeldLights } from './viewmodel-lights';
+import { createHeldPrewarm } from './held-prewarm';
 import { hideViewModelForCaptureDraw } from './game-seams-capture-views';
 import { bindSkeletonVolume, buildSkeletonSources } from './game-skeleton-actors';
 import { boneExposedActors } from './game-crowd-queries';
@@ -37,6 +38,7 @@ export function installGameDraw(
   ctx.render.levelRelighting = relighting;
   const studio = import.meta.env.DEV && query.get('dream') === '1';
   let dream = studio ? createDreamDraw(ctx) : null;
+  let heldPrewarm: ReturnType<typeof createHeldPrewarm> | undefined;
   const maulerShutter = query.get('maulerShutter') === '0' ? null : createMaulerShutter(ctx);
 
   ctx.boot.handle.setDrawFn(() => {
@@ -256,7 +258,10 @@ export function installGameDraw(
           project(wide);
         }
       }
-      drawWorld();
+      // A holstered weapon's material, on a frame no enemy kit builds one (game-kit-prewarm.ts).
+      const holster = ctx.boot.deferredMode || ctx.render.simCamera || ctx.boot.kitPrewarm?.forcedRoot ? null
+        : (heldPrewarm ??= createHeldPrewarm(ctx.weapon.viewModelAnchor))();
+      try { drawWorld(); } finally { holster?.(); }
       // Resolve the finished skin and kit once, before post-AA and the blood shutter.
       maulerShutter?.();
     });

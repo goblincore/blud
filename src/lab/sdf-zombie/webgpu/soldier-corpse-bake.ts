@@ -12,6 +12,7 @@ import { cutExposureSpheres } from '../cut-wound';
 import { createChunkBakeJobs } from './chunk-bake-jobs';
 import { unpackChunkBake } from './chunk-bake-buffers';
 import type { ChunkBakeData } from './chunk-bake-geometry';
+import { levelSkinLayers } from './level-skins';
 
 /** Keep the small, textured head on the exact SDF shader (face + red eyes).
  * The much larger torso/limb proxy becomes a static mesh. Array indices stay
@@ -134,7 +135,9 @@ export function createSoldierCorpseBakes(scene: THREE.Object3D, material: () => 
       if (!enabled || jobs.error) return;
       for (const actor of actors) {
         if (entries.has(actor.id) || rejected.get(actor.id) === actor.damageRevision()) continue;
-        if (!actor.corpseBakeEligible()) { quiet.delete(actor.id); continue; }
+        // A body in an SD skin stays marched: the mesh carries neither the painted skin nor its wounds, and each bake
+        // keeps a CPU core busy for tens of seconds (docs/dev-notes/2026-12-30-fight-freezes).
+        if (levelSkinLayers.has(actor) || !actor.corpseBakeEligible()) { quiet.delete(actor.id); continue; }
         const revision = actor.damageRevision();
         const prior = quiet.get(actor.id);
         const seconds = (prior?.revision === revision ? prior.seconds : 0) + dt;

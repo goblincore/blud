@@ -283,6 +283,18 @@ describe('gib-asset runtime eligibility + pool', () => {
     failing.dispose();
   });
 
+  it('warms with one mesh of every piece, all back in the pool and at the rest pose', async () => {
+    const set = await loadGibAssetSet('zombie', { fetchImpl: diskFetch() });
+    const lib = buildGibAssetLibrary(set, dummyMaterial());
+    const pool = new GibAssetInstancePool(lib);
+    pool.warm();
+    expect([pool.createdCount(), pool.pooledCount(), pool.liveCount()]).toEqual([lib.pieces.length, lib.pieces.length, 0]);
+    const { part, decoded } = lib.pieces[0]!;
+    const inst = pool.acquire(part);
+    expect(pool.createdCount()).toBe(lib.pieces.length);
+    inst.positions.forEach((v, i) => expect(v).toBeCloseTo(decoded.positions[i]!, 5));
+  });
+
   it('the pool reuses geometries across release/acquire', async () => {
     resetGibAssetCache();
     const set = await loadGibAssetSet('zombie', { fetchImpl: diskFetch() });

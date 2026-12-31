@@ -7,6 +7,7 @@ import soldierSrc from '../characters/soldier.blob?raw';
 import { defaultUniforms } from './zombie-gpu';
 import { corpsePartition, createSoldierCorpseBakes, soldierCorpseSnapshot } from './soldier-corpse-bake';
 import type { ZombieActor } from './game-actor';
+import { levelSkinLayers } from './level-skins';
 import { cutExposureSpheres } from '../cut-wound';
 import type { Wound } from '../damage';
 import { createGameDeferredScene } from './game-deferred-scene';
@@ -63,6 +64,13 @@ describe('soldier corpse bake lifecycle',()=>{
     expect(scene.children).toHaveLength(0);expect(actor.pauseForBake).toHaveBeenLastCalledWith(false);
     expect(actor.view.refineObject!.visible).toBe(true);
     expect(actor.view.update).toHaveBeenLastCalledWith(actor.posed(),actor.body);
+  });
+  it('never bakes a body in an SD skin: the mesh would drop its painted skin',()=>{
+    const {actor,worker,manager}=setup();
+    levelSkinLayers.set(actor,0);
+    manager.update([actor],5);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(actor.pauseForBake).not.toHaveBeenCalled();
   });
   it('rejects an in-flight result after damage and cleans up on actor removal',()=>{
     const {actor,worker,manager,scene,damage}=setup();

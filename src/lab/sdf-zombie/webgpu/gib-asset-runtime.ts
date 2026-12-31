@@ -19,7 +19,7 @@
 import * as THREE from 'three/webgpu';
 import type { DecodedGibPiece, GibAssetPiece } from './gib-asset';
 import {
-  deformGibAssetPiece, gibAssetPosedRows, type GibAssetPosedRow,
+  checkGibAssetDeformBounds, deformGibAssetPiece, gibAssetPosedRows, gibAssetRowsFromPrims, type GibAssetPosedRow,
 } from './gib-asset-deform';
 import {
   GibAssetLoadError, loadGibAssetSet,
@@ -30,6 +30,7 @@ import {
   type GibAssetHeadCounters, type GibAssetHeadFactory, type GibAssetHeadLocal,
   type GibAssetHeadResource,
 } from './gib-asset-head';
+import { supportSpheresFromPoints } from '../extent';
 import type { Primitive, Vec3 } from '../types';
 
 /** The three albedo branches Task 1 records. `goreKind` is synthesised from
@@ -209,6 +210,22 @@ export class GibAssetInstancePool {
     nrm.needsUpdate = true;
     inst.geometry.computeBoundingSphere();
     (inst.geometry as THREE.BufferGeometry & { computeBoundingBox?: () => void }).computeBoundingBox?.();
+  }
+
+  /**
+   * Take every piece through what a gib does to it, once, while the level loads. The first body to burst otherwise
+   * ran all of this cold, before the engine had compiled it: about eight times the cost of the second. The meshes
+   * stay in the pool for that body.
+   */
+  warm(): void {
+    for (const { part, doc, decoded } of this.library.pieces) {
+      const inst = this.acquire(part);
+      const pivot: Vec3 = [doc.offset[0], doc.offset[1], doc.offset[2]];
+      this.deformRows(inst, gibAssetRowsFromPrims(doc.bind.prims), pivot);
+      checkGibAssetDeformBounds(doc, decoded, inst.positions, pivot, []);
+      supportSpheresFromPoints(inst.positions);
+      this.release(inst);
+    }
   }
 
   release(inst: GibAssetInstance): void {
@@ -415,7 +432,10 @@ export class GibAssetRuntime {
         if (!this.material) this.material = this.opts.materialFactory.create();
         const library = buildGibAssetLibrary(set, this.material);
         this.libraries.set(archetype, library);
-        this.pools.set(archetype, new GibAssetInstancePool(library));
+        const pool = new GibAssetInstancePool(library);
+        // The first set only: the code is warm after it, and later sets can load in play.
+        if (this.pools.size === 0) pool.warm();
+        this.pools.set(archetype, pool);
         this.counters.loadBytes += set.bytes.json + set.bytes.bin;
         this.state.set(archetype, 'ready');
         this.opts.onLoad?.(library);

@@ -17,13 +17,13 @@ import type { Vec3 } from '../types';
 
 const stubView = () => ({ setRootShift: () => {}, update: () => {}, setHeadRotation: () => {}, setTime: () => {} });
 
-function corpse() {
+function corpse(view: object = stubView()) {
   const doc = parseBlob(zombieBlobSrc);
   const built = buildBody(compileBlob(doc, compileFace(doc)), DEFAULT_BUILD_OPTS, {});
   const room = ROOMS[0]!;
   const start = spawnPoints(room)[0]! as Vec3;
   const a = createZombieActor({
-    id: 1, room: room.id, body: translateBody(built, start), view: stubView() as never,
+    id: 1, room: room.id, body: translateBody(built, start), view: view as never,
     start, seed: 1337, bounds: wanderBounds(room), furniture: [],
   });
   a.step(1 / 60);
@@ -73,5 +73,33 @@ describe('a corpse falls asleep (game-actor.ts CORPSE SLEEP)', () => {
     a.rigImpulse([hand[0]!, hand[1]!, hand[2]!], [0, 0.05, 0]);
     a.step(1 / 60); a.step(1 / 60);
     expect(moved(pose(a), still)).toBeGreaterThan(1e-3);
+  });
+
+  // The upload also keeps the pose before it (the motion between frames), so the still pose is written twice.
+  it('is not posed or uploaded again while it sleeps, and is once it is stirred', () => {
+    const drawn: unknown[] = [];
+    const a = corpse({ ...stubView(), update: (body: unknown) => { drawn.push(body); } });
+    for (let i = 0; i < 6 * 60; i++) a.step(1 / 60);
+    const asleep = drawn.length, posed = a.posed();
+    expect(drawn.at(-1)).toBe(posed);
+    expect(drawn.at(-2)).toBe(posed);
+    for (let i = 0; i < 60; i++) a.step(i % 3 ? 1 / 60 : 1 / 240);
+    expect(drawn.length).toBe(asleep);
+    expect(a.posed()).toBe(posed);
+    const hand = a.rigJoints().points[0]!;
+    a.rigImpulse([hand[0]!, hand[1]!, hand[2]!], [0, 0.05, 0]);
+    a.step(1 / 60);
+    expect(drawn.length).toBe(asleep + 1);
+    expect(a.posed()).not.toBe(posed);
+  });
+
+  it('catches the view up when it is seen again, if it moved while out of view', () => {
+    const drawn: unknown[] = [];
+    const a = corpse({ ...stubView(), update: (body: unknown) => { drawn.push(body); } });
+    a.setViewSync(false);
+    for (let i = 0; i < 6 * 60; i++) a.step(1 / 60);
+    drawn.length = 0;
+    a.setViewSync(true);
+    expect(drawn).toEqual([a.posed()]);
   });
 });
