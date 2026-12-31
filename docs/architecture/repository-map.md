@@ -353,6 +353,39 @@ export LAB_VITE_PORT=5247 LAB_CDP_PORT=9247 SKELETON_MODES=mesh
 bash scripts/native-spike/servers.sh node scripts/skeleton-compare.mjs 5247 9247 .lab-tmp/skeleton/compare
 ```
 
+## Trace a body mesh
+
+A mesh takes the place of a marched body and writes the same colour, depth and
+alpha, so the upscaler and the SD skin pass see no difference. Everything runs
+on the GPU, one conversion at a time, in slices spread over frames.
+
+1. `webgpu/corpse-mesh.ts` decides each frame, before the crowds sync, who can
+   be a mesh and why not. `corpse-mesh-queue.ts` picks the next one.
+2. `corpse-mesh.wgsl.ts` runs the march's own surface shader once a point and
+   stores the result. The draw runs the march's light shader on it.
+3. A dead body is converted as it lies. Any change sends it back to the march in
+   the same frame.
+4. A living body (`?livemesh=1`) is converted from an open rest pose
+   (`inRestPose` in `game-actor.ts`), copied to a spare crowd slot.
+   `live-mesh.ts` then bends the mesh each frame. A hit body is marched from
+   that frame on, so its wound grows as usual, and is a mesh again about a
+   second later (`WOUND_CALM` in `corpse-mesh.ts`).
+5. `wantsMarch` in `live-mesh-plan.ts` keeps the true SDF for a living body
+   where a mesh is too coarse:
+
+| Living body | Marched |
+| --- | --- |
+| A saw is in it | at any distance |
+| Sawn | within 4 m |
+| Wounded | within 2.4 m |
+| Any, while the player holds the chainsaw | within 3.2 m |
+
+Living meshes are refused while a flesh shader is on. Dead ones support them.
+`?meshcorpse=1` shows the count and the reasons, and **M** compares. Console:
+`__sdfGame.corpseMeshes()`, `setCorpseMeshes`, `showLiveMeshes`, `setLiveMix`.
+Notes: [dead](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md),
+[living](../dev-notes/2026-12-31-bending-mesh/NOTES.md).
+
 ## Trace a collapse
 
 Run `npm run context -- "ragdoll foot planting"` to connect the public

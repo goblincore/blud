@@ -54,6 +54,8 @@ describe('march chains are seeded with the shared private-declaring node', () =>
       'marchBodyForCompute(meshEntries.geometry) -> info',
       'surface -> discardRead',
       'meshSurfaceReads(surface) -> discardRead',
+      'meshSurfaceReads(marchBodyForCompute(source)) -> marchComputeEntry().discardRead',
+      'meshSurfaceReads(source) -> marchNormalRead', // a dead body's mesh (corpse-mesh.wgsl.ts)
     ].sort());
   });
 

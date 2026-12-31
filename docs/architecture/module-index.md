@@ -69,7 +69,7 @@ Each line is the first sentence of the module's header comment.
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
 | [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
-| [Game: debug seams](#game-debug-seams) | 33 | `window.__sdfGame` members, read by the gate and capture scripts. |
+| [Game: debug seams](#game-debug-seams) | 34 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 15 | Tick order, input, movement, bullet time, health and HUD. |
 | [Game: weapons](#game-weapons) | 31 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 109 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 118 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -795,6 +795,7 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-boot.ts` — The window.__sdfGame boot and frame diagnostics: backend, tiles, frame hash, pass timings, draw counts, frame cap and shadow toggles.
 - `webgpu/game-seams-capture-views.ts` — Extra views of a replayed run, for capture scripts (2026-12-01; scripts/sdf-demo-views.mjs, capture-views.ts).
 - `webgpu/game-seams-cast.ts` — Expose crowd selection, actor spawns, wound tuning and flesh appearance to the browser API.
+- `webgpu/game-seams-corpse-mesh.ts` — Starts the dead-body meshes (on unless ?corpsemesh=0) and gives __sdfGame their switch and numbers.
 - `webgpu/game-seams-debris.ts` — Debris seams (plan docs/superpowers/plans/2026-10-25-sector-levels-3b-debris-and-barrels.md Task 9): where every loose piece a fight leaves behind…
 - `webgpu/game-seams-debug-probe.ts` — Debug probe and world inspection seams, lifted verbatim out of the window.__sdfGame object literal in game-main.ts.
 - `webgpu/game-seams-demo-step.ts` — The window.__sdfGame demo recording, demo info, manual stepping, bodies-on-screen and demo-hold members.
@@ -1295,6 +1296,12 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
 - `webgpu/capture-views.ts` — WHICH VIEWS OF A REPLAYED RUN TO KEEP, AND WHERE A SECOND CAMERAMAN LOOKS (2026-12-01, the dream research's training frames:…
 - `webgpu/cloth-proxy.ts` — THE RASTERISED CLOTH PROXY (SDF-cloth cost spike, option 1, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
+- `webgpu/corpse-mesh-kit.ts` — The shaders that turn one enemy type's dead bodies into meshes, built once per type and shared by all its bodies.
+- `webgpu/corpse-mesh-plan.ts` — Fit the extraction grid round a dead body's bound spheres, and say why a body cannot be converted.
+- `webgpu/corpse-mesh-queue.ts` — Decide which dead bodies are drawn as meshes: who converts next, who goes back to the march, and when.
+- `webgpu/corpse-mesh-state.ts` — Which dead bodies a mesh stands in for this frame, and the hooks the forward draw calls for them.
+- `webgpu/corpse-mesh.ts` — Draw dead bodies as triangle meshes made on the GPU, instead of marching them, once they lie still.
+- `webgpu/corpse-mesh.wgsl.ts` — The two shaders of a dead body's mesh: bake the march's surface shading once per vertex, then only light it.
 - `webgpu/crown-rule.ts` — WHETHER A SPLASH ROUND THROWS A CROWN (crown spike, march/crown-flag.ts; owner 2026-12-03: "sometimes the round causes the splash/crown but other…
 - `webgpu/curl-volume-node.ts` — THE SHARED CURL VOLUME, TSL SIDE (extracted from flame-cards.ts for the explosion-curl task).
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
@@ -1346,6 +1353,9 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/hull-refine-view.ts` — Wraps a shipped body/chunk view so it can be drawn EITHER through its own proxy-box march (unchanged) OR through a per-frame surface-nets hull whose…
 - `webgpu/impact-mist-view.ts` — Draws the impact mist: impact-mist.ts's puff list as lit, soft, camera-facing instanced quads in two meshes (behind and in front of the burst).
 - `webgpu/impact-mist.wgsl.ts` — The impact mist puff's shading in WGSL: impactMistShade, built from impact-mist.ts's constants.
+- `webgpu/live-mesh-plan.ts` — How a living enemy's mesh follows its body: one turn and shift per primitive, and which primitives may share a point.
+- `webgpu/live-mesh.ts` — Living enemies as meshes (?livemesh=1, off by default): converted like a dead body, from a copy of one pose, then bent to follow the body every frame.
+- `webgpu/live-mesh.wgsl.ts` — Bend a finished mesh with its living body.
 - `webgpu/march-compute.ts` — THE COMPUTE MARCH (?marchcompute; march/compute-flag.ts; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march-private-reads.ts` — The ONE wgslFn node that carries MARCH_NORMAL_OUT — and with it the march body's module-scope privates `gMarchNormal` and `gMarchAnchor` — plus the…
 - `webgpu/march-test-support.ts` — Shared fixtures for the march shader-text tests (split out of march.wgsl.test.ts by march split task 3, 2026-09-19).

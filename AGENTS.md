@@ -41,6 +41,12 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
 - **Active renderer:** WebGPU forward rendering, selected by default and named
   `legacy` in the switches. Start rendering work in `webgpu/game-render-forward.ts`.
   Deferred rendering (`?renderer=deferred`) is an inactive experiment.
+- **Bodies as meshes:** `npm run context -- body-meshes`. A dead body that lies
+  still is drawn as a mesh, by default (`?corpsemesh=0` off). `?livemesh=1` (off
+  by default) does it for the living too, but an enemy that is being sawn, or is
+  wounded and near, stays marched. See
+  [Trace a body mesh](docs/architecture/repository-map.md#trace-a-body-mesh).
+  Judge and time rendering work with SD skins on (`?enemySkins=sd`).
 - The sprite game and NotBlood simulation were removed. Look up old behavior
   with `git show d6d76867b:src/main.ts` or the [reference guide](docs/reference/legacy-dynamite-gibbing.md).
 

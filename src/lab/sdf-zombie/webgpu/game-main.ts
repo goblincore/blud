@@ -73,6 +73,7 @@ import { mergeSeams } from './seam-merge';
 import { createDemoStepSeams } from './game-seams-demo-step';
 import { createLightingProbeSeams } from './game-seams-lighting-probes';
 import { createGibsBakeSeams } from './game-seams-gibs-bake';
+import { createCorpseMeshSeams } from './game-seams-corpse-mesh';
 import { spawnChunkPiece } from './game-chunk-pieces';
 import { spawnAll } from './game-spawn';
 import { installArena } from './game-arena';
@@ -420,6 +421,7 @@ async function main() {
     // values after the decomposition. See seam-merge.ts. Factories first,
     // then the inline members — later parts win, as later spreads did.
     createGibsBakeSeams(ctx),
+    createCorpseMeshSeams(ctx),
     createLightingProbeSeams(ctx),
     createDemoStepSeams(ctx),
     createRenderQualitySeams(ctx),

@@ -6,6 +6,20 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Dead bodies are meshes — 2026-12-31 (on by default, not merged)
+
+[#200](https://github.com/goblincore/blud/pull/200), on top of [#199](https://github.com/goblincore/blud/pull/199). Run `npm run context -- body-meshes`;
+[how it works](../architecture/repository-map.md#trace-a-body-mesh).
+
+- [x] **The dead.** A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about
+  0.2 to 1 ms instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1`
+  shows the count and **M** compares. [Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
+- [~] **The living, `?livemesh=1`, off by default.** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
+  keeps its true shape. A frozen mob of 26 saves 4.9 ms of 18.7, or 3.0 with its six badly wounded bodies marched up close. Owner:
+  good enough for a PR. [Notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)
+- [ ] Time a real fight, then decide whether the living default to it.
+- [ ] Flesh shaders on living meshes. They are refused now: the stored flesh normals have to turn with the body.
+
 ## Freezes in a fight, and dead bodies that sleep — 2026-12-30
 
 - [x] Weapon swaps and looking away from the last enemy no longer rebuild materials (70–93 ms down to 11–17), the dynamite

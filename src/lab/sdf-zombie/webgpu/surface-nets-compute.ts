@@ -5,11 +5,13 @@
 // (the tile-bin-compute rule: grids come from uniforms, never from resource
 // dimensions, so no pipeline churn). Consumers draw the soup through
 // `soupAttribute` (a StorageBufferAttribute used as the geometry's position,
-// itemSize 3) with `indirect` as the draw arguments.
+// itemSize 4: three pads 3 to 4 at upload, and a pipeline built before that is thrown away) with `indirect` as the draw arguments.
 import * as THREE from 'three/webgpu';
 import { wgslFn, uniform, storage, instanceIndex, compute, computeKernel, workgroupId, localId, texture, texture3D } from 'three/tsl';
 import { HELPERS } from './march.wgsl';
 import type { MarchUniforms } from './zombie-gpu';
+import type { CrowdRecords } from './crowd-records';
+import { fallbackSegmentVolumeTextures } from './zombie-gpu/fallbacks';
 import { BLOCK, fitHullGrid, type HullGrid } from './surface-nets-cpu';
 import {
   HULL_NETS_CHAIN, HULL_QUADS_CHAIN, K_HULL_ARGS,
@@ -24,7 +26,7 @@ export function hullCapacities() {
     blocks: (MAX_DIM / BLOCK) ** 3,
     cellVerts: MAX_CELL_VERTS,
     soupVerts: MAX_SOUP_VERTS,
-    soupFloats: MAX_SOUP_VERTS * 3,
+    soupFloats: MAX_SOUP_VERTS * 4,
   };
 }
 
@@ -58,8 +60,20 @@ export interface HullExtractStats {
   blockCount: number; cellCount: number; grid: HullGrid;
 }
 
+/** The body to extract: slot instCfg.z of a crowd's (or a lone view's) records and atlas. */
+export interface HullSource {
+  data: THREE.Texture;
+  volume: THREE.Texture;
+  uniforms: MarchUniforms;
+  records: CrowdRecords;
+  instCfg: ReturnType<typeof uniform>;
+}
+
+/** Blocks one dispatch may take. WebGPU allows 65,535 workgroups on an axis. */
+const MAX_DISPATCH_BLOCKS = 65535;
+
 export interface SurfaceNetsCompute {
-  /** Geometry position source (itemSize 3). */
+  /** Geometry position source (itemSize 4, w = the cell vertex's id). */
   soupAttribute: THREE.StorageBufferAttribute;
   /** drawIndirect arguments (vertexCount, 1, 0, 0). */
   indirect: THREE.IndirectStorageBufferAttribute;
@@ -67,24 +81,49 @@ export interface SurfaceNetsCompute {
    *  has been uploaded for this frame. */
   extract(renderer: THREE.WebGPURenderer, centre: THREE.Vector3, half: THREE.Vector3, origin: THREE.Vector3,
           cell: number, band: number, distort: number): HullExtractStats;
+  /** The same work in parts: begin once, blocks over [0, blockCount) in any split, then finish. */
+  begin(centre: THREE.Vector3, half: THREE.Vector3, origin: THREE.Vector3, cell: number, band: number, distort: number): HullExtractStats;
+  blocks(renderer: THREE.WebGPURenderer, first: number, count: number): void;
+  finish(renderer: THREE.WebGPURenderer): void;
+  /** Build the three pipelines without blocking a frame. */
+  /** The kernels compile() builds, to check that they did. */
+  nodes: object[];
+  compile(renderer: THREE.WebGPURenderer): Promise<void>;
+  /** [overflow, cellVerts, soupVerts, droppedQuads] of the last extraction. */
+  readMeta(renderer: THREE.WebGPURenderer): Promise<Uint32Array>;
+  /** Cell vertex positions relative to origin (3 floats each), then outward directions from MAX_CELL_VERTS * 3 on, and the counters ([0] = how many), for a later kernel. */
+  cellPosAttribute: THREE.StorageBufferAttribute;
+  metaAttribute: THREE.StorageBufferAttribute;
   /** Test/parity only: meta + cell positions back to the CPU. */
   readback(renderer: THREE.WebGPURenderer): Promise<{ meta: Uint32Array; cellPos: Float32Array; soup: Float32Array }>;
   dispose(): void;
 }
 
+/** The buffers one extraction works in. Extractors that never run at the same time can share a set. */
+export type NetsScratch = ReturnType<typeof createNetsScratch>;
+export function createNetsScratch(cells: number) {
+  const cap = { ...hullCapacities(), cells };
+  return {
+    cap,
+    cellVertAttr: new THREE.StorageBufferAttribute(cap.cells, 1),
+    cellEdgeAttr: new THREE.StorageBufferAttribute(cap.cells, 1),
+    cellPosAttr: new THREE.StorageBufferAttribute(cap.cellVerts * 6, 1),
+    soupAttr: new THREE.StorageBufferAttribute(cap.soupVerts, 4),
+    countersAttr: new THREE.StorageBufferAttribute(4, 1),
+    metaAttr: new THREE.StorageBufferAttribute(4, 1),
+    // Typed array, not a count: the 0.185 .d.ts only declares the TypedArray
+    // constructor form for IndirectStorageBufferAttribute (the JS takes both).
+    indirect: new THREE.IndirectStorageBufferAttribute(new Uint32Array(4), 1),
+  };
+}
+
 export function createSurfaceNetsCompute(
-  dataTex: THREE.Texture, volumeTex: THREE.Texture, u: MarchUniforms,
+  src: HullSource, limits: { maxDim: number; cells: number } = { maxDim: MAX_DIM, cells: MAX_DIM ** 3 },
+  shared?: NetsScratch,
 ): SurfaceNetsCompute {
-  const cap = hullCapacities();
-  const cellVertAttr = new THREE.StorageBufferAttribute(cap.cells, 1);
-  const cellEdgeAttr = new THREE.StorageBufferAttribute(cap.cells, 1);
-  const cellPosAttr = new THREE.StorageBufferAttribute(cap.cellVerts * 3, 1);
-  const soupAttr = new THREE.StorageBufferAttribute(cap.soupVerts, 3);
-  const countersAttr = new THREE.StorageBufferAttribute(4, 1);
-  const metaAttr = new THREE.StorageBufferAttribute(4, 1);
-  // Typed array, not a count: the 0.185 .d.ts only declares the TypedArray
-  // constructor form for IndirectStorageBufferAttribute (the JS takes both).
-  const indirect = new THREE.IndirectStorageBufferAttribute(new Uint32Array(4), 1);
+  const u = src.uniforms;
+  const seg = fallbackSegmentVolumeTextures();
+  const { cap, cellVertAttr, cellEdgeAttr, cellPosAttr, soupAttr, countersAttr, metaAttr, indirect } = shared ?? createNetsScratch(limits.cells);
 
   const cellVert = storage(cellVertAttr, 'uint');
   const cellEdge = storage(cellEdgeAttr, 'uint');
@@ -98,19 +137,19 @@ export function createSurfaceNetsCompute(
   const uGridCfg = uniform(new THREE.Vector4());
   const uGridDims = uniform(new THREE.Vector4());
   const uOrigin = uniform(new THREE.Vector3());
+  const uFirst = uniform(0);
 
   const k = buildKernels();
-  // POSITIONAL against the WGSL signatures. Re-read the parameter list in
-  // surface-nets.wgsl.ts before touching this call — a misordered slot dies
-  // at pipeline creation with a bare type-mismatch.
-  const netsCall = k.nets(
-    texture(dataTex), texture3D(volumeTex),
-    u.counts, u.counts2, u.woundCfg, u.woundCfg2,
-    u.volumePose0, u.volumePose1, u.volumeMin, u.volumeInvExtent, u.volumeWarp, u.volumeClip, u.perfCfg,
-    uGridMin, uGridCfg, uGridDims, uOrigin,
-    cellVert, cellEdge, cellPos, counters,
-    workgroupId, localId,
-  );
+  // Bound BY NAME. A missing key binds 0 with only a console error, so keep this list equal to the signature.
+  const netsCall = k.nets({
+    data: texture(src.data), volumeTex: texture3D(src.volume),
+    woundCfg: u.woundCfg, woundCfg2: u.woundCfg2,
+    volumeMin: u.volumeMin, volumeInvExtent: u.volumeInvExtent, volumeWarp: u.volumeWarp, volumeClip: u.volumeClip,
+    segVolumeAtlas: texture3D(seg.atlas), segVolumeMeta: texture(seg.meta), perfCfg: u.perfCfg,
+    inst: src.records.node, instCfg: src.instCfg,
+    gridMin: uGridMin, gridCfg: uGridCfg, gridDims: uGridDims, origin: uOrigin, firstBlock: uFirst,
+    cellVert, cellEdge, cellPos, counters, wid: workgroupId, lid: localId,
+  } as never);
   const quadsCall = k.quads(uGridDims, cellVert, cellEdge, cellPos, soup, counters, instanceIndex);
   const argsCall = k.args(counters, args, meta);
 
@@ -134,10 +173,13 @@ export function createSurfaceNetsCompute(
   return {
     soupAttribute: soupAttr,
     indirect,
-    extract(renderer, centre, half, origin, cell, band, distort) {
+    cellPosAttribute: cellPosAttr,
+    metaAttribute: metaAttr,
+    begin(centre, half, origin, cell, band, distort) {
       const grid = fitHullGrid(
-        [centre.x, centre.y, centre.z], [half.x, half.y, half.z], cell, band, MAX_DIM);
+        [centre.x, centre.y, centre.z], [half.x, half.y, half.z], cell, band, limits.maxDim);
       const g = packGridUniforms(grid, band, distort);
+      if (g.cellCount > cap.cells) throw new Error(`hull grid ${grid.dims.join('x')} exceeds ${cap.cells} cells`);
       uGridMin.value.set(grid.min[0], grid.min[1], grid.min[2]);
       uGridCfg.value.set(...g.gridCfg);
       uGridDims.value.set(...g.gridDims);
@@ -145,17 +187,31 @@ export function createSurfaceNetsCompute(
       // Counters reset by upload: cheapest correct thing for 16 bytes.
       countersZero.fill(0);
       countersAttr.needsUpdate = true;
-      // Dispatch THIS frame's grid, not the capacity: blocks for the nets
-      // kernel (one workgroup each), cells/64 for the quads kernel. The
-      // capacity dispatch cost ~4M invocations a frame of pure early-outs.
-      renderer.compute(netsNode, [g.blockCount, 1, 1] as never);
-      quadsNode.count = Math.min(Math.ceil(g.cellCount / 64) * 64, cap.cells);
-      renderer.compute(quadsNode);
-      renderer.compute(argsNode);
       last = { cellVerts: -1, soupVerts: -1, overflow: false, dropped: -1,
                blockCount: g.blockCount, cellCount: g.cellCount, grid };
       return last;
     },
+    blocks(renderer, first, count) {
+      for (let b = first; b < first + count; b += MAX_DISPATCH_BLOCKS) {
+        uFirst.value = b;
+        renderer.compute(netsNode, [Math.min(MAX_DISPATCH_BLOCKS, first + count - b), 1, 1] as never);
+      }
+    },
+    finish(renderer) {
+      // Dispatch THIS grid, not the capacity: cells/64 for the quads kernel.
+      quadsNode.count = Math.min(Math.ceil(last!.cellCount / 64) * 64, cap.cells);
+      renderer.compute(quadsNode);
+      renderer.compute(argsNode);
+    },
+    extract(renderer, centre, half, origin, cell, band, distort) {
+      const stats = this.begin(centre, half, origin, cell, band, distort);
+      this.blocks(renderer, 0, stats.blockCount);
+      this.finish(renderer);
+      return stats;
+    },
+    nodes: [netsNode, quadsNode, argsNode],
+    async compile(renderer) { await renderer.compileComputeAsync([netsNode, quadsNode, argsNode]); },
+    async readMeta(renderer) { return new Uint32Array(await renderer.getArrayBufferAsync(metaAttr)); },
     async readback(renderer) {
       const metaBuf = new Uint32Array(await renderer.getArrayBufferAsync(metaAttr));
       const cellPosBuf = new Float32Array(await renderer.getArrayBufferAsync(cellPosAttr));
@@ -163,6 +219,7 @@ export function createSurfaceNetsCompute(
       return { meta: metaBuf, cellPos: cellPosBuf.subarray(0, metaBuf[1]! * 3), soup: soupBuf.subarray(0, metaBuf[2]! * SOUP_STRIDE) };
     },
     dispose() {
+      if (shared) return; // whoever made it frees it
       for (const a of [cellVertAttr, cellEdgeAttr, cellPosAttr, soupAttr, countersAttr, metaAttr, indirect]) {
         (a as unknown as { dispose?: () => void }).dispose?.();
       }

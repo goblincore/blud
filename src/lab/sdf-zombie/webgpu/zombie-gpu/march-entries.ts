@@ -103,6 +103,15 @@ export function marchComputeEntry() {
   return marchComputeFns;
 }
 
+/** An entry that starts ON the surface (corpse-mesh.wgsl.ts) and runs the shipped surface or light text, over the same
+ *  mesh-eligible field the shipped shade kernel uses. A compute entry's discards become the march's own flag. The
+ *  caller keeps it: a new node renumbers shipped buffers. */
+export function buildSurfaceEntry(source: string, stage: 'compute' | 'fragment'): ComputeFn {
+  return stage === 'compute'
+    ? buildEntryFn(meshSurfaceReads(marchBodyForCompute(source)), marchComputeEntry().discardRead, true)
+    : buildEntryFn(meshSurfaceReads(source), marchNormalRead, true);
+}
+
 /** The default march entry (plus its dependency-ordered helpers), shared by
  *  the body views and the hands view. */
 export const marchBody = buildEntryFn(MARCH_BODY);

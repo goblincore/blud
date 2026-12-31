@@ -15,6 +15,7 @@ import { copyUniformValues } from './game-render-controls';
 import { applyEarlyzRenderOrder, degradeFailedEarlyzFronts } from './earlyz/earlyz-boot';
 import { syncKitVisibility, updateVisibleActors } from './game-render-controls';
 import { nearestCrowdBody } from './game-crowd-queries';
+import { corpseMeshes } from './corpse-mesh-state';
 
 export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D[], beforeDraw?: () => void, detail = false): void {
   const { scene, camera } = ctx.boot.handle;
@@ -43,6 +44,7 @@ export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D
   // screen. The per-body path is untouched — it already draws only
   // visibleActors.
   const crowdMarch = ctx.crowd.on && ctx.boot.warmBackground.crowdPath() === 'crowd';
+  corpseMeshes.check?.(); // a body that moved or was hit goes back to marching in this very frame
   if (ctx.crowd.on && ctx.crowd.types.size > 0) {
     const csize = ctx.render.sdfLayer.targetSize;
     const grid = {
@@ -92,7 +94,7 @@ export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D
         if (a.crowd?.type !== t) continue;
         // A headless baked corpse is drawn by its mesh; its instance must not
         // march too (see soldier-corpse-bake bakedState).
-        if (ctx.world.soldierCorpses?.bakedState(a.id) === 'headless') continue;
+        if (ctx.world.soldierCorpses?.bakedState(a.id) === 'headless' || corpseMeshes.hidden.has(a.id)) continue;
         vis.add(a.crowd.slot);
       }
       // ALWAYS sync, ready or not: sync() is what flushes the shared atlas
@@ -129,11 +131,12 @@ export function drawForward(ctx: GameContext, chunkObjects: () => THREE.Object3D
     for (const a of ctx.world.actors) {
       if (!a.crowd) continue;
       const on = shown !== null && shown.has(a)
-        && ctx.world.soldierCorpses?.bakedState(a.id) !== 'headless';
+        && ctx.world.soldierCorpses?.bakedState(a.id) !== 'headless' && !corpseMeshes.hidden.has(a.id);
       a.view.object.visible = on;
       if (a.view.depthPreObject) a.view.depthPreObject.visible = on;
     }
   }
+  corpseMeshes.beforeDraw?.();
   // Crowd stage a: one instanced mesh per type replaces its N hidden
   // per-body proxies; unattached (or crowd-off) actors keep their proxies.
   // Fire/gib profiling (2026-09-14): label the two draw-fn spans that are

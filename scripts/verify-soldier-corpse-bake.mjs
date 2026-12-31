@@ -16,7 +16,7 @@ const evaluate=async expression=>{
 };
 try {
   await send('Runtime.enable');
-  await send('Page.navigate',{url:`http://localhost:${vite}/sdf-game.html`});
+  await send('Page.navigate',{url:`http://localhost:${vite}/sdf-game.html?corpsemesh=0`});
   await evaluate(`(async()=>{const start=Date.now();while(!window.__sdfGame?.soldierCorpseBake){if(Date.now()-start>60000)throw new Error('game boot timeout');await new Promise(r=>setTimeout(r,100));}})()`);
   const id=await evaluate(`(()=>{const g=window.__sdfGame;const a=g.brains().find(a=>a.kind==='soldier');return a?.id??g.brains().find(a=>a.room===1)?.id})()`);
   if(id===undefined)throw new Error('missing soldier');
