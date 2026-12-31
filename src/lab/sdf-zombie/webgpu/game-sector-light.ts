@@ -33,8 +33,8 @@ export const DEFAULT_EMIT_BOUNCE_GAIN = 30;
 /** A per-sector array every sector mesh reads by its `sectorIndex`: ONE read-only storage buffer. As a uniform array
  *  each material's pipeline had its own copy, re-packed and written on every draw (MAP28, 2026-11-10: about 150
  *  writes of 1.9 KB a frame for the levels and the tints). */
-const sectorLevelsNode = (attr: THREE.StorageBufferAttribute) => storage(attr, 'float', attr.count).toReadOnly();
-const sectorVec4Node = (attr: THREE.StorageBufferAttribute) => storage(attr, 'vec4', attr.count).toReadOnly();
+const sectorLevelsNode = (attr: THREE.StorageBufferAttribute) => storage(attr, 'float').toReadOnly();
+const sectorVec4Node = (attr: THREE.StorageBufferAttribute) => storage(attr, 'vec4').toReadOnly();
 export type SectorLevelsNode = ReturnType<typeof sectorLevelsNode>;
 export type SectorTintsNode = ReturnType<typeof sectorVec4Node>;
 /** The sectors' tints, one read-only storage buffer (vec4: a vec3 storage element is padded). Never rewritten. */

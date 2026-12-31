@@ -89,11 +89,11 @@ export function createProbeGatherBinding(renderer: THREE.WebGPURenderer, caps: P
   const lightsAttr = new THREE.StorageBufferAttribute(lightsN, 4);
   const dynAttr = new THREE.StorageBufferAttribute(dynN, 4);
 
-  const boxesBuf = storage(boxesAttr, 'vec4', boxesN).toReadOnly();
-  const capsBuf = storage(capsAttr, 'vec4', capsN).toReadOnly();
-  const lightsBuf = storage(lightsAttr, 'vec4', lightsN).toReadOnly();
-  const dynRw = storage(dynAttr, 'vec4', dynN);
-  const probeDynNode = storage(dynAttr, 'vec4', dynN).toReadOnly();
+  const boxesBuf = storage(boxesAttr, 'vec4').toReadOnly();
+  const capsBuf = storage(capsAttr, 'vec4').toReadOnly();
+  const lightsBuf = storage(lightsAttr, 'vec4').toReadOnly();
+  const dynRw = storage(dynAttr, 'vec4');
+  const probeDynNode = storage(dynAttr, 'vec4').toReadOnly();
 
   const uCfg = uniform(new THREE.Vector4());
   const uGridMin = uniform(new THREE.Vector4());

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RegionArgs } from '../../src/lab/sdf-zombie/body-normal-bake/regions';
+import { windlassBodies } from '../../src/lab/sdf-zombie/windlass';
 
 export interface BakeArgs { width: number; regions: RegionArgs; argv: string[] }
 
@@ -41,5 +42,18 @@ export const ironMaulerBake = {
       'upperArm.' + s + ':-0.51:0.94:0.319:192', 'foreArm.' + s + ':-0.02:1.36:0.205:168',
       'thigh.' + s + ':-0.1:1.06:0.225:144', 'shin.' + s + ':0:1.02:0.21:112',
     ])],
+  },
+};
+
+// Every Windlass sculpt shares one atlas layout, drawn stroke by stroke like Iron's. Their bind skeletons differ, so
+// the committed tables do too.
+export const windlassBake = {
+  names: Object.keys(windlassBodies), generator: 'scripts/windlass-skin.ts', width: 512,
+  regions: {
+    torsoRows: 320, torsoAxis: '0,2.12,0.17:0,0.81,0',
+    limbs: ['skull:1.38:-1.1:0.30:144', ...['l', 'r'].flatMap(s => [
+      'upperArm.' + s + ':-0.42:1.28:0.297:224', 'thigh.' + s + ':-0.37:1.28:0.25:216',
+      'shin.' + s + ':-0.23:1.12:0.195:164',
+    ]), 'foreArm.l:-0.23:1.37:0.205:188'],
   },
 };

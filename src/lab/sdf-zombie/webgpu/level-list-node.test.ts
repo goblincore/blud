@@ -9,7 +9,7 @@ import { LIGHT_VEC4S, LIST_LIGHTS_AT, LIST_VEC4S } from './light-list';
 import { LEVEL_POINT_DECAY, LEVEL_SPOT_DECAY } from './level-tier';
 import { levelLightsNode } from './probe-lighting-node';
 
-const listNode = () => storage(new THREE.StorageBufferAttribute(LIST_VEC4S * 4, 4), 'vec4', LIST_VEC4S).toReadOnly();
+const listNode = () => storage(new THREE.StorageBufferAttribute(LIST_VEC4S * 4, 4), 'vec4').toReadOnly();
 
 describe('LEVEL_LIST_WGSL — the node\'s evaluator', () => {
   it('starts with fn levelListIrradiance and parses to its six inputs, in order', () => {

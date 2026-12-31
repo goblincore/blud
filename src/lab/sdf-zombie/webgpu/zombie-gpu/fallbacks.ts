@@ -24,7 +24,7 @@ let fallbackProbeDynNode: unknown;
 export function fallbackProbeDyn() {
   if (!fallbackProbeDynNode) {
     const a = new THREE.StorageBufferAttribute(4, 4);
-    fallbackProbeDynNode = storage(a, 'vec4', 4).toReadOnly();
+    fallbackProbeDynNode = storage(a, 'vec4').toReadOnly();
   }
   return fallbackProbeDynNode;
 }
@@ -36,7 +36,7 @@ let fallbackLightListNodeRef: unknown;
 export function fallbackLightListNode() {
   if (!fallbackLightListNodeRef) {
     const a = new THREE.StorageBufferAttribute(LIST_VEC4S, 4);
-    fallbackLightListNodeRef = storage(a, 'vec4', LIST_VEC4S).toReadOnly();
+    fallbackLightListNodeRef = storage(a, 'vec4').toReadOnly();
   }
   return fallbackLightListNodeRef;
 }
@@ -55,8 +55,8 @@ export function fallbackTileBindings() {
     const h = new THREE.StorageBufferAttribute(1, 2);
     const e = new THREE.StorageBufferAttribute(3, 4);
     fallbackTileNodes = {
-      header: storage(h, 'uvec2', 1).toReadOnly(),
-      entries: storage(e, 'vec4', 3).toReadOnly(),
+      header: storage(h, 'uvec2').toReadOnly(),
+      entries: storage(e, 'vec4').toReadOnly(),
     };
   }
   return fallbackTileNodes;

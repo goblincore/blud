@@ -1,11 +1,13 @@
 // src/lab/sdf-zombie/webgpu/serial-compile.ts
 //
-// ONE compileAsync AT A TIME. three r187 compiles through a single renderer field,
+// ONE compileAsync AT A TIME. three r187 compiled through a single renderer field,
 // `_precompilationState`, set and cleared around each work item with awaits in between, so
-// two overlapping calls clear each other's state and the second throws "Cannot destructure
+// two overlapping calls cleared each other's state and the second threw "Cannot destructure
 // property 'useFrameBufferTarget' of 'this._precompilationState' as it is null". The game
 // overlaps them: gooLayer.precompileLayer() and shutterGame.precompile() are fire-and-forget
-// while the boot warm is compiling.
+// while the boot warm is compiling. r188 rewrote compileAsync to save and restore that state
+// round each synchronous stretch, so overlap should be safe there; the queue is kept because
+// nobody has checked that on the GPU.
 //
 // compileAsync reads the render target and MRT synchronously when it starts, and callers
 // (sdf-layer's precompile) set them just before the call. So a call that runs at once starts

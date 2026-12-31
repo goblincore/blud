@@ -174,7 +174,7 @@ export function createBloodPaintView(opts: {
       }
       const c = takeChanges(store);
       dirtyLastFrame = c.dirty.length;
-      for (const layer of c.dirty) bases.array[layer] = store.base[layer]!;
+      for (const layer of c.dirty) bases.array![layer] = store.base[layer]!;
       // after growth the store's texels are a new buffer: the texture must follow even if a clear() reset `grew`.
       // A new texture uploads every layer on first use; adding layer updates to it would upload only those.
       if (c.grew || tex.image.data !== store.texels) {
@@ -209,7 +209,7 @@ export function createBloodPaintView(opts: {
       for (const o of rooms.values()) o.mesh.visible = on && vertexCount(o.mesh) > 0;
     },
     texture: () => tex,
-    tileBase: layer => bases.array[layer] as number,
+    tileBase: layer => bases.array![layer] as number,
     sampler,
     warmed: () => warmup.done(),
     stats: () => ({
