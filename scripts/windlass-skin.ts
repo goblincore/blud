@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildFromBlob, buildRegions } from '../src/lab/sdf-zombie/body-normal-bake/regions';
 import { sidecar, writeHeader } from '../src/lab/sdf-zombie/body-normal-bake/header';
+import { windlassBake } from './body-normal-bake/bake-args';
 // @ts-expect-error -- plain .mjs encoder
 import { writePng } from './lib/png-write.mjs';
 
@@ -15,14 +16,8 @@ const yoke = name === 'windlass-yoke' || bore;
 if (!yoke && name !== 'windlass') throw new Error('Expected a Windlass character ID');
 const body = buildFromBlob(readFileSync('src/lab/sdf-zombie/characters/' + name + '.blob', 'utf8'));
 if (body.errors.length) throw new Error(body.errors.join('\n'));
-const W = 512;
-const { regions, height: H } = buildRegions(body, {
-  torsoRows: 320, torsoAxis: '0,2.12,0.17:0,0.81,0',
-  limbs: ['skull:1.38:-1.1:0.30:144', ...['l','r'].flatMap(s => [
-    'upperArm.'+s+':-0.42:1.28:0.297:224', 'thigh.'+s+':-0.37:1.28:0.25:216',
-    'shin.'+s+':-0.23:1.12:0.195:164',
-  ]), 'foreArm.l:-0.23:1.37:0.205:188'],
-});
+const { width: W, generator } = windlassBake;
+const { regions, height: H } = buildRegions(body, windlassBake.regions);
 
 // Angle in radians away from the front, centre row fraction, half angle,
 // half length, height in mm, twist over a half length, bow at the belly.
@@ -215,5 +210,5 @@ for (const region of regions) {
 }
 const out = 'public/assets/lab/' + name + '-body-n';
 writeFileSync(out+'.png', writePng(W,H*2,rgba));
-const meta = { ...sidecar(name,W,H*2,regions), version: 3, generator: 'scripts/windlass-skin.ts' };
+const meta = { ...sidecar(name,W,H*2,regions), version: 3, generator };
 writeFileSync(out+'.json', JSON.stringify(meta,null,2)+'\n');
