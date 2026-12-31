@@ -121,6 +121,15 @@ export const REFINE_LAYER = 9;
  */
 export const KIT_OCCLUDER_LAYER = 11;
 
+/**
+ * The held weapon, for the draw over the generated skins (game-dream.ts). That draw's lights must be the ones the
+ * ordinary camera lists: three rebuilds a material when its light list changes, and the weapon goes back to the
+ * ordinary draw whenever no skinned body is on screen. It was on layer 30, where the near-light proxies and the
+ * weapon fills are parked (gib-motion-blur.ts FLAIL_FILL_LAYER), so 19 more lights came and went: about 100 ms each
+ * time the player looked away from the last enemy or back.
+ */
+export const HELD_OVER_SKINS_LAYER = 12;
+
 /** Per-pass ceiling for precompilePasses (see the bounded race there). */
 export const PRECOMPILE_PASS_TIMEOUT_MS = 8000;
 

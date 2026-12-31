@@ -32,6 +32,7 @@ import { WOUND_PROFILES, unwarpHit, worldHitToWound, type Wound } from './damage
 import { cutChains, cutLimbs, type ChainCut } from './connectivity';
 import { COLLAPSE_TUNING } from './collapse';
 import { sdBody, sdPrimitive, smin } from './validate';
+import { bodySampler } from './body-field/sampler';
 import {
   BU_PER_METER,
   EXPLOSION_LAUNCH,
@@ -514,8 +515,9 @@ export function resolveExplosion(
       // Nearest-first: the hit set is unchanged (it is sorted below anyway), but
       // the traces that dominate the cost then belong to the prims that matter.
       cands.sort((a, b) => a.lower - b.lower);
+      const field = bodySampler(body);
       for (const c of cands) {
-        const p = traceSurface(at, c.mid, pt => sdBody(pt, body));
+        const p = traceSurface(at, c.mid, field);
         if (!p) continue;
         const distM = len(sub(p, at));
         const fall = linearFalloff(distM, radiusM);

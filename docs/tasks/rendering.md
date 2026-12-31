@@ -6,6 +6,15 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Freezes in a fight, and dead bodies that sleep — 2026-12-30
+
+- [x] Weapon swaps and looking away from the last enemy no longer rebuild materials (70–93 ms down to 11–17), the dynamite
+  blast is 87 → 52 ms and a 64-piece gib burst 179 → 100. Settled corpses sleep until hit, 5.2 → 2.6 ms a frame late in the
+  fight. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md)
+- [x] Dead soldiers in an SD skin are no longer baked to a plain mesh: it lost the skin and kept a CPU core busy for tens of
+  seconds a body. Meshes for all the dead were tried and dropped; drawing them costs 2-3 ms of GPU in the busiest frames.
+- [ ] The gib burst could be spread over a few frames. It would change the timing of the blast.
+
 ## A hidden mesh to start the march: tried and dropped — 2026-12-30
 
 - [x] The shell hull told each pixel which body is in front, so the walk folded that one alone until the next body's hull. 1.4 ms of

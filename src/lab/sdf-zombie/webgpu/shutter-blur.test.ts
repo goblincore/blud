@@ -10,7 +10,7 @@ import type { Droplet } from '../blood-sim';
 import {
   clipToViewDepth, viewToClipDepth, projectWorldRadiusToPixels, sweepOccluded,
   planSweepStamp, planSweepStamps, rasterizeSweepSeed, seedDimsForOutput,
-  EMPTY_SEED_STATS, SHUTTER_SEED_MIN, SHUTTER_SEED_MAX, SHUTTER_CANDIDATE_TAPS,
+  EMPTY_SEED_STATS, SWEEP_MAX_HALF_TEXELS, SWEEP_MIN_HALF_TEXELS, SHUTTER_SEED_MIN, SHUTTER_SEED_MAX, SHUTTER_CANDIDATE_TAPS,
   DEFAULT_DEPTH_BIAS_M, type ShutterProjection, type SweepStamp, type SeedOwnership,
 } from './shutter-blur';
 
@@ -200,6 +200,33 @@ describe('shutter candidate — bounded seed ownership', () => {
     expect(out[idx + 3]).toBeGreaterThan(0);
     // Every weight is a normalized falloff.
     for (let i = 3; i < out.length; i += 4) expect(out[i]!).toBeLessThanOrEqual(1);
+  });
+
+  it('writes the same texels as testing every texel of the field, at any slant', () => {
+    let seed = 11;
+    const rnd = (lo: number, hi: number) => { seed = (seed * 16807) % 2147483647; return lo + (hi - lo) * seed / 2147483647; };
+    for (let n = 0; n < 300; n++) {
+      const s = stamp({
+        fromX: rnd(-100, 900), fromY: rnd(-100, 700), toX: rnd(-100, 900), toY: rnd(-100, 700), radiusPx: rnd(0, 60),
+      });
+      if (n % 5 === 0) s.toY = s.fromY + rnd(-0.01, 0.01);
+      if (n % 7 === 0) s.toX = s.fromX;
+      const out = new Float32Array(200 * 150 * 4);
+      rasterizeSweepSeed([s], 800, 600, 200, 150, out);
+      const half = Math.max(SWEEP_MIN_HALF_TEXELS, Math.min(SWEEP_MAX_HALF_TEXELS, s.radiusPx / 4));
+      const [ax, ay, bx, by] = [s.fromX / 4, s.fromY / 4, s.toX / 4, s.toY / 4];
+      let wrong = 0;
+      for (let y = 0; y < 150; y++) for (let x = 0; x < 200; x++) {
+        const l2 = (bx - ax) ** 2 + (by - ay) ** 2;   // no streak at all is a dot
+        const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((x + 0.5 - ax) * (bx - ax) + (y + 0.5 - ay) * (by - ay)) / l2)) : 0;
+        const d2 = (x + 0.5 - ax - (bx - ax) * t) ** 2 + (y + 0.5 - ay - (by - ay) * t) ** 2;
+        const weight = 1 - d2 / (half * half);
+        // Below the tie margin a texel is left empty (rasterizeSweepSeed tieEps).
+        if (weight > 2e-3 && Math.abs(out[(y * 200 + x) * 4 + 3]! - weight) > 1e-6) wrong++;
+        if (weight < -1e-6 && out[(y * 200 + x) * 4 + 3] !== 0) wrong++;
+      }
+      expect(wrong).toBe(0);
+    }
   });
 
   it('keeps OPPOSED streams single-valued; never averages them to a standstill', () => {

@@ -34,7 +34,7 @@
 // skips them so it stays row-aligned, and `checkGibAssetDeformBounds` is the
 // runtime gate that refuses a piece whose deformed mesh no longer sits on the
 // runtime additive geometry (a finite 4-5 m pole passed finiteness alone).
-import { deformBoundVertex, type GibAssetPiece, type GibAssetBindingPrim, type GibPrimFrame, type DecodedGibPiece } from './gib-asset';
+import { gibPrimFrame, primTransform, type GibAssetPiece, type GibAssetBindingPrim, type GibPrimFrame, type DecodedGibPiece } from './gib-asset';
 import type { Primitive, Vec3 } from '../types';
 import { sdPrimitive } from '../validate';
 import { chunkExtent } from '../extent';
@@ -162,17 +162,30 @@ export function deformGibAssetPiece(
   const verts = piece.verts;
   const maxPrims = piece.bind.maxPrims;
   const ox = piece.offset[0], oy = piece.offset[1], oz = piece.offset[2];
-  const scratch: [number, number, number] = [0, 0, 0];
+  // deformBoundVertex over the whole piece, with each prim's map prepared once.
+  const maps = piece.bind.prims.map((prim, i) => {
+    const rest = gibPrimFrame(prim);
+    return primTransform(rest, posedRows[i] ?? rest);
+  });
+  const { bindIndex, bindWeight } = decoded;
+  const q: [number, number, number] = [0, 0, 0], mapped: [number, number, number] = [0, 0, 0];
   const dst = out.positions;
   const src = decoded.positions;
   for (let i = 0; i < verts; i++) {
-    const q: Vec3 = [src[i * 3]! + ox, src[i * 3 + 1]! + oy, src[i * 3 + 2]! + oz];
-    const mapped = deformBoundVertex(
-      q, i, decoded.bindIndex, decoded.bindWeight, maxPrims, piece.bind.prims, posedRows, scratch,
-    );
-    dst[i * 3] = mapped[0] - pivot[0];
-    dst[i * 3 + 1] = mapped[1] - pivot[1];
-    dst[i * 3 + 2] = mapped[2] - pivot[2];
+    q[0] = src[i * 3]! + ox; q[1] = src[i * 3 + 1]! + oy; q[2] = src[i * 3 + 2]! + oz;
+    let x = 0, y = 0, z = 0, sum = 0;
+    for (let slot = i * maxPrims, end = slot + maxPrims; slot < end; slot++) {
+      const w = bindWeight[slot]! / 255;
+      if (w <= 0) continue;
+      const map = maps[bindIndex[slot]!];
+      if (!map) continue;
+      map(q, mapped);
+      x += mapped[0] * w; y += mapped[1] * w; z += mapped[2] * w; sum += w;
+    }
+    const bound = sum > 1e-9;
+    dst[i * 3] = (bound ? x / sum : q[0]) - pivot[0];
+    dst[i * 3 + 1] = (bound ? y / sum : q[1]) - pivot[1];
+    dst[i * 3 + 2] = (bound ? z / sum : q[2]) - pivot[2];
   }
   if (recomputeNormals) computeGibAssetNormals(dst, decoded.indices, out.normals);
 }

@@ -36,7 +36,7 @@ Each line is the first sentence of the module's header comment.
 
 | Area | Modules | What is there |
 | --- | --- | --- |
-| [body-field/](#body-field) | 12 | CPU signed distances, shader budgets, body validation and rest-space noise. |
+| [body-field/](#body-field) | 13 | CPU signed distances, shader budgets, body validation and rest-space noise. |
 | [blob-parse/](#blob-parse) | 12 | Read character source into a BlobDoc with original lines, comments and diagnostics. |
 | [blob-compile/](#blob-compile) | 7 | Turn parsed character documents into body definitions, generated faces, sheets and palettes. |
 | [rig-bind/](#rig-bind) | 18 | Bind rest geometry to Verlet points, then pose flesh, bones and kit frames. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 108 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 109 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -111,6 +111,7 @@ CPU signed distances, shader budgets, body validation and rest-space noise.
 - `body-field/limits.ts` — Set primitive and cluster ceilings and choose the texture stride for flesh and bone rows.
 - `body-field/noise.ts` — Anchor surface noise in the dominant primitive’s rest frame to mirror the shader.
 - `body-field/primitive.ts` — Evaluate one oriented, scaled primitive and dispatch to the matching shape and shell fields.
+- `body-field/sampler.ts` — Prepare one body for many field samples: the same values as sdBody, bit for bit, without its per-sample allocations.
 - `body-field/shell.ts` — Thin and clip a capsule field, including the rounded rim, warp and edge ruffle.
 - `body-field/validation.ts` — Check body budgets, fold order, containment, cluster bounds and connectivity.
 - `validate.ts` — Public CPU body field, shader limits, validation and rest-space noise.
@@ -1340,6 +1341,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/fog-range.ts` — fogRange: the scene fog's near/far for a level — the ambient rig's own range on room levels, a longer, thinner veil on sector levels, then URL…
 - `webgpu/goblin-puppet.ts` — THE GOBLIN PUPPET (emergence in the Flat, plan Task 4; spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): the SDF goblin of the…
 - `webgpu/hazard-floor.ts` — HURT FLOORS (spec 2026-10-24 §8): standing on a hurt sector deals whole points of damage once a second, the first after half a second (Doom hits…
+- `webgpu/held-prewarm.ts` — Build the materials of weapons still in their holsters, one a frame, so the first draw of each one is not a freeze.
 - `webgpu/hull-matrices.ts` — Write uniform-scale sphere transforms into a dedicated Three.js instance buffer.
 - `webgpu/hull-refine-view.ts` — Wraps a shipped body/chunk view so it can be drawn EITHER through its own proxy-box march (unchanged) OR through a per-frame surface-nets hull whose…
 - `webgpu/impact-mist-view.ts` — Draws the impact mist: impact-mist.ts's puff list as lit, soft, camera-facing instanced quads in two meshes (behind and in front of the burst).

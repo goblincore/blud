@@ -25,6 +25,7 @@ Keep the [march primitives](../webgpu/march/primitives.wgsl.ts), [body march](..
 - [limits.ts](limits.ts) — Set primitive and cluster ceilings and choose the texture stride for flesh and bone rows.
 - [noise.ts](noise.ts) — Anchor surface noise in the dominant primitive’s rest frame to mirror the shader.
 - [primitive.ts](primitive.ts) — Evaluate one oriented, scaled primitive and dispatch to the matching shape and shell fields.
+- [sampler.ts](sampler.ts) — Prepare one body for many field samples: the same values as sdBody, bit for bit, without its per-sample allocations.
 - [shell.ts](shell.ts) — Thin and clip a capsule field, including the rounded rim, warp and edge ruffle.
 - [validation.ts](validation.ts) — Check body budgets, fold order, containment, cluster bounds and connectivity.
 
