@@ -128,6 +128,9 @@ export interface WorldState {
   surfaces: LevelSurfaces;
   /** Root group holding every level mesh (`ring-level`). */
   levelGroup: THREE.Group;
+  /** Every generated wall, floor and box mesh, in build order: the surfaces blood lands on. The merged ones are not in
+   *  the scene (level-surface-merge.ts). */
+  surfacePieces: THREE.Mesh[];
   /** Wall/floor/perimeter materials for the level surfaces. */
   stoneSet: ThemeMaterialSet;
   /** Per-room light lists registered for the level's material nodes. */
@@ -185,6 +188,7 @@ export function makeWorldState(): WorldState {
     encounterHomes: new Map<number, Vec3>(),
     surfaces: { planes: [], boxes: [] },
     levelGroup: unbuilt<THREE.Group>(),
+    surfacePieces: [],
     stoneSet: unbuilt<ThemeMaterialSet>(),
     levelLightLists: new Map<number, THREE.LightsNode>(),
     levelNodeMaterials: [],
@@ -229,6 +233,7 @@ export const WORLD_BINDINGS = {
   encounterHomes: 'world.encounterHomes',
   surfaces: 'world.surfaces',
   levelGroup: 'world.levelGroup',
+  surfacePieces: 'world.surfacePieces',
   stoneSet: 'world.stoneSet',
   levelLightLists: 'world.levelLightLists',
   levelNodeMaterials: 'world.levelNodeMaterials',
