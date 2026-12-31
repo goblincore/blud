@@ -2,12 +2,13 @@ import { expect, it } from 'vitest';
 import { MAX_ACTORS, snapshotActor } from './dream-motion';
 import { levelSoldiers, levelZombies, nextSkinLayer, skinBatches, usesLevelSkins } from './level-skins';
 
-it('requires explicit SD playback on a forward level outside a preview', () => {
+it('plays SD skins by default on a forward level outside a preview', () => {
   const enabled = (s: string) => usesLevelSkins(new URLSearchParams(s));
-  expect(enabled('level=night-train')).toBe(false);
+  expect(enabled('level=night-train')).toBe(true);
+  expect(enabled('level=night-train&enemySkins=original')).toBe(false);
   expect(enabled('level=night-train&enemySkins=sd')).toBe(true);
   for (const flag of ['dream=1', 'gunnerFace=deadpan', 'renderer=deferred']) {
-    expect(enabled('enemySkins=sd&' + flag)).toBe(false);
+    expect(enabled(flag)).toBe(false);
   }
 });
 
