@@ -90,9 +90,35 @@ Mob of 26 (24 bent, 9 of them nudged), SD skins on, a quiet GPU, moved off the p
 
 `__sdfGame.liveMeshStretch(id)` counts stretched triangles and names the parts they join.
 
+## Switching where it does not show
+
+The owner still saw the change between mesh and march one on one, and expected not to in a big fight. So (live-mesh-switch.ts):
+
+- **Only when 2 or more are in view**, until fewer are for 4 s. A lone enemy is always marched. The limit was 8, a guess; the owner
+  played it at 2 and did not notice the changes. Night Train has at most 6 in a car, the-wake 8 within 10 m, doom-map28 17.
+  `?livecrowd=N` or `__sdfGame.setLiveCrowd(N)` changes it.
+- **Only while unwatched.** A finished mesh waits, hidden, until its body is out of view, more than about 15 degrees off the aim
+  (5 from 10 m on), or the view turns faster than 2.5 rad/s. The way back when the crowd ends is the same. Hits and saws do not wait.
+- Hidden meshes are kept: a body that comes near and backs off is not converted again.
+
+Checked live with 12 zombies: one alone was never converted; no change in view came closer than 13 degrees to the aim; three hits
+were all marched from their first frame and none came back while aimed at; worst frame 33 ms. The frozen mob, standing still
+with 8 bodies held back near the aim, saves 3.2 ms of 17.7 (3 of 3 rounds), as much as before.
+
+At a limit of 2, in the arena: one zombie alone is never converted; with 2 and with 7 walking up unhurt and the aim sweeping 25
+degrees, those within 2.4 m are meshes 98 to 100% of the time; worst frame 27 ms. So the near ones are meshes until they are hit
+or stay under the aim, which in a fight is most of them.
+
+Trying it in doom-map28 found two reasons living meshes never appeared in a full level, both fixed. Enemy types are now sized to
+the level's cast (crowd-capacity.ts), which left no slot for the frozen copy: ?livemesh=1 adds one a type. And the level has 38
+types where the table held 32: it holds 64. The label now says "no spare slot" when that is why.
+
+Not covered: a wounded body that walks inside 2.4 m still changes in plain view, and so does a body that dies.
+
 ## Not known
 
-- A real fight. A hit body is marched for about a second, longer when several wait their turn, so the saving there is smaller. Not measured.
+- A real fight. A hit body is marched for at least a second, and for as long as it stays near the aim or wounded within 2.4 m, so the
+  saving there is smaller. Not measured.
 - Falls and attacks were not looked at one by one. Flesh shaders are refused.
 - Memory: the pool takes about 100 MB for 26 bodies while the flag is on.
 

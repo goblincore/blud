@@ -368,8 +368,9 @@ on the GPU, one conversion at a time, in slices spread over frames.
 4. A living body (`?livemesh=1`) is converted from an open rest pose
    (`inRestPose` in `game-actor.ts`), copied to a spare crowd slot.
    `live-mesh.ts` then bends the mesh each frame. A hit body is marched from
-   that frame on, so its wound grows as usual, and is a mesh again about a
-   second later (`WOUND_CALM` in `corpse-mesh.ts`).
+   that frame on, so its wound grows as usual. It can be converted again about a
+   second later (`WOUND_CALM` in `corpse-mesh.ts`); step 6 decides when that
+   mesh shows.
 5. `wantsMarch` in `live-mesh-plan.ts` keeps the true SDF for a living body
    where a mesh is too coarse:
 
@@ -380,9 +381,17 @@ on the GPU, one conversion at a time, in slices spread over frames.
 | Wounded | within 2.4 m |
 | Any, while the player holds the chainsaw | within 3.2 m |
 
+6. `live-mesh-switch.ts` decides when a finished mesh is shown. The living
+   become meshes only when 2 or more are in view, until fewer are for 4 s.
+   Even then a body changes over only when unwatched: out of view, well off
+   the aim, or in a fast turn. A hit and the table above do not wait. A hidden
+   mesh is kept, so showing it again costs no conversion.
+
 Living meshes are refused while a flesh shader is on. Dead ones support them.
 `?meshcorpse=1` shows the count and the reasons, and **M** compares. Console:
-`__sdfGame.corpseMeshes()`, `setCorpseMeshes`, `showLiveMeshes`, `setLiveMix`.
+`__sdfGame.corpseMeshes()`, `setCorpseMeshes`, `showLiveMeshes`, `setLiveMix`,
+`setLiveCrowd` (also `?livecrowd=N`, 0 = always). `setLiveMix(false)` turns
+steps 5 and 6 off. `corpseMeshes().living.switches` lists the last changes.
 Notes: [dead](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md),
 [living](../dev-notes/2026-12-31-bending-mesh/NOTES.md).
 
