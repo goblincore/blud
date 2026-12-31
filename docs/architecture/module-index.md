@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 113 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 116 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1338,6 +1338,9 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/hull-refine-view.ts` — Wraps a shipped body/chunk view so it can be drawn EITHER through its own proxy-box march (unchanged) OR through a per-frame surface-nets hull whose…
 - `webgpu/impact-mist-view.ts` — Draws the impact mist: impact-mist.ts's puff list as lit, soft, camera-facing instanced quads in two meshes (behind and in front of the burst).
 - `webgpu/impact-mist.wgsl.ts` — The impact mist puff's shading in WGSL: impactMistShade, built from impact-mist.ts's constants.
+- `webgpu/live-mesh-plan.ts` — How a living enemy's mesh follows its body: one turn and shift per primitive, and which primitives may share a point.
+- `webgpu/live-mesh.ts` — Living enemies as meshes (?livemesh=1, off by default): converted like a dead body, from a copy of one pose, then bent to follow the body every frame.
+- `webgpu/live-mesh.wgsl.ts` — Bend a finished mesh with its living body.
 - `webgpu/march-compute.ts` — THE COMPUTE MARCH (?marchcompute; march/compute-flag.ts; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march-private-reads.ts` — The ONE wgslFn node that carries MARCH_NORMAL_OUT — and with it the march body's module-scope privates `gMarchNormal` and `gMarchAnchor` — plus the…
 - `webgpu/march-test-support.ts` — Shared fixtures for the march shader-text tests (split out of march.wgsl.test.ts by march split task 3, 2026-09-19).

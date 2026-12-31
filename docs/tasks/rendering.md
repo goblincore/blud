@@ -10,7 +10,8 @@ open ideas below are historical, and the opt-in path remains available.
 
 A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about 0.2 to 1 ms
 instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1` shows
-the count and **M** compares. Next: whether a mesh can bend with a living enemy.
+the count and **M** compares. Next: whether a mesh can bend with a living enemy. It can: `?livemesh=1`
+(a test, off by default) saves a frozen mob about 5 ms of 19, or 3 with wounded enemies up close still marched, as they now are; a real fight is not measured ([notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)).
 [Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
 
 ## Freezes in a fight, and dead bodies that sleep — 2026-12-30

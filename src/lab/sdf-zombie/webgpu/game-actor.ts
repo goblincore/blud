@@ -3,11 +3,12 @@
 // Coordinate an enemy’s simulation, damage handlers, pose uploads and public controls.
 
 import type { BuildResult } from '../build-body';
-import { type BoundRig, applyRig, headQuatOf, impulseAt } from '../rig-bind';
+import { type BoundRig, applyRig, bindRig, headQuatOf, impulseAt } from '../rig-bind';
 import {
   TEAR_TUNING, ruptureGore, rupturePosed, ruptureProgress,
   type RuptureFrame, type RupturePlan, type TearState, type TearTuning,
 } from '../gib-tear';
+import { openPose } from './live-mesh-plan';
 import { DEATH_FALL } from '../death-fall';
 import type { SplitWarp } from '../head-split';
 import type { Vec3 } from '../types';
@@ -24,9 +25,10 @@ import type { WoundPointTransform } from './character-view';
 import { meltWoundPoint, meltWoundRows } from '../melt-wounds';
 import { soldierStaggerDuration } from '../soldier-stagger';
 import { GUN_GRIP, gunPoint } from '../carry';
-import { add, qMul, qRotate, sub } from '../vec';
+import { add, qMul, qRotate, sub, type Quat } from '../vec';
 import { skinDetailFor } from './march/body/blocks/light/skin-detail-proto';
 import { layerOn } from './light-layers';
+import { headShape } from './game-zombie-face';
 import type { ActorOptions, ZombieActor } from './actors/contract';
 import {
   actorMeltFrame, createActorMelt, meltBodies, stepActorMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_SDF_BONES,
@@ -112,6 +114,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     rigged = { body: live.current, bound: live.bound, yaw: live.bodyYaw, revision: live.damageRevision, still, pose };
     return pose;
   }
+  /** The authored joints, limbs held clear (openPose). The rig's own restPose is a moving target the walk rewrites every step. */
+  let open: Vec3[] | null = null;
   /** The one re-pose: applyRig, then the head deform (if any), then the pop's swell (if one is running), then the
    *  head split (if open). Every pose site (the per-frame step, stampBlast, blast(), flushHitTail) calls it. */
   function repose(): BuildResult {
@@ -201,6 +205,13 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         }
       : undefined;
     wounds.refreshWounds(xf);
+  }
+
+  const ownShape = () => !live.melt && !tear && !sever.headPopping() && !death.popping;
+  /** Where the painted face sits. The tick sets it for drawn bodies (actors/step.ts); a pose shown in between needs its own. */
+  function faceOn(body: BuildResult) {
+    const skull = headShape(body);
+    if (skull) view.setHeadShape?.(skull.centre, skull.axes);
   }
 
   /** What every pose change outside step() ends with: the pose, the view, the head's rotation, the wound rows. */
@@ -695,6 +706,30 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       carry: null, fistGrip: null, fistGripAuthored: null,
     },
     refreshWoundUpload: () => refreshWounds(),
+    ownShape,
+    inRestPose(read) {
+      if (!ownShape()) return false;
+      const { posed, bound } = live, yaw = live.bodyYaw, rest = open ??= openPose(joints.names, bindRig(opts.body).rig.restPose), at = bound.rig.points[0]!.pos;
+      const turn: Quat = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], first = qRotate(turn, rest[0]!);
+      const points = bound.rig.points.map((p, i) => ({ ...p, pos: add(at, sub(qRotate(turn, rest[i]!), first)) }));
+      try {
+        live.bound = { ...bound, rig: { ...bound.rig, points, trunkFollows: false } };
+        const body = applyRig(live.current, live.bound, yaw);
+        live.posed = headDeform ? headDeform(body) : body;
+        uploaded = null;
+        uploadPose();
+        faceOn(live.posed);
+        read();
+      } finally {
+        live.bound = bound;
+        live.posed = posed;
+        headDeform?.(riggedPose()); // it keeps the frame of the last head it was handed
+        uploaded = null;
+        uploadPose();
+        faceOn(posed);
+      }
+      return true;
+    },
     /** DEBUG SEAM (decap repro): sever `limb` exactly as a shot would.
      *  `at` = 'full' → severLimb (whole cluster); a number n → severDistal
      *  from the n-th prim of the limb's chain (0 = root; for the head,

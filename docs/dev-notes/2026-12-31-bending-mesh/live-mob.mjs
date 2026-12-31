@@ -1,0 +1,22 @@
+import { writeFileSync } from 'node:fs';
+const R=process.cwd()+'/scripts/native-spike/';
+const { stage, damageScene } = await import(R+'sampling-stage.mjs'); const uni=(s,re)=>{let e=-1e9,t=0;for(const [a,b] of s.filter(x=>!re||re.test(x.label)).map(x=>[x.start,x.end]).sort((p,q)=>p[0]-q[0]))if(b>e){t+=b-Math.max(a,e);e=b}return t};const frameCost=x=>({wall:x.wall,cpu:x.cpu,gpu:uni(x.samples),geometry:uni(x.samples,/march|geometry/i),shading:uni(x.samples,/shad/i)});const { woundSampling, vhsSeconds } = await import(R+'checker-modes.mjs');
+const OUT=process.argv[2], ROUNDS=+(process.env.ROUNDS??5), WARM=4, N=10;
+const ev=await stage('crowd','enemySkins=sd&fovDetail=0&gputime=1&livemesh=1'+(process.env.Q??''));
+await ev(`(()=>{window.g=__sdfGame;g.installDebugProbe();window.d=__sdfGameDebug;d.pinComparisonTime(${vhsSeconds});return 1})()`);
+await damageScene(ev,'crowd',20);
+console.log(JSON.stringify(await ev(`(async()=>{const nap=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<150&&!(window.__dream?.crowdLooks?.length>=1);i++)await nap(100);
+ window.pend=(await import('/src/lab/sdf-zombie/webgpu/arena-cycle.ts')).arenaPending;g.setWoundTuning({spillChance:0});window.ids=g.zombies().map(z=>z.id);
+ const T=performance.now();let f=0,idle=0;while(performance.now()-T<45000){g.step(1);await nap(3);f++;const s=g.corpseMeshes();idle=s.converting===null&&!s.refused['waiting for shaders']?idle+1:0;if(idle>40)break}
+ g.freeze(false);for(let i=0;i<${+(process.env.MOVE??30)};i++){g.step(1);await nap(4)}g.freeze(true);g.step(2);for(let i=0;i<40;i++){g.step(1);await nap(4)}const s=g.corpseMeshes();s.meshes=s.living.bodies;if(!s.meshes.length)throw Error('no meshes '+JSON.stringify([s.refused,s.off]));window.odd=g.actorList().filter(a=>a.room===1&&!s.meshes.includes(a.id)).map(a=>a.id);return{odd:odd.map(i=>[i,g.actorList().find(a=>a.id===i).kind]),labels:[...new Set((await(async()=>{await g.passTimings();g.step(1);return (await g.passTimings()).samples.map(x=>x.label)})()))],n:ids.length,wounded:__woundIds,looks:window.__dream?.crowdLooks?.length,frames:f,ms:Math.round(performance.now()-T),meshes:s.meshes.length,refused:s.refused,off:s.off,tri:s.triangles,living:s.living}})()`)));
+const base='pend.clear();odd.forEach(i=>pend.add(i));';const last={};const conds={march:base+'g.showLiveMeshes(false)',mesh:base+'g.setLiveNudges(4);g.showLiveMeshes(true)',all:base+'g.setLiveNudges(4,true);g.showLiveMeshes(true)',bones:base+'g.setLiveNudges(0);g.showLiveMeshes(true)',none:'g.showLiveMeshes(false);ids.forEach(i=>pend.add(i))'};
+const names=Object.keys(conds),out=Object.fromEntries(names.map(k=>[k,[]]));const med=a=>{const s=[...a].sort((x,y)=>x-y);return (s[s.length>>1]+s[(s.length-1)>>1])/2};
+for(const k of names){await ev(conds[k]+';g.step(6);g.resolveGpu().then(()=>1)');writeFileSync(`${OUT}/${k}.png`,Buffer.from(await ev.shot(),'base64'))}
+for(let r=0;r<ROUNDS;r++){let o=names.map((_,i)=>names[(i+r)%names.length]);if(r%2)o.reverse();for(const k of o){
+ const rows=JSON.parse(await ev(`(async()=>{${conds[k]};const rows=[];await g.passTimings();for(let f=0;f<${WARM+N};f++){const t=performance.now();const {tickMs,drawMs}=await d.timeStep(()=>g.step(1));const {samples}=await g.passTimings();const wall=performance.now()-t;if(f>=${WARM})rows.push({wall,cpu:tickMs+drawMs,samples})}return JSON.stringify(rows)})()`,60000));
+ (last[k]??=[]).push(...rows.map(x=>x.samples));const c=rows.map(frameCost);out[k].push(Object.fromEntries(['wall','cpu','gpu','geometry','shading'].map(q=>[q,med(c.map(x=>x[q]??0))])))}
+ console.log('round',r,names.map(k=>k+' '+out[k][r].gpu.toFixed(1)).join(' | '))}
+for(const k of names)console.log(k.padEnd(6),['wall','cpu','gpu','geometry','shading'].map(q=>q+' '+med(out[k].map(x=>x[q])).toFixed(2)).join('  '),' vs march gpu',med(out[k].map((x,i)=>x.gpu-out.march[i].gpu)).toFixed(2),`(${out[k].filter((x,i)=>x.gpu<out.march[i].gpu).length}/${ROUNDS})`);
+const own=l=>{const q=[...l].sort((a,b)=>a.end-b.end);let e=Math.min(...q.map(x=>x.start));const m={};for(const x of q){m[x.label]=(m[x.label]??0)+Math.max(0,x.end-Math.max(e,x.start));e=Math.max(e,x.end)}return m};
+for(const k of names){const o=last[k].map(own),L=[...new Set(o.flatMap(Object.keys))];console.log(k.padEnd(6),L.map(l=>[l,med(o.map(x=>x[l]??0))]).filter(x=>x[1]>.25).sort((a,b)=>b[1]-a[1]).map(([l,v])=>l.replace('compute:','c:')+' '+v.toFixed(1)).join(', '))}
+writeFileSync(OUT+'/mob.json',JSON.stringify(out));process.exit(0);

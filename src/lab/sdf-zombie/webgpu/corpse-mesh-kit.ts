@@ -18,7 +18,7 @@ import { createMarchMaterial } from './zombie-gpu/march-material';
 
 /** A body lying or standing at 14 mm: up to 256 cells on an axis, 4M in all (a sprawled soldier needs 2.7M). */
 export const GRID_LIMITS = { maxDim: 256, cells: 4_194_304 };
-const { cellVerts: MAX_VERTS, soupVerts: MAX_CORNERS } = hullCapacities();
+export const { cellVerts: MAX_VERTS, soupVerts: MAX_CORNERS } = hullCapacities();
 
 type Uniform4 = { value: THREE.Vector4 };
 
@@ -74,7 +74,7 @@ export function createCorpseKit(ctx: GameContext, t: CrowdType, shop: CorpseWork
   const at = (base: number) => vec3(verts.element(id.mul(3).add(base)), verts.element(id.mul(3).add(base + 1)), verts.element(id.mul(3).add(base + 2)));
   const still = new THREE.Matrix4();
   const baked = marchCall(shop.bakeEntry, crowdCfg, at(0).add(origin),
-    { bakeCfg, id, outward: at(MAX_VERTS * 3), stored: storage(shop.stored, 'uvec4') },
+    { bakeCfg, id, outward: at(MAX_VERTS * 3), stored: storage(shop.stored, 'uvec4'), verts },
     { screenUV: vec2(0.5, 0.5), camPos: uniform(new THREE.Vector3()), view: uniform(still), proj: uniform(still), near: float(0.1), far: float(100), capture() {} });
   // The call itself is the kernel: wrapped in a Fn, an unused result is dropped from the shader.
   const bakeNode = compute(baked.call as never, MAX_VERTS, [64]);
@@ -118,7 +118,7 @@ export function createCorpseKit(ctx: GameContext, t: CrowdType, shop: CorpseWork
   };
 
   return {
-    nets, bakeCfg, slotCfg, origin, meshOf,
+    nets, bakeCfg, slotCfg, crowdCfg, origin, meshOf, marchCall, broken,
     /** Compile without blocking a frame, a step at a time. */
     async build(breathe: () => Promise<void>) {
       await nets.compile(renderer);

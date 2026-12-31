@@ -6,6 +6,7 @@
 // straight outside. DRAW runs the march's own light text on those stored values, with no field evaluation: walking even
 // a few steps per pixel cost 13 to 25 ms a body, and a mesh that evaluates nothing costs about nothing
 // (docs/dev-notes/2026-12-31-gpu-corpse-mesh/).
+import { CROWN_MODE } from './march/crown-flag';
 import { MARCH_IN_PACK, MARCH_IN_STRUCT } from './march/body/io.wgsl';
 import { MARCH_BODY_LIGHT } from './march/body/light.wgsl';
 import { MARCH_BODY_PARAMS } from './march/body/params.wgsl';
@@ -32,7 +33,7 @@ export const BAKE_VIEW = 1.2;
 const MAX_DIVE = 0.012;
 
 /** The tile list's stand-in: the body's groups that can reach this point (or the crease probe 6 cm from it). */
-const POINT_LIST = /* wgsl */ `  // As in a crowd, instCfg.z is 0 and the list names the body.
+export const POINT_LIST = /* wgsl */ `  // As in a crowd, instCfg.z is 0 and the list names the body.
   let slot = u32(bakeCfg.z);
   loadInstance(inst, i32(slot));
   gWindDrift = gInstWind;
@@ -59,18 +60,31 @@ const POINT_LIST = /* wgsl */ `  // As in a crowd, instCfg.z is 0 and the list n
   gTileN = f32(listed);
   gPixN = select(0, 1, listed > 0);`;
 
-const field = (at: string) => `mapBody(${at}, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg)`;
+export const fieldAt = (at: string) => `mapBody(${at}, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg)`;
+
+/** The march calls a hit part of a torn flap (crown-flag.ts, saw-walls.ts) only this close to it: a few mm. A mesh point
+ *  can sit farther out than that, and a flap it misses takes the pale colours of the skin and fat it was torn from. */
+const FLAP_TEST = 'max(0.004, 3.0 * t * aaCfg.x)';
+/** Metres a flap's points keep outside its surface. */
+const FLAP_OUTSET = 0.002;
+/** The same for a mesh point: farther only by what its look under itself fell short of the surface. */
+const FLAP_REACH = '0.004 + clamp(hitField.x, 0.0, 0.012)';
+function hitSurface(): string {
+  if (!MARCH_HIT_SURFACE.includes(FLAP_TEST) && CROWN_MODE !== 'off') throw new Error('corpse bake: the march no longer tests for flaps this way');
+  return MARCH_HIT_SURFACE.replaceAll(FLAP_TEST, FLAP_REACH);
+}
 
 const HIT = /* wgsl */ `
   let noiseShift = vec3<f32>(gInstNoiseShift.x, gInstYaw, gInstNoiseShift.z);
   let noiseCfg = vec4<f32>(marchCfg.z, 0.0, 0.0, 0.0);
   // The mesh lies outside the body. Shade the surface under the vertex, or thin flush parts (a belt) lose to the skin.
   var t = ${BAKE_VIEW};
-  var hitField = ${field('worldPos')};
+  var hitField = ${fieldAt('worldPos')};
   for (var dive = 0; dive < 3; dive = dive + 1) {
     t = clamp(t + hitField.x, ${BAKE_VIEW}, ${BAKE_VIEW + MAX_DIVE});
-    hitField = ${field('camPos + rd * t')};
+    hitField = ${fieldAt('camPos + rd * t')};
   }
+  let surfaceT = t; // the relief below moves t on
   let hitBest = i32(hitField.y);
   let hitNearWound = hitField.z > 0.5;
   let hitRefold = gRefoldWin;
@@ -98,13 +112,18 @@ const STORE_FLESH = !LIVE_FLESH ? '' : /* wgsl */ `
 
 const STORE = () => /* wgsl */ `
   gProbePass = 1.0;
-  let probe = ${field('p + n * 0.06')}.x;
+  let probe = ${fieldAt('p + n * 0.06')}.x;
   gProbePass = 0.0;
   let crease = select(1.0, clamp(probe / 0.06, 0.35, 1.0), lodCfg.x > 0.5);
   var fleshLit = vec3<f32>(1.0);
 ${hoodShade()}
   // Negative = on a torn flap (crwHit).
-  let flap = select(min(crwAtC.x, 1.0), -min(crwAtC.x, 1.0) - 0.001, crwHit);
+  let flap = select(min(crwAtC.x, 1.0), -clamp(crwAtC.x, 0.0, 1.0) - 0.001, crwHit);
+  // A flap is a sheet a few mm thick, which the outset doubles: pull its points in, now that they are joined up.
+  if (crwHit) {
+    let to = rd * max(surfaceT - ${BAKE_VIEW} - ${FLAP_OUTSET}, 0.0);
+    (*verts)[id * 3u] += to.x; (*verts)[id * 3u + 1u] += to.y; (*verts)[id * 3u + 2u] += to.z;
+  }
   let glowCut = 1.0 - (1.0 - faceGlow) * (1.0 - primGlow);
   let glint = mix(1.0, woundGlint, max(soldierWound, tornWound));
   let at = id * ${BAKE_WORDS}u;
@@ -120,9 +139,9 @@ export function corpseBakeText(): string {
   const eye = 'camPos: vec3<f32>,';
   if (!MARCH_BODY_PARAMS.includes(eye)) throw new Error('corpse bake: the march no longer takes camPos');
   const params = MARCH_BODY_PARAMS.slice(1).replace(eye, '');
-  return `fn corpseBake(bakeCfg: vec4<f32>, id: u32, outward: vec3<f32>, stored: ptr<storage, array<vec4<u32>>, read_write>,${params}
+  return `fn corpseBake(bakeCfg: vec4<f32>, id: u32, outward: vec3<f32>, stored: ptr<storage, array<vec4<u32>>, read_write>, verts: ptr<storage, array<f32>, read_write>,${params}
   if (id >= u32(bakeCfg.y)) { return vec4<f32>(0.0); }
-  let camPos = worldPos + outward * ${BAKE_VIEW};${MARCH_IN_PACK}${rayLists(POINT_LIST)}${HIT}${MARCH_HIT_SURFACE}${MARCH_BODY_SURFACE_PREP}${STORE()}}
+  let camPos = worldPos + outward * ${BAKE_VIEW};${MARCH_IN_PACK}${rayLists(POINT_LIST)}${HIT}${hitSurface()}${MARCH_BODY_SURFACE_PREP}${STORE()}}
 ${MARCH_IN_STRUCT}`;
 }
 
@@ -172,7 +191,9 @@ const SURFACE = /* wgsl */ `
   let rd = normalize(worldPos - camPos);
   // The mesh lies CORPSE_OUTSET outside the body. Report the body's own depth, or the mesh swallows the thin parts of a
   // character's kit (belts, straps), which are drawn as geometry of their own a few mm off the skin.
-  let n = normalize(bake1.xyz);
+  // A torn flap is lit from both sides, and flatter than its rounded mesh: its edge is a hairline, not a glowing band.
+  var n = normalize(bake1.xyz);
+  if (bake2.x < 0.0) { n = normalize(n * select(1.0, -1.0, dot(n, rd) > 0.0) - 0.2 * rd); }
   let t = length(worldPos - camPos) + ${KIT_CLEARANCE} / clamp(-dot(n, rd), 0.3, 1.0);
   let p = camPos + rd * t;
   let pS = p;
