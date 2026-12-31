@@ -8,11 +8,17 @@ open ideas below are historical, and the opt-in path remains available.
 
 ## Dead bodies are meshes — 2026-12-31 (on by default, not merged)
 
-A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about 0.2 to 1 ms
-instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1` shows
-the count and **M** compares. Next: whether a mesh can bend with a living enemy. It can: `?livemesh=1`
-(a test, off by default) saves a frozen mob about 5 ms of 19, or 3 with wounded enemies up close still marched, as they now are; a real fight is not measured ([notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)).
-[Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
+[#200](https://github.com/goblincore/blud/pull/200), on top of [#199](https://github.com/goblincore/blud/pull/199). Run `npm run context -- body-meshes`;
+[how it works](../architecture/repository-map.md#trace-a-body-mesh).
+
+- [x] **The dead.** A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about
+  0.2 to 1 ms instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1`
+  shows the count and **M** compares. [Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
+- [~] **The living, `?livemesh=1`, off by default.** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
+  keeps its true shape. A frozen mob of 26 saves 4.9 ms of 18.7, or 3.0 with its six badly wounded bodies marched up close. Owner:
+  good enough for a PR. [Notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)
+- [ ] Time a real fight, then decide whether the living default to it.
+- [ ] Flesh shaders on living meshes. They are refused now: the stored flesh normals have to turn with the body.
 
 ## Freezes in a fight, and dead bodies that sleep — 2026-12-30
 
