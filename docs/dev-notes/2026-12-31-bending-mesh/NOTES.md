@@ -72,10 +72,11 @@ Mob of 26 (24 bent, 9 of them nudged), SD skins on, a quiet GPU, moved off the p
   was made there, and skin hung from the skull to the collarbones when it came up. Meshes are now made in the authored
   pose with arms held 60 and legs 20 degrees out (openPose). The rig's own restPose is no use: the walk rewrites it every step,
   and in the authored pose itself the zombie's arms touch its sides.
-- **A hit no longer goes back to the march.** The old mesh stays until its replacement arrives, about 0.28 s after the hit.
-  Only a lost limb marches at once (about 20 frames).
+- **A hit goes back to the march in the same frame** and a mesh returns about 1 s later, when the wound has settled. Keeping the
+  old mesh up until its replacement was ready (0.28 s) was tried and played: the wound showed late and popped in full grown,
+  for only the march shows the torn flesh springing up. Every further hit starts the wait again.
 - **A splash wound's torn flesh rises for a moment after the hit**, so a mesh made at the hit had flat holes. The copy is given
-  settled wounds. A head that bulges and settles is followed by its shape (shapeOf), not by the damage count.
+  settled wounds. A head that bulges and settles is followed by its shape (shapeOf) as well as the damage count.
 - **Flaps came out pale and fat.** The march's own flap test missed points lying outside the surface; it now reaches 16 mm in
   the bake, flap points are pulled in to 2 mm, and flaps are lit two-sided and slightly flattened (more turned them white under the lamp). Dead bodies get this too.
 - **Up close a mesh is too coarse for a wound**, worst for chainsaw cuts: it loses their pale walls. So a living body is marched
@@ -91,7 +92,7 @@ Mob of 26 (24 bent, 9 of them nudged), SD skins on, a quiet GPU, moved off the p
 
 ## Not known
 
-- A real fight. One body converts at a time, so in a crowd new wounds will show later. Not measured.
+- A real fight. A hit body is marched for about a second, longer when several wait their turn, so the saving there is smaller. Not measured.
 - Falls and attacks were not looked at one by one. Flesh shaders are refused.
 - Memory: the pool takes about 100 MB for 26 bodies while the flag is on.
 

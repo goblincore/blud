@@ -81,8 +81,9 @@ describe('the pose a living mesh is made in', () => {
   });
 });
 
-describe('when a living mesh is remade', () => {
-  const body = (o: Partial<CorpseState> = {}): CorpseState => ({ id: 1, key: 'up/0', eligible: true, ready: true, distance: 1, calm: 0.05, minor: 'a', ...o });
+describe('when a living body is hit', () => {
+  const body = (o: Partial<CorpseState> = {}): CorpseState => ({ id: 1, key: 'up/0', eligible: true, ready: true, distance: 1, calm: 0.05, ...o });
+  const hit = (n: number) => body({ key: `up/${n}`, calm: 0.7 });
   const meshed = () => {
     const q = createCorpseQueue();
     q.update([body()], 0.1);
@@ -90,25 +91,30 @@ describe('when a living mesh is remade', () => {
     q.start(1); q.finish(true);
     return q;
   };
-  it('keeps the old mesh through a wound and asks for a new one at once', () => {
+  it('drops the mesh in that very frame and waits for the wound to settle', () => {
     const q = meshed();
-    expect(q.update([body()], 0.1)).toEqual({ drop: [], next: null });
-    expect(q.update([body({ minor: 'b' })], 0.1)).toEqual({ drop: [], next: 1 });
+    expect(q.update([hit(1)], 0.1)).toEqual({ drop: [1], next: null });
+    expect(q.update([hit(1)], 0.6).next).toBe(null);
+    expect(q.update([hit(1)], 0.2).next).toBe(1);
   });
-  it('finishes a conversion that a second wound overtakes, then goes again', () => {
+  it('starts the wait again on every further hit, also during a conversion', () => {
     const q = meshed();
-    q.update([body({ minor: 'b' })], 0.1); q.start(1);
-    expect(q.update([body({ minor: 'c' })], 0.1)).toEqual({ drop: [], next: null });
-    q.finish(true);
-    expect(q.update([body({ minor: 'c' })], 0.1).next).toBe(1);
-  });
-  it('drops the mesh in the same frame when a limb goes', () => {
-    expect(meshed().update([body({ key: 'up/1' })], 0.1).drop).toEqual([1]);
+    q.update([hit(1)], 0.1);
+    expect(q.update([hit(1)], 0.8).next).toBe(1);
+    q.start(1);
+    expect(q.update([hit(2)], 0.1)).toEqual({ drop: [1], next: null });
+    expect(q.update([hit(2)], 0.6).next).toBe(null);
   });
   it('does not retry a failed conversion until something changes', () => {
     const q = meshed();
-    q.update([body({ minor: 'b' })], 0.1); q.start(1); q.finish(false);
-    expect(q.update([body({ minor: 'b' })], 9).next).toBe(null);
+    q.update([hit(1)], 0.1); q.update([hit(1)], 0.8); q.start(1); q.finish(false);
+    expect(q.update([hit(1)], 9).next).toBe(null);
+  });
+  it('leaves the others a turn when it could not start', () => {
+    const q = createCorpseQueue();
+    q.update([body()], 0.1); q.later(1);
+    expect(q.update([body()], 0.1).next).toBe(null);
+    expect(q.update([body()], 0.3).next).toBe(1);
   });
 });
 

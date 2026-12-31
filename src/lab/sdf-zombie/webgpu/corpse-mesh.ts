@@ -33,6 +33,9 @@ const MIN_DISTORT = 1.7;
 const RETRY_DISTORT = 2;
 /** Seconds a living body must keep its limbs before it is meshed. */
 const LIVE_CALM = 0.05;
+/** The same for a wounded one. The torn flesh of a new wound springs up and settles for about a second (CROWN_MOTION), which only
+ *  the march shows: a hit body is marched from that frame on, and a mesh takes over when nothing moves any more. */
+const WOUND_CALM = 0.7;
 /** Work a frame may take on: grid blocks searched, or vertices shaded. */
 export const SLICE = { blocks: 1024, verts: 2048 };
 
@@ -59,8 +62,6 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
   let live: LiveMeshes | null = null, alive = 0;
   let shop: CorpseWorkshop | null = null, building = false, job: Job | null = null, enabled = true, showLiving = true, wasActive = false;
   let last = performance.now(), converted = 0, frames = 0;
-  /** Living meshes whose replacement failed: they go at the next check, for this frame's march is set up without them. */
-  const lost = new Set<number>();
   const breathe = () => new Promise<void>(r => setTimeout(r, 50));
 
   function refusal(a: ZombieActor): string | null {
@@ -128,8 +129,6 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
   function check() {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    for (const id of lost) remove(id);
-    lost.clear();
     for (const id of close) if (!ctx.world.actors.some(a => a.id === id)) close.delete(id);
     // One owner per body: while this runs, the older worker-made soldier mesh (soldier-corpse-bake.ts) stands down.
     if (active() !== wasActive) { wasActive = active(); ctx.world.soldierCorpses?.setEnabled(!wasActive); }
@@ -152,9 +151,9 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
       const points = a.rigJoints().points, p = points[0]!, look = fleshMode?.value ?? 0, hurt = a.damageRevision();
       bodies.push({
         id: a.id, eligible: why === null, ready: built && drawn.has(a) && (!up || live?.has(a.id) === true || live?.room() === true),
-        // A wound may show a few frames late on a body that is up; a lost limb may not, for the piece is already flying.
-        key: up ? `${look}/up/${a.body.prims.reduce((n, q) => n + (q.dead ? 1 : 0), 0)}` : `${look}/${hurt}/${poseKey(points)}`,
-        minor: up && a.crowd && live ? `${hurt}/${live.shape(a, a.crowd.type, a.crowd.slot)}` : undefined, calm: up ? LIVE_CALM : undefined,
+        key: up ? `${look}/up/${hurt}/${a.crowd && live ? live.shape(a, a.crowd.type, a.crowd.slot) : ''}/${a.body.prims.reduce((n, q) => n + (q.dead ? 1 : 0), 0)}`
+          : `${look}/${hurt}/${poseKey(points)}`,
+        calm: !up ? undefined : hurt > 0 ? WOUND_CALM : LIVE_CALM,
         distance: Math.hypot(p[0] - camera.position.x, p[1] - camera.position.y, p[2] - camera.position.z),
       });
     }
@@ -191,7 +190,6 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number } | 
     j.phase = 'dead';
     thaw(j);
     job = null;
-    if (live?.has(j.id)) lost.add(j.id);
     queue.finish(false);
   }
 

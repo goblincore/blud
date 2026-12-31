@@ -17,8 +17,6 @@ export interface CorpseState {
   distance: number;
   /** Seconds it must stay unchanged first, if not CALM_SECONDS. */
   calm?: number;
-  /** Changes a mesh may lag behind: the old one stays up while a new one is made. */
-  minor?: string | number;
 }
 
 /** Seconds a body must lie unchanged. Fresh wounds still bleed and settle for a moment. */
@@ -27,10 +25,9 @@ export const CALM_SECONDS = 0.75;
 export const MAX_CORPSE_MESHES = 40;
 
 export function createCorpseQueue() {
-  const seen = new Map<number, { key: string; calm: number; minor: string | number | undefined }>();
-  /** Each mesh, with the `minor` it was made at. */
-  const meshed = new Map<number, string | number | undefined>();
-  let converting: number | null = null, startedAt: string | number | undefined;
+  const seen = new Map<number, { key: string; calm: number }>();
+  const meshed = new Set<number>();
+  let converting: number | null = null;
   return {
     /** One frame. `drop`: bodies whose mesh or conversion is no longer good. `next`: a body to start on, if none runs. */
     update(bodies: readonly CorpseState[], dt: number): { drop: number[]; next: number | null } {
@@ -41,27 +38,26 @@ export function createCorpseQueue() {
         const s = seen.get(b.id);
         if (!b.eligible || s?.key !== b.key) {
           if (meshed.has(b.id) || converting === b.id) drop.push(b.id);
-          if (b.eligible) seen.set(b.id, { key: b.key, calm: 0, minor: b.minor }); else seen.delete(b.id);
+          if (b.eligible) seen.set(b.id, { key: b.key, calm: 0 }); else seen.delete(b.id);
           continue;
         }
-        if (s.minor !== b.minor) { s.minor = b.minor; s.calm = 0; } else s.calm += dt;
-        const stale = meshed.has(b.id) && meshed.get(b.id) !== b.minor;
-        if (!b.ready || converting === b.id || s.calm < (stale ? 0 : b.calm ?? CALM_SECONDS) || (meshed.has(b.id) && !stale)) continue;
+        s.calm += dt;
+        if (!b.ready || converting === b.id || s.calm < (b.calm ?? CALM_SECONDS) || meshed.has(b.id)) continue;
         if (!best || b.distance < best.distance) best = b;
       }
       for (const id of [...seen.keys()]) if (!here.has(id)) seen.delete(id);
       for (const id of [...meshed.keys(), ...(converting === null ? [] : [converting])]) if (!here.has(id)) drop.push(id);
       for (const id of drop) { meshed.delete(id); if (converting === id) converting = null; }
-      return { drop, next: converting === null && best && (meshed.size < MAX_CORPSE_MESHES || meshed.has(best.id)) ? best.id : null };
+      return { drop, next: converting === null && best && meshed.size < MAX_CORPSE_MESHES ? best.id : null };
     },
-    start(id: number) { converting = id; startedAt = seen.get(id)?.minor; },
+    start(id: number) { converting = id; },
     /** It could not start: leave the others a turn before asking again. */
     later(id: number) { const s = seen.get(id); if (s) s.calm = -0.25; },
     /** The running conversion ended. A failed body waits for a change before it is tried again. */
     finish(ok: boolean) {
       if (converting === null) return;
-      if (ok) meshed.set(converting, startedAt);
-      else { meshed.delete(converting); const s = seen.get(converting); if (s) s.calm = -Infinity; }
+      if (ok) meshed.add(converting);
+      else { const s = seen.get(converting); if (s) s.calm = -Infinity; }
       converting = null;
     },
     clear() { seen.clear(); meshed.clear(); converting = null; },

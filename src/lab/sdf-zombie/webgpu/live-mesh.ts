@@ -122,7 +122,7 @@ export function createLiveMeshes(ctx: GameContext, shop: CorpseWorkshop) {
       const band = type.atlas.stride * DATA_ROWS * 4, rec = REC_VEC4S * 4, f = type.records.floats;
       type.atlas.texels.copyWithin(ghost * band, slot * band, (slot + 1) * band);
       const sink = type.atlas.sink(ghost), { maxWounds, metaRow } = sink.woundLayout, t = type.atlas.texels;
-      // The mesh arrives a quarter of a second after the hit it shows, so make it as the wound will be, not as it starts.
+      // A mesh cannot grow a wound: make it as the wound ends up. The march has shown nearly all of that by now (WOUND_CALM).
       for (let i = 0; i < maxWounds; i++) { const age = (metaRow * type.atlas.stride + i) * 4 + 1; t[age] = Math.max(t[age]!, SETTLED); }
       sink.markDirty();
       f.copyWithin(ghost * rec, slot * rec, (slot + 1) * rec);

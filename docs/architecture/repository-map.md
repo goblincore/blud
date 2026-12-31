@@ -367,8 +367,9 @@ on the GPU, one conversion at a time, in slices spread over frames.
    the same frame.
 4. A living body (`?livemesh=1`) is converted from an open rest pose
    (`inRestPose` in `game-actor.ts`), copied to a spare crowd slot.
-   `live-mesh.ts` then bends the mesh each frame. After a hit the old mesh stays
-   up until the new one is ready, about 0.3 s. A lost limb is marched at once.
+   `live-mesh.ts` then bends the mesh each frame. A hit body is marched from
+   that frame on, so its wound grows as usual, and is a mesh again about a
+   second later (`WOUND_CALM` in `corpse-mesh.ts`).
 5. `wantsMarch` in `live-mesh-plan.ts` keeps the true SDF for a living body
    where a mesh is too coarse:
 
