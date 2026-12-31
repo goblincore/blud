@@ -93,7 +93,8 @@ describe('review fixes', () => {
       raw.sectors[1].floor = SECTOR_STEP_M;
       const g = buildSectorGround(parseSectorLevel(raw).sectors!);
       const s = at(2.5, 0, -6);
-      for (let t = 0; t < 1.2; t += dt) stepPlayer(s, { x: 0, z: 1, jump: false }, dt, [], g);
+      // By distance, not time: the next platform is further on.
+      for (let t = 0; t < 1.2 && s.pos[2] > -8.4; t += dt) stepPlayer(s, { x: 0, z: 1, jump: false }, dt, [], g);
       expect(s.pos[2]).toBeLessThan(-8.3);
       expect(s.pos[1]).toBeCloseTo(SECTOR_STEP_M, 6);
     });
@@ -175,8 +176,8 @@ describe('stepPlayer airScale (bullet time shootdodge hang)', () => {
 });
 
 describe('walk speed (owner 2026-10-27: "make default player movement faster")', () => {
-  it('cruises at 4.4 m/s (was 3.4), reaching it in about 0.085 s as before', () => {
-    expect(PLAYER.walkSpeed).toBe(4.4);
+  it('cruises at 5.2 m/s (was 3.4, then 4.4), reaching it in about 0.085 s as before', () => {
+    expect(PLAYER.walkSpeed).toBe(5.2);
     const s = fresh();
     let frames = 0;
     while (Math.hypot(s.vel[0], s.vel[2]) < PLAYER.walkSpeed - 1e-9 && frames < 600) {
@@ -187,6 +188,6 @@ describe('walk speed (owner 2026-10-27: "make default player movement faster")',
     expect(PLAYER.walkSpeed / PLAYER.accel).toBeCloseTo(3.4 / 40, 2);   // 0.0846 s vs 0.085 s
     const x0 = s.pos[2];
     for (let i = 0; i < 60; i++) stepPlayer(s, { x: 0, z: 1, jump: false }, 1 / 60, []);
-    expect(x0 - s.pos[2]).toBeCloseTo(4.4, 6);
+    expect(x0 - s.pos[2]).toBeCloseTo(PLAYER.walkSpeed, 6);
   });
 });

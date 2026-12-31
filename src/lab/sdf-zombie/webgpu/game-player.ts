@@ -40,13 +40,13 @@ export const PLAYER = {
   radius: 0.32,
   height: 1.75,
   eye: 1.62,
-  /** m/s (owner 2026-10-27: "make default player movement faster": 3.4 -> 4.4, +29%). */
-  walkSpeed: 4.4,
-  /** Ground and air acceleration, m/s^2, raised WITH walkSpeed (40 -> 52, 8 -> 10.4) so the time to reach full
+  /** m/s (owner 2026-10-27: "make default player movement faster": 3.4 -> 4.4; 2026-12-30 "faster a bit": 4.4 -> 5.2, +18%). */
+  walkSpeed: 5.2,
+  /** Ground and air acceleration, m/s^2, raised WITH walkSpeed (40 -> 52 -> 61.5, 8 -> 10.4 -> 12.3) so the time to reach full
    *  speed (0.085 s on the ground) and the air control's share of it feel the same. Friction is a rate (1/s), so
    *  the stop takes as long as before and only covers more ground. */
-  accel: 52,
-  airAccel: 10.4,
+  accel: 61.5,
+  airAccel: 12.3,
   friction: 10,
   gravity: -18,
   jumpSpeed: 6.0,

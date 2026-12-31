@@ -294,9 +294,9 @@ export function recentre(aim: AimPoint, dt: number): AimPoint {
 export const BOB = {
   /** Lateral cycles per metre walked: ONE cycle is a left + right footfall, so this is 1 / (2 x step length).
    *  Owner 2026-10-27: the bob was "spastic ... maybe the wavelength needs to be bigger". It was 1.33 (a 0.375 m
-   *  step: 9 dips a second at the old 3.4 m/s). Now a 1.4 m step — a long game stride — so 4.4 m/s is ~3.1
+   *  step: 9 dips a second at the old 3.4 m/s). Now a 1.65 m step — a long game stride (1.4 m until the walk went 4.4 -> 5.2 m/s) — so 5.2 m/s is ~3.1
    *  footfalls a second, a brisk jog's cadence (distance-driven, so the cadence scales with speed, never the size). */
-  cyclesPerMetre: 1 / 2.8,
+  cyclesPerMetre: 1 / 3.3,
   /** Lateral swing, metres, at full speed (was 0.017). */
   amountX: 0.011,
   /** Vertical dip, metres, at full speed (was 0.011). Twice the lateral frequency, which is what makes it read as
