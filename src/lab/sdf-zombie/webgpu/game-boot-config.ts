@@ -8,6 +8,7 @@ import { setPipelineLogEnabled } from './pipeline-log';
 import { createLoopController } from './warm-gate';
 import { applyBulletTimeTuning, bulletTimeFromParams } from '../bullet-time';
 import { adrenalineFromParams, applyAdrenalineTuning } from '../adrenaline';
+import { setWalkSpeed } from './game-player';
 import { setRngSeed } from './rng';
 import { resolveGameBootMode } from './game-deferred-renderer';
 import { setLoader } from './game-loader-status';
@@ -49,6 +50,9 @@ export function configureBoot(ctx: GameContext): void {
     const adr = applyAdrenalineTuning(adrenalineFromParams(ctx.boot.seedSearch));
     if (adr.rejected.length) console.warn(`[sdf-game] adrenaline params refused: ${adr.rejected.join('; ')}`);
   }
+
+  // WALK SPEED (?walk=6.5, m/s): written by Esc > Debug > Player speed.
+  setWalkSpeed(Number(ctx.boot.seedSearch.get('walk')));
 
   // LOADING SCREEN (spike program). The boot compiles for seconds before the
   // game is playable — WebGPU init, the TSL graph, the weapon GLB, and since

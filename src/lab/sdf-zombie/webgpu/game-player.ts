@@ -53,6 +53,21 @@ export const PLAYER = {
   pitchLimit: 1.45,
 } as const;
 
+/** The debug menu's speed range, m/s. The top keeps one step at the 1/30 s clamp (0.267 m) under PLAYER.radius, so
+ *  the sided wall push still holds. */
+export const WALK_MIN_MPS = 3;
+export const WALK_MAX_MPS = 8;
+
+/** The LIVE walk speed (Esc > Debug > Player speed, or ?walk=); PLAYER.walkSpeed is the default. */
+export const WALK = { mps: PLAYER.walkSpeed as number };
+
+/** Set the live walk speed, clamped and rounded to 0.1; anything that is not a positive number restores the default. */
+export function setWalkSpeed(mps: number): number {
+  WALK.mps = Number.isFinite(mps) && mps > 0
+    ? clamp(Math.round(mps * 10) / 10, WALK_MIN_MPS, WALK_MAX_MPS) : PLAYER.walkSpeed;
+  return WALK.mps;
+}
+
 /** How fast the eye catches up after a step up, m/s (0.75 m in about 0.12 s). */
 const STEP_EASE_MPS = 6;
 /** Rises smaller than this are settling, not steps (no eye lag). */
@@ -220,11 +235,12 @@ export function stepPlayer(
   const wishLen = Math.hypot(wishX, wishZ);
   const nx = wishLen > 1e-6 ? wishX / wishLen : 0;
   const nz = wishLen > 1e-6 ? wishZ / wishLen : 0;
-  const target = PLAYER.walkSpeed * Math.min(wishLen, 1);
+  const target = WALK.mps * Math.min(wishLen, 1);
 
-  const accel = s.grounded ? PLAYER.accel : PLAYER.airAccel;
+  // Acceleration scales with the live speed, so a start takes as long at any setting.
+  const accel = (s.grounded ? PLAYER.accel : PLAYER.airAccel) * (WALK.mps / PLAYER.walkSpeed);
   // The sided wall push (resolveSegments) is only reliable while one step stays well under
-  // PLAYER.radius (walk speed gives 0.147 m at the 1/30 s clamp); faster horizontal motion (knockback) needs sub-stepping.
+  // PLAYER.radius (the default walk gives 0.173 m at the 1/30 s clamp, WALK_MAX_MPS 0.267 m); faster horizontal motion (knockback) needs sub-stepping.
   s.vel[0] = clamp(s.vel[0] + clamp(nx * target - s.vel[0], -accel * dtc, accel * dtc), -60, 60);
   s.vel[2] = clamp(s.vel[2] + clamp(nz * target - s.vel[2], -accel * dtc, accel * dtc), -60, 60);
   if (s.grounded && wishLen < 1e-6) {
