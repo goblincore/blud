@@ -25,6 +25,8 @@ import type { LevelPlane } from './level-def';
 import { createBarrelRuntime } from './game-barrels';
 import { barrelBox } from './barrel-runtime';
 import { sectorOcclusion } from './actor-sight';
+import { sharesBoxFace, mergeLevelSurfaces, type LevelSurfaceMesh } from './level-surface-merge';
+import { lightingRoomIdAt } from './game-level-rooms';
 
 /** Enemy routing and the encounter director for the active level. Sector levels (plan
  *  2026-10-24-sector-levels-3a Task 5): enemies route over the sector ground and see through sector
@@ -70,6 +72,7 @@ export function setupLevel(ctx: GameContext): void {
     axis !== 1 ? ctx.world.stoneSet.wall
       : facing > 0 ? ctx.world.stoneSet.floor
         : ctx.world.stoneSet.perimeterAccent;
+  const built: LevelSurfaceMesh[] = [];
   for (const p of ctx.world.surfaces.planes) {
     const axis = p.axis;
     // Walls span (x|z, y); floors/ceilings span (x, z).
@@ -103,6 +106,9 @@ export function setupLevel(ctx: GameContext): void {
     else if (axis === 0) mesh.rotation.y = p.facing > 0 ? Math.PI / 2 : -Math.PI / 2;
     else if (p.facing < 0) mesh.rotation.y = Math.PI;
     ctx.world.levelGroup.add(mesh);
+    built.push({ mesh: mesh as unknown as LevelSurfaceMesh['mesh'], base: outdoorMat ? null : base,
+      under: sharesBoxFace(p, ctx.world.surfaces.boxes)
+        ? [axis === 0 ? p.facing : 0, axis === 1 ? p.facing : 0, axis === 2 ? p.facing : 0] : undefined });
   }
   const addBoxMesh = (b: { min: Vec3; max: Vec3; color: Vec3 }): THREE.Mesh => {
     const geo = new THREE.BoxGeometry(
@@ -115,7 +121,13 @@ export function setupLevel(ctx: GameContext): void {
     ctx.world.levelGroup.add(mesh);
     return mesh;
   };
-  for (const b of ctx.world.surfaces.boxes) addBoxMesh(b);
+  for (const b of ctx.world.surfaces.boxes)
+    built.push({ mesh: addBoxMesh(b) as unknown as LevelSurfaceMesh['mesh'], base: ctx.world.stoneSet.coverLow });
+  // One draw per room and look instead of one per surface; blood keeps the separate pieces as its receivers.
+  ctx.world.surfacePieces = built.map(s => s.mesh);
+  for (const m of ctx.world.surfacePieces) m.receiveShadow = true;
+  if (new URLSearchParams(location.search).get('surfacemerge') !== '0')
+    mergeLevelSurfaces(ctx.world.levelGroup, built, (x, z) => lightingRoomIdAt(ctx, x, z));
   // Authored levels only (the ring has neither). Gates are boxes built like
   // the rest, kept by id so openGate can hide them.
   for (const g of ctx.world.level.surfaces.gates) ctx.world.gateMeshes.set(g.id, addBoxMesh(g.box));

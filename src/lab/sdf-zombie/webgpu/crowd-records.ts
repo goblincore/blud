@@ -76,7 +76,7 @@ export const REC_HEAD_AXES = 22;   // xyz head semi-axes, w spare
 export const DEFAULT_HEAD_AXES: readonly [number, number, number] = [0.12, 0.13, 0.12];
 
 function createRecordNode(attribute: THREE.StorageBufferAttribute, count: number) {
-  return storage(attribute, 'vec4', count).toReadOnly();
+  return storage(attribute, 'vec4').toReadOnly();
 }
 
 /** Read-only vec4 storage node type, inferred from the TSL factory. */

@@ -19,7 +19,7 @@ function stubLoads(): { targets: THREE.RenderTarget[]; materials: THREE.MeshStan
   vi.spyOn(THREE.PMREMGenerator.prototype, 'fromScene').mockImplementation(() => {
     const target = new THREE.RenderTarget(16, 16);
     targets.push(target);
-    return target;
+    return target as never;
   });
   vi.spyOn(THREE.PMREMGenerator.prototype, 'dispose').mockImplementation(() => {});
   const materials: THREE.MeshStandardMaterial[] = [];

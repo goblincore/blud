@@ -84,10 +84,10 @@ Each line is the first sentence of the module's header comment.
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 56 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 57 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 19 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
-| [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
+| [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 106 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
@@ -632,10 +632,10 @@ Early-Z depth prepass for the march.
 - `webgpu/earlyz/batch-split.ts` — EARLY-Z BATCH SPLIT (spec 2026-10-01 D5).
 - `webgpu/earlyz/box-exit.wgsl.ts` — EARLY-Z ANALYTIC EXIT (spec 2026-10-01 D4).
 - `webgpu/earlyz/conservative-depth-material.ts` — D3: a `frag_depth, greater` shader PROMISES the written depth is at or beyond the fragment's raster depth; breaking it is undefined behaviour.
-- `webgpu/earlyz/conservative-depth-patch.ts` — CONSERVATIVE DEPTH FOR THREE r187 (spec 2026-10-01 §4 A, D8).
+- `webgpu/earlyz/conservative-depth-patch.ts` — CONSERVATIVE DEPTH FOR THREE r188 (spec 2026-10-01 §4 A, D8).
 - `webgpu/earlyz/earlyz-boot.ts` — EARLY-Z boot + per-frame glue (spec 2026-10-01).
 - `webgpu/earlyz/flag.ts` — COMPILE-TIME switch for the early-Z march (spec 2026-10-01 D1), read ONCE at module load in the `march/limbs-flag.ts` pattern.
-- `webgpu/earlyz/pipeline-watch.ts` — FRONT-PIPELINE FAILURE SIGNAL (final review, Important 2; three r187).
+- `webgpu/earlyz/pipeline-watch.ts` — FRONT-PIPELINE FAILURE SIGNAL (final review, Important 2; three r188).
 - `webgpu/earlyz/seed-depth.wgsl.ts` — EARLY-Z LEVEL-DEPTH SEED (spec 2026-10-01 D6).
 - `webgpu/earlyz/seed-gate.ts` — WHEN MAY THE LEVEL-DEPTH SEED DRAW?
 - `webgpu/earlyz/type-order.ts` — EARLY-Z DRAW ORDER (spec 2026-10-01 D7, amended by the plan).
@@ -1183,6 +1183,7 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/level-relighting-menu.ts` — Build the live SD relighting panel for the Graphics menu.
 - `webgpu/level-relighting.ts` — Map the SD level lighting presets to the saved-skin compositor and the current game URL.
 - `webgpu/level-skins.ts` — Assign archived soldier and zombie looks to normal level spawns and group visible projections for playback.
+- `webgpu/level-surface-merge.ts` — Merge a room level's generated walls, floors, ceilings and boxes into one mesh per room, material and colour.
 - `webgpu/level-tier.ts` — THE CHEAP LEVEL TIER (spec 2026-09-29-level-list-lighting-design.md).
 - `webgpu/portal.wgsl.ts` — The Void's portal, embers and glow pool, hand-written WGSL (spec 2026-09-24-void-portal-design.md §5).
 - `webgpu/sector-bounce.ts` — GLOW BOUNCE (hand-off 2026-10-24 item 2b): the green a nukage pool (lava, acid) throws on the room round it, baked once per vertex at mesh build.
@@ -1261,6 +1262,7 @@ Benchmarks, demo record/replay, frame hashes, GPU timing.
 - `webgpu/demo-hash.ts` — THE FRAME HASH, in-page half.
 - `webgpu/demo-recorder.ts` — THE INPUT RECORDER/PLAYER (deterministic demo recordings stage 3, 2026-09-14).
 - `webgpu/frame-hash.ts` — THE FRAME HASH — deterministic demo recordings, stage 2 (2026-09-10).
+- `webgpu/gpu-fence.ts` — THE GPU FENCE. Resolves once everything submitted so far has executed. Every fenced bench and capture waits on this. It used to be three's…
 - `webgpu/gpu-frame-summary.ts` — PER-FRAME GPU SUMMARIES for the gameplay recorder (telemetry v4, 2026-09-20).
 - `webgpu/gpu-pass-timing.ts` — PER-PASS GPU TIMESTAMPS — where the frame's milliseconds actually go.
 - `webgpu/pipeline-log.ts` — PIPELINE-CREATION LOG (startup-hitch attribution, 2026-09-14; corrected 2026-09-16 after reviewer review of the first attribution pass).

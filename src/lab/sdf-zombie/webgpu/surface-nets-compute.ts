@@ -86,13 +86,13 @@ export function createSurfaceNetsCompute(
   // constructor form for IndirectStorageBufferAttribute (the JS takes both).
   const indirect = new THREE.IndirectStorageBufferAttribute(new Uint32Array(4), 1);
 
-  const cellVert = storage(cellVertAttr, 'uint', cap.cells);
-  const cellEdge = storage(cellEdgeAttr, 'uint', cap.cells);
-  const cellPos = storage(cellPosAttr, 'float', cap.cellVerts * 3);
-  const soup = storage(soupAttr, 'float', cap.soupVerts * SOUP_STRIDE);
-  const counters = storage(countersAttr, 'uint', 4).toAtomic();
-  const meta = storage(metaAttr, 'uint', 4);
-  const args = storage(indirect, 'uint', 4);
+  const cellVert = storage(cellVertAttr, 'uint');
+  const cellEdge = storage(cellEdgeAttr, 'uint');
+  const cellPos = storage(cellPosAttr, 'float');
+  const soup = storage(soupAttr, 'float');
+  const counters = storage(countersAttr, 'uint').toAtomic();
+  const meta = storage(metaAttr, 'uint');
+  const args = storage(indirect, 'uint');
 
   const uGridMin = uniform(new THREE.Vector3());
   const uGridCfg = uniform(new THREE.Vector4());

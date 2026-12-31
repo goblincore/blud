@@ -251,7 +251,7 @@ export function readSourceInput(
 // 3. The GPU buffer and its single writer
 // ---------------------------------------------------------------------------------------------
 
-const makeListNode = (attr: THREE.StorageBufferAttribute) => storage(attr, 'vec4', LIST_VEC4S).toReadOnly();
+const makeListNode = (attr: THREE.StorageBufferAttribute) => storage(attr, 'vec4').toReadOnly();
 
 export interface LightListGpu {
   floats: Float32Array<ArrayBuffer>;

@@ -44,11 +44,8 @@ export function createBlurWarmup(ctx: GameContext, model: FlailModel) {
         const im = o as THREE.InstancedMesh;
         if (im.isInstancedMesh) {
           im.count = Math.max(1, im.count);
-          // three keys an INSTANCED mesh's material cache by object.uuid (RenderObject.getMaterialCacheKey),
-          // so a clone with its own uuid would warm a program the live chain never looks up. Render objects
-          // are looked up by object IDENTITY; the uuid only enters this string key.
-          im.uuid = chain.uuid;
-          // …but the node-builder state that key finds is SHARED, and its instance node binds the buffer
+          // three keys an InstancedMesh's build by its instance DATA, not its uuid (since r187), so the clone
+          // finds the live chain's program. But the node-builder state that key finds is SHARED, and its instance node binds the buffer
           // it was built with: warmed on the clone's own copy of the matrices, the live chain's layer draw
           // read the clone's frozen matrices and the chain VANISHED whenever it was lifted (measured:
           // chain-only blur, gain 0.04 and 1 alike). Share the live attribute, so the state binds it.

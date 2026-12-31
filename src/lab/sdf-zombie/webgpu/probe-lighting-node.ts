@@ -104,7 +104,7 @@ export function createProbeLevelSlots(probeDyn?: unknown): ProbeLevelSlots {
   let dyn = probeDyn;
   if (dyn === undefined) {
     const a = new THREE.StorageBufferAttribute(4, 4);
-    dyn = storage(a, 'vec4', 4).toReadOnly();
+    dyn = storage(a, 'vec4').toReadOnly();
   }
   return {
     probeTex: texture(fallback),

@@ -36,6 +36,7 @@ import { SHELL_TRACE } from './shell-spike.wgsl';
 
 import { createDataTexture } from './zombie-gpu';
 import { createFallbackHandVolumeTexture } from './hand-volume';
+import { awaitGpuIdle } from './gpu-fence';
 import { packBody } from '../pack';
 import { sdBody } from '../validate';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
@@ -70,7 +71,7 @@ async function main() {
     statusEl.appendChild(line);
   };
 
-  const renderer = new WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: true });
+  const renderer = new WebGPURenderer({ antialias: false, alpha: false });
   renderer.setPixelRatio(1);
   renderer.setClearColor(new THREE.Color(0x1a1116));
   mount.appendChild(renderer.domElement);
@@ -386,7 +387,6 @@ async function main() {
 
   function loop() {
     frame();
-    renderer.resolveTimestampsAsync().catch(() => {});
   }
   renderer.setAnimationLoop(loop);
 
@@ -408,7 +408,7 @@ async function main() {
 
   // ————— Measurement —————————————————————————————————————————————————————
   async function resolveGpu() {
-    try { await renderer.resolveTimestampsAsync(); } catch { /* noop fence */ }
+    try { await awaitGpuIdle(renderer); } catch { /* noop fence */ }
   }
 
   /** Renders `frames` wall-clocked frames at [w,h]; returns avg ms/frame. */

@@ -274,8 +274,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const { renderer, scene, camera } = handle;
-  // Per-pass GPU timestamps for the task-3 cost report. trackTimestamp is on
-  // (lab-renderer) and the backend labels every render/compute pass; a no-op
+  // Per-pass GPU timestamps for the task-3 cost report; a no-op
   // on a backend without the feature (which the page already rejects).
   const passTiming: PassTiming = installPassTiming(renderer);
   scene.fog = null;
