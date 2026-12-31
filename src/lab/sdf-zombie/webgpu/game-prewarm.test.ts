@@ -18,7 +18,7 @@ function mesh(name: string) {
 function actor(name: string, ...parts: THREE.Mesh[]) {
   return {
     characterName: () => name,
-    character: { kit: { object: new THREE.Group().add(...parts) } },
+    character: { kit: { posed: true, object: new THREE.Group().add(...parts) } },
     pose: () => ({ pos: [0, 0, 0] }),
   };
 }

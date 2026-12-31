@@ -7,6 +7,7 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { blastRefractionBirthRadiusM, blastRefractionStrength } from '../blast-refraction';
 import { FLIGHT_TUNING, detonated as flightDetonated, stepFlight } from '../dynamite-flight';
@@ -25,6 +26,9 @@ import { standingFloor } from './level-ground';
 import { spawnBurstStandIn, stepBursts } from './game-weapon-rig';
 import { slotReady } from './game-weapon-slots';
 import { scaleBurstVisual, spillVerdict } from './game-wound-vfx';
+
+/** The explosion pool's own colour (game-lighting-setup.ts builds the lights with it). */
+const EXPLOSION_RGB = new THREE.Color(0xffb060);
 
 /** Radians of view pitch per unit of the resolver's cameraKick magnitude. The
  *  magnitude is ~4 at the epicentre, so this is ~3.4° of punch point-blank
@@ -325,7 +329,9 @@ export function stepDynamite(ctx: GameContext, dt: number): void {
     if (!e) { pl.intensity = 0; continue; }
     const k = explosionLightEnv(ctx, e.age);
     pl.position.set(e.pos[0], e.pos[1], e.pos[2]);
-    pl.intensity = EXPLOSION_LIGHT.meshPeak * k * ctx.lighting.fxLightScale;
+    pl.intensity = EXPLOSION_LIGHT.meshPeak * (e.gain ?? 1) * k * ctx.lighting.fxLightScale;
+    if (e.color) pl.color.setRGB(...e.color);
+    else pl.color.copy(EXPLOSION_RGB);
   }
   // THE FIRE-SIDE MESH LIGHTS, beside the explosion pool writer for the same
   // reason. These four permanent PointLights are the SHIPPED room light for

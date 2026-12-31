@@ -94,8 +94,8 @@ export const _propPos = new THREE.Vector3();
  *  a seam that drew the particles but not the light made the light look like
  *  it did nothing at all in the differential capture (measured: 15.0% of frame
  *  changed with the light "on" against 15.1% with ?fxlight=0). */
-export function igniteExplosionLight(ctx: GameContext, at: Vec3): void {
-  ctx.vfx.explosionLights.push({ pos: [at[0], at[1] + EXPLOSION_LIGHT.liftM, at[2]], age: 0 });
+export function igniteExplosionLight(ctx: GameContext, at: Vec3, look: { color?: Vec3; gain?: number } = {}): void {
+  ctx.vfx.explosionLights.push({ pos: [at[0], at[1] + EXPLOSION_LIGHT.liftM, at[2]], age: 0, ...look });
   while (ctx.vfx.explosionLights.length > EXPLOSION_LIGHTS) ctx.vfx.explosionLights.shift();
 }
 

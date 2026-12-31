@@ -6,6 +6,7 @@ import type { Vec3 } from '../../types';
 import { SECTOR_BODY_RADIUS_M, SECTOR_STEP_M } from '../sector-def';
 import { createFloater } from '../floater-move';
 import type { MotionFrame, MotionState } from '../../motion';
+import { makePlant } from '../../ik';
 import type { BrainPlayer } from '../../brain';
 import { isSoldierFamily } from '../../motion-profile';
 import type { ActorOptions } from './contract';
@@ -216,6 +217,16 @@ export function createActorMovement(opts: ActorOptions) {
     return furniture(state);
   }
 
+  /** The body at `to`, heading `yaw`, standing: no target, no speed, planted afresh. A floater keeps its height off the floor. */
+  function place(state: MotionState, to: Vec3, yaw: number): MotionState {
+    const from = state.wander.pos, d: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    detourSide = 0;
+    const { footwork: _f, plantHandL: _l, plantHandR: _r, ...rest } = state;
+    return { ...rest, wander: { ...state.wander, pos: [...to], heading: yaw, speed: 0, target: null, idle: 0 },
+      plantL: makePlant(), plantR: makePlant(), floorY: state.floorY + d[1], ...(state.floorVel !== undefined ? { floorVel: 0 } : {}),
+      lastShift: [state.lastShift[0] + d[0], state.lastShift[1] + d[1], state.lastShift[2] + d[2]] };
+  }
+
   /** Ground-plane displacement from crowd separation, clamped exactly like a
    *  wander step: room bounds, then the furniture rejection. Separation must
    *  never be able to push a body into a crate or through a wall. */
@@ -233,7 +244,7 @@ export function createActorMovement(opts: ActorOptions) {
   }
 
   return {
-    motionFloor, floorAt, insideFurniture, rangedSight, steer, correct, nudge,
+    motionFloor, floorAt, insideFurniture, rangedSight, steer, correct, nudge, place,
     floatState: () => floater ? { altitude: floater.altitude, mode: floater.mode, dir: floater.dir, down: floaterDown } : null,
   };
 }

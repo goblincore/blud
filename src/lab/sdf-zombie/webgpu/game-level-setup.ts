@@ -10,9 +10,14 @@ import { createEncounterDirector } from './encounter-director';
 import * as THREE from 'three/webgpu';
 import { dungeonMaterialSet } from '../level-materials/theme-material-set';
 import type { GameContext } from './game-context';
+import { createFireSky } from './game-fire-sky';
 import type { Vec3 } from '../types';
 import { addSectorMeshes } from './game-sector-mesh';
 import { createGameDoors } from './game-doors';
+import { createGameSwitches } from './game-switches';
+import { createGameLifts } from './game-lifts';
+import { createGameClosets } from './game-closets';
+import { withLiftsLow } from './sector-lifts';
 import { createZoneCull } from './game-zone-cull';
 import { doorTravel } from './sector-doors';
 import { SECTOR_BODY_RADIUS_M } from './sector-def';
@@ -152,9 +157,13 @@ export function setupLevel(ctx: GameContext): void {
   // Mesh key §5: the art joins the group BEFORE the per-room light lists are
   // assigned (below), so it is lit exactly like the walls.
   // Sector levels (spec 2026-10-24 §6.4): floors, ceilings and walls from the sectors.
-  if (ctx.world.level.def?.sectors) addSectorMeshes(ctx, ctx.world.level.def.sectors);
+  if (ctx.world.level.def?.sectors) addSectorMeshes(ctx, withLiftsLow(ctx.world.level.def.sectors));
   // Doors (sector levels with `doors`): their leaves join the level group here, so the light-list loop lights them.
   if (ctx.world.level.def?.sectors) ctx.world.doors = createGameDoors(ctx);
+  if (ctx.world.level.def?.sectors) ctx.world.switches = createGameSwitches(ctx);
+  if (ctx.world.level.def?.sectors) ctx.world.lifts = createGameLifts(ctx);
+  // Closets: after the static mesh, navigation and the portal graph (built from the file's open heights); this shuts them.
+  if (ctx.world.level.def?.sectors) ctx.world.closets = createGameClosets(ctx);
   // Barrels (plan 3b): sector levels only. Their meshes join the level group here so the light-list loop below lights
   // them like the walls; their boxes join ctx.world.colliders (the same array) before anything moves.
   if (ctx.world.level.def?.barrels?.length) ctx.world.barrels = createBarrelRuntime(ctx, ctx.world.level.def.barrels);
@@ -164,6 +173,7 @@ export function setupLevel(ctx: GameContext): void {
   // (null for the ring). Before the per-room light lists are built, so the moon
   // joins the open rooms' lists (levelSceneLights honours userData.onlyRooms).
   ctx.lighting.outdoor = createOutdoor(ctx);
+  if (ctx.world.level.def?.dome) scene.add(createFireSky(ctx));
   // THE VOID: portals, glow pools, embers (null without a portal).
   ctx.lighting.void = createVoid(ctx);
   // THE TRAIN: window scenery and sway (null unless the art has them). Before the

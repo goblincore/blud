@@ -5,7 +5,9 @@
 // carries out. Pure: game-main feeds positions and applies commands.
 
 import type { Vec3 } from '../types';
-import type { CueDef, GateDef, TriggerDef } from './level-def';
+import type { CueDef, GateDef, KillDef, TriggerDef } from './level-def';
+
+const NONE: ReadonlySet<string> = new Set();
 
 export interface TriggerState {
   /** Triggers the player was inside last step (edge detection). */
@@ -18,22 +20,38 @@ export function makeTriggerState(): TriggerState {
   return { inside: new Set(), spent: new Set() };
 }
 
-export function stepTriggers(defs: readonly TriggerDef[], state: TriggerState, feet: Vec3): { state: TriggerState; events: string[] } {
+const inBox = (t: TriggerDef, feet: Vec3): boolean => {
+  const b = t.box;
+  return feet[0] >= b.min[0] && feet[0] <= b.max[0]
+    && feet[1] >= b.min[1] - 0.1 && feet[1] <= b.max[1]
+    && feet[2] >= b.min[2] && feet[2] <= b.max[2];
+};
+
+/** `fired`: every event so far. A trigger that `needs` one not among them is not there yet: standing in it when the
+ *  event comes fires it. */
+export function stepTriggers(defs: readonly TriggerDef[], state: TriggerState, feet: Vec3, fired: ReadonlySet<string> = NONE): { state: TriggerState; events: string[] } {
   const inside = new Set<string>();
   const spent = new Set(state.spent);
   const events: string[] = [];
   for (const t of defs) {
-    const b = t.box;
-    const inBox = feet[0] >= b.min[0] && feet[0] <= b.max[0]
-      && feet[1] >= b.min[1] - 0.1 && feet[1] <= b.max[1]
-      && feet[2] >= b.min[2] && feet[2] <= b.max[2];
-    if (!inBox) continue;
+    if (!inBox(t, feet) || (t.needs !== undefined && !fired.has(t.needs))) continue;
     inside.add(t.id);
     if (state.inside.has(t.id) || spent.has(t.id)) continue;
     events.push(t.event);
     if (t.once) spent.add(t.id);
   }
   return { state: { inside, spent }, events };
+}
+
+/** The player has been put at `feet` (a teleporter): the boxes there count as already entered, so arriving on a pad does
+ *  not send them straight back. */
+export function arriveAt(defs: readonly TriggerDef[], state: TriggerState, feet: Vec3): TriggerState {
+  return { ...state, inside: new Set(defs.filter(t => inBox(t, feet)).map(t => t.id)) };
+}
+
+/** The kill events now due: not fired yet, and every enemy they wait for is dead. */
+export function killsDue(defs: readonly KillDef[], fired: ReadonlySet<string>, alive: (spawn: string) => boolean): string[] {
+  return defs.filter(k => !fired.has(k.event) && !k.spawns.some(alive)).map(k => k.event);
 }
 
 export function gatesOpenedBy(gates: readonly GateDef[], open: ReadonlySet<string>, events: readonly string[]): Set<string> {

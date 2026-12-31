@@ -273,7 +273,7 @@ describe('walking the ring', () => {
   it('crosses tunnel 1-2 east from room 1 into room 2', () => {
     const s = makePlayer(-2, -4.8, Math.PI / 2); // forward = +x
     // Stop in room2 before continuing through the new eastern passage.
-    walk(s, fwd, 60 * 2);
+    walk(s, fwd, Math.round(60 * 8.8 / PLAYER.walkSpeed));   // 8.8 m
     expect(enclosureKeyAt(s.pos[0], s.pos[2])).toBe('room2');
   });
 
