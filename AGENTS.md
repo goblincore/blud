@@ -43,8 +43,9 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
   Deferred rendering (`?renderer=deferred`) is an inactive experiment.
 - **Bodies as meshes:** `npm run context -- body-meshes`. A dead body that lies
   still is drawn as a mesh, by default (`?corpsemesh=0` off). `?livemesh=1` (off
-  by default) does it for the living too, but an enemy that is being sawn, or is
-  wounded and near, stays marched. See
+  by default) does it for the living too, once 2 or more are in view (`?livecrowd=N`,
+  0 = always) and changing over only while unwatched. An enemy that is being
+  sawn, or is wounded and near, stays marched. See
   [Trace a body mesh](docs/architecture/repository-map.md#trace-a-body-mesh).
   Judge and time rendering work with SD skins on (`?enemySkins=sd`).
 - The sprite game and NotBlood simulation were removed. Look up old behavior
