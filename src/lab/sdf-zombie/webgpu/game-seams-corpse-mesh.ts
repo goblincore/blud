@@ -1,19 +1,18 @@
 // src/lab/sdf-zombie/webgpu/game-seams-corpse-mesh.ts
 //
-// Starts the dead-body meshes (on unless ?corpsemesh=0) and gives __sdfGame their switch and numbers.
+// Starts the body meshes (on unless ?corpsemesh=0; ?livemesh=0 leaves only the dead) and gives __sdfGame their switch and numbers.
 
 import type { GameContext } from './game-context';
 import { createCorpseMeshes } from './corpse-mesh';
+import { liveMeshOptions } from './live-mesh-switch';
 
 export function createCorpseMeshSeams(ctx: GameContext) {
-  const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
-  // ?livemesh=1 also meshes enemies that are still up (a test); ?livecell= is its cell in millimetres,
-  // ?livecrowd= how many must be in view first (0 = always).
-  const living = query.get('livemesh') === '1' ? { cell: (Number(query.get('livecell')) || 22) / 1000, crowd: query.has('livecrowd') ? Number(query.get('livecrowd')) || 0 : undefined } : null;
+  const search = typeof location === 'undefined' ? '' : location.search, query = new URLSearchParams(search);
+  const living = liveMeshOptions(search);
   // The deferred experiment draws bodies through other targets.
   const meshes = query.get('corpsemesh') === '0' || ctx.boot.deferredMode ? null : createCorpseMeshes(ctx, living);
-  // ?meshcorpse=1: M swaps every dead body between mesh and march, for judging by eye.
-  if (meshes && (living || query.get('meshcorpse') === '1')) {
+  // ?meshcorpse=1 or ?livemesh=1: a count of the meshes, and M swaps them for the march, for judging by eye.
+  if (meshes && (living?.forced || query.get('meshcorpse') === '1')) {
     const label = document.createElement('div');
     label.style.cssText = 'position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:50;padding:4px 10px;background:#000b;color:#ffe;font:14px monospace';
     document.body.append(label);

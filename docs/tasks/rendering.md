@@ -14,12 +14,13 @@ open ideas below are historical, and the opt-in path remains available.
 - [x] **The dead.** A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about
   0.2 to 1 ms instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1`
   shows the count and **M** compares. [Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
-- [~] **The living, `?livemesh=1`, off by default.** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
+- [~] **The living, on by default (`?livemesh=0` off).** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
   keeps its true shape. A frozen mob of 26 saves 4.9 ms of 18.7, or 3.0 with its six badly wounded bodies marched up close. Owner:
   good enough for a PR. [Notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)
 - [~] **Living meshes only in a crowd, and only switched while unwatched** ([#201](https://github.com/goblincore/blud/pull/201)), because the change was
   visible one on one. From 2 in view (`?livecrowd=N`). The frozen mob still saves 3.2 ms of 17.7. Owner: did not really notice the changes at 2.
-- [ ] Time a real fight, then decide whether the living default to it.
+- [x] **A real fight, timed.** With 7 or more living meshes in view a frame is about 3 ms cheaper; over a whole fight 0.3 to 0.9, since
+  the wounded up close are still marched. On by default by the owner's choice after playing it. [Numbers](../dev-notes/2026-12-31-bending-mesh/NOTES.md#a-real-fight)
 - [ ] Flesh shaders on living meshes. They are refused now: the stored flesh normals have to turn with the body.
 
 ## Freezes in a fight, and dead bodies that sleep — 2026-12-30

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createCrowdGate, CROWD, showsMesh, TURNING, unwatched, WATCHED } from './live-mesh-switch';
+import { createCrowdGate, CROWD, liveMeshOptions, showsMesh, TURNING, unwatched, WATCHED } from './live-mesh-switch';
+
+describe('the address', () => {
+  it('meshes the living by default, and not with either switch off', () => {
+    expect(liveMeshOptions('')).toEqual({ cell: 0.022, crowd: undefined, forced: false });
+    expect(liveMeshOptions('?livemesh=0')).toBeNull();
+    expect(liveMeshOptions('?corpsemesh=0&livemesh=1')).toBeNull();
+  });
+  it('reads the test settings', () => {
+    expect(liveMeshOptions('?livemesh=1&livecell=30&livecrowd=0')).toEqual({ cell: 0.03, crowd: 0, forced: true });
+  });
+});
 
 describe('the crowd gate', () => {
   it('opens at the limit and not before', () => {
