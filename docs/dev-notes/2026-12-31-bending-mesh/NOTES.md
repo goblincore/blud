@@ -1,6 +1,6 @@
 # Can a mesh bend with a living enemy? (2026-12-31)
 
-**Answer: yes. Built as a test, off by default (?livemesh=1). A frozen mob saves about 5 ms of 19.**
+**Answer: yes. On by default since 2026-12-31, after the owner played it (?livemesh=0 off). A frozen mob saves about 5 ms of 19.**
 
 ![Left pair true shape, right pair bent mesh](bend.png)
 
@@ -115,12 +115,30 @@ types where the table held 32: it holds 64. The label now says "no spare slot" w
 
 Not covered: a wounded body that walks inside 2.4 m still changes in plain view, and so does a body that dies.
 
+## A real fight
+
+The owner's recorded ring fight (2,916 frames, chainsaw, shotgun, flail, dynamite), SD skins on, 800 x 600, M3 on battery; and
+the same inputs with 12 more zombies. The simulation was identical in all 8 replays. Mesh rules ran on game time.
+
+Same frame drawn both ways, 6 draws each, about every 12th frame. Time to draw and finish on the GPU:
+
+| Living meshes in view | Ring fight | 12 more zombies |
+| --- | --- | --- |
+| none | 10.4 -> 10.3 ms | 12.5 -> 12.6 ms |
+| 1 to 3 | saves 0.6 | saves 0.3 |
+| 4 to 6 | saves 1.3 | saves 1.3 |
+| 7 or more | saves 3.4 (25 of 25 stops) | saves 2.9 (48 of 49) |
+
+Over the whole fight that is little: 0.3 to 0.9 ms of GPU a frame (noise is about 0.3), conversions included (0.15 ms). A third
+of the frames show no living mesh, and most of the rest only a few: wounded bodies close to the player are marched, and any
+within 3.2 m while the chainsaw is out. CPU time and the worst frames did not get worse; the worst, over 100 ms, is the gib burst.
+
+So this helps when a crowd is in view and does nothing for one or two enemies in your face.
+
 ## Not known
 
-- A real fight. A hit body is marched for at least a second, and for as long as it stays near the aim or wounded within 2.4 m, so the
-  saving there is smaller. Not measured.
 - Falls and attacks were not looked at one by one. Flesh shaders are refused.
-- Memory: the pool takes about 100 MB for 26 bodies while the flag is on.
+- Memory: the pool takes about 100 MB for 26 bodies while living meshes are on.
 
 ## Files
 

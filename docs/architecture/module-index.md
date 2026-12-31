@@ -795,7 +795,7 @@ The GameContext and its state slices (ECS resources to be). All game state lives
 - `webgpu/game-seams-boot.ts` — The window.__sdfGame boot and frame diagnostics: backend, tiles, frame hash, pass timings, draw counts, frame cap and shadow toggles.
 - `webgpu/game-seams-capture-views.ts` — Extra views of a replayed run, for capture scripts (2026-12-01; scripts/sdf-demo-views.mjs, capture-views.ts).
 - `webgpu/game-seams-cast.ts` — Expose crowd selection, actor spawns, wound tuning and flesh appearance to the browser API.
-- `webgpu/game-seams-corpse-mesh.ts` — Starts the dead-body meshes (on unless ?corpsemesh=0) and gives __sdfGame their switch and numbers.
+- `webgpu/game-seams-corpse-mesh.ts` — Starts the body meshes (on unless ?corpsemesh=0; ?livemesh=0 leaves only the dead) and gives __sdfGame their switch and numbers.
 - `webgpu/game-seams-debris.ts` — Debris seams (plan docs/superpowers/plans/2026-10-25-sector-levels-3b-debris-and-barrels.md Task 9): where every loose piece a fight leaves behind…
 - `webgpu/game-seams-debug-probe.ts` — Debug probe and world inspection seams, lifted verbatim out of the window.__sdfGame object literal in game-main.ts.
 - `webgpu/game-seams-demo-step.ts` — The window.__sdfGame demo recording, demo info, manual stepping, bodies-on-screen and demo-hold members.
@@ -1355,7 +1355,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/impact-mist.wgsl.ts` — The impact mist puff's shading in WGSL: impactMistShade, built from impact-mist.ts's constants.
 - `webgpu/live-mesh-plan.ts` — How a living enemy's mesh follows its body: one turn and shift per primitive, and which primitives may share a point.
 - `webgpu/live-mesh-switch.ts` — When a living enemy may change between its mesh and the march: only in a crowd, and only while nobody is looking.
-- `webgpu/live-mesh.ts` — Living enemies as meshes (?livemesh=1, off by default): converted like a dead body, from a copy of one pose, then bent to follow the body every frame.
+- `webgpu/live-mesh.ts` — Living enemies as meshes (?livemesh=0 off): converted like a dead body, from a copy of one pose, then bent to follow the body every frame.
 - `webgpu/live-mesh.wgsl.ts` — Bend a finished mesh with its living body.
 - `webgpu/march-compute.ts` — THE COMPUTE MARCH (?marchcompute; march/compute-flag.ts; docs/dev-notes/2026-11-10-compute-march-spike/NOTES.md).
 - `webgpu/march-private-reads.ts` — The ONE wgslFn node that carries MARCH_NORMAL_OUT — and with it the march body's module-scope privates `gMarchNormal` and `gMarchAnchor` — plus the…

@@ -365,7 +365,7 @@ on the GPU, one conversion at a time, in slices spread over frames.
    stores the result. The draw runs the march's light shader on it.
 3. A dead body is converted as it lies. Any change sends it back to the march in
    the same frame.
-4. A living body (`?livemesh=1`) is converted from an open rest pose
+4. A living body (`?livemesh=0` off) is converted from an open rest pose
    (`inRestPose` in `game-actor.ts`), copied to a spare crowd slot.
    `live-mesh.ts` then bends the mesh each frame. A hit body is marched from
    that frame on, so its wound grows as usual. It can be converted again about a
@@ -388,7 +388,8 @@ on the GPU, one conversion at a time, in slices spread over frames.
    mesh is kept, so showing it again costs no conversion.
 
 Living meshes are refused while a flesh shader is on. Dead ones support them.
-`?meshcorpse=1` shows the count and the reasons, and **M** compares. Console:
+Replays and held frames draw no meshes unless `?livemesh=1` asks for them.
+`?livemesh=1` or `?meshcorpse=1` shows the count and the reasons, and **M** compares. Console:
 `__sdfGame.corpseMeshes()`, `setCorpseMeshes`, `showLiveMeshes`, `setLiveMix`,
 `setLiveCrowd` (also `?livecrowd=N`, 0 = always). `setLiveMix(false)` turns
 steps 5 and 6 off. `corpseMeshes().living.switches` lists the last changes.

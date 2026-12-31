@@ -4,6 +4,18 @@
 //
 // The two do not match exactly, so the change itself is what shows. Pure: no renderer, no three.
 
+/** What the address asks for: living enemies as meshes unless ?livemesh=0 (or ?corpsemesh=0, which stops all of it).
+ *  `cell`: metres (?livecell= is millimetres). `crowd`: ?livecrowd=. `forced` by ?livemesh=1: in replays too, with the label. */
+export function liveMeshOptions(search: string): { cell: number; crowd: number | undefined; forced: boolean } | null {
+  const q = new URLSearchParams(search);
+  if (q.get('livemesh') === '0' || q.get('corpsemesh') === '0') return null;
+  return {
+    cell: (Number(q.get('livecell')) || 22) / 1000,
+    crowd: q.has('livecrowd') ? Number(q.get('livecrowd')) || 0 : undefined,
+    forced: q.get('livemesh') === '1',
+  };
+}
+
 /** Living enemies in view that make a crowd, the share of that it must fall below to end, and the seconds it must stay there. */
 export const CROWD = { on: 2, off: 5 / 8, hold: 4 };
 

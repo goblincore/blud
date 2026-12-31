@@ -17,6 +17,7 @@ import { chaingunnerFace, characterEntry } from '../../character-registry';
 import { soldierCapturePose, soldierEquipment, soldierStudio, soldierStudioFace, soldierStudioBody } from '../dream-soldier';
 import { spawnEnemy } from './enemy';
 import { crowdCapacities, crowdSizeOn } from '../crowd-capacity';
+import { liveMeshOptions } from '../live-mesh-switch';
 
 export function spawnAll(ctx: GameContext, errs: string[]): void {
   // Development staging in the Ring. ?room=1 faces the subject.
@@ -105,7 +106,7 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
   const castName = (kind: string) => (kind === 'zombie' ? ctx.boot.spawnOverride ?? 'zombie' : kind);
   // Only the first cast of a boot counts: a rebuilt cast is the same cast, and these types already exist.
   if (!ctx.crowd.capacities && ctx.world.level.def && !ctx.world.level.def.arena && crowdSizeOn(location.search))
-    ctx.crowd.capacities = crowdCapacities(list.map(s => ({ name: castName(s.kind), roomId: s.room.id })), new URLSearchParams(location.search).get('livemesh') === '1' ? 1 : 0);
+    ctx.crowd.capacities = crowdCapacities(list.map(s => ({ name: castName(s.kind), roomId: s.room.id })), liveMeshOptions(location.search) ? 1 : 0);
   for (const s of list) {
     const name = castName(s.kind);
     const actor = spawnEnemy(ctx, name, s.room, s.pos, errs);

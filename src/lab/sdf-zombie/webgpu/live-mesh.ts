@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/webgpu/live-mesh.ts
 //
-// Living enemies as meshes (?livemesh=1, off by default): converted like a dead body, from a copy of one pose, then bent
-// to follow the body every frame. A test of whether this can replace marching (docs/dev-notes/2026-12-31-bending-mesh/).
+// Living enemies as meshes (?livemesh=0 off): converted like a dead body, from a copy of one pose, then bent
+// to follow the body every frame. Notes: docs/dev-notes/2026-12-31-bending-mesh/.
 import * as THREE from 'three/webgpu';
 import { compute, instanceIndex, storage, uint, uniform, vec2, vec3, float, wgslFn } from 'three/tsl';
 import type { CorpseKit, CorpseWorkshop } from './corpse-mesh-kit';
@@ -78,6 +78,7 @@ export function createLiveMeshes(ctx: GameContext, shop: CorpseWorkshop) {
   const bendEntry = buildSurfaceEntry(liveBendText(), 'compute');
   const eye = uniform(new THREE.Vector3()), still = new THREE.Matrix4();
   const benders = new Map<CrowdType, { node: unknown; cfg: { value: THREE.Vector4 }; index: number }>();
+  const failed = new Set<CrowdType>();
   let nudges = 4, everywhere = false;
 
   const bodies = new Map<number, Body>();
@@ -94,12 +95,13 @@ export function createLiveMeshes(ctx: GameContext, shop: CorpseWorkshop) {
     has: (id: number) => bodies.has(id),
     shape: (a: ZombieActor, t: CrowdType, slot: number) => shapeOf(t.atlas.texels, t.atlas.stride, slot * DATA_ROWS, a.body.prims.length, t.atlas.sink(slot).woundLayout),
     room: () => free.size > 0,
-    refusal: (a: ZombieActor) => a.body.prims.length > LIVE_PRIMS ? 'too many primitives to bend' : null,
+    refusal: (a: ZombieActor) => a.body.prims.length > LIVE_PRIMS ? 'too many primitives to bend' : failed.has(a.crowd!.type) ? 'living shaders not ready' : null,
     setNudges(n: number, all = false) { nudges = n; everywhere = all; },
     stats: () => ({ bodies: [...bodies.keys()], bent, nudged: close, cpu: +cpu.toFixed(2), nudges }),
 
     /** Compile what this type needs. False if the browser rejected any of it. */
     async build(type: CrowdType, kit: CorpseKit, breathe: () => Promise<void>): Promise<boolean> {
+      failed.add(type); // until it is done
       if (benders.size >= LIVE_TYPES) return false;
       const cfg = uniform(new THREE.Vector4(benders.size, nudges, 0, 0));
       const { call } = kit.marchCall(bendEntry, kit.crowdCfg, vec3(0, 0, 0),
@@ -112,6 +114,7 @@ export function createLiveMeshes(ctx: GameContext, shop: CorpseWorkshop) {
       const drawn = await ctx.render.sdfLayer.precompileInBackground(sample, scene, camera);
       if (!drawn || [node, bindNode, indexNode].some(kit.broken)) return false;
       benders.set(type, { node, cfg: cfg as never, index: benders.size });
+      failed.delete(type);
       return true;
     },
 

@@ -35,7 +35,7 @@ Use `/sdf-game.html?fov=dynamic` for the motion-sensitive lens and **Esc → Fie
 
 For the [pump shotgun](assets-source/weapons/pump/README.md), run `npm run context -- pump-shotgun`.
 For the [soldier](docs/architecture/repository-map.md#trace-the-soldier) (movement, firing, temperaments), run `npm run context -- soldier`. For the [imp](docs/architecture/repository-map.md#trace-the-imp) (all fours, leaps, hits), run `npm run context -- stalker`. For other enemies' behaviour use `enemy-ai`.
-For [enemies drawn as meshes](docs/architecture/repository-map.md#trace-a-body-mesh) (the dead by default, the living with `?livemesh=1`), run `npm run context -- body-meshes`.
+For [enemies drawn as meshes](docs/architecture/repository-map.md#trace-a-body-mesh) (on by default; `?livemesh=0` leaves only the dead, `?corpsemesh=0` none), run `npm run context -- body-meshes`.
 For [first-person grips and wrist joints](docs/architecture/repository-map.md#first-person-weapons-and-wrists), run `npm run context -- goblin-arms`.
 
 ## Assets

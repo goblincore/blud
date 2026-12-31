@@ -51,7 +51,7 @@ interface Job {
 }
 
 /** `living`: also mesh enemies that are still up, bent to follow them (live-mesh.ts). */
-export function createCorpseMeshes(ctx: GameContext, living: { cell: number; crowd?: number } | null = null) {
+export function createCorpseMeshes(ctx: GameContext, living: { cell: number; crowd?: number; forced?: boolean } | null = null) {
   const { scene, camera, renderer } = ctx.boot.handle;
   const queue = createCorpseQueue();
   const kits = new Map<CrowdType, CorpseKit | 'building' | 'failed'>();
@@ -103,7 +103,7 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number; cro
   /** Off while a frame has to repeat exactly (demoHold), and with a flesh look fixed by the address, which the bake lacks. */
   function offReason(): string | null {
     if (!enabled) return 'switched off';
-    if (ctx.demo.hold && !living) return 'a replay is running';
+    if (ctx.demo.hold && !living?.forced) return 'a replay is running';
     if (!ctx.crowd.on) return 'the crowd renderer is off';
     if (FLESH_LAYER && !LIVE_FLESH) return 'the flesh shader is fixed by the address';
     return null;
@@ -299,7 +299,9 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number; cro
       await breathe();
       const kit = createCorpseKit(ctx, t, shop);
       if (living) live ??= createLiveMeshes(ctx, shop);
-      const ok = await kit.build(breathe) && (!live || await live.build(t, kit, breathe));
+      const ok = await kit.build(breathe);
+      // The dead of this type keep their meshes if this one fails.
+      if (ok && live && !await live.build(t, kit, breathe)) console.warn('[corpse-mesh] living meshes did not build for a type');
       if (!ok) kit.dispose();
       kits.set(t, ok ? kit : 'failed');
     })().catch((err: unknown) => { console.warn('[corpse-mesh] shaders did not build', err); kits.set(t, 'failed'); })
