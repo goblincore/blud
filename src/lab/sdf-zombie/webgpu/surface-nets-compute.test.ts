@@ -11,7 +11,7 @@ describe('hullCapacities', () => {
     expect(c.blocks).toBe((MAX_DIM / BLOCK) ** 3);
     expect(c.cellVerts).toBe(MAX_CELL_VERTS);
     expect(c.soupVerts).toBe(MAX_SOUP_VERTS);
-    expect(c.soupFloats).toBe(MAX_SOUP_VERTS * 3);
+    expect(c.soupFloats).toBe(MAX_SOUP_VERTS * 4);
   });
 });
 

@@ -6,6 +6,13 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Dead bodies are meshes — 2026-12-31 (on by default, not merged)
+
+A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about 0.2 to 1 ms
+instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1` shows
+the count and **M** compares. Next: whether a mesh can bend with a living enemy.
+[Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
+
 ## Freezes in a fight, and dead bodies that sleep — 2026-12-30
 
 - [x] Weapon swaps and looking away from the last enemy no longer rebuild materials (70–93 ms down to 11–17), the dynamite

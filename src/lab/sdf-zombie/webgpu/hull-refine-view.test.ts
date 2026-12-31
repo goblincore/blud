@@ -32,6 +32,10 @@ function fakeDeps(): HullRefineDeps & { extract: ReturnType<typeof vi.fn> } {
       // TypedArray constructor form (same note as surface-nets-compute.ts).
       indirect: new THREE.IndirectStorageBufferAttribute(new Uint32Array(4), 1),
       extract,
+      nodes: [], begin: extract, blocks: vi.fn(), finish: vi.fn(), compile: async () => {},
+      readMeta: async () => new Uint32Array(4),
+      cellPosAttribute: new THREE.StorageBufferAttribute(6, 1),
+      metaAttribute: new THREE.StorageBufferAttribute(4, 1),
       readback: async () => ({ meta: new Uint32Array(4), cellPos: new Float32Array(0), soup: new Float32Array(0) }),
       dispose: vi.fn(),
     }),

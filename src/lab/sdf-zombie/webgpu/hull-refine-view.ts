@@ -98,7 +98,9 @@ export function wrapHullRefine<Inner extends HullInnerView>(
   // page runs 1.0 for the same reason (GAME_OMEGA, perf r2 task 2).
   const hullMarchCfg = uniform(new THREE.Vector3(knobs.steps, 1.0, src.z));
   const uCap = uniform(knobs.band * knobs.capMul);
-  const compute = (deps.makeCompute ?? ((i) => createSurfaceNetsCompute(i.dataTexture, i.volumeTexture, i.uniforms)))(inner);
+  const compute = (deps.makeCompute ?? ((i) => createSurfaceNetsCompute({
+    data: i.dataTexture, volume: i.volumeTexture, uniforms: i.uniforms, records: i.records, instCfg: i.instCfg,
+  })))(inner);
   const material = (deps.makeMaterial ?? defaultMaterial)(inner, hullMarchCfg, uCap);
 
   const geometry = new THREE.BufferGeometry();
