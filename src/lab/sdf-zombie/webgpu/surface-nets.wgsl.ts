@@ -166,9 +166,8 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   let dir = vec3<f32>(gcx, gcy, gcz) / gl;
   for (var it = 0; it < VERT_PULL_ITERS; it = it + 1) {
     let err = hullField(p, band * VERT_PULL_TARGET, data, woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
-    // Band 0 is the surface itself: land on it from either side.
-    if (select(err, abs(err), band == 0.0) <= 1e-4) { break; }
-    let stepLen = clamp(err, select(0.0, -cell * 0.5, band == 0.0), cell * 0.5);
+    if (err <= 1e-4) { break; }
+    let stepLen = min(err, cell * 0.5);
     p = p - dir * stepLen;
   }
   let pr = p - origin;

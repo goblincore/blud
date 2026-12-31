@@ -229,9 +229,8 @@ export function extractHullSoup(
       for (let it = 0; it < VERT_PULL_ITERS; it++) {
         const fp = field(p);
         const err = fp - band * VERT_PULL_TARGET;
-        // Band 0 is the surface itself: land on it from either side.
-        if ((band === 0 ? Math.abs(err) : err) <= 1e-4) break;
-        const step = band === 0 ? Math.max(-grid.cell / 2, Math.min(err, grid.cell / 2)) : Math.min(err, grid.cell / 2);
+        if (err <= 1e-4) break;
+        const step = Math.min(err, grid.cell / 2);
         p = [p[0] - dir[0] * step, p[1] - dir[1] * step, p[2] - dir[2] * step];
       }
       cellPositions[id * 3] = p[0];
