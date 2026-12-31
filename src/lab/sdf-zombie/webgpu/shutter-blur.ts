@@ -396,9 +396,22 @@ export function rasterizeSweepSeed(
     const minY = Math.max(0, Math.floor(Math.min(ay, by) - half));
     const maxY = Math.min(seedHeight - 1, Math.ceil(Math.max(ay, by) + half));
 
+    const slope = by - ay;
     for (let iy = minY; iy <= maxY; iy++) {
       const py = iy + 0.5;
-      for (let ix = minX; ix <= maxX; ix++) {
+      // Only the part of the row a texel of the streak can be on: the box of a long slanting streak is mostly empty,
+      // and a blast scans hundreds of them in one frame. The margin keeps rounding from dropping an edge texel.
+      let x0 = minX, x1 = maxX;
+      if (Math.abs(slope) > 1e-6) {
+        const reach = half + 1e-3;
+        const t0 = (py - reach - ay) / slope, t1 = (py + reach - ay) / slope;
+        const from = Math.max(0, Math.min(t0, t1)), to = Math.min(1, Math.max(t0, t1));
+        if (from > to) continue;
+        const xa = ax + (bx - ax) * from, xb = ax + (bx - ax) * to;
+        x0 = Math.max(minX, Math.floor(Math.min(xa, xb) - reach - 0.5));
+        x1 = Math.min(maxX, Math.ceil(Math.max(xa, xb) + reach - 0.5));
+      }
+      for (let ix = x0; ix <= x1; ix++) {
         const px = ix + 0.5;
         const d2 = distanceSqToSegment(px, py, ax, ay, bx, by);
         if (d2 > half2) continue;

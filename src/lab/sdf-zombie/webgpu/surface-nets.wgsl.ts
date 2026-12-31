@@ -10,15 +10,10 @@
 // origin   = the hull mesh's world position; vertices are written RELATIVE
 //            to it so positionWorld in the march material comes out right.
 
-/** The band-shifted tracer field: mapBody at noiseAmp 0 (the march loop's
- *  own field — march.wgsl.ts ~1801 passes 0.0 too), minus band. */
-/** The band-shifted tracer field: mapBody at noiseAmp 0 (the march loop's
- *  own field — march.wgsl.ts ~1801 passes 0.0 too), minus band. The trailing
- *  vec4 is the wound union-reach bound (close-up wound-cull task): the hull
- *  kernel binds no uniform for it, so (0,0,0,1e9) — the no-cull identity —
- *  keeps this pass bit-identical to pre-cull. */
-export const HULL_FIELD = /* wgsl */ `fn hullField(p: vec3<f32>, band: f32, data: texture_2d<f32>, counts: vec4<f32>, counts2: vec4<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumePose0: vec4<f32>, volumePose1: vec4<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, perfCfg: vec4<f32>) -> f32 {
-  return mapBody(p, data, counts, counts2, vec4<f32>(0.0), woundCfg, woundCfg2, vec3<f32>(0.0, 0.0, 0.0), volumeTex, volumePose0, volumePose1, volumeMin, volumeInvExtent, volumeWarp, volumeClip, perfCfg, vec4<f32>(0.0, 0.0, 0.0, 1e9)).x - band;
+/** The band-shifted tracer field: mapBody with no noise (the march walks the same smooth field), minus band.
+ *  The body is slot instCfg.z of a crowd's records and atlas, as every body view is. */
+export const HULL_FIELD = /* wgsl */ `fn hullField(p: vec3<f32>, band: f32, data: texture_2d<f32>, woundCfg: vec4<f32>, woundCfg2: vec4<f32>, volumeTex: texture_3d<f32>, volumeMin: vec3<f32>, volumeInvExtent: vec3<f32>, volumeWarp: vec4<f32>, volumeClip: vec4<f32>, segVolumeAtlas: texture_3d<f32>, segVolumeMeta: texture_2d<f32>, perfCfg: vec4<f32>, inst: ptr<storage, array<vec4<f32>>, read>, instCfg: vec4<f32>) -> f32 {
+  return mapBody(p, data, vec4<f32>(0.0), woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg).x - band;
 }`;
 
 /**
@@ -34,21 +29,22 @@ export const HULL_FIELD = /* wgsl */ `fn hullField(p: vec3<f32>, band: f32, data
 export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   data: texture_2d<f32>,
   volumeTex: texture_3d<f32>,
-  counts: vec4<f32>,
-  counts2: vec4<f32>,
   woundCfg: vec4<f32>,
   woundCfg2: vec4<f32>,
-  volumePose0: vec4<f32>,
-  volumePose1: vec4<f32>,
   volumeMin: vec3<f32>,
   volumeInvExtent: vec3<f32>,
   volumeWarp: vec4<f32>,
   volumeClip: vec4<f32>,
+  segVolumeAtlas: texture_3d<f32>,
+  segVolumeMeta: texture_2d<f32>,
   perfCfg: vec4<f32>,
+  inst: ptr<storage, array<vec4<f32>>, read>,
+  instCfg: vec4<f32>,
   gridMin: vec3<f32>,
   gridCfg: vec4<f32>,
   gridDims: vec4<f32>,
   origin: vec3<f32>,
+  firstBlock: f32,
   cellVert: ptr<storage, array<u32>, read_write>,
   cellEdge: ptr<storage, array<u32>, read_write>,
   cellPos: ptr<storage, array<f32>, read_write>,
@@ -63,7 +59,7 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   let blocksY = u32(gridDims.w);
   let dims = vec3<i32>(i32(gridDims.x), i32(gridDims.y), i32(gridDims.z));
   let blockCount = blocksX * blocksY * u32(dims.z / BLOCK);
-  let b = wid.x;
+  let b = wid.x + u32(firstBlock);
   let lin = lid.x + lid.y * u32(BLOCK) + lid.z * u32(BLOCK) * u32(BLOCK);
   // Past the live grid: the whole workgroup leaves together (b is uniform).
   if (b >= blockCount) { return; }
@@ -81,7 +77,7 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   if (lin == 0u) {
     let halfDiag = sqrt(3.0) * f32(BLOCK) * cell * 0.5;
     let blockC = blockOrigin + vec3<f32>(f32(BLOCK) * cell * 0.5);
-    let fv = hullField(blockC, band, data, counts, counts2, woundCfg, woundCfg2, volumeTex, volumePose0, volumePose1, volumeMin, volumeInvExtent, volumeWarp, volumeClip, perfCfg);
+    let fv = hullField(blockC, band, data, woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
     gBlockLive = select(0u, 1u, abs(fv) <= halfDiag * distort + cell);
   }
   let live = workgroupUniformLoad(&gBlockLive);
@@ -104,7 +100,7 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
       let cy = i32((cidx / 5u) % 5u);
       let cz = i32(cidx / 25u);
       let p = blockOrigin + vec3<f32>(f32(cx), f32(cy), f32(cz)) * cell;
-      gTile[cidx] = hullField(p, band, data, counts, counts2, woundCfg, woundCfg2, volumeTex, volumePose0, volumePose1, volumeMin, volumeInvExtent, volumeWarp, volumeClip, perfCfg);
+      gTile[cidx] = hullField(p, band, data, woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
     }
   }
   workgroupBarrier();
@@ -169,7 +165,7 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   if (gl == 0.0) { gl = 1.0; }
   let dir = vec3<f32>(gcx, gcy, gcz) / gl;
   for (var it = 0; it < VERT_PULL_ITERS; it = it + 1) {
-    let err = hullField(p, band * VERT_PULL_TARGET, data, counts, counts2, woundCfg, woundCfg2, volumeTex, volumePose0, volumePose1, volumeMin, volumeInvExtent, volumeWarp, volumeClip, perfCfg);
+    let err = hullField(p, band * VERT_PULL_TARGET, data, woundCfg, woundCfg2, volumeTex, volumeMin, volumeInvExtent, volumeWarp, volumeClip, segVolumeAtlas, segVolumeMeta, perfCfg, inst, instCfg);
     if (err <= 1e-4) { break; }
     let stepLen = min(err, cell * 0.5);
     p = p - dir * stepLen;
@@ -178,11 +174,16 @@ export const K_HULL_NETS = /* wgsl */ `fn kHullNets(
   (*cellPos)[id * 3u] = pr.x;
   (*cellPos)[id * 3u + 1u] = pr.y;
   (*cellPos)[id * 3u + 2u] = pr.z;
+  // The outward direction, after every position: a later pass looks at the vertex from there.
+  let od = u32(MAX_CELL_VERTS) * 3u + id * 3u;
+  (*cellPos)[od] = dir.x;
+  (*cellPos)[od + 1u] = dir.y;
+  (*cellPos)[od + 2u] = dir.z;
   (*cellVert)[ci] = id;
 }
 const BLOCK: i32 = 4;
 const NO_VERT: u32 = 4294967295u;
-const MAX_CELL_VERTS: i32 = 65536;
+const MAX_CELL_VERTS: i32 = 131072;
 const EDGE_X_CROSS: u32 = 1u;
 const EDGE_X_IN2OUT: u32 = 2u;
 const EDGE_Y_CROSS: u32 = 4u;
@@ -208,11 +209,13 @@ const NO_VERT: u32 = 4294967295u;`;
  *  support packed vec3 data in storage buffers, pad to vec4") and mutates
  *  the attribute to itemSize 4, so the VERTEX stage reads a 16-byte stride.
  *  A kernel writing xyzxyz produced garbage triangles spanning the bbox
- *  (2026-09-02: the "blob" that hid the torso). w is left untouched. */
+ *  (2026-09-02: the "blob" that hid the torso). w carries the cell vertex's id,
+ *  so a vertex stage can look up what was baked for it. */
 export const K_PUT_V = /* wgsl */ `fn putV(id: u32, at: u32, cellPos: ptr<storage, array<f32>, read_write>, soup: ptr<storage, array<f32>, read_write>) -> void {
   (*soup)[at * SOUP_STRIDE] = (*cellPos)[id * 3u];
   (*soup)[at * SOUP_STRIDE + 1u] = (*cellPos)[id * 3u + 1u];
   (*soup)[at * SOUP_STRIDE + 2u] = (*cellPos)[id * 3u + 2u];
+  (*soup)[at * SOUP_STRIDE + 3u] = f32(id);
 }
 const SOUP_STRIDE: u32 = 4u;`;
 export const SOUP_STRIDE = 4;
@@ -228,7 +231,7 @@ export const K_EMIT_QUAD = /* wgsl */ `fn emitQuad(qIn: vec4<u32>, flip: bool, c
   putV(q.x, base, cellPos, soup);      putV(q.y, base + 1u, cellPos, soup); putV(q.z, base + 2u, cellPos, soup);
   putV(q.x, base + 3u, cellPos, soup); putV(q.z, base + 4u, cellPos, soup); putV(q.w, base + 5u, cellPos, soup);
 }
-const MAX_SOUP_VERTS: u32 = 1179648u;`;
+const MAX_SOUP_VERTS: u32 = 917504u;`;
 
 /**
  * Pass 2. One thread per cell (linear instanceIndex). Emits up to three
@@ -296,7 +299,7 @@ export const K_HULL_ARGS = /* wgsl */ `fn kHullArgs(
   (*metaOut)[2] = verts;
   (*metaOut)[3] = atomicLoad(&(*counters)[3]);
 }
-const MAX_SOUP_VERTS: u32 = 1179648u;`;
+const MAX_SOUP_VERTS: u32 = 917504u;`;
 
 /** Chain for pass 1: the march HELPERS, then the field, then the kernel. */
 export const HULL_NETS_CHAIN = [HULL_FIELD, K_HULL_NETS];
@@ -305,5 +308,6 @@ export const HULL_QUADS_CHAIN = [K_VERT_AT, K_PUT_V, K_EMIT_QUAD, K_HULL_QUADS];
 
 /** counters layout: 0 cell verts, 1 soup verts, 2 overflow flag, 3 dropped quads. */
 export const COUNTER_CELL_VERTS = 0, COUNTER_SOUP_VERTS = 1, COUNTER_OVERFLOW = 2, COUNTER_DROPPED = 3;
-export const MAX_CELL_VERTS = 65536;
-export const MAX_SOUP_VERTS = MAX_CELL_VERTS * 3 * 6;
+export const MAX_CELL_VERTS = 131072;
+/** A closed surface has about one quad a vertex, so six soup vertices. Seven leaves room; past it the overflow flag is set. */
+export const MAX_SOUP_VERTS = MAX_CELL_VERTS * 7;

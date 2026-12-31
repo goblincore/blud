@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SECTOR_STEP_M } from './sector-def';
 import type { LevelGround } from './level-ground';
-import { eyeOf, PLAYER, resolveSegments, stepPlayer, type Mut3, type PlayerState } from './game-player';
+import { eyeOf, PLAYER, WALK, WALK_MAX_MPS, WALK_MIN_MPS, setWalkSpeed, resolveSegments, stepPlayer, type Mut3, type PlayerState } from './game-player';
 import { FLAT_GROUND } from './level-ground';
 import { buildSectorGround } from './sector-ground';
 import { parseSectorLevel } from './sector-json';
@@ -93,7 +93,8 @@ describe('review fixes', () => {
       raw.sectors[1].floor = SECTOR_STEP_M;
       const g = buildSectorGround(parseSectorLevel(raw).sectors!);
       const s = at(2.5, 0, -6);
-      for (let t = 0; t < 1.2; t += dt) stepPlayer(s, { x: 0, z: 1, jump: false }, dt, [], g);
+      // By distance, not time: the next platform is further on.
+      for (let t = 0; t < 1.2 && s.pos[2] > -8.4; t += dt) stepPlayer(s, { x: 0, z: 1, jump: false }, dt, [], g);
       expect(s.pos[2]).toBeLessThan(-8.3);
       expect(s.pos[1]).toBeCloseTo(SECTOR_STEP_M, 6);
     });
@@ -175,8 +176,8 @@ describe('stepPlayer airScale (bullet time shootdodge hang)', () => {
 });
 
 describe('walk speed (owner 2026-10-27: "make default player movement faster")', () => {
-  it('cruises at 4.4 m/s (was 3.4), reaching it in about 0.085 s as before', () => {
-    expect(PLAYER.walkSpeed).toBe(4.4);
+  it('cruises at 6.5 m/s (was 3.4, then 4.4, then 5.2), reaching it in about 0.085 s as before', () => {
+    expect(PLAYER.walkSpeed).toBe(6.5);
     const s = fresh();
     let frames = 0;
     while (Math.hypot(s.vel[0], s.vel[2]) < PLAYER.walkSpeed - 1e-9 && frames < 600) {
@@ -187,6 +188,31 @@ describe('walk speed (owner 2026-10-27: "make default player movement faster")',
     expect(PLAYER.walkSpeed / PLAYER.accel).toBeCloseTo(3.4 / 40, 2);   // 0.0846 s vs 0.085 s
     const x0 = s.pos[2];
     for (let i = 0; i < 60; i++) stepPlayer(s, { x: 0, z: 1, jump: false }, 1 / 60, []);
-    expect(x0 - s.pos[2]).toBeCloseTo(4.4, 6);
+    expect(x0 - s.pos[2]).toBeCloseTo(PLAYER.walkSpeed, 6);
+  });
+});
+
+describe('live walk speed (Esc > Debug > Player speed, ?walk=)', () => {
+  it('changes the cruise, not the time to reach it, and clamps or restores the default', () => {
+    const rampFrames = () => {
+      const s = fresh();
+      let n = 0;
+      while (Math.hypot(s.vel[0], s.vel[2]) < WALK.mps - 1e-9 && n < 600) {
+        stepPlayer(s, { x: 0, z: 1, jump: false }, 1 / 60, []);
+        n++;
+      }
+      expect(Math.hypot(s.vel[0], s.vel[2])).toBeCloseTo(WALK.mps, 6);
+      return n;
+    };
+    try {
+      const standard = rampFrames();
+      expect(setWalkSpeed(5)).toBe(5);
+      expect(rampFrames()).toBe(standard);
+      expect(setWalkSpeed(99)).toBe(WALK_MAX_MPS);
+      expect(WALK_MAX_MPS / 30).toBeLessThan(PLAYER.radius);
+      expect(setWalkSpeed(0.5)).toBe(WALK_MIN_MPS);
+      expect(setWalkSpeed(0)).toBe(PLAYER.walkSpeed);   // ?walk absent: Number(null)
+      expect(setWalkSpeed(NaN)).toBe(PLAYER.walkSpeed);
+    } finally { setWalkSpeed(PLAYER.walkSpeed); }
   });
 });

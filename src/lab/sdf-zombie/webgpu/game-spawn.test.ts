@@ -2,6 +2,7 @@
 // src/lab/sdf-zombie/webgpu/game-spawn.test.ts
 //
 // Exercise cast assembly through the public API, recording the GPU and actor factory inputs.
+import { makeInventory } from './pickups';
 import { describe, expect, it, vi } from 'vitest';
 import type { ActorOptions } from './game-actor';
 import type { GameContext } from './game-context';
@@ -74,7 +75,7 @@ function fixture() {
 describe('enemy spawning', () => {
   it('wires Iron Mauler damage to claw contact and exempts it from proximity bites', () => {
     const { ctx, opts } = fixture();
-    const loop = { biteExempt: new Set<number>(), vitals: makeVitals(), hurts: [], el: { status: {} } };
+    const loop = { biteExempt: new Set<number>(), vitals: makeVitals(), inventory: makeInventory(), hurts: [], el: { status: {} } };
     Object.assign(ctx.world, { loop });
     Object.assign(ctx.telemetry, { telemetry: { event: vi.fn() } });
     ctx.player = makePlayerState();

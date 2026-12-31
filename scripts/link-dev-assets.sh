@@ -28,7 +28,7 @@ for asset in gibs-placeholder flame-placeholder post-fx/BLOOD.PAL.png \
   link_asset "$asset"
 done
 
-for src in "$primary"/public/assets/levels/doom-*.level.json; do
+for src in "$primary"/public/assets/levels/doom-*.level.json "$primary"/public/assets/levels/freedoom*-*.level.json; do
   [ -e "$src" ] || continue
   link_asset "levels/$(basename "$src")"
 done

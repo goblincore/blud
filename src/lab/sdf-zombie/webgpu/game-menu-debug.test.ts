@@ -7,6 +7,7 @@ import { ADRENALINE, makeAdrenaline, triggerAdrenaline } from '../adrenaline';
 import type { GameContext } from './game-context';
 import { debugControls } from './game-menu-debug';
 import { mountGameMenu } from './game-menu-dom';
+import { PLAYER, WALK, setWalkSpeed } from './game-player';
 import { changeMachineRate, freshMachineGun } from './machinegun-cycle';
 import { createPanelShell } from './panel-chrome';
 
@@ -53,6 +54,15 @@ it('tunes a live burst, clears automatic slow motion and returns the real panel 
     expect(triggerAdrenaline(adrenaline)).toBe(true);
     click('Reset to 525 RPM');
     expect(state.rpm).toBe(525);
+    const speed = menu.querySelector<HTMLInputElement>('input[aria-label="Player speed"]')!;
+    expect(speed.valueAsNumber).toBe(PLAYER.walkSpeed);
+    speed.value = '5.5';
+    speed.dispatchEvent(new Event('input'));
+    speed.dispatchEvent(new Event('change'));
+    expect(WALK.mps).toBe(5.5);
+    expect(location.search).toContain('walk=5.5');
+    click('Reset to 6.5 m/s');
+    expect(WALK.mps).toBe(PLAYER.walkSpeed);
     click('Recorder toolbar');
     expect(recorder.hidden).toBe(false);
     click('Wounds');
@@ -71,6 +81,7 @@ it('tunes a live burst, clears automatic slow motion and returns the real panel 
     woundPanel.dispose();
     Reflect.deleteProperty(document, 'pointerLockElement');
     ADRENALINE.on = initialRush;
+    setWalkSpeed(PLAYER.walkSpeed);
     history.replaceState(null, '', initialUrl);
   }
 });

@@ -136,6 +136,9 @@ export interface ZombieActor {
   /** Ground-plane shove from crowd separation (crowd.ts), bounds- and
    *  furniture-clamped. */
   nudge(dx: number, dz: number): void;
+  /** Stand the whole body somewhere else at once (a teleporter): feet at `pos`, heading `yaw`, nothing carried over but
+   *  its pose. False, and nothing done, when it is not standing. */
+  place(pos: Vec3, yaw: number): boolean;
   /** Encounter perception and routing verdict. Set BEFORE step(). */
   setEncounterOrder(order: EncounterOrder): void;
   setBrainInput(player: BrainPlayer | null, alerted: boolean): void;
@@ -326,6 +329,11 @@ export interface ZombieActor {
   stampBlast(wounds: readonly Wound[]): void;
   /** Re-run the wound upload now (a render-side wound look changed). */
   refreshWoundUpload(): void;
+  /** Run `read` with the view holding this body in its rest pose where it stands, limbs held clear, wounds and dents included, then put its
+   *  pose back. False, and nothing run, while the body is not its own shape (melting, tearing, a head popping). */
+  inRestPose(read: () => void): boolean;
+  /** Not melting, tearing apart or swelling to a pop: its parts are the sizes and joins it was built with. */
+  ownShape(): boolean;
   /** Debug seam: sever a limb as a shot would ('full' or a chain index for severDistal). */
   debugSever(limb: LimbId, at?: 'full' | number): boolean;
   /**

@@ -27,7 +27,7 @@
 // import, no GPU, fakeable in unit tests.
 
 interface RenderObjectLike {
-  material?: (object & { conservativeDepth?: unknown }) | null;
+  material?: (object & { conservativeDepth?: unknown; watchPipeline?: unknown }) | null;
   pipeline?: object | null;
 }
 
@@ -73,8 +73,8 @@ export function installPipelineWatch(renderer: WatchableRenderer | null | undefi
   pipelines.getForRender = function watchedGetForRender(this: unknown, renderObject: RenderObjectLike, promises?: unknown) {
     const result = original.call(this, renderObject, promises);
     const material = renderObject?.material;
-    // Only the early-Z front materials (the opt-in own property): every other draw pays one read.
-    if (material && material.conservativeDepth === 'greater') {
+    // Only materials that opted in: the early-Z fronts, and any with watchPipeline (dead-body meshes).
+    if (material && (material.conservativeDepth === 'greater' || material.watchPipeline === true)) {
       const pipeline = renderObject.pipeline;
       if (pipeline) {
         const list = seen.get(material);

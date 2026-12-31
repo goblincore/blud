@@ -81,12 +81,14 @@ export function createActorRig(
 
   function solve(bound: BoundRig, f: MotionFrame, sdt: number, step: RigStep): BoundRig {
     const { state, damageRevision, propReleaseRequested, softKilled, slumping, blownAway, blownT } = step;
-    // A sleeping corpse (CORPSE SLEEP) steps as usual below and keeps the pose it had.
     if (!f.collapsed) corpse.wake();
     if (limp && f.collapsed && !fallen)
       bound = { ...bound, rig: { ...bound.rig, points: bound.rig.points.map(p => ({ ...p, pinned: false, prev: sub(p.pos, travel) })) } };
     fallen = f.collapsed;
-    const rigBefore = bound.rig, restingRig = f.collapsed && corpse.asleep(bound, damageRevision) ? rigBefore : null;
+    // A sleeping corpse (CORPSE SLEEP) keeps the rig it has: nothing is solved until something stirs it. `bound` itself
+    // is handed back, so the actor can tell that its pose did not change (game-actor.ts repose).
+    if (f.collapsed && corpse.asleep(bound, damageRevision)) return finish(flesh.step(bound, f, sdt), f, propReleaseRequested);
+    const rigBefore = bound.rig;
     let points = stepRig(
       { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, posePins: f.posePins,
         bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed,
@@ -182,21 +184,26 @@ export function createActorRig(
         : releaseFeet(bound.rig.points, joints.footPlants);
       if (feet !== bound.rig.points) bound = { ...bound, rig: { ...bound.rig, points: feet } };
       // The floor grips what rests on it (collapse.ts THE FLOOR GRIPS): last, over the whole step's move.
-      if (f.collapsed && !restingRig) {
+      if (f.collapsed) {
         const gripped = floorGrip(rigBefore.points, bound.rig.points,
           (i, p) => (pointFloor ? pointFloor(p.pos[0], p.pos[2], p.prev) : floorY) + (lift?.[i] ?? 0));
         if (gripped !== bound.rig.points) bound = { ...bound, rig: { ...bound.rig, points: gripped } };
       }
     }
-    if (restingRig) bound = { ...bound, rig: restingRig };
-    else if (f.collapsed) bound = corpse.settle(bound, damageRevision, rigBefore.points, sdt);
+    if (f.collapsed) bound = corpse.settle(bound, damageRevision, rigBefore.points, sdt);
+    bound = finish(bound, f, propReleaseRequested);
+    if (limp && !f.collapsed)
+      travel = scale(trunk.reduce<Vec3>((sum, i) => add(sum, sub(bound.rig.points[i]!.pos, rigBefore.points[i]!.pos)), [0, 0, 0]), 1 / trunk.length);
+    return bound;
+  }
+
+  /** What every step ends with: this frame's shoves, then the held prop. */
+  function finish(bound: BoundRig, f: MotionFrame, propReleaseRequested: boolean): BoundRig {
     for (const kick of f.kicks) {
       const i = joints.index[kick.joint];
       if (i !== undefined) bound = impulseAt(bound, bound.rig.points[i]!.pos, kick.delta);
     }
     seatWeapon(bound, f, propReleaseRequested);
-    if (limp && !f.collapsed)
-      travel = scale(trunk.reduce<Vec3>((sum, i) => add(sum, sub(bound.rig.points[i]!.pos, rigBefore.points[i]!.pos)), [0, 0, 0]), 1 / trunk.length);
     return bound;
   }
 

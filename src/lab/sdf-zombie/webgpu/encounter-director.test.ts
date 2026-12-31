@@ -12,6 +12,18 @@ import { makeSoldierBrain, stepSoldierBrain } from '../soldier-brain';
 const nav = createEncounterNavigation(ROOMS, TUNNELS, levelColliders());
 const a = (id: number, x: number, z: number): EncounterAgent => ({ id, pos: [x, 0, z], home: [x, 0, z], yaw: Math.PI, room: 1, soldier: true, ranged: true, disabled: false });
 describe('mixed encounter coordination', () => {
+    it('tell: a monster that sees nothing goes where it was told, and gives up when nobody tells it again', () => {
+        const d = createEncounterDirector(nav, []), away = { ...a(1, -2, -4.8), yaw: -Math.PI / 2, soldier: false, ranged: false };
+        const player = { x: 2, z: -4.8, room: 2 };   // behind its back
+        expect(d.update([away], player, false, .1).get(1)!.mode).toBe('idle');
+        d.tell(1, [.4, 0, -4.8]);
+        const order = d.update([{ ...away, disabled: false }], null, false, .1).get(1)!;
+        expect(order.visible).toBe(false);
+        expect(order.mode).toBe('pursue');
+        expect(order.moveTarget).not.toBeNull();
+        d.update([away], null, false, 9);
+        expect(d.debug().memories).toHaveLength(0);
+    });
     it('lets real soldier brains finish three-shot bursts before another soldier takes the lane', () => {
         const d = createEncounterDirector(nav, []), agents = [a(1, -2, 2), a(2, 2, 2)];
         const player = { x: 0, z: 0, room: 1 }, dt = 1 / 60;

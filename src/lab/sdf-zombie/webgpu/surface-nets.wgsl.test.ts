@@ -23,6 +23,17 @@ function signature(src: string): string {
   throw new Error('unbalanced');
 }
 
+/** Arguments of a list, not counting commas inside a call or a generic: `ptr<storage, array<..>, read>` is ONE. */
+function topLevelArgs(list: string): number {
+  let depth = 0, n = 1;
+  for (const ch of list) {
+    if (ch === '(' || ch === '<') depth++;
+    else if (ch === ')' || ch === '>') depth--;
+    else if (ch === ',' && depth === 0) n++;
+  }
+  return n;
+}
+
 describe('surface-nets WGSL parse contract', () => {
   for (const [name, src] of Object.entries({ HULL_FIELD, K_HULL_NETS, K_VERT_AT, K_PUT_V, K_EMIT_QUAD, K_HULL_QUADS, K_HULL_ARGS })) {
     it(`${name} starts with fn and has no colon-in-comment in its signature`, () => {
@@ -35,12 +46,9 @@ describe('surface-nets WGSL parse contract', () => {
     });
   }
   it('HULL_FIELD passes mapBody exactly the arguments MAP_BODY declares', () => {
-    const declared = signature(MAP_BODY).split(',').length;
+    const declared = topLevelArgs(signature(MAP_BODY).slice(1, -1));
     const call = HULL_FIELD.match(/mapBody\(([^;]*)\)\.x/)![1]!;
-    // count top-level commas in the call
-    let depth = 0, n = 1;
-    for (const ch of call) { if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && depth === 0) n++; }
-    expect(n).toBe(declared);
+    expect(topLevelArgs(call)).toBe(declared);
   });
   it('kernel constants match the CPU reference, each declared ONCE per chain', () => {
     expect(K_HULL_NETS).toContain(`const BLOCK: i32 = ${BLOCK};`);

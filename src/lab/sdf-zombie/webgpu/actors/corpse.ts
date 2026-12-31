@@ -201,6 +201,11 @@ export function createCorpsePhysics(opts: ActorOptions, joints: MotionJoints) {
     return { ...bound, rig: { ...bound.rig, points } };
   }
 
+  /** Asleep, with nothing left to draw between: `drawn` gives the pose of the last step, whatever the time. */
+  function still(bound: BoundRig): boolean {
+    return corpseSleeping && corpseBefore === bound.rig.points;
+  }
+
   function subSteps(dt: number, collapsed: boolean): number[] {
     if (!collapsed) {
       corpseBank = 0;
@@ -233,7 +238,7 @@ export function createCorpsePhysics(opts: ActorOptions, joints: MotionJoints) {
   }
 
   return {
-    contacts, wake, asleep, settle, drawn, subSteps, obstacles,
+    contacts, wake, asleep, settle, still, drawn, subSteps, obstacles,
     rememberPose(bound: BoundRig) { corpseBefore = bound.rig.points; },
     get releaseFall() { return fallWalled; },
     setBodyObstacles: (obstacles: readonly BodyObstacle[]) => { nearBodies = obstacles; },

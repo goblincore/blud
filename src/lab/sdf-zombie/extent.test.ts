@@ -180,6 +180,30 @@ describe('supportSpheresFromPoints', () => {
     }
   });
 
+  it.each([['scattered', (i: number) => Math.sin(i * 12.9898) * 0.7], ['mesh-like', (i: number) => Math.sin(Math.floor(i / 3) * 0.02 + (i % 3) * 2.1) * (1 + (i % 3))],
+    ['flat, all ties', (i: number) => (i % 3 === 1 ? 0.25 : Math.round(Math.sin(i) * 2) / 2)],
+  ])('picks the same vertices as the plain scan, skipping points that are not finite: %s', (_, at) => {
+    const cloud = Float32Array.from({ length: 900 }, (_, i) => (i % 97 === 5 ? NaN : at(i)));
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    const dirs: number[][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    for (let k = 0; k < 64; k++) {
+      const y = 1 - (2 * (k + 0.5)) / 64, r = Math.sqrt(Math.max(0, 1 - y * y)), t = golden * k;
+      dirs.push([Math.cos(t) * r, y, Math.sin(t) * r]);
+    }
+    const seen = new Set<number>();
+    for (const d of dirs) {
+      let bi = -1, bd = -Infinity;
+      for (let i = 0; i < 300; i++) {
+        const p = [cloud[i * 3]!, cloud[i * 3 + 1]!, cloud[i * 3 + 2]!];
+        if (!p.every(Number.isFinite)) continue;
+        const v = p[0]! * d[0]! + p[1]! * d[1]! + p[2]! * d[2]!;
+        if (v > bd) { bd = v; bi = i; }
+      }
+      seen.add(bi);
+    }
+    expect(supportSpheresFromPoints(cloud).map(s => s.c)).toEqual([...seen].map(i => [cloud[i * 3], cloud[i * 3 + 1], cloud[i * 3 + 2]]));
+  });
+
   it('finds the lowest drawn vertex exactly at rest and within 1 cm under any orientation', () => {
     const s = supportSpheresFromPoints(pts).map(sp => sp.c);
     expect(lowest([0, 0, 0, 1], s)).toBeCloseTo(-0.96, 9);

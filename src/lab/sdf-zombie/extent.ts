@@ -122,6 +122,9 @@ export function chunkSupportSpheres(
   return out;
 }
 
+/** Vertices a bounding box covers in supportSpheresFromPoints. */
+const SUPPORT_RUN = 32;
+
 /**
  * Support spheres from DRAWN geometry (plan 3b Task 15): the vertex furthest along each of the six axes and
  * `directions` more unit directions (a golden-spiral sphere), as zero-radius spheres, deduplicated. For a piece
@@ -143,14 +146,41 @@ export function supportSpheresFromPoints(points: ArrayLike<number>, directions =
     const y = 1 - (2 * (k + 0.5)) / directions, r = Math.sqrt(Math.max(0, 1 - y * y)), t = golden * k;
     dirs.push([Math.cos(t) * r, y, Math.sin(t) * r]);
   }
-  for (const [dx, dy, dz] of dirs) {
-    let bi = -1, bd = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const x = points[i * 3]!, yy = points[i * 3 + 1]!, z = points[i * 3 + 2]!;
-      if (!Number.isFinite(x) || !Number.isFinite(yy) || !Number.isFinite(z)) continue;
-      const d = x * dx + yy * dy + z * dz;
-      if (d > bd) { bd = d; bi = i; }
+  // The finite points once, in a typed array: the scan below visits every vertex for every direction (a blast spends
+  // it on a dozen meshes in one frame).
+  const xyz = new Float64Array(n * 3), index = new Int32Array(n);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const x = points[i * 3]!, y = points[i * 3 + 1]!, z = points[i * 3 + 2]!;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    xyz[m * 3] = x; xyz[m * 3 + 1] = y; xyz[m * 3 + 2] = z;
+    index[m++] = i;
+  }
+  // A box round each run of vertices: neighbours in a mesh's list sit together, so for one direction most runs cannot
+  // hold the furthest vertex and are skipped whole.
+  const runs = Math.ceil(m / SUPPORT_RUN), box = new Float64Array(runs * 6);
+  for (let b = 0; b < runs; b++) {
+    const end = Math.min(m, (b + 1) * SUPPORT_RUN);
+    for (let c = 0; c < 3; c++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let k = b * SUPPORT_RUN; k < end; k++) { const v = xyz[k * 3 + c]!; if (v < lo) lo = v; if (v > hi) hi = v; }
+      box[b * 6 + c] = lo; box[b * 6 + 3 + c] = hi;
     }
+  }
+  for (const [dx, dy, dz] of dirs) {
+    let bk = -1, bd = -Infinity;
+    const cx = dx > 0 ? 3 : 0, cy = dy > 0 ? 4 : 1, cz = dz > 0 ? 5 : 2;
+    for (let b = 0; b < runs; b++) {
+      const o = b * 6;
+      // The margin is for rounding: a run is skipped only when it is clearly short of the best.
+      if (box[o + cx]! * dx + box[o + cy]! * dy + box[o + cz]! * dz < bd - 1e-9) continue;
+      const end = Math.min(m, (b + 1) * SUPPORT_RUN);
+      for (let k = b * SUPPORT_RUN, j = k * 3; k < end; k++, j += 3) {
+        const d = xyz[j]! * dx + xyz[j + 1]! * dy + xyz[j + 2]! * dz;
+        if (d > bd) { bd = d; bk = k; }
+      }
+    }
+    const bi = bk < 0 ? -1 : index[bk]!;
     if (bi >= 0 && !best.has(bi)) best.set(bi, { c: [points[bi * 3]!, points[bi * 3 + 1]!, points[bi * 3 + 2]!] as Vec3, r: 0 });
   }
   return [...best.values()];

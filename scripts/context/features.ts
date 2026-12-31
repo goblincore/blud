@@ -648,6 +648,23 @@ export const features: Record<string, Feature> = {
       'bash scripts/earlyz-run.sh smoke',
     ],
   },
+  'body-meshes': {
+    prefixes: ['webgpu/corpse-mesh', 'webgpu/live-mesh'],
+    keywords: 'mesh meshes meshed dead body bodies corpse living enemy bend bending livemesh corpsemesh convert conversion instead of marched march distance flap crowd switch transition pop unwatched',
+    steps: {
+      Entry: 'webgpu/corpse-mesh.ts',
+      Queue: 'webgpu/corpse-mesh-queue.ts',
+      Living: 'webgpu/live-mesh.ts',
+      Rules: 'webgpu/live-mesh-plan.ts',
+      Switching: 'webgpu/live-mesh-switch.ts',
+      Bend: 'webgpu/live-mesh.wgsl.ts',
+      Bake: 'webgpu/corpse-mesh.wgsl.ts',
+      Buffers: 'webgpu/corpse-mesh-kit.ts',
+      Pose: 'webgpu/game-actor.ts',
+      Console: 'webgpu/game-seams-corpse-mesh.ts',
+    },
+    note: 'Dead and living bodies are meshes by default (?livemesh=0 leaves only the dead, ?corpsemesh=0 none). Replays draw none unless ?livemesh=1, which also shows the count. Convert a living body only from openPose: parts that touch in that pose stay joined for good. rig.restPose is a moving target, so use bindRig(opts.body). wantsMarch decides who keeps the true SDF up close; live-mesh-switch.ts lets the living change over only in a crowd and while unwatched, so a lone enemy never becomes a mesh (?livecrowd=0 to test with one). The bake is shared, so check a wounded corpse after changing it. M compares mesh and march. See docs/dev-notes/2026-12-31-bending-mesh/NOTES.md.',
+  },
   rendering: {
     prefixes: ['webgpu/game-render-', 'webgpu/sdf-layer', 'webgpu/zombie-gpu', 'webgpu/earlyz/', 'webgpu/march/'],
     keywords: 'rendering renderer graphics forward webgpu render frame pass shader post processing',

@@ -190,7 +190,7 @@ export function syncHeldLights(ctx: GameContext, camera: THREE.Camera): void {
   if (++sinceAdopt >= ADOPT_FRAMES) { sinceAdopt = 0; held.adoptLights(ctx.weapon.viewModelAnchor); }
 }
 
-function isLit(mat: THREE.Material): boolean {
+export function isLit(mat: THREE.Material): boolean {
   const f = mat as unknown as Record<string, unknown>;
   if (f.isNodeMaterial === true) return f.lights === true;
   return f.isMeshStandardMaterial === true || f.isMeshLambertMaterial === true || f.isMeshPhongMaterial === true;

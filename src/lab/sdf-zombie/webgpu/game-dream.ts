@@ -33,6 +33,7 @@ import { getLook, listLooks, pairIds, saveLooks } from './dream-library';
 import { createStudioCamera, STUDIO_WIDTH, STUDIO_HEIGHT } from './dream-studio';
 import { portraitCrop } from './dream-portrait';
 import { createDreamGpu, requestPainting } from './dream-gpu';
+import { HELD_OVER_SKINS_LAYER } from './sdf-layer/layers';
 
 export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) {
   const levelSkins = !!relighting;
@@ -731,7 +732,7 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
       // Render only the held objects and their usual lights over the same color and depth.
       // No clearing, re-lighting of the world, or changes to the live weapon animation.
       if (!masks.size) return;
-      const layer = 30;
+      const layer = HELD_OVER_SKINS_LAYER;
       scene.traverseVisible(o => {
         if ((o as Light).isLight && (o.layers.mask & original)) {
           lights.set(o, o.layers.mask);

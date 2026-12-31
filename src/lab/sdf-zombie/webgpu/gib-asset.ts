@@ -639,6 +639,33 @@ export function primTransformPoint(q: Vec3, rest: GibPrimFrame, posed: GibPrimFr
   return [newBase[0] + radial[0] * ratio, newBase[1] + radial[1] * ratio, newBase[2] + radial[2] * ratio];
 }
 
+/** primTransformPoint with everything that does not depend on the point worked out once: a piece maps thousands of
+ *  vertices through a few prims. The operations keep its order, so the result is the same double. Writes `out`. */
+export function primTransform(rest: GibPrimFrame, posed: GibPrimFrame): (q: Vec3, out: [number, number, number]) => void {
+  const [ax, ay, az] = rest.a, [px, py, pz] = posed.a;
+  const d = sub(rest.b, rest.a), pd = sub(posed.b, posed.a);
+  const [dx, dy, dz] = d, [pdx, pdy, pdz] = pd;
+  const l2 = dot(d, d);
+  const r0 = rest.radius, r1 = (rest.radiusB ?? rest.radius) - rest.radius;
+  const p0 = posed.radius, p1 = (posed.radiusB ?? posed.radius) - posed.radius;
+  const rot = l2 >= 1e-12 && dot(pd, pd) >= 1e-12 ? qFromTo(d, pd) : null;
+  const ux = rot ? rot[0] : 0, uy = rot ? rot[1] : 0, uz = rot ? rot[2] : 0, uw = rot ? rot[3] : 1;
+  return (q, out) => {
+    const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy + (q[2] - az) * dz) / l2));
+    let x = q[0] - (ax + dx * t), y = q[1] - (ay + dy * t), z = q[2] - (az + dz * t);
+    const rr = r0 + r1 * t, pr = p0 + p1 * t;
+    const ratio = rr > 1e-9 ? pr / rr : 1;
+    if (rot) {
+      const tx = (uy * z - uz * y) * 2, ty = (uz * x - ux * z) * 2, tz = (ux * y - uy * x) * 2;
+      const rx = x + (tx * uw + (uy * tz - uz * ty)), ry = y + (ty * uw + (uz * tx - ux * tz)), rz = z + (tz * uw + (ux * ty - uy * tx));
+      x = rx; y = ry; z = rz;
+    }
+    out[0] = px + pdx * t + x * ratio;
+    out[1] = py + pdy * t + y * ratio;
+    out[2] = pz + pdz * t + z * ratio;
+  };
+}
+
 /**
  * The blended skinning result for one vertex. `row` is the vertex's slot in
  * the flat bind arrays (`index`/`weight` of length verts*maxPrims).

@@ -10,7 +10,7 @@ import { updateDynamicLens } from './game-render-controls';
 import { easeAimToCentre } from './aim-style';
 import { approachAngle, approachBob, approachStrafe, bobPose, pivotOffset, shotAim, strafeSpeed01, turnFromAim, viewmodelFrustum, weaponAngles, weaponSlide } from './free-aim';
 import { stepDynamite } from './game-dynamite-step';
-import { PLAYER } from './game-player';
+import { PLAYER, WALK } from './game-player';
 import { aimArms, aimFrustum, weaponAimPoint, stepWeaponSlots } from './game-weapon-rig';
 import { GUN_REST } from './game-shotgun-rest';
 
@@ -56,7 +56,7 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
   }
   if (ctx.player.dynamicFov) {
     const { vel, yaw } = ctx.player.player;
-    const lateral = strafeSpeed01(vel[0], vel[2], yaw, 1, PLAYER.walkSpeed * strafeScale);
+    const lateral = strafeSpeed01(vel[0], vel[2], yaw, 1, WALK.mps * strafeScale);
     updateDynamicLens(ctx, lateral, aimDt);
   }
   {
@@ -87,10 +87,11 @@ export function stepWeapons(ctx: GameContext, dt: number, clocks: WeaponClocks):
     const dx = pos[0] - ctx.player.prevPlayerPos[0], dz = pos[2] - ctx.player.prevPlayerPos[2];
     const step = Math.hypot(dx, dz);
     ctx.player.strafeAmount = approachStrafe(ctx.player.strafeAmount,
-      strafeSpeed01(dx, dz, ctx.player.player.yaw, moveDt, PLAYER.walkSpeed * strafeScale), moveDt);
+      strafeSpeed01(dx, dz, ctx.player.player.yaw, moveDt, WALK.mps * strafeScale), moveDt);
     ctx.player.prevPlayerPos = [pos[0], pos[1], pos[2]];
-    ctx.player.bobDistance += step;
-    const speed01 = moveDt > 0 ? Math.min(1, step / moveDt / PLAYER.walkSpeed) : 0;
+    // Scaled by the live speed setting, so the gun keeps the default walk's cadence at any speed.
+    ctx.player.bobDistance += step * (PLAYER.walkSpeed / WALK.mps);
+    const speed01 = moveDt > 0 ? Math.min(1, step / moveDt / WALK.mps) : 0;
     ctx.player.bobAmount = approachBob(ctx.player.bobAmount, speed01, moveDt);
   }
   if (ctx.weapon.aimRig) {

@@ -6,6 +6,32 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Dead bodies are meshes — 2026-12-31 (on by default)
+
+[#200](https://github.com/goblincore/blud/pull/200), on top of [#199](https://github.com/goblincore/blud/pull/199). Run `npm run context -- body-meshes`;
+[how it works](../architecture/repository-map.md#trace-a-body-mesh).
+
+- [x] **The dead.** A dead body that lies still becomes a mesh made on the GPU, with its wounds, SD skin and flesh shader: about
+  0.2 to 1 ms instead of 1.2 to 3.5. Conversion is spread over frames and adds no hitch. Off with `?corpsemesh=0`; `?meshcorpse=1`
+  shows the count and **M** compares. [Notes](../dev-notes/2026-12-31-gpu-corpse-mesh/NOTES.md)
+- [~] **The living, on by default (`?livemesh=0` off).** The mesh bends with the enemy. One that is being sawn, or is wounded and near,
+  keeps its true shape. A frozen mob of 26 saves 4.9 ms of 18.7, or 3.0 with its six badly wounded bodies marched up close. Owner:
+  good enough for a PR. [Notes](../dev-notes/2026-12-31-bending-mesh/NOTES.md)
+- [~] **Living meshes only in a crowd, and only switched while unwatched** ([#201](https://github.com/goblincore/blud/pull/201)), because the change was
+  visible one on one. From 2 in view (`?livecrowd=N`). The frozen mob still saves 3.2 ms of 17.7. Owner: did not really notice the changes at 2.
+- [x] **A real fight, timed.** With 7 or more living meshes in view a frame is about 3 ms cheaper; over a whole fight 0.3 to 0.9, since
+  the wounded up close are still marched. On by default by the owner's choice after playing it. [Numbers](../dev-notes/2026-12-31-bending-mesh/NOTES.md#a-real-fight)
+- [ ] Flesh shaders on living meshes. They are refused now: the stored flesh normals have to turn with the body.
+
+## Freezes in a fight, and dead bodies that sleep — 2026-12-30
+
+- [x] Weapon swaps and looking away from the last enemy no longer rebuild materials (70–93 ms down to 11–17), the dynamite
+  blast is 87 → 52 ms and a 64-piece gib burst 179 → 100. Settled corpses sleep until hit, 5.2 → 2.6 ms a frame late in the
+  fight. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md)
+- [x] Dead soldiers in an SD skin are no longer baked to a plain mesh: it lost the skin and kept a CPU core busy for tens of
+  seconds a body. Meshes for all the dead were tried and dropped; drawing them costs 2-3 ms of GPU in the busiest frames.
+- [ ] The gib burst could be spread over a few frames. It would change the timing of the blast.
+
 ## A hidden mesh to start the march: tried and dropped — 2026-12-30
 
 - [x] The shell hull told each pixel which body is in front, so the walk folded that one alone until the next body's hull. 1.4 ms of
