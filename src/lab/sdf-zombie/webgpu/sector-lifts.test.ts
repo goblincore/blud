@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SectorLiftDef, SectorMap } from './sector-def';
-import { callsLift, liftBlockMesh, restingLift, stepLift, LIFT_BOARD_S } from './sector-lifts';
+import { stepPlayer, type PlayerState } from './game-player';
+import { FLAT_GROUND } from './level-ground';
+import { aboardLift, callsLift, liftBlockMesh, restingLift, stepLift, LIFT_BOARD_S } from './sector-lifts';
 
 const def: SectorLiftDef = { id: 'l', sector: 1, low: 0, top: 2, speed: 2, wait: 3 };
 // Sector 0 is the room (x 0..4), sector 1 the lift (x 4..6) with its floor at low.
@@ -81,5 +83,46 @@ describe('the block', () => {
       const [x, , z] = P(i) as [number, number, number];
       expect((5 - x) * m.normal[3 * i]! + (1 - z) * m.normal[3 * i + 2]!).toBeLessThan(0);
     }
+  });
+});
+
+describe('a lift that also goes down', () => {
+  const down: SectorLiftDef = { ...def, down: true };
+  const step = (d: SectorLiftDef, st: ReturnType<typeof restingLift>, s: number, aboard: boolean) => { for (let t = 0; t < s; t += 0.05) stepLift(d, st, 0.05, false, aboard); };
+  it('takes the player down from the top, and holds the full wait at the bottom', () => {
+    const st = restingLift(down);
+    step(down, st, LIFT_BOARD_S + 1.2, true);
+    expect(st).toMatchObject({ phase: 'bottom', floor: 0 });
+    step(down, st, 2, true);
+    expect(st.phase).toBe('bottom');
+  });
+  it('does not take a player who rode it up straight back down; stepping off and on again does', () => {
+    const st = restingLift(down);
+    run(st, 1.2, true);
+    step(down, st, 6, true);
+    expect(st).toMatchObject({ phase: 'top', floor: 2 });
+    step(down, st, 0.1, false);
+    step(down, st, LIFT_BOARD_S + 0.2, true);
+    expect(st.phase).toBe('lowering');
+  });
+  it('holds the full wait for a real player, who is in the air for most of the way down', () => {
+    const lift: SectorLiftDef = { ...def, speed: 2.5, wait: 4, down: true };
+    const st = restingLift(lift);
+    const p: PlayerState = { pos: [5, lift.top, 1], vel: [0, 0, 0], yaw: 0, pitch: 0, grounded: true };
+    const ground = { ...FLAT_GROUND, floorAt: () => st.floor };
+    let bottom = 0, airborne = 0;
+    for (let t = 0; t < 7; t += 1 / 60) {
+      stepPlayer(p, { x: 0, z: 0, jump: false }, 1 / 60, [], ground);
+      if (st.phase === 'lowering' && !p.grounded) airborne++;
+      stepLift(lift, st, 1 / 60, false, aboardLift(lift, st, 1, p.grounded, p.pos[1]));
+      if (st.phase === 'bottom') bottom += 1 / 60;
+    }
+    expect(airborne).toBeGreaterThan(0);
+    expect(bottom).toBeGreaterThan(3.4);
+  });
+  it('a plain lift stays up under the player', () => {
+    const st = restingLift(def);
+    step(def, st, 5, true);
+    expect(st).toMatchObject({ phase: 'top', floor: 2 });
   });
 });

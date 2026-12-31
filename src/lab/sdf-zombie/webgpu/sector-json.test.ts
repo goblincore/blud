@@ -278,3 +278,24 @@ describe('parseSectorLevel: locks and gun switches', () => {
     expect(parseSectorLevel(j).pickups[0]!.item).toBe('key-red');
   });
 });
+
+describe('parseSectorLevel: teleporters, kill events, impassable lines, triggers that wait', () => {
+  const edit = (f: (j: any) => void) => { const j = fixture(); f(j); return j; };
+  it('reads them', () => {
+    const L = parseSectorLevel(edit(j => {
+      j.teleports = [{ id: 't', on: 'teleport.0', pos: [0, 0, -1], yaw: 1 }];
+      j.spawns = [{ id: 'z', kind: 'zombie', pos: [0, 0, -1] }];
+      j.kills = [{ event: 'kills.first', spawns: ['z'] }];
+      j.lines[1].impass = true;
+      j.triggers = [{ id: 'exit', event: 'level.end', min: [-1, 0, -2], max: [1, 2, -1], needs: 'kills.first' }];
+    }));
+    expect(L.teleports).toEqual([{ id: 't', on: 'teleport.0', pos: [0, 0, -1], yaw: 1 }]);
+    expect(L.kills).toEqual([{ event: 'kills.first', spawns: ['z'] }]);
+    expect(L.sectors!.lines[1]!.impass).toBe(true);
+    expect(L.triggers.find(t => t.id === 'exit')!.needs).toBe('kills.first');
+  });
+  it('refuses a teleporter into the void and a kill event for no such spawn', () => {
+    expect(() => parseSectorLevel(edit(j => { j.teleports = [{ id: 't', on: 'x', pos: [90, 0, 90], yaw: 0 }]; }))).toThrow(/teleport t: must stand in a sector/);
+    expect(() => parseSectorLevel(edit(j => { j.kills = [{ event: 'k', spawns: ['nobody'] }]; }))).toThrow(/no spawn nobody/);
+  });
+});

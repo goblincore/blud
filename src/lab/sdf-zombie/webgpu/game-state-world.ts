@@ -108,6 +108,8 @@ export interface WorldState {
   colliders: Aabb[];
   /** Live actors; the cull pass reads this and the spawn path pushes to it. */
   actors: ZombieActor[];
+  /** The live cast by the level's spawn id (spawnAll), for the kill events. */
+  spawnActors: Map<string, ZombieActor>;
   /** Actor-visibility cull scratch frustum; the codemod supplies the real one. */
   frustum: THREE.Frustum;
   /** Scratch matrix for the actor cull's screen-space projection. */
@@ -183,6 +185,7 @@ export function makeWorldState(): WorldState {
     closets: null,
     colliders: [],
     actors: [],
+    spawnActors: new Map(),
     frustum: unbuilt<THREE.Frustum>(),
     projScreen: unbuilt<THREE.Matrix4>(),
     bodySphere: unbuilt<THREE.Sphere>(),
@@ -232,6 +235,7 @@ export const WORLD_BINDINGS = {
   closets: 'world.closets',
   colliders: 'world.colliders',
   actors: 'world.actors',
+  spawnActors: 'world.spawnActors',
   frustum: 'world.frustum',
   projScreen: 'world.projScreen',
   bodySphere: 'world.bodySphere',

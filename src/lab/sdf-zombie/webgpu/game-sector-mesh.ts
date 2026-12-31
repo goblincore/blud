@@ -148,7 +148,7 @@ function worldTiled(base: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
  *  mips (albedo + normal RGBA, roughness one channel). */
 const panelCache = new Map<PanelKind, PanelTextureSet>();
 const PANEL_SEEDS: Record<PanelKind, number> = {
-  redRock: 167, fleshWall: 173,
+  redRock: 167, fleshWall: 173, marble: 179, marbleFace: 181, woodPlank: 191, flagstone: 193,
   techPanel: 101, metalSheet: 103, door: 107, rustBrick: 109, lightPanel: 113, concreteSlab: 127, metalPlate: 131, floorTile: 137,
   screenBank: 139, viewscreen: 149, fluorescent: 151, exitSign: 157, slideDoor: 163,
 };

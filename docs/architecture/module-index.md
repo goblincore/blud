@@ -74,21 +74,21 @@ Each line is the first sentence of the module's header comment.
 | [Game: weapons](#game-weapons) | 31 | Loadout, aim, firing, thrown weapons, melee, hands and viewmodel. |
 | [Game: actors and damage](#game-actors-and-damage) | 12 | Spawning, enemy updates, skeletons, head damage and burning. |
 | [Game: blood and gibs](#game-blood-and-gibs) | 20 | Wound effects, bleeding, chunks and debris in play. |
-| [Game: levels](#game-levels) | 21 | Level loading, sectors, props, scripted scenes and visibility. |
+| [Game: levels](#game-levels) | 22 | Level loading, sectors, props, scripted scenes and visibility. |
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 7 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 9 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
-| [Fire and explosions (render)](#fire-and-explosions-render) | 14 | Burning bodies, fire volumes, flames, explosion VFX. |
+| [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 62 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 63 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 10 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 106 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 108 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -932,6 +932,7 @@ Level loading, sectors, props, scripted scenes and visibility.
 - `webgpu/game-emergence.ts` — THE EGG EMERGES IN THE FLAT (plan docs/superpowers/plans/2026-10-16-emergence-in-the-flat.md Task 7; spec…
 - `webgpu/game-level-art.ts` — LEVEL ART in the game (mesh key spec §5): fetch and parse <id>.art.glb, then attach every mesh to the level group tagged with its room, so the…
 - `webgpu/game-level-batch.ts` — LEVEL BATCHING, THE RENDERER SIDE (draw-count pass, 2026-10-28; the pure core is level-batch.ts): pickup batches and the static level matrices.
+- `webgpu/game-level-guide.ts` — THE PLAYTEST GUIDE on screen: N steps through the way on, the secrets not yet found, and off (`?guide=1` starts it on).
 - `webgpu/game-level-lights.ts` — Level lighting helpers: hemisphere light intensity, accent rooms, the scene lights for a room, and refreshing the level lights.
 - `webgpu/game-level-load.ts` — Load the selected level and art, or build the default ring, then seed colliders and visibility.
 - `webgpu/game-level-prewarm.ts` — LEVEL PRE-WARM: every level mesh is drawn once, one material build a step, nearest the player first, before the player first sees it (E1M1…
@@ -1016,8 +1017,10 @@ Other gameplay features wired into the game loop.
 
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
+- `webgpu/game-fire-sky.ts` — The burning sky's dome (fire-sky.wgsl.ts): the outdoor dome's recipe (game-outdoor.ts) without its moon, for a sector level whose open sectors look…
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 - `webgpu/game-lifts.ts` — LIFTS IN PLAY (2026-11-01): the level's `lifts` on ctx.world.lifts.
+- `webgpu/game-monster-teleports.ts` — MONSTER TELEPORTS IN PLAY: monster-teleports.ts decides who goes and when; this leaf moves the body and plays the flash at both ends (the room it…
 - `webgpu/game-switches.ts` — GUN SWITCHES IN PLAY (2026-11-01): the level's `switches` on ctx.world.switches.
 - `webgpu/game-wrist-skin.ts` — Taper the goblin palm into the forearm and spread the wrist bend across a continuous skin surface.
 - `webgpu/game-wrist.ts` — Articulate the forearm behind a planted goblin fist, with a swing limit and no axial twist.
@@ -1117,6 +1120,7 @@ Burning bodies, fire volumes, flames, explosion VFX.
 - `webgpu/burn-room-light.ts` — FIRE → ROOM LIGHT, as pure numbers.
 - `webgpu/fire-capsules.fixture.ts` — A REAL posed zombie BuildResult for the fire-capsule tests.
 - `webgpu/fire-capsules.ts` — THE FIRE FIELD'S SOURCES (burning-feedback round 2, task 4a).
+- `webgpu/fire-sky.wgsl.ts` — THE BURNING SKY over an open sector (LevelDef.dome 'hellfire'), hand-written WGSL: a wall of flame standing all round the horizon and tearing off…
 - `webgpu/fire-volume-pack.ts` — PACKS THE VOLUMETRIC FIRE FIELD's per-frame sources (burning-feedback round 2, task 4b).
 - `webgpu/fire-volume-tuning.ts` — THE VOLUMETRIC FIRE TUNING RECORD, the tongue-tuning.ts pattern one effect over: one frozen default record, one bounds record the panel's sliders…
 - `webgpu/fire-volume.wgsl.ts` — THE VOLUMETRIC FIRE + SMOKE FIELD (burning-feedback round 2, tasks 4c + 4b).
@@ -1182,6 +1186,7 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/level-def.ts` — LEVEL FORMAT v1 — types and the generation rules.
 - `webgpu/level-events.ts` — LEVEL EVENTS. Triggers fire string events when the player walks in; gates open on events; a small vocabulary of events turns into commands the game…
 - `webgpu/level-ground.ts` — THE GROUND a body stands on (spec 2026-10-24-doom-sector-levels-design.md §6.1): the floor and ceiling under a point and the wall lines that block a…
+- `webgpu/level-guide.ts` — THE PLAYTEST GUIDE's rules (2026-12-30): from where the player stands and what they hold, the shortest way to the exit (or to a secret), and the next…
 - `webgpu/level-json.ts` — LEVEL FORMAT v1 — parse, validate, filter to one state, derive capabilities.
 - `webgpu/level-list-node.ts` — THE CHEAP LEVEL TIER'S NODE (spec 2026-09-29-level-list-lighting-design.md).
 - `webgpu/level-relighting-menu.ts` — Build the live SD relighting panel for the Graphics menu.
@@ -1343,6 +1348,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/march.wgsl.ts` — The WGSL raymarch shader barrel: re-exports the layout, field, body and helper pieces under march/ that make up the SDF march.
 - `webgpu/material-environment.ts` — Scopes a MeshStandardMaterial's environment texture to its owner so shared compiled shaders do not borrow another owner's disposed map.
 - `webgpu/mauler-shutter.ts` — Give fast Mauler limbs a short exposure over the completed flesh, skin and skinned kit.
+- `webgpu/monster-teleports.ts` — MONSTER TELEPORTS (2026-12-30).
 - `webgpu/mouse-button.ts` — Mouse buttons as recorded input (demo replay, 2026-11-30).
 - `webgpu/muzzle-smoke.ts` — MUZZLE SMOKE: soft grey puffs in the WORLD, for an enemy's gun (the tallow's arm-cannons, game-spawn.ts).
 - `webgpu/near-light-pick.ts` — Which of a level's point and spot lights matter at one point: a pure ranking by what each can deliver there, and a stable assignment of the winners…
@@ -1377,6 +1383,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/surface-nets-cpu.ts` — CPU REFERENCE for the surface-nets hull extraction (hull-refine spec §4).
 - `webgpu/surface-nets.wgsl.ts` — GPU surface-nets hull extraction (hull-refine spec §4; plan deviation 1 folds occupancy into the kernel prologue).
 - `webgpu/surface-readback.ts` — THE ONE FORMAT-AWARE READBACK DECODER for the deferred surface target (hybrid deferred M2, task-6 recovery).
+- `webgpu/teleport-flash.wgsl.ts` — THE TELEPORT FLASH's colours, hand-written WGSL: a column of rising light round the body and a ring running out over the floor.
 - `webgpu/temporal-accum.ts` — The PURE half of the temporal accumulation (plan docs/superpowers/plans/2026-09-10-temporal-accumulation.md): the blend rate and the jitter sequence.
 - `webgpu/temporal-start.ts` — TEMPORAL REPROJECTION START for the march (plan docs/superpowers/plans/2026-09-10-temporal-march-start.md).
 - `webgpu/tile-bin-compute.ts` — GPU tile binning (perf task 5 step 5 — the compute port).

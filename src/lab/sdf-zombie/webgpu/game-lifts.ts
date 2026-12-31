@@ -10,7 +10,7 @@ import { positionLocal, uniform, vec3 } from 'three/tsl';
 import type { GameContext } from './game-context';
 import { LAMP_RGB } from './door-frame-geometry';
 import { bakeAttributes, FRAME_RGB, frameMaterial, makeStatus } from './game-doors';
-import { callsLift, liftBlockMesh, restingLift, stepLift, type LiftPhase, type LiftState } from './sector-lifts';
+import { aboardLift, callsLift, liftBlockMesh, restingLift, stepLift, type LiftPhase, type LiftState } from './sector-lifts';
 import type { SectorGround } from './sector-ground';
 
 export interface GameLifts {
@@ -57,7 +57,7 @@ export function createGameLifts(ctx: GameContext): GameLifts | null {
       const s = ground.sectorAt(pl.pos[0], pl.pos[2]);
       defs.forEach((def, i) => {
         const st = states[i]!;
-        const aboard = s === def.sector && pl.grounded;
+        const aboard = aboardLift(def, st, s, pl.grounded, pl.pos[1]);
         stepLift(def, st, dt, callsLift(map, def, s, pl.pos[0], pl.pos[1], pl.pos[2]), aboard);
         map.sectors[def.sector]!.floor = st.floor;
         rises[i]!.value = st.floor - def.low;

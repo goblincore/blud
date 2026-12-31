@@ -6,7 +6,8 @@
 // pickups, triggers, cues) is checked by parseLevelJson, which gets one art-shelled room per
 // zone so its "inside a room" rules hold. Collects every problem and throws once.
 
-import type { BarrelDef, Capability, LevelDef } from './level-def';
+import type { Vec3 } from '../types';
+import type { ArrivalDef, BarrelDef, Capability, GuideDef, KillDef, LevelDef, TeleportDef } from './level-def';
 import { parseLevelJson, type ParseOptions } from './level-json';
 import { buildSectorGround } from './sector-ground';
 import { edgesArea, sectorEdgeIndices, sectorEdges } from './sector-edges';
@@ -24,18 +25,21 @@ type Json = Record<string, unknown>;
  *  metre, scripts/levels/doom_map.py). The game does not read it; tools that place things by Doom
  *  position (the doom gate's route) do. */
 const TOP = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette', 'geometry', 'unitsPerM',
-  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels'];
+  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels', 'teleports', 'kills', 'arrivals', 'dome', 'fog', 'guide'];
 /** Handed on to parseLevelJson unchanged. */
 const SHARED = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette',
   'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues'];
 const SECTOR_KEYS = ['floor', 'ceil', 'tint', 'light', 'special', 'hurtPerSec', 'glow', 'materials', 'zone'];
-const LINE_KEYS = ['v', 'front', 'back', 'door', 'exit', 'walls'];
+const LINE_KEYS = ['v', 'front', 'back', 'door', 'exit', 'walls', 'impass'];
+const TELEPORT_KEYS = ['id', 'on', 'pos', 'yaw'];
+const ARRIVAL_KEYS = ['spawn', 'group', 'pos', 'yaw'];
+const KILL_KEYS = ['event', 'spawns'];
 const WALL_SIDES = ['front', 'back'];
 const WALL_PARTS = ['upper', 'mid', 'lower'];
 const DOOR_KEYS = ['sector', 'speed', 'wait'];
 const DOOR_ENTITY_KEYS = ['id', 'sector', 'faces', 'a', 'b', 'width', 'depth', 'height', 'zones', 'style', 'speed', 'wait', 'key', 'opensOn', 'sealed'];
 const SWITCH_KEYS = ['id', 'line', 'event'];
-const LIFT_KEYS = ['id', 'sector', 'top', 'speed', 'wait'];
+const LIFT_KEYS = ['id', 'sector', 'top', 'speed', 'wait', 'down'];
 const CLOSET_KEYS = ['id', 'sector', 'opensOn', 'moves', 'shut', 'speed'];
 /** How far a door's stated width may differ from |b - a|, and its faces from parallel to a -> b (metres). */
 const DOOR_TOLERANCE_M = 0.01;
@@ -162,7 +166,8 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
       door = { sector: sectorIndex(d.sector) ? d.sector as number : 0, speed, wait };
     }
     if (o.exit !== undefined && typeof o.exit !== 'boolean') errors.push(`${where}.exit: true or false`);
-    const rec: SectorLine = { v, front, back, door, exit: o.exit === true };
+    const rec: SectorLine = { v, front, back, door, exit: o.exit === true, ...(o.impass === true ? { impass: true } : {}) };
+    if (o.impass !== undefined && typeof o.impass !== 'boolean') errors.push(`${where}.impass: true or false`);
     if (o.walls !== undefined) {
       const isObj = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
       if (!isObj(o.walls)) errors.push(`${where}.walls: expected an object`);
@@ -301,7 +306,8 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
       else if ((o.top as number) >= sec.ceil) errors.push(`${where}.top: must be under the sector's ceiling`);
       const speed = o.speed === undefined ? LIFT_SPEED_M_S : isNum(o.speed) && o.speed > 0 ? o.speed : (errors.push(`${where}.speed: > 0`), 1);
       const wait = o.wait === undefined ? LIFT_WAIT_S : isNum(o.wait) && o.wait >= 0 ? o.wait : (errors.push(`${where}.wait: >= 0`), 0);
-      if (errors.length === before) lifts.push({ id, sector: o.sector as number, low: sec.floor, top: o.top as number, speed, wait });
+      if (o.down !== undefined && typeof o.down !== 'boolean') errors.push(`${where}.down: true or false`);
+      if (errors.length === before) lifts.push({ id, sector: o.sector as number, low: sec.floor, top: o.top as number, speed, wait, ...(o.down === true ? { down: true } : {}) });
     });
   }
 
@@ -374,6 +380,58 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
       height: Math.max(hi - lo, 0.1), shell: 'art' };
   });
 
+  // --- teleporters and kill events (level-def.ts; the game loop runs them) ---------------
+  const teleports: TeleportDef[] = [];
+  if (j.teleports !== undefined) objects(j.teleports, 'teleports').forEach((o, i) => {
+    const where = `teleports[${i}]`;
+    const before = errors.length;
+    unknownKeys(o, TELEPORT_KEYS, where);
+    if (typeof o.id !== 'string' || o.id === '') errors.push(`${where}.id: expected a name`);
+    if (typeof o.on !== 'string' || o.on === '') errors.push(`${where}.on: an event name`);
+    if (!Array.isArray(o.pos) || o.pos.length !== 3 || !o.pos.every(isNum)) errors.push(`${where}.pos: [x, y, z]`);
+    if (!isNum(o.yaw)) errors.push(`${where}.yaw: radians`);
+    if (errors.length === before) teleports.push({ id: o.id as string, on: o.on as string, pos: [...(o.pos as Vec3)], yaw: o.yaw as number });
+  });
+  const kills: KillDef[] = [];
+  if (j.kills !== undefined) {
+    const known = new Set((Array.isArray(j.spawns) ? j.spawns : []).map(s => (s as Json | null)?.id));
+    objects(j.kills, 'kills').forEach((o, i) => {
+      const where = `kills[${i}]`;
+      const before = errors.length;
+      unknownKeys(o, KILL_KEYS, where);
+      if (typeof o.event !== 'string' || o.event === '') errors.push(`${where}.event: an event name`);
+      if (!Array.isArray(o.spawns)) errors.push(`${where}.spawns: a list of spawn ids`);
+      else for (const s of o.spawns) if (!known.has(s)) errors.push(`${where}.spawns: no spawn ${String(s)}`);
+      if (errors.length === before) kills.push({ event: o.event as string, spawns: [...(o.spawns as string[])] });
+    });
+  }
+
+  const arrivals: ArrivalDef[] = [];
+  if (j.arrivals !== undefined) {
+    const known = new Set((Array.isArray(j.spawns) ? j.spawns : []).map(s => (s as Json | null)?.id));
+    objects(j.arrivals, 'arrivals').forEach((o, i) => {
+      const where = `arrivals[${i}]`;
+      const before = errors.length;
+      unknownKeys(o, ARRIVAL_KEYS, where);
+      if (!known.has(o.spawn)) errors.push(`${where}.spawn: no spawn ${String(o.spawn)}`);
+      if (typeof o.group !== 'string' || o.group === '') errors.push(`${where}.group: expected a name`);
+      if (!Array.isArray(o.pos) || o.pos.length !== 3 || !o.pos.every(isNum)) errors.push(`${where}.pos: [x, y, z]`);
+      if (!isNum(o.yaw)) errors.push(`${where}.yaw: radians`);
+      if (errors.length === before) arrivals.push({ spawn: o.spawn as string, group: o.group as string, pos: [...(o.pos as Vec3)], yaw: o.yaw as number });
+    });
+  }
+  if (j.dome !== undefined && j.dome !== 'hellfire') errors.push('dome: hellfire is the only one');
+  const fog = j.fog as { near: number; far: number; color: Vec3 } | undefined;
+  if (fog !== undefined && !(fog !== null && isNum(fog.near) && isNum(fog.far) && fog.near >= 0 && fog.far > fog.near && Array.isArray(fog.color) && fog.color.length === 3 && fog.color.every(isNum))) errors.push('fog: { near, far > near, color [r, g, b] }');
+  // Written by the route check, for playtests: only its shape and sector numbers are checked.
+  const guide = j.guide as GuideDef | undefined;
+  if (guide !== undefined) {
+    const inMap = (s: unknown) => Number.isInteger(s) && (s as number) >= 0 && (s as number) < sectors.length;
+    const lists = guide !== null && typeof guide === 'object' && [guide.ways, guide.gives, guide.exits, guide.secrets, guide.forced, guide.kills].every(Array.isArray);
+    if (!lists) errors.push('guide: needs ways, gives, exits, secrets, forced and kills lists');
+    else if (!guide.ways.every(w => inMap(w.from) && inMap(w.to)) || ![...guide.gives, ...guide.exits, ...guide.secrets].every(g => inMap(g.sector))) errors.push('guide: names a sector the map does not have');
+  }
+
   // --- markers must stand in a sector (the room boxes alone let one land in a hole) ------
   if (errors.length === 0) {
     const ground = buildSectorGround(map);
@@ -388,6 +446,8 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
     };
     listed(j.spawns).forEach((o, i) => { if (inVoid(posOf(o))) errors.push(`spawn ${label('spawn', o, i)}: must stand in a sector`); });
     listed(j.pickups).forEach((o, i) => { if (inVoid(posOf(o))) errors.push(`pickup ${label('pickup', o, i)}: must stand in a sector`); });
+    arrivals.forEach(t => { if (inVoid(t.pos)) errors.push(`arrival of ${t.spawn}: must stand in a sector`); });
+    teleports.forEach(t => { if (inVoid(t.pos)) errors.push(`teleport ${t.id}: must stand in a sector`); });
     listed(j.barrels).forEach((o, i) => {
       const pos = posOf(o);
       if (inVoid(pos)) { errors.push(`barrel ${label('barrel', o, i)}: must stand in a sector`); return; }
@@ -412,5 +472,7 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
   const requires: Capability[] = [...base.requires.filter(c => c !== 'multi-floor'), 'sectors'];
   // A lift rests at its top: the live floor from here on (navigation, built before the meshes, reads it).
   for (const l of lifts) sectors[l.sector]!.floor = l.top;
-  return { ...base, requires, sectors: map, ...(barrels.length ? { barrels } : {}) };
+  return { ...base, requires, sectors: map, ...(barrels.length ? { barrels } : {}),
+    ...(teleports.length ? { teleports } : {}), ...(kills.length ? { kills } : {}),
+    ...(arrivals.length ? { arrivals } : {}), ...(j.dome ? { dome: 'hellfire' as const } : {}), ...(fog ? { fog } : {}), ...(guide ? { guide } : {}) };
 }

@@ -21,6 +21,7 @@ export const LEVEL_CHOICES: readonly LevelChoice[] = [
   { id: 'flat', label: 'The Flat (goblin apartment)' },
   { id: 'doom-e1m1', label: 'Doom E1M1 (local conversion)' },
   { id: 'doom-map28', label: 'Doom MAP28 (local conversion)' },
+  { id: 'doom-seq-e1m2', label: 'Doom sequence: twelve maps, chained (local conversion)' },
   { id: 'freedoom1-e1m1', label: 'Freedoom E1M1-E1M3 (local conversion, chained)' },
 ];
 

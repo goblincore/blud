@@ -39,7 +39,7 @@ const KEYS: Record<string, readonly string[]> = {
   stair: ['id', 'up', 'min', 'max', 'states'],
   box: ['min', 'max', 'states'],
   gate: ['id', 'opensOn', 'min', 'max', 'states'],
-  trigger: ['id', 'event', 'once', 'min', 'max', 'states'],
+  trigger: ['id', 'event', 'once', 'min', 'max', 'states', 'needs'],
   window: ['id', 'view', 'min', 'max', 'states'],
   light: ['pos', 'color', 'power', 'mood', 'fixture', 'spin', 'shadow', 'gain', 'tint', 'states', 'push'],
   cue: ['on', 'emit'],
@@ -306,7 +306,8 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
     keys(o, 'trigger', `trigger ${tid}`);
     const keep = present(o, `trigger ${tid}`);
     claim(tid);
-    const t = { id: tid, event: str(o.event, `trigger ${tid}.event`), once: o.once !== false, box: aabb(o, `trigger ${tid}`) };
+    const t = { id: tid, event: str(o.event, `trigger ${tid}.event`), once: o.once !== false, box: aabb(o, `trigger ${tid}`),
+      ...(o.needs !== undefined ? { needs: str(o.needs, `trigger ${tid}.needs`) } : {}) };
     if (keep) triggers.push(t);
   });
 

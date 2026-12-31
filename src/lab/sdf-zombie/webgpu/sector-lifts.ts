@@ -4,7 +4,7 @@
 // mesh draws the shaft's risers at their full height) and `top`, where it rests. MAP28 needs one: the drop from s80 to s0
 // is one way and the lift at s82 is the only way back up, so with locks a player holding the yellow key could not reach
 // the yellow door without it. Doom's rule, without a use key: the player walks up to it from below and it comes down,
-// waits, rises when stood on or when the wait runs out. Enemies do not call it (they ride it if they are on it).
+// waits, rises when stood on or when the wait runs out. One marked `down` also takes the player down from the top. Enemies do not call it (they ride it if they are on it).
 //
 // A step writes the live `floor` of the map's sector: every floor reader (the ground's floorAt and blocking test, rays,
 // bodies) reads that, so they all follow. Navigation is built once with the lift at the top: enemies walk across it
@@ -35,30 +35,41 @@ export const LIFT_WAIT_S = 4;
 export const LIFT_BOARD_S = 0.4;
 
 export type LiftPhase = 'top' | 'lowering' | 'bottom' | 'rising';
-export interface LiftState { phase: LiftPhase; floor: number; hold: number }
+export interface LiftState { phase: LiftPhase; floor: number; hold: number;
+  /** The player has been on it since it last stopped: it does not move off with them again until they step off. */
+  carried?: boolean }
+/** The player is on the lift: standing on it, or just over it. A floor going down leaves them in the air for most ticks. */
+export const LIFT_RIDER_M = 0.5;
+export const aboardLift = (def: SectorLiftDef, st: LiftState, sectorNow: number, grounded: boolean, feetY: number): boolean =>
+  sectorNow === def.sector && (grounded || feetY - st.floor < LIFT_RIDER_M);
 export const restingLift = (def: SectorLiftDef): LiftState => ({ phase: 'top', floor: def.top, hold: 0 });
 
 /** One tick. `called`: the player is below it, at its edge. `aboard`: the player stands on it. Mutates `st`; true when
  *  the phase changed. A lift that is on its way up turns back for a call only from the top (a body on it rides on). */
 export function stepLift(def: SectorLiftDef, st: LiftState, dt: number, called: boolean, aboard: boolean): boolean {
   const before = st.phase;
+  if (!aboard) st.carried = false;
   switch (st.phase) {
     case 'top':
       if (called) st.phase = 'lowering';
+      else if (def.down && aboard && !st.carried) {
+        st.hold += dt;
+        if (st.hold >= LIFT_BOARD_S) st.phase = 'lowering';
+      } else st.hold = 0;
       break;
     case 'lowering':
       st.floor = Math.max(def.low, st.floor - def.speed * dt);
-      if (st.floor <= def.low) { st.phase = 'bottom'; st.hold = def.wait; }
+      if (st.floor <= def.low) { st.phase = 'bottom'; st.hold = def.wait; st.carried = aboard; }
       break;
     case 'bottom':
-      if (aboard) st.hold = Math.min(st.hold, LIFT_BOARD_S);
+      if (aboard && !st.carried) st.hold = Math.min(st.hold, LIFT_BOARD_S);
       else if (called) st.hold = def.wait;
       st.hold -= dt;
       if (st.hold <= 0) st.phase = 'rising';
       break;
     case 'rising':
       st.floor = Math.min(def.top, st.floor + def.speed * dt);
-      if (st.floor >= def.top) st.phase = 'top';
+      if (st.floor >= def.top) { st.phase = 'top'; st.hold = 0; st.carried = aboard; }
       break;
   }
   return st.phase !== before;

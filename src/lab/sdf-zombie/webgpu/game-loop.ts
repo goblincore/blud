@@ -16,7 +16,9 @@ import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { requestSlot, type WeaponSlot } from './game-weapon-slots';
 import { startSequence } from './game-sequence';
 import { switchOnFlashlight, runLightCommand } from './game-dynamic-light';
-import { commandsFor, expandCues, gatesOpenedBy, makeTriggerState, stepTriggers, type LevelCommand, type TriggerState } from './level-events';
+import type { TeleportDef } from './level-def';
+import { standingFloor } from './level-ground';
+import { arriveAt, commandsFor, expandCues, gatesOpenedBy, killsDue, makeTriggerState, stepTriggers, type LevelCommand, type TriggerState } from './level-events';
 import { collectPickups, makeInventory, reloadFromReserve, type Inventory } from './pickups';
 import { characterEntry, hasCharacter } from '../character-registry';
 import { newHazard, stepHazard, type HazardState } from './hazard-floor';
@@ -27,6 +29,8 @@ import { levelBatchOn } from './level-batch';
 import { createPickupBatches, type PickupBatches } from './game-level-batch';
 import { saveCarry, takeCarry } from './level-chain';
 import { levelUrl } from './game-menu';
+import { createLevelGuide, type LevelGuide } from './game-level-guide';
+import { createMonsterTeleports, type MonsterTeleports } from './game-monster-teleports';
 
 export interface LoopRuntime {
   god: boolean;
@@ -38,6 +42,8 @@ export interface LoopRuntime {
   taken: ReadonlySet<string>;
   triggers: TriggerState;
   pending: string[];
+  /** Every level event so far (triggers that `needs` one, kill events that fire once). */
+  fired: Set<string>;
   done: boolean;
   /** Actors that fight with a weapon (the bride's sword) and so never bite. */
   biteExempt: Set<number>;
@@ -50,6 +56,10 @@ export interface LoopRuntime {
   /** One instanced draw per item type (game-level-batch.ts); null with `?batch=0`, where every pickup mesh is in the
    *  scene. With batches the meshes in `meshes` are logical only (never in the scene). */
   batches: PickupBatches | null;
+  /** The playtest guide (game-level-guide.ts); null where the level file has no map for it. */
+  guide: LevelGuide | null;
+  /** Monsters that teleport out of sealed rooms (game-monster-teleports.ts); null where the level has none. */
+  arrivals: MonsterTeleports | null;
   /** Seconds left of the notice line. */
   noticeLeft: number;
   el: { status: HTMLDivElement; notice: HTMLDivElement; hurt: HTMLDivElement; death: HTMLDivElement; complete: HTMLDivElement };
@@ -112,12 +122,15 @@ export function createLoop(ctx: GameContext): LoopRuntime {
     taken: new Set(),
     triggers: makeTriggerState(),
     pending: [],
+    fired: new Set(),
     done: false,
     biteExempt: new Set(),
     hazard: newHazard(),
     hurts: [],
     meshes: new Map(),
     batches: null,
+    guide: def?.guide ? createLevelGuide(def.guide, q.get('guide') === '1') : null,
+    arrivals: def?.arrivals?.length ? createMonsterTeleports(def.arrivals) : null,
     noticeLeft: 0,
     el: { status, notice, hurt, death: overlay('YOU DIED', 'click to restart'), complete: completeOverlay() },
   };
@@ -249,6 +262,17 @@ export function emitLevelEvent(ctx: GameContext, event: string): void {
   ctx.world.loop?.pending.push(event);
 }
 
+/** Stand the player on a teleporter's far end, still, facing its way. */
+function teleportPlayer(ctx: GameContext, to: TeleportDef): void {
+  const p = ctx.player.player, rt = ctx.world.loop!;
+  p.pos = [to.pos[0], standingFloor(ctx.world.level.ground, to.pos[0], to.pos[2]), to.pos[2]];
+  p.vel = [0, 0, 0];
+  p.yaw = to.yaw;
+  p.grounded = true;
+  p.stepLag = 0;
+  rt.triggers = arriveAt(ctx.world.level.def!.triggers, rt.triggers, p.pos);
+}
+
 function runLevelCommand(ctx: GameContext, cmd: LevelCommand): void {
   const rt = ctx.world.loop!;
   if (cmd.kind === 'complete') {
@@ -266,6 +290,8 @@ export function stepLoop(ctx: GameContext, dt: number): void {
   const rt = ctx.world.loop;
   if (!rt) return;
   rt.vitals = stepVitals(rt.vitals, dt);
+  rt.arrivals?.step(ctx, dt);
+  rt.guide?.step(ctx);
   rt.el.hurt.style.opacity = String(Math.max(0, 0.9 - rt.vitals.hurtAge * 2.5));
   if (rt.noticeLeft > 0 && (rt.noticeLeft -= dt) <= 0) rt.el.notice.style.opacity = '0';
   // The gun hides while the live slot is a weapon the player doesn't own yet.
@@ -330,7 +356,15 @@ export function stepLoop(ctx: GameContext, dt: number): void {
   }
   // The doors the player walked at that stayed shut.
   for (const d of ctx.world.doors?.takeRefused() ?? []) notify(rt, d.sealed ? 'IT OPENS FROM SOMEWHERE ELSE' : `NEEDS THE ${d.key!.toUpperCase()} KEY`);
-  const t = stepTriggers(def.triggers, rt.triggers, feet);
+  if (def.kills) {
+    // Dead: gone from the roster (gibbed) or down for good. A spawn that never came (?nospawn) holds nothing up.
+    const alive = (id: string) => {
+      const a = ctx.world.spawnActors.get(id);
+      return !!a && ctx.world.actors.includes(a) && !a.motionFrame()?.collapsed;
+    };
+    for (const ev of killsDue(def.kills, rt.fired, alive)) { rt.fired.add(ev); emitLevelEvent(ctx, ev); }
+  }
+  const t = stepTriggers(def.triggers, rt.triggers, feet, rt.fired);
   rt.triggers = t.state;
   for (const ev of t.events) emitLevelEvent(ctx, ev);
   if (rt.pending.length > 0) {
@@ -338,7 +372,10 @@ export function stepLoop(ctx: GameContext, dt: number): void {
     const open = gatesOpenedBy(def.gates, ctx.world.openGates, events);
     for (const id of open) if (!ctx.world.openGates.has(id)) openGate(ctx, id);
     for (const ev of events) {
+      rt.fired.add(ev);
       ctx.telemetry.telemetry.event('level-event', { event: ev });
+      const pad = def.teleports?.find(p => p.on === ev);
+      if (pad) teleportPlayer(ctx, pad);
       ctx.world.doors?.levelEvent(ev);
       ctx.world.closets?.levelEvent(ev);
       for (const cmd of commandsFor(ev, def.completeOn)) runLevelCommand(ctx, cmd);
@@ -389,5 +426,8 @@ export function createLoopSeams(ctx: GameContext) {
       return n;
     },
     levelComplete: () => !!ctx.world.loop?.done,
+    /** The playtest guide's readback (game-level-guide.ts), and the monsters that have teleported out or died waiting. */
+    guide: () => ctx.world.loop?.guide?.state() ?? null,
+    arrivals: () => [...(ctx.world.loop?.arrivals?.state.done ?? [])],
   };
 }

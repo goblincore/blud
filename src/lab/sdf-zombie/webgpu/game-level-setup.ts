@@ -10,6 +10,7 @@ import { createEncounterDirector } from './encounter-director';
 import * as THREE from 'three/webgpu';
 import { dungeonMaterialSet } from '../level-materials/theme-material-set';
 import type { GameContext } from './game-context';
+import { createFireSky } from './game-fire-sky';
 import type { Vec3 } from '../types';
 import { addSectorMeshes } from './game-sector-mesh';
 import { createGameDoors } from './game-doors';
@@ -160,6 +161,7 @@ export function setupLevel(ctx: GameContext): void {
   // (null for the ring). Before the per-room light lists are built, so the moon
   // joins the open rooms' lists (levelSceneLights honours userData.onlyRooms).
   ctx.lighting.outdoor = createOutdoor(ctx);
+  if (ctx.world.level.def?.dome) scene.add(createFireSky(ctx));
   // THE VOID: portals, glow pools, embers (null without a portal).
   ctx.lighting.void = createVoid(ctx);
   // THE TRAIN: window scenery and sway (null unless the art has them). Before the

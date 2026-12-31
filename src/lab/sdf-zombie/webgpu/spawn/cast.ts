@@ -101,13 +101,16 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
   // cultist, juggernaut and warbull slots keep their kind (level-def
   // SpawnKind).
   const list = ctx.world.level.spawnList();
+  ctx.world.spawnActors?.clear();
   const castName = (kind: string) => (kind === 'zombie' ? ctx.boot.spawnOverride ?? 'zombie' : kind);
   // Only the first cast of a boot counts: a rebuilt cast is the same cast, and these types already exist.
   if (!ctx.crowd.capacities && ctx.world.level.def && !ctx.world.level.def.arena && crowdSizeOn(location.search))
     ctx.crowd.capacities = crowdCapacities(list.map(s => ({ name: castName(s.kind), roomId: s.room.id })));
   for (const s of list) {
     const name = castName(s.kind);
-    ctx.world.actors.push(spawnEnemy(ctx, name, s.room, s.pos, errs));
+    const actor = spawnEnemy(ctx, name, s.room, s.pos, errs);
+    ctx.world.actors.push(actor);
+    ctx.world.spawnActors?.set(s.id, actor);
   }
   // ?stress=N (sector levels): N more of the level's own kinds near its spawns, for culling at scale (stress-spawns.ts).
   const stress = Number(new URLSearchParams(location.search).get('stress') ?? 0);

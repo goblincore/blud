@@ -5,7 +5,7 @@
     python3 scripts/levels/doom_map.py <doom2.wad> MAP28 --svg .lab-tmp/map28
 
 Spec: docs/superpowers/specs/2026-10-24-doom-sector-levels-design.md §5. Reads the vanilla map
-lumps (VERTEXES, LINEDEFS, SIDEDEFS, SECTORS, THINGS; no BSP). Writes <out>/doom-<map>.level.json.
+lumps (VERTEXES, LINEDEFS, SIDEDEFS, SECTORS, THINGS; no BSP), or a UDMF TEXTMAP (doom_udmf.py: the PSX pack). Writes <out>/doom-<map>.level.json.
 The output is derived from id Software's data: a dev placeholder, never committed (.gitignore).
 
 Plan 1 writes geometry, zones, fill lights and the player start. Door sectors (manual or remotely
@@ -48,10 +48,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doom_overrides  # noqa: E402
+import doom_route  # noqa: E402
+import doom_udmf  # noqa: E402
 from doom_tables import (  # noqa: E402
-    BLAZE_DOOR_SPECIALS, DOOR_KEY_SPECIALS, DOOR_SPECIALS, EMITTER_FAMILIES, EXIT_SPECIALS, FAST_FLOOR_SPECIALS, FLOOR_LOWER_SPECIALS, FLOOR_RAISE_SPECIALS, GLOW_MATERIALS, GUN_DOOR_SPECIALS, LIFT_SPECIALS, MOVING_LIFT_SPECIALS, MULTIPLAYER_ONLY, REMOTE_DOOR_SPECIALS,
+    BLAZE_DOOR_SPECIALS, DOOR_KEY_SPECIALS, DOOR_SPECIALS, EMITTER_FAMILIES, EXIT_SPECIALS, FAST_FLOOR_SPECIALS, FLOOR_LOWER_SPECIALS, FLOOR_RAISE_SPECIALS, PERPETUAL_LIFT_SPECIALS, GLOW_MATERIALS, GUN_DOOR_SPECIALS, LIFT_SPECIALS, MOVING_LIFT_SPECIALS, MULTIPLAYER_ONLY, REMOTE_DOOR_SPECIALS,
     WALK_DOOR_SPECIALS, WALK_FLOOR_LOWER_SPECIALS,
-    IMP, IMP_VARIANTS, SKILL_BITS, THING_BARRELS, THING_PICKUPS, THING_SPAWNS, ZOMBIEMAN, ZOMBIEMAN_VARIANTS,
+    DEMON_VARIANTS, DEMONS, IMP, IMP_VARIANTS, LOST_SOUL, LOST_SOUL_KIND, LOST_SOULS_PER_FLOATER, SKILL_BITS, THING_BARRELS, THING_PICKUPS, THING_SPAWNS, ZOMBIEMAN, ZOMBIEMAN_VARIANTS,
+    EXIT_SECRET_SPECIALS, EXIT_STEP_UNITS, FLOOR_RAISE_BY, KILL_TAGS, STAIR_SPECIALS, STAIR_STEP_UNITS, TELEPORT_DEST, TELEPORT_SPECIALS, texture_alias, LOOKS, MONSTER_TELEPORT_SPECIALS,
     MOODS, material_for_flat, material_for_texture, mood_for_texture, sector_special,
 )
 
@@ -81,6 +84,11 @@ ZONE_SPLIT_M2 = 600.0            # a zone whose floor area is over this splits (
 ZONE_MIN_M2 = 50.0               # a smaller zone merges into a neighbour
 LIGHT_MIN_ZONE_M2 = 150.0        # a zone gets a fill light from this area up
 MAX_LIGHTS = 10
+DOOM_BODY_UNITS = 56            # Doom's player: what its own openings are sized for (_fit_openings)
+PSX_TINT_GAMMA = 1.6            # tint_of_colour
+PSX_TINT_FLOOR = 0.6
+TELEPORT_PAD_MAX_UNITS = 160    # a teleport line's back sector up to this wide is a pad: the whole pad is the trigger
+TELEPORT_PAD_INSET_M = 0.15
 MAX_POOL_LIGHTS = 8             # pool lights do not count toward MAX_LIGHTS
 POOL_MIN_M2 = 4.0
 POOL_LAVA_POWER = 1.3           # lava lights the room from below (owner playtest 2026-11-01)
@@ -160,6 +168,8 @@ def read_wad(data: bytes) -> list[tuple[str, bytes]]:
 def map_lumps(entries: list[tuple[str, bytes]], name: str) -> dict[str, bytes]:
     for i, (n, _) in enumerate(entries):
         if n == name.upper():
+            if i + 1 < len(entries) and entries[i + 1][0] == "TEXTMAP":
+                return {"TEXTMAP": entries[i + 1][1]}
             found = {}
             for n2, d in entries[i + 1:]:
                 if n2 not in STANDARD_MAP_LUMPS:
@@ -173,6 +183,8 @@ def map_lumps(entries: list[tuple[str, bytes]], name: str) -> dict[str, bytes]:
 
 
 def parse_map(l: dict[str, bytes]):
+    if "TEXTMAP" in l:
+        return doom_udmf.parse_udmf(l["TEXTMAP"].decode("utf-8", "replace"))
     verts = [struct.unpack_from("<hh", l["VERTEXES"], i) for i in range(0, len(l["VERTEXES"]), 4)]
     sectors = []
     for i in range(0, len(l["SECTORS"]), 26):
@@ -193,7 +205,7 @@ def parse_map(l: dict[str, bytes]):
             raise ValueError(f"linedef {i // 14} has a bad left sidedef ({left} of {len(sides)})")
         if v1 >= len(verts) or v2 >= len(verts):
             raise ValueError(f"linedef {i // 14} names a vertex past the {len(verts)} in the map")
-        lines.append(dict(v1=v1, v2=v2, special=special, tag=tag, right=right, left=None if left == 0xFFFF else left))
+        lines.append(dict(v1=v1, v2=v2, special=special, tag=tag, right=right, left=None if left == 0xFFFF else left, impass=bool(flags & 1)))
     things = []
     for i in range(0, len(l["THINGS"]), 10):
         x, y, angle, kind, flags = struct.unpack_from("<hhhhh", l["THINGS"], i)
@@ -359,13 +371,13 @@ def _fill_point(segs, box) -> tuple[float, float] | None:
     return best
 
 
-def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], list[dict], list[dict]]:
+def _seal_solid_sectors(sectors, sides, lines, moving_tags: set[int] = frozenset()) -> tuple[list[dict], list[dict], list[dict]]:
     """Closed sectors nothing opens (ceiling <= floor, no tag a line special targets, not behind a manual door) are
     solid scenery: Freedoom fences off its sky yards and pillars that way. Each line between one and an open sector
     becomes a one-sided wall facing the open side (flipped if the solid side was its front); lines inside solid
     sectors go, and so do the sectors (the rest renumbered, sides following). Doom's own maps have none, so their
     output is unchanged."""
-    used_tags = {ln["tag"] for ln in lines if ln["special"] and ln["tag"]}
+    used_tags = {ln["tag"] for ln in lines if ln["special"] and ln["tag"]} | set(moving_tags)
     behind_door = {sides[ln["left"]]["sector"] for ln in lines if ln["special"] in DOOR_SPECIALS and ln["left"] is not None}
     solid = {i for i, sec in enumerate(sectors)
              if sec["ceil"] <= sec["floor"] and sec["tag"] not in used_tags and i not in behind_door}
@@ -387,9 +399,77 @@ def _seal_solid_sectors(sectors, sides, lines) -> tuple[list[dict], list[dict], 
     return [sec for i, sec in enumerate(sectors) if i not in solid], sides, out
 
 
+def tint_of_colour(rgb: tuple[int, int, int]) -> list[float]:
+    """A PSX sector's light colour as our room tint (what its ambient level is multiplied by). The PSX multiplies the
+    texture by it in display values; ours is linear, so the full conversion would be a power of 2.2. PSX_TINT_GAMMA is
+    gentler, and a dark colour is lifted until its strongest channel is PSX_TINT_FLOOR: the hue reads, the room still does."""
+    c = [(v / 255) ** PSX_TINT_GAMMA for v in rgb]
+    top = max(c)
+    if top <= 0:
+        return [PSX_TINT_FLOOR] * 3
+    k = max(top, PSX_TINT_FLOOR) / top
+    return [round(v * k, 3) for v in c]
+
+
+def _fit_openings(pairs, floor: dict[int, float], ceil: dict[int, float], lift_top: dict[int, float], m: float) -> None:
+    """Openings Doom's 56-unit player fits and our SECTOR_HEADROOM_M body does not (56 units is 1.7 m at 33 a metre)
+    get the missing height: the lower ceiling goes up. Only openings a body could step through; lower ones are walls,
+    windows and shelves in Doom too. Repeats until nothing moves, since a raised ceiling can be the next opening's."""
+    need = math.ceil(SECTOR_HEADROOM_M * m)
+    stands = lambda s: lift_top.get(s, floor[s])  # noqa: E731
+    moved = True
+    while moved:
+        moved = False
+        for a, b in pairs:
+            if a == b:
+                continue
+            for fa, fb in {(stands(a), stands(b)), (floor[a], floor[b])}:
+                base = max(fa, fb)
+                if not DOOM_BODY_UNITS <= min(ceil[a], ceil[b]) - base < need:
+                    continue
+                for s in (a, b):
+                    if ceil[s] < base + need:
+                        ceil[s] = base + need
+                        moved = True
+
+
+def _rides_down(s: int, top: float, beside, floor: dict[int, float], ceil: dict[int, float], m: float) -> bool:
+    """Whether a room beside lift `s` can be entered from its low position but not from its top (a doorway with no
+    headroom up there): a player on it must be able to ride down, or the top is a trap."""
+    need, step = SECTOR_HEADROOM_M * m, 0.75 * m
+    fits = lambda k, h: min(ceil[s], ceil[k]) - max(h, floor[k]) >= need and floor[k] - h <= step  # noqa: E731
+    return any(fits(k, floor[s]) and not fits(k, top) for k in beside)
+
+
+def _build_stairs(first: int, step: float, sectors, sides, lines, floor: dict[int, float]) -> None:
+    """Doom's stair builder (EV_BuildStairs), already built: `first` rises by `step`, then sector after sector across a
+    line whose front is the last step, while the floor texture is the same, each `step` higher than the one before."""
+    height, cur, done = sectors[first]["floor"] + step, first, {first}
+    floor[first] = height
+    while cur is not None:
+        nxt = None
+        for ln in lines:
+            if ln["left"] is None or sides[ln["right"]]["sector"] != cur:
+                continue
+            o = sides[ln["left"]]["sector"]
+            if sectors[o]["floor_tex"] != sectors[first]["floor_tex"]:
+                continue
+            height += step                                     # Doom adds it before it looks whether the sector already moves
+            if o in done:
+                continue
+            nxt = o
+            break
+        if nxt is not None:
+            done.add(nxt)
+            floor[nxt] = height
+        cur = nxt
+
+
 def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, skill: int = 4, zombieman: str = "mix",
             imp: str = "mix", overrides: dict | None = None,
-            zone_split_m2: float = ZONE_SPLIT_M2, level_id: str | None = None, level_name: str | None = None, all_lifts: bool = False) -> tuple[dict, dict]:
+            zone_split_m2: float = ZONE_SPLIT_M2, level_id: str | None = None, level_name: str | None = None, all_lifts: bool = False,
+            moods: bool | None = None, fit_openings: bool = False,
+            demon: str = "butcher", lost_souls: bool = False, look: str | None = None) -> tuple[dict, dict]:
     """Returns (level, stats): the level is the JSON to write, stats only feed the summary line.
     `skill` is Doom's 1..5 (things without that skill's flag bit are left out); `zombieman` is
     "mix" (a variant per spawn by FNV-1a of its id) or one of ZOMBIEMAN_VARIANTS; `imp` likewise
@@ -406,8 +486,19 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         raise ValueError(f"zombieman must be mix or one of {ZOMBIEMAN_VARIANTS}")
     if imp != "mix" and imp not in IMP_VARIANTS:
         raise ValueError(f"imp must be mix or one of {IMP_VARIANTS}")
+    if demon != "mix" and demon not in DEMON_VARIANTS:
+        raise ValueError(f"demon must be mix or one of {DEMON_VARIANTS}")
+    style = LOOKS[look] if look else None
     verts, sectors, sides, lines, things = parse_map(map_lumps(read_wad(Path(wad_path).read_bytes()), map_name))
-    sectors, sides, lines = _seal_solid_sectors(sectors, sides, lines)
+    udmf = any("color" in s for s in sectors)
+    if moods is None:                                          # Doom 2 only by default: E1M1 stays as it is
+        moods = map_name.upper().startswith("MAP") and not udmf
+    if udmf or (moods and not map_name.upper().startswith("MAP")):
+        for sd in sides:                                       # looks for texture names the older conversions never needed
+            for part in ("upper", "lower", "middle"):
+                sd[part] = texture_alias(sd[part])
+    kill_tags = KILL_TAGS.get(map_name.upper() + (" PSX" if udmf else ""), {})
+    sectors, sides, lines = _seal_solid_sectors(sectors, sides, lines, {t for t, k in kill_tags.items() if k["does"] != "exit"})
     start = next((t for t in things if t["type"] == PLAYER1_START), None)
     if start is None:
         raise ValueError(f"{map_name}: no player 1 start")
@@ -437,6 +528,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     doors = set(door_by)
     lowered: set[int] = set()
     raised: set[int] = set()
+    platforms: set[int] = set()      # floors Doom keeps moving up and down: written still, at the top of their travel
     gun_tag: dict[int, int] = {}     # door sector -> the tag of a gun switch that opens it
     walk_tag: dict[int, int] = {}    # sector the WAD has shut -> the tag of the walk-over line that opens it
     floor_shut: dict[int, int] = {}  # sealed floor-lower closet -> its WAD floor (where it rests until the line)
@@ -467,15 +559,37 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
                             fast_floor.add(t)
         elif ln["special"] in FLOOR_RAISE_SPECIALS:
             raised.update(targets)
+        elif ln["special"] in PERPETUAL_LIFT_SPECIALS:
+            platforms.update(targets)
+    event_of = {t: f"line.tag-{tag}" for t, tag in walk_tag.items()}
+    # Sectors that move when every monster of a type is dead (Dead Simple's walls): floor closets on a kill event.
+    for i, s in enumerate(sectors):
+        k = kill_tags.get(s["tag"])
+        if k and k["does"] == "lower" and neighbours[i] and s["floor"] > min(sectors[o]["floor"] for o in neighbours[i]):
+            lowered.add(i)
+            walk_tag[i], event_of[i], floor_shut[i] = s["tag"], k["event"], s["floor"]
     floor = {i: s["floor"] for i, s in enumerate(sectors)}
     ceil = {i: s["ceil"] for i, s in enumerate(sectors)}
     for i in sorted(lowered):
         if neighbours[i]:
             floor[i] = min(floor[i], min(sectors[n]["floor"] for n in neighbours[i]))
+    for i in sorted(platforms):
+        floor[i] = max(sectors[k]["floor"] for k in neighbours[i] | {i})
     for i in sorted(raised):
         higher = [sectors[n]["floor"] for n in neighbours[i] if sectors[n]["floor"] > sectors[i]["floor"]]
         if higher:
             floor[i] = min(higher)
+    for i, s in enumerate(sectors):
+        if kill_tags.get(s["tag"], {}).get("does") == "exit":
+            floor[i] = s["floor"] + EXIT_STEP_UNITS
+    for ln in lines:
+        targets = [i for i, s in enumerate(sectors) if ln["tag"] and s["tag"] == ln["tag"]]
+        by = ln.get("raise_by", FLOOR_RAISE_BY.get(ln["special"], 0))
+        for i in targets:
+            if by and i not in raised and i not in lowered:
+                floor[i] = sectors[i]["floor"] + by
+            if ln["special"] in STAIR_SPECIALS:
+                _build_stairs(i, ln.get("stair_step", STAIR_STEP_UNITS), sectors, sides, lines, floor)
     for d in sorted(doors):
         if neighbours[d]:
             top = min(sectors[n]["ceil"] for n in neighbours[d])
@@ -497,6 +611,12 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
             floor[t] = min(below)
         else:
             del lift_top[t]                                  # only other lifts beside it: stays static
+    if fit_openings:
+        # A lift with nowhere to ride to (Hell Keep's first rests flush with its ceiling) is a wall that comes down when
+        # switched, so a door: it is written down and still.
+        for t in [t for t, top in lift_top.items() if all(min(ceil[t], ceil[k]) - max(top, floor[k]) < DOOM_BODY_UNITS for k in neighbours[t])]:
+            del lift_top[t]
+        _fit_openings(pairs, floor, ceil, lift_top, m)
     for i in range(len(sectors)):
         if ceil[i] <= floor[i]:
             raise ValueError(f"{map_name}: sector {i} (tag {sectors[i]['tag']}) has ceiling {ceil[i]} <= floor {floor[i]} "
@@ -546,7 +666,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     zone_votes: dict[int, dict[str, int]] = {}
     for i, counts in faces.items():
         for tex, k in counts.items():
-            mood = mood_for_texture(tex) if map_name.upper().startswith("MAP") else None   # Doom 2 only: E1M1 stays as it is
+            mood = mood_for_texture(tex) if moods else None
             if mood:
                 votes = zone_votes.setdefault(zone_of[i], {})
                 votes[mood] = votes.get(mood, 0) + k
@@ -555,18 +675,24 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     out_sectors = []
     for i, s in enumerate(sectors):
         special, hurt = sector_special(s["special"])
-        floor_mat = material_for_flat(s["floor_tex"])
+        floor_mat = material_for_flat(s["floor_tex"], style)
         if hurt and floor_mat not in GLOW_MATERIALS:      # a floor that hurts must read as one (MAP28's rock and blood)
             floor_mat = "lava"
         wall_tex = max(faces.get(i, {"-": 1}).items(), key=lambda kv: kv[1])[0]
         sec = {
             "floor": H(floor[i]), "ceil": H(ceil[i]), "light": round(max(0, min(255, s["light"])) / 255, 3),
             "zone": zone_of[i],
-            "materials": {"floor": floor_mat, "ceil": material_for_flat(s["ceil_tex"]), "wall": material_for_texture(wall_tex)},
+            "materials": {"floor": floor_mat, "ceil": material_for_flat(s["ceil_tex"], style), "wall": material_for_texture(wall_tex, style)},
         }
         mood = "flesh" if zone_of[i] in zone_mood and mood_for_texture(wall_tex) == "flesh" else zone_mood.get(zone_of[i])
         if mood:
             sec["tint"] = MOODS[mood]["tint"]
+        if "color" in s:
+            sec["tint"] = tint_of_colour(s["color"])
+        if style and sec["materials"]["ceil"] == "sky":
+            sec["tint"] = style["sky_tint"]                    # lit by the burning sky
+        elif style and "color" not in s:
+            sec["tint"] = style["tints"].get(sec["materials"]["wall"], style["tint"])   # each stone its own colour
         if special != "none":
             sec["special"] = special
         if hurt:
@@ -582,9 +708,13 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         rec = {"v": [ln["v1"], ln["v2"]], "front": sides[ln["right"]]["sector"]}
         if ln["left"] is not None:
             rec["back"] = sides[ln["left"]]["sector"]
+            if ln.get("impass"):                         # a window or a railing: no body crosses it
+                rec["impass"] = True
         if ln["special"] in EXIT_SPECIALS:
             rec["exit"] = True
-        walls = _line_walls(ln, sides, out_sectors)
+        walls = _line_walls(ln, sides, out_sectors, style)
+        if style:
+            _carve(ln, walls, out_sectors[rec["front"]], math.dist(verts[ln["v1"]], verts[ln["v2"]]) / m, style["carved"])
         if walls:
             rec["walls"] = walls
         out_lines.append(rec)
@@ -597,12 +727,12 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     closets = []
     for d in [d for d in doors_left_open if d in walk_tag]:
         doors_left_open.remove(d)
-        closets.append({"id": f"closet-{d}", "sector": d, "opensOn": f"line.tag-{walk_tag[d]}", "moves": "ceil",
+        closets.append({"id": f"closet-{d}", "sector": d, "opensOn": event_of[d], "moves": "ceil",
                         "shut": out_sectors[d]["floor"], "speed": DOOR_BLAZE_SPEED_M_S if door_by.get(d, set()) & BLAZE_DOOR_SPECIALS else DOOR_SPEED_M_S})
     for d in sorted(floor_shut):
-        if H(floor_shut[d]) >= out_sectors[d]["ceil"] or H(floor_shut[d]) <= out_sectors[d]["floor"]:
+        if H(floor_shut[d]) > out_sectors[d]["ceil"] or H(floor_shut[d]) <= out_sectors[d]["floor"]:
             continue                                         # a patched or degenerate sector: leave it lowered
-        closets.append({"id": f"closet-{d}", "sector": d, "opensOn": f"line.tag-{walk_tag[d]}", "moves": "floor",
+        closets.append({"id": f"closet-{d}", "sector": d, "opensOn": event_of[d], "moves": "floor",
                         "shut": H(floor_shut[d]), "speed": DOOR_BLAZE_SPEED_M_S if d in fast_floor else DOOR_SPEED_M_S})
     closets.sort(key=lambda c: c["sector"])
     shut_floor = {c["sector"]: c["shut"] for c in closets if c["moves"] == "floor"}
@@ -623,8 +753,19 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
                 continue
             f, c = out_sectors[i]["floor"], out_sectors[i]["ceil"]
             lights.append({"pos": [round(pt[0], 3), round(min(c - 0.4, f + 0.75 * (c - f)), 3), round(pt[1], 3)],
-                           "color": MOODS[zone_mood[zone]]["light"] if zone in zone_mood else [1.0, 0.92, 0.82], "power": round(3 + 9 * mean, 2), "fixture": "none"})
+                           "color": _zone_light(members, out_sectors, area) if udmf else MOODS[zone_mood[zone]]["light"] if zone in zone_mood else [1.0, 0.92, 0.82], "power": round(3 + 9 * mean, 2), "fixture": "none"})
             break
+
+    # A burning sky throws its light down: cheap 'fire' lights in a grid high under each big sector open to it.
+    if style:
+        sky = style["sky_light"]
+        for i in sorted((i for i in range(n) if out_sectors[i]["materials"]["ceil"] == "sky" and area_ref[i] >= LIGHT_MIN_ZONE_M2), key=lambda i: -area[i]):
+            x0, z0, x1, z1 = bbox[i]
+            nx, nz = (max(1, round((hi - lo) / sky["every_m"])) for lo, hi in ((x0, x1), (z0, z1)))
+            for k in range(nx * nz):
+                x, z = x0 + (k % nx + 0.5) * (x1 - x0) / nx, z0 + (k // nx + 0.5) * (z1 - z0) / nz
+                if len([li for li in lights if li.get("mood")]) < sky["max"] and doom_route.sector_of((x, z), sector_segs) == i:
+                    lights.append({"pos": [round(x, 3), round(out_sectors[i]["ceil"] - 0.6, 3), round(z, 3)], "color": sky["color"], "power": sky["power"], "mood": "fire", "fixture": "none"})
 
     # Pool lights: connected glow sectors of one kind form a pool; each of at least POOL_MIN_M2 gets a
     # cheap 'fire' light (liquid flicker) just above the floor of its biggest sector.
@@ -653,13 +794,17 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     emitter_lights = push_sets["none"]
     lights.extend(_merge_push(push_sets))
 
+    sector_at = lambda x, y: next((s for s in range(n) if _sector_at(x, y, verts, lines, sides, s)), None)  # noqa: E731
+    killers: dict[str, list[str]] = {}                         # kill event -> the spawns that must all be dead
+    kill_types = {k["type"]: k["event"] for k in kill_tags.values()}
     # Things: monsters, pickups and barrels at their sector's floor; ids from the THINGS index, so stable.
     skill_bit = SKILL_BITS[skill]
     spawns, pickups, barrels = [], [], []
     skipped: dict[int, int] = {}
     in_no_sector = not_this_skill = multiplayer_only = 0
+    souls = 0
     for ti, t in enumerate(things):
-        if t["type"] == PLAYER1_START:
+        if t["type"] in (PLAYER1_START, TELEPORT_DEST):
             continue
         is_barrel = t["type"] in THING_BARRELS
         if t["flags"] & MULTIPLAYER_ONLY:
@@ -668,7 +813,7 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         if not is_barrel and not t["flags"] & skill_bit:     # barrels are scenery: every skill
             not_this_skill += 1
             continue
-        is_spawn = t["type"] in (ZOMBIEMAN, IMP) or t["type"] in THING_SPAWNS
+        is_spawn = t["type"] in (ZOMBIEMAN, IMP) or t["type"] in THING_SPAWNS or (lost_souls and t["type"] == LOST_SOUL)
         if not is_spawn and not is_barrel and t["type"] not in THING_PICKUPS:
             skipped[t["type"]] = skipped.get(t["type"], 0) + 1
             continue
@@ -680,14 +825,24 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         if is_barrel:
             barrels.append({"id": f"b{ti}", "pos": pos})
             continue
+        if t["type"] == LOST_SOUL:
+            souls += 1
+            if souls % LOST_SOULS_PER_FLOATER != 1:
+                continue
         if is_spawn:
             sid = f"s{ti}"
             if t["type"] == ZOMBIEMAN:
                 kind = ZOMBIEMAN_VARIANTS[fnv1a32(sid) % len(ZOMBIEMAN_VARIANTS)] if zombieman == "mix" else zombieman
             elif t["type"] == IMP:
                 kind = IMP_VARIANTS[fnv1a32(sid) % len(IMP_VARIANTS)] if imp == "mix" else imp
+            elif t["type"] in DEMONS:
+                kind = DEMON_VARIANTS[fnv1a32(sid) % len(DEMON_VARIANTS)] if demon == "mix" else demon
+            elif t["type"] == LOST_SOUL:
+                kind = LOST_SOUL_KIND
             else:
                 kind = THING_SPAWNS[t["type"]]
+            if t["type"] in kill_types:
+                killers.setdefault(kill_types[t["type"]], []).append(sid)
             spawns.append({"id": sid, "kind": kind, "pos": pos, "yaw": round(math.radians(90 - t["angle"]), 6)})
         else:
             pickups.append({"id": f"p{ti}", "item": THING_PICKUPS[t["type"]], "pos": pos})
@@ -701,6 +856,8 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
     # The exit: walking into the switch ends the level. A box on the line's front side (left of
     # v0 -> v1 in our x/z), EXIT_DEPTH_M deep, spanning the line, floor to floor + EXIT_HEIGHT_M.
     triggers = []
+    exits = 0
+    exit_needs = next((k["event"] for k in kill_tags.values() if k["does"] == "exit"), None)
     for ln in kept:
         if ln["special"] not in EXIT_SPECIALS:
             continue
@@ -712,22 +869,41 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         xs = (ax, bx, ax + nx, bx + nx)
         zs = (az, bz, az + nz, bz + nz)
         fl = out_sectors[f]["floor"]
-        triggers.append({"id": "exit" if not triggers else f"exit-{len(triggers) + 1}", "event": "level.end", "once": True,
+        exits += 1
+        eid = ("exit" if exits == 1 else f"exit-{exits}") + ("-secret" if ln["special"] in EXIT_SECRET_SPECIALS else "")
+        triggers.append({"id": eid, "event": "level.end", "once": True, **({"needs": exit_needs} if exit_needs else {}),
                          "min": [round(min(xs), 4), fl, round(min(zs), 4)],
                          "max": [round(max(xs), 4), round(fl + EXIT_HEIGHT_M, 4), round(max(zs), 4)]})
 
     # Walk-over lines that open something in the file (a closet, or a door's `opensOn`): a trigger box over each, the
-    # line's box grown by WALK_LINE_PAD_M, from the lower of its two floors up EXIT_HEIGHT_M. A box, not a crossing: a
+    # line's box grown by WALK_LINE_PAD_M, from the lower of its two floors to EXIT_HEIGHT_M over the higher. A box, not a crossing: a
     # diagonal line's box reaches further from it than an axis-aligned one's (MAP28's line 404, about a metre).
     wanted = {c["opensOn"] for c in closets} | {d["opensOn"] for d in door_entities if d.get("opensOn", "").startswith("line.")}
     for k, ln in enumerate(kept):
         if ln["special"] not in WALK_DOOR_SPECIALS | WALK_FLOOR_LOWER_SPECIALS or f"line.tag-{ln['tag']}" not in wanted:
             continue
         (ax, az), (bx, bz) = (X(verts[ln["v1"]][0]), Z(verts[ln["v1"]][1])), (X(verts[ln["v2"]][0]), Z(verts[ln["v2"]][1]))
-        fl = min(out_sectors[sides[sd]["sector"]]["floor"] for sd in (ln["right"], ln["left"]) if sd is not None)
+        floors = [out_sectors[sides[sd]["sector"]]["floor"] for sd in (ln["right"], ln["left"]) if sd is not None]
+        fl, high = min(floors), max(floors)                    # up from the higher floor: walked off a ledge, it still fires
         triggers.append({"id": f"line-{k}", "event": f"line.tag-{ln['tag']}", "once": True,
                          "min": [round(min(ax, bx) - WALK_LINE_PAD_M, 4), fl, round(min(az, bz) - WALK_LINE_PAD_M, 4)],
-                         "max": [round(max(ax, bx) + WALK_LINE_PAD_M, 4), round(fl + EXIT_HEIGHT_M, 4), round(max(az, bz) + WALK_LINE_PAD_M, 4)]})
+                         "max": [round(max(ax, bx) + WALK_LINE_PAD_M, 4), round(high + EXIT_HEIGHT_M, 4), round(max(az, bz) + WALK_LINE_PAD_M, 4)]})
+
+    # A wall switch for a door a walk-over line opens too (Containment Area's first door): a box in front of the switch,
+    # so walking up to it is the press.
+    for k, ln in enumerate(kept):
+        if ln["special"] not in REMOTE_DOOR_SPECIALS - WALK_DOOR_SPECIALS - GUN_DOOR_SPECIALS or f"line.tag-{ln['tag']}" not in wanted:
+            continue
+        (ax, az), (bx, bz) = (X(verts[ln["v1"]][0]), Z(verts[ln["v1"]][1])), (X(verts[ln["v2"]][0]), Z(verts[ln["v2"]][1]))
+        length = math.hypot(bx - ax, bz - az)
+        ox, oz = -(bz - az) / length * WALK_LINE_PAD_M, (bx - ax) / length * WALK_LINE_PAD_M   # into the front sector
+        fl = out_sectors[sides[ln["right"]]["sector"]]["floor"]
+        triggers.append({"id": f"use-{k}", "event": f"line.tag-{ln['tag']}", "once": True,
+                         "min": [round(min(ax, bx) + ox - WALK_LINE_PAD_M, 4), fl, round(min(az, bz) + oz - WALK_LINE_PAD_M, 4)],
+                         "max": [round(max(ax, bx) + ox + WALK_LINE_PAD_M, 4), round(fl + EXIT_HEIGHT_M, 4), round(max(az, bz) + oz + WALK_LINE_PAD_M, 4)]})
+
+    teleports, pad_triggers = _teleports(things, kept, verts, sides, sectors, sector_at, X, Z, out_sectors)
+    triggers.extend(pad_triggers)
 
     level = {
         "version": 1, "id": level_id or f"doom-{map_name.lower()}", "name": level_name or f"Doom {map_name.upper()} (dev placeholder)",
@@ -738,8 +914,19 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         "lights": lights,
         "spawns": spawns, "pickups": pickups, "triggers": triggers,
     }
+    if style:
+        level["palette"], level["dome"], level["fog"] = style["palette"], style["dome"], style["fog"]
+        for li in level["lights"]:
+            if li.get("mood") != "fire":
+                li.update(color=style["light"], power=round(li["power"] * style["power"], 2), mood="fire")
     if any(t["event"] == "level.end" for t in triggers):
         level["completeOn"] = "level.end"
+    if teleports:
+        level["teleports"] = teleports
+    alive = {s["id"] for s in spawns}
+    kills = [{"event": ev, "spawns": [i for i in killers.get(ev, []) if i in alive]} for ev in sorted({k["event"] for k in kill_tags.values()})]
+    if kills:
+        level["kills"] = kills
     if door_entities:
         level["doors"] = door_entities
     # Gun switches: only those that open a door entity (a door left an open hole has nothing to open).
@@ -752,9 +939,17 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
         level["closets"] = closets
     if lift_top:
         # A lift that rests flush with its ceiling (a pillar that comes down) rests a unit under it: the game wants a gap.
-        level["lifts"] = [{"id": f"lift-{s}", "sector": s, "top": H(min(top, ceil[s] - 1))} for s, top in sorted(lift_top.items())]
+        level["lifts"] = [{"id": f"lift-{s}", "sector": s, "top": H(min(top, ceil[s] - 1)), **({"down": True} if _rides_down(s, top, neighbours[s], floor, ceil, m) else {})} for s, top in sorted(lift_top.items())]
     if barrels:
         level["barrels"] = barrels
+
+    arrivals = []
+    if any(ln["special"] in MONSTER_TELEPORT_SPECIALS for ln in kept):
+        # Sealed: where the player cannot come while the closets are shut. Elsewhere a monster just walks at them.
+        reached = doom_route.flood({**level, "closets": [{**c, "opensOn": "never"} for c in closets]})["reached"]
+        arrivals = _arrivals(spawns, things, kept, sides, sectors, sector_at, X, Z, out_sectors, {c["sector"] for c in closets}, set(reached))
+        if arrivals:
+            level["arrivals"] = arrivals
 
     def count(items, key):
         out: dict[str, int] = {}
@@ -769,8 +964,103 @@ def convert(wad_path: Path, map_name: str, units_per_m: float = UNITS_PER_M, ski
              "emitter_lights_by_push": {c: len(v) for c, v in push_sets.items()},
              "spawns_by_kind": count(spawns, "kind"), "pickups_by_item": count(pickups, "item"), "skipped_types": skipped, "barrels": len(barrels),
              "in_no_sector": in_no_sector, "not_this_skill": not_this_skill, "multiplayer_only": multiplayer_only,
-             "override_sectors": sector_patches, "override_spawns": override_spawns, "recast": recast}
+             "override_sectors": sector_patches, "override_spawns": override_spawns, "recast": recast, "arrivals": len(arrivals),
+             "secrets": [i for i, s in enumerate(sectors) if s.get("secret") or s["special"] == 9]}
     return level, stats
+
+
+def _zone_light(members: list[int], out_sectors, area) -> list[float]:
+    """A PSX zone's fill light colour: the mean of its sectors' tints by area, its strongest channel at 1."""
+    mix = [sum(area[i] * out_sectors[i].get("tint", [1.0, 1.0, 1.0])[c] for i in members) for c in range(3)]
+    top = max(mix)
+    return [round(v / top, 3) for v in mix] if top > 0 else [1.0, 1.0, 1.0]
+
+
+def _teleports(things, lines, verts, sides, sectors, sector_at, X, Z, out_sectors) -> tuple[list[dict], list[dict]]:
+    """Doom's teleporters: a trigger over each pad (one per destination and pad sector) and where it leads. A pad is the
+    line's back sector; a line that leads into something bigger gets a box of its own. Repeatable: the game counts a
+    player who arrives inside a pad as already on it, so a pair of pads does not bounce (level-events.ts)."""
+    found = []                                                 # (line number, line, destination, its sector, pad sector)
+    for k, ln in enumerate(lines):
+        if ln["special"] not in TELEPORT_SPECIALS or ln["left"] is None:
+            continue
+        dest = next((t for t in things if t["type"] == TELEPORT_DEST and (t.get("tid") == ln["tid"] if ln.get("tid") else
+                     (s := sector_at(t["x"], t["y"])) is not None and sectors[s]["tag"] == ln["tag"])), None)
+        at = None if dest is None else sector_at(dest["x"], dest["y"])
+        if at is None:
+            raise ValueError(f"teleport line {k} (tag {ln['tag']}, thing id {ln.get('tid', 0)}) has no destination")
+        found.append((k, ln, dest, at, sides[ln["left"]]["sector"]))
+    pads: dict[tuple, dict] = {}
+    for k, ln, dest, at, pad in found:
+        here = [(l2, d) for _, l2, d, _, p in found if p == pad]
+        mine = [l2 for l2, d in here if d is dest]
+        # A pad whose lines lead to different places (Hell Beneath's) is shared out: each place gets the box of its own lines.
+        edge = mine if len(mine) < len(here) else [l2 for l2 in lines if pad in (sides[l2["right"]]["sector"], sides[l2["left"]]["sector"] if l2["left"] is not None else None)]
+        pts = [verts[l2[v]] for l2 in edge for v in ("v1", "v2")]
+        xs, ys, inset, key = [p[0] for p in pts], [p[1] for p in pts], TELEPORT_PAD_INSET_M, pad
+        wide, deep = max(xs) - min(xs), max(ys) - min(ys)
+        if max(wide, deep) > TELEPORT_PAD_MAX_UNITS or min(wide, deep) == 0:
+            pts = [verts[ln["v1"]], verts[ln["v2"]]]
+            xs, ys, inset, key = [p[0] for p in pts], [p[1] for p in pts], -WALK_LINE_PAD_M, ("line", k)
+        floors = [out_sectors[sides[sd]["sector"]]["floor"] for sd in (ln["right"], ln["left"])]
+        pads.setdefault((key, dest["x"], dest["y"]), {
+            "to": {"pos": [X(dest["x"]), out_sectors[at]["floor"], Z(dest["y"])], "yaw": round(math.radians(90 - dest["angle"]), 6)},
+            "min": [round(X(min(xs)) + inset, 4), min(floors), round(Z(max(ys)) + inset, 4)],
+            "max": [round(X(max(xs)) - inset, 4), round(max(floors) + EXIT_HEIGHT_M, 4), round(Z(min(ys)) - inset, 4)]})
+    teleports, triggers = [], []
+    for i, p in enumerate(pads.values()):
+        teleports.append({"id": f"teleport-{i}", "on": f"teleport.{i}", **p["to"]})
+        triggers.append({"id": f"pad-{i}", "event": f"teleport.{i}", "once": False, "min": p["min"], "max": p["max"]})
+    return teleports, triggers
+
+
+def _arrivals(spawns, things, lines, sides, sectors, sector_at, X, Z, out_sectors, shut: set[int], reached: set[int]) -> list[dict]:
+    """Monsters that wait in a room with a monsters-only teleport line, out of the player's reach: where each comes out
+    (monster-teleports.ts). A room is what a body can walk to from the line, shut closets counting as walls."""
+    joins: dict[int, set[int]] = {}
+    pads = []                                                  # (sectors of the line, its middle, destination, its sector)
+    for ln in lines:
+        if ln["left"] is None:
+            continue
+        a, b = (sides[ln[s]]["sector"] for s in ("right", "left"))
+        fa, fb = out_sectors[a], out_sectors[b]
+        if a != b and not ln.get("impass") and not {a, b} & shut and abs(fa["floor"] - fb["floor"]) <= doom_route.SECTOR_STEP_M \
+                and min(fa["ceil"], fb["ceil"]) - max(fa["floor"], fb["floor"]) >= SECTOR_HEADROOM_M:
+            joins.setdefault(a, set()).add(b)
+            joins.setdefault(b, set()).add(a)
+        if ln["special"] in MONSTER_TELEPORT_SPECIALS:
+            for t in things:
+                if t["type"] != TELEPORT_DEST or (ln.get("tid") and t.get("tid") != ln["tid"]):
+                    continue
+                at = sector_at(t["x"], t["y"])
+                if at is not None and (ln.get("tid") or sectors[at]["tag"] == ln["tag"]):
+                    pads.append(((a, b), ln, t, at))
+                    break
+    room_of: dict[int, int] = {}
+    for (a, b), _, _, _ in pads:
+        for s in (a, b):
+            if s in room_of:
+                continue
+            todo = [s]
+            while todo:
+                n = todo.pop()
+                if n not in room_of:
+                    room_of[n] = s
+                    todo.extend(joins.get(n, ()))
+    out = []
+    for sp in spawns:
+        ti = int(sp["id"][1:]) if sp["id"][1:].isdigit() else -1
+        if ti < 0:
+            continue
+        t = things[ti]
+        home = sector_at(t["x"], t["y"])
+        room = room_of.get(home)
+        if room is None or home in reached:
+            continue
+        here = [(ln, d, at) for (a, b), ln, d, at in pads if room in (room_of[a], room_of[b])]
+        _, dest, at = here[sum(1 for o in out if o["group"] == f"room-{room}") % len(here)]   # shared out among the room's lines
+        out.append({"spawn": sp["id"], "group": f"room-{room}", "pos": [X(dest["x"]), out_sectors[at]["floor"], Z(dest["y"])], "yaw": round(math.radians(90 - dest["angle"]), 6)})
+    return out
 
 
 def _door_faces(d: int, out_lines, verts_m) -> list[int]:
@@ -841,7 +1131,9 @@ def _door_entities(doors: set[int], door_by: dict[int, set[int]], gun_tag: dict[
                "zones": [out_sectors[s]["zone"] for s in beyond], "style": "split",
                "speed": DOOR_BLAZE_SPEED_M_S if by & BLAZE_DOOR_SPECIALS else DOOR_SPEED_M_S, "wait": DOOR_WAIT_S}
         keys = sorted({DOOR_KEY_SPECIALS[sp] for sp in by if sp in DOOR_KEY_SPECIALS})
-        if keys:
+        # A plain door line on its other face opens it without the key (Halls of the Damned's way in to the yellow key).
+        # The game locks a whole door, not a side, so such a door has no key.
+        if keys and not by & (DOOR_SPECIALS - DOOR_KEY_SPECIALS.keys()):
             rec["key"] = keys[0]
         opens = f"switch.tag-{gun_tag[d]}" if d in gun_tag else f"line.tag-{walk_tag[d]}" if walk_tag and d in walk_tag else None
         if opens:
@@ -1057,7 +1349,20 @@ def _merge_push(sets: dict[str, list[dict]]) -> list[dict]:
     return out
 
 
-def _line_walls(ln, sides, out_sectors) -> dict:
+def _carve(ln, walls: dict, sector: dict, length: float, carved: dict) -> None:
+    """A look's carved wall goes where a whole one fits: a solid wall about as wide as it is tall. Doom keeps its faces to
+    strips over doorways, which would squash ours; those wear the plain stone."""
+    for side in walls.values():
+        for part, fam in side.items():
+            if fam == carved["is"]:
+                side[part] = carved["plain"]
+    lo, hi = carved["width_m"]
+    if ln["left"] is None and lo <= length <= hi and sector["ceil"] - sector["floor"] >= carved["height_m"] \
+            and walls.get("front", {}).get("mid", sector["materials"]["wall"]) == carved["plain"]:
+        walls.setdefault("front", {})["mid"] = carved["is"]
+
+
+def _line_walls(ln, sides, out_sectors, style=None) -> dict:
     """Per-side wall families for the parts the renderer draws: a one-sided line's middle, a two-sided
     line's upper and lower on each side (each side's sidedef faces its own sector). A part whose family
     equals that sector's `materials.wall`, or whose texture is missing ("-"), is left out (the fallback)."""
@@ -1072,7 +1377,7 @@ def _line_walls(ln, sides, out_sectors) -> dict:
         for part, key in parts:
             tex = sd[key]
             if tex and tex != "-":
-                fam = material_for_texture(tex)
+                fam = material_for_texture(tex, style)
                 if fam != fallback:
                     fams[part] = fam
         if fams:
@@ -1124,21 +1429,29 @@ def main() -> None:
     ap.add_argument("--skill", type=int, choices=sorted(SKILL_BITS), default=4, help="Doom skill 1..5 (default 4, Ultra-Violence's things)")
     ap.add_argument("--zombieman", choices=("mix",) + ZOMBIEMAN_VARIANTS, default="mix", help="what zombiemen become (default: a mix)")
     ap.add_argument("--imp", choices=("mix",) + IMP_VARIANTS, default="mix", help="what imps become (default: a mix)")
+    ap.add_argument("--demon", choices=("mix",) + DEMON_VARIANTS, default="butcher", help="what demons and spectres become (default: butcher)")
+    ap.add_argument("--lost-souls", action="store_true", help=f"every {LOST_SOULS_PER_FLOATER} lost souls become one floater ({LOST_SOUL_KIND}); otherwise they are left out")
     ap.add_argument("--overrides", type=Path, default=None, help="hand-written edits (default scripts/levels/overrides/<map>.json if it exists)")
     ap.add_argument("--no-overrides", action="store_true", help="convert the WAD only")
     ap.add_argument("--zone-split", type=float, default=ZONE_SPLIT_M2, help=f"split a zone over this floor area, m^2 at the reference scale (default {ZONE_SPLIT_M2:g})")
+    ap.add_argument("--moods", action="store_true", help="tint rooms by their wall textures (Doom 2 maps always; the PSX maps bring their own light colours)")
+    ap.add_argument("--look", choices=sorted(LOOKS), default=None, help="dress the map in one of our own looks (doom_tables.LOOKS) instead of the nearest plain families")
+    ap.add_argument("--guide", action="store_true", help="write the playtest guide's map (doom_route.guide): N in the game shows the way")
+    ap.add_argument("--fit-openings", action="store_true", help="raise the ceilings of openings Doom's player fits and our body does not (56-63 units at 33 a metre)")
     a = ap.parse_args()
     ov_path = None if a.no_overrides else a.overrides or doom_overrides.default_path(a.id.removeprefix("doom-") if a.id else a.map)
     if a.overrides and not a.overrides.exists():
         ap.error(f"--overrides {a.overrides}: no such file")
     overrides = doom_overrides.load(ov_path) if ov_path is not None and ov_path.exists() else None
     try:
-        level, stats = convert(a.wad, a.map, a.units_per_m or MAP_UNITS_PER_M.get(a.map.upper(), UNITS_PER_M), skill=a.skill, zombieman=a.zombieman, imp=a.imp, overrides=overrides, zone_split_m2=a.zone_split, level_id=a.id, level_name=a.name, all_lifts=a.all_lifts)
+        level, stats = convert(a.wad, a.map, a.units_per_m or MAP_UNITS_PER_M.get(a.map.upper(), UNITS_PER_M), skill=a.skill, zombieman=a.zombieman, imp=a.imp, demon=a.demon, lost_souls=a.lost_souls, overrides=overrides, zone_split_m2=a.zone_split, level_id=a.id, level_name=a.name, all_lifts=a.all_lifts, moods=a.moods or None, fit_openings=a.fit_openings, look=a.look)
     except doom_overrides.OverrideError as e:
         sys.exit(f"{ov_path}: {e}")
     a.out.mkdir(parents=True, exist_ok=True)
     if a.next:
         level["next"] = a.next
+    if a.guide:
+        level["guide"] = doom_route.guide(level, stats["secrets"])
     path = a.out / f"{level['id']}.level.json"
     dropped = stats["dropped_zero_length_lines"]
     path.write_text(json.dumps(level, indent=1))

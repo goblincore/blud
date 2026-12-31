@@ -45,6 +45,8 @@ export interface SectorLine {
   back: number;
   door: SectorDoor | null;
   exit: boolean;
+  /** Doom's impassable flag on a two-sided line (a window, a railing over a pit): no body crosses it, shots and sight do. */
+  impass?: boolean;
   /** Set on the pieces of a line cut up by refineNearGlow (never in a file): the ORIGINAL line's
    *  v[0] position and length, so a texture laid per line (a door) runs on across its pieces. */
   origin?: { a: XZ; len: number };
@@ -89,7 +91,9 @@ export interface SectorDoorDef {
 export interface SectorSwitchDef { id: string; line: number; event: string }
 /** A LIFT (the level file's top-level `lifts`, sector-lifts.ts runs it): sector `sector`'s floor moves between `low`
  *  (its floor in the file, so the static mesh draws the shaft) and `top`, where it rests. */
-export interface SectorLiftDef { id: string; sector: number; low: number; top: number; speed: number; wait: number }
+export interface SectorLiftDef { id: string; sector: number; low: number; top: number; speed: number; wait: number;
+  /** It also carries the player down from the top: a room beside it can only be entered from its low position. */
+  down?: boolean }
 /** A MONSTER CLOSET (the level file's top-level `closets`, sector-closets.ts runs it; 2026-11-08): a sector Doom keeps
  *  shut until the player crosses a walk-over line. The file's sector heights are its OPEN position (the static mesh,
  *  navigation and the portal graph are built open); the game shuts it at load. `moves` 'ceil': the ceiling rests at

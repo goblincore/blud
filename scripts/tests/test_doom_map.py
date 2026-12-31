@@ -460,6 +460,26 @@ def test_zombieman_variant_choice(tmp_path):
     assert {s["id"]: s["kind"] for s in a["spawns"]}["s1"] == want
 
 
+def test_demons_and_lost_souls_keep_the_old_cast_unless_asked(tmp_path, monkeypatch):
+    real = doom_map.parse_map
+    def swap(kind):                                         # the shotgun guy s2 becomes `kind`
+        def parse(*a, **k):
+            v, se, sd, li, th = real(*a, **k)
+            return v, se, sd, li, [{**t, "type": kind} if i == 2 else t for i, t in enumerate(th)]
+        monkeypatch.setattr(doom_map, "parse_map", parse)
+    kinds = lambda **k: {s["id"]: s["kind"] for s in convert(tmp_path, **k)["spawns"]}
+    for demon in (3002, 58):
+        swap(demon)
+        assert kinds()["s2"] == "butcher"
+        assert kinds(demon="mauler-iron")["s2"] == "mauler-iron"
+        assert kinds(demon="mix")["s2"] == doom_map.DEMON_VARIANTS[doom_map.fnv1a32("s2") % 2]
+    swap(3006)
+    assert "s2" not in kinds()
+    assert kinds(lost_souls=True)["s2"] == "teratoma"
+    monkeypatch.setattr(doom_map, "parse_map", lambda *a, **k: (lambda v, se, sd, li, th: (v, se, sd, li, th + [{**th[2], "type": 3006}] * 7))(*real(*a, **k)))
+    assert list(kinds(lost_souls=True).values()).count("teratoma") == 3     # seven souls: the 1st, 4th and 7th
+
+
 def test_exit_switch_writes_a_trigger_on_its_front_side(tmp_path):
     out = convert(tmp_path)
     assert out["completeOn"] == "level.end"

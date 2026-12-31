@@ -158,6 +158,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     else if (ctx.weapon.slotState.live === 'launcher') ctx.weapon.launcher?.reload();
     else if (ctx.weapon.slotState.live === 'shotgun' && ctx.weapon.shells < MAGAZINE_CAPACITY && ctx.weapon.reloadAge > RELOAD.totalSec) startReload(ctx);
   }
+  if (pressed('KeyN')) ctx.world.loop?.guide?.cycle();   // playtest guide: the way, the secrets, off
   if (pressed('KeyF')) toggleFlashlight(ctx);          // the flashlight, once the player has it
   // THE TEST ARENA (game-arena.ts; a level with "arena": true): ` respawns the enemy, - / = step to another character.
   if (ctx.world.level.def?.arena) {

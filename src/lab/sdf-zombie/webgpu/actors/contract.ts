@@ -136,6 +136,9 @@ export interface ZombieActor {
   /** Ground-plane shove from crowd separation (crowd.ts), bounds- and
    *  furniture-clamped. */
   nudge(dx: number, dz: number): void;
+  /** Stand the whole body somewhere else at once (a teleporter): feet at `pos`, heading `yaw`, nothing carried over but
+   *  its pose. False, and nothing done, when it is not standing. */
+  place(pos: Vec3, yaw: number): boolean;
   /** Encounter perception and routing verdict. Set BEFORE step(). */
   setEncounterOrder(order: EncounterOrder): void;
   setBrainInput(player: BrainPlayer | null, alerted: boolean): void;

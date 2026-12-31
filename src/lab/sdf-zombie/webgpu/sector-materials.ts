@@ -30,6 +30,10 @@ export const FAMILY_KINDS: Readonly<Record<string, PanelKind>> = {
   'light-panel': 'lightPanel',
   concrete: 'concreteSlab',
   'metal-plate': 'metalPlate',
+  marble: 'marble',
+  'marble-face': 'marbleFace',
+  wood: 'woodPlank',
+  flagstone: 'flagstone',
   tile: 'floorTile',
   'screen-bank': 'screenBank',
   viewscreen: 'viewscreen',
@@ -81,7 +85,7 @@ export interface SurfaceLook {
   glow: number;
   /** Emitter kinds only: the animated glow's seam and floor. */
   emit?: EmitLook;
-  /** Emitter kinds only: walls fit whole cells to the line and the quad (wallFit). */
+  /** Emitters and carved faces: walls fit whole cells to the line and the quad (wallFit). */
   fit?: WallFit;
 }
 
@@ -109,6 +113,11 @@ export const SURFACE_LOOKS: Readonly<Record<SurfaceKind, SurfaceLook>> = {
   exitSign: { tileM: 1, roughness: 1, metalness: 0.1, normalScale: 1.0, gain: 1.0, glow: 0,
     emit: { gain: 'signGain', floor: 0.8 }, fit: { u: 1, v: 0.5, cu: 1, cv: 1 } },
   redRock: { tileM: 4, roughness: 1, metalness: 0, normalScale: 1.5, gain: 1.0, glow: 0 },
+  // Hell Gate's set (2026-12-30): veined marble, a face carved in it, planks, broken flagstones.
+  marble: { tileM: 4, roughness: 0.85, metalness: 0, normalScale: 1.3, gain: 1.0, glow: 0 },
+  marbleFace: { tileM: 4, roughness: 0.85, metalness: 0, normalScale: 1.6, gain: 1.1, glow: 0, fit: { u: 3.4, v: 3.4, cu: 1, cv: 1 } },
+  woodPlank: { tileM: 4, roughness: 1, metalness: 0, normalScale: 1.3, gain: 1.0, glow: 0 },
+  flagstone: { tileM: 4, roughness: 1, metalness: 0, normalScale: 1.4, gain: 1.0, glow: 0 },
   // Wet: low roughness catches the torch and the fill light on the folds.
   fleshWall: { tileM: 3, roughness: 0.7, metalness: 0, normalScale: 1.5, gain: 1.0, glow: 0 },
   // Fire walls wear the red rock's maps under their own glow (game-sector-mesh.ts).

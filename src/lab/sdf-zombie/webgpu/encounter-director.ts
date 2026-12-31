@@ -175,6 +175,8 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
             // Each follow-up refreshes it; the final shot expires naturally.
             if (lane) lane.lease = lane.after;
         },
+        /** He knows the player is at `at` (a monster that teleported in: Doom's arrive awake). His old route is dropped. */
+        tell(id: number, at: Vec3) { memory.set(id, { at: [...at] as Vec3, age: 0, search: 0 }); routes.delete(id); },
         clear() { memory.clear(); seenAt.clear(); sinceSeen.clear(); chasing.clear(); claims.clear(); waited.clear(); posts.clear(); restUntil.clear(); yields.clear(); routes.clear(); lastShot.clear(); lanes.clear(); handedAt = -Infinity; },
         debug: () => ({ shooters: [...lanes.keys()], orders: [...lastOrders].map(([id, o]) => ({ id, mode: o.mode, visible: o.visible, fireAllowed: o.fireAllowed, halt: o.halt, goal: o.goal ?? null, moveTarget: o.moveTarget })), memories: [...memory].map(([id, m]) => ({ id, at: m.at, age: m.age })) }),
         /** On sector levels the target keeps the player's real feet height (`player.y`); room levels

@@ -9,6 +9,10 @@ describe('fogRange', () => {
   it('pushes the veil back on sector levels', () => {
     expect(fogRange(DUNGEON_RIG, true, '')).toEqual({ near: SECTOR_FOG.near, far: SECTOR_FOG.far });
   });
+  it('a level\'s own fog wins over both, and the URL over that', () => {
+    expect(fogRange(DUNGEON_RIG, true, '', { near: 18, far: 120 })).toEqual({ near: 18, far: 120 });
+    expect(fogRange(DUNGEON_RIG, true, '?fogfar=60', { near: 18, far: 120 })).toEqual({ near: 18, far: 60 });
+  });
   it('takes ?fognear / ?fogfar overrides and ignores bad ones', () => {
     expect(fogRange(DUNGEON_RIG, true, '?fognear=4&fogfar=20')).toEqual({ near: 4, far: 20 });
     expect(fogRange(DUNGEON_RIG, true, '?fognear=x&fogfar=')).toEqual({ near: SECTOR_FOG.near, far: SECTOR_FOG.far });

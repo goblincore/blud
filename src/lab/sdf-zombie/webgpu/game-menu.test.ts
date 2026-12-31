@@ -41,7 +41,7 @@ describe('game menu', () => {
 
   it('New game starts in the Void; the dev picker lists every level', () => {
     expect(NEW_GAME_LEVEL).toBe('the-void');
-    expect(LEVEL_CHOICES.map(c => c.id)).toEqual(['ring', 'the-void', 'night-train', 'the-wake', 'flat', 'doom-e1m1', 'doom-map28', 'freedoom1-e1m1']);
+    expect(LEVEL_CHOICES.map(c => c.id)).toEqual(['ring', 'the-void', 'night-train', 'the-wake', 'flat', 'doom-e1m1', 'doom-map28', 'doom-seq-e1m2', 'freedoom1-e1m1']);
   });
 
   it('the ring drops ?level and ?state; other params survive', () => {

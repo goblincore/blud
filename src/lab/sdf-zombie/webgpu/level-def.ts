@@ -36,6 +36,20 @@ export const DEFAULT_PALETTE: LevelPalette = {
   solid: [0.34, 0.33, 0.32],
 };
 
+/** The playtest guide's map: what leads where, what each way needs, and what each sector gives (level-guide.ts). */
+export interface GuideDef {
+  /** From sector to sector at a point; `needs` a key or an event; `pad`: a teleporter. */
+  ways: { from: number; to: number; at: Vec3; needs?: string; pad?: boolean }[];
+  /** Reaching the sector gives a key or an event, at a point. */
+  gives: { sector: number; what: string; at: Vec3 }[];
+  exits: { sector: number; at: Vec3; needs?: string }[];
+  secrets: { sector: number; at: Vec3 }[];
+  /** Pad sectors that send on whoever walks in. */
+  forced: number[];
+  /** Events that killing gives: planned as if had. */
+  kills: string[];
+}
+
 export type Capability = 'multi-floor' | 'windows' | 'open-sky' | 'void' | 'portals' | 'art' | 'sectors';
 export type WallSide = 'n' | 's' | 'e' | 'w';
 export type KeyItem = 'key-red' | 'key-yellow' | 'key-blue';
@@ -87,14 +101,22 @@ export interface WindowDef { id: string; view: string; room: number; side: WallS
 export interface PickupDef { id: string; item: PickupItem; pos: Vec3 }
 /** A spawn's kind is the registry character it spawns (game-spawn.ts spawnAll). `teratoma` is the floater
  *  (2026-10-27, E1M1 overrides): it hovers over the floor under it and walks the same sector navigation. */
-export type SpawnKind = 'zombie' | 'soldier' | 'cultist' | 'juggernaut' | 'warbull' | 'deadeye' | 'butcher' | 'flayer' | 'teratoma' | 'imp' | 'tallow' | 'cerebrax';
-export const SPAWN_KINDS: readonly SpawnKind[] = ['zombie', 'soldier', 'cultist', 'juggernaut', 'warbull', 'deadeye', 'butcher', 'flayer', 'teratoma', 'imp', 'tallow', 'cerebrax'];
+export type SpawnKind = 'zombie' | 'soldier' | 'cultist' | 'juggernaut' | 'warbull' | 'deadeye' | 'butcher' | 'flayer' | 'teratoma' | 'imp' | 'tallow' | 'cerebrax' | 'mauler-iron';
+export const SPAWN_KINDS: readonly SpawnKind[] = ['zombie', 'soldier', 'cultist', 'juggernaut', 'warbull', 'deadeye', 'butcher', 'flayer', 'teratoma', 'imp', 'tallow', 'cerebrax', 'mauler-iron'];
 export interface SpawnDef { id: string; kind: SpawnKind; pos: Vec3; yaw: number }
 export interface GraveDef { id: string; wave: number; pos: Vec3; yaw: number }
 export interface BellDef { id: string; pos: Vec3; radius: number }
 /** Sector levels (plan 3b): an exploding barrel, its feet at `pos` (on its floor). */
 export interface BarrelDef { id: string; pos: Vec3 }
-export interface TriggerDef { id: string; event: string; once: boolean; box: Aabb }
+/** `needs`: the trigger does nothing until this event has fired (Dead Simple's exit waits for its last kills). */
+export interface TriggerDef { id: string; event: string; once: boolean; box: Aabb; needs?: string }
+/** A teleporter: when event `on` fires (a trigger over the pad), the player stands at `pos` facing `yaw`. */
+export interface TeleportDef { id: string; on: string; pos: Vec3; yaw: number }
+/** A monster in a sealed room that teleports out (monster-teleports.ts): once anyone in its `group` has noticed the player,
+ *  spawn `spawn` appears at `pos` facing `yaw`. */
+export interface ArrivalDef { spawn: string; group: string; pos: Vec3; yaw: number }
+/** Fires `event` once, when every enemy in `spawns` (spawn ids) is dead. */
+export interface KillDef { event: string; spawns: string[] }
 export interface GateDef { id: string; opensOn: string; box: Aabb }
 /** Dynamic light §3: when `on` fires, the level also fires every event in `emit`. */
 export interface CueDef { on: string; emit: string[] }
@@ -126,6 +148,16 @@ export interface LevelDef {
   solids: Aabb[];
   gates: GateDef[];
   triggers: TriggerDef[];
+  /** Sector levels only (sector-json.ts); absent when the file has none. */
+  teleports?: readonly TeleportDef[];
+  kills?: readonly KillDef[];
+  arrivals?: readonly ArrivalDef[];
+  /** This level's own fog (metres, linear colour); absent = fog-range.ts's. */
+  fog?: { near: number; far: number; color: Vec3 };
+  /** The sky over open sectors (fire-sky.wgsl.ts); absent = the plain dark. */
+  dome?: 'hellfire';
+  /** The playtest guide's map (level-guide.ts), written by scripts/levels/doom_map.py --guide. */
+  guide?: GuideDef;
   cues: CueDef[];
   windows: WindowDef[];
   playerStart: { x: number; y: number; z: number; yaw: number; pitch: number };
