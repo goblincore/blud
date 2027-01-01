@@ -133,6 +133,9 @@ interface PoolEntry {
   normals: Float32Array;
 }
 
+/** What a deformed piece shares with every other piece of its part: all but its position and normal. */
+const SHARED_CHANNELS = ['bakeColor', 'bakeResponse', 'bakeFresnel', 'bakeAnchor', 'bakeAo', 'goreKind'];
+
 /**
  * PER-PART geometry pool. A released instance's buffers go back on the part's
  * free list, so a firefight with many gibs reuses a bounded number of
@@ -146,7 +149,7 @@ export class GibAssetInstancePool {
   constructor(private readonly library: GibAssetLibrary) {}
 
   /** Create (or reuse) a per-instance geometry for `part`. The geometry's
-   *  immutable channels wrap the SHARED decoded arrays; only positions/normals
+   *  immutable channels are the library's; only positions/normals
    *  are private. Throws when the part is not in this library. */
   acquire(part: string): GibAssetInstance {
     const piece = this.library.byPart.get(part);
@@ -172,17 +175,10 @@ export class GibAssetInstancePool {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    // Immutable channels: wrap the shared decoded arrays in fresh attributes so
-    // each geometry owns its GPU buffer but the CPU arrays stay shared.
-    const d = piece.decoded;
-    g.setAttribute('bakeColor', new THREE.BufferAttribute(d.bakeColor, 4));
-    g.setAttribute('bakeResponse', new THREE.BufferAttribute(d.bakeResponse, 4));
-    g.setAttribute('bakeFresnel', new THREE.BufferAttribute(d.bakeFresnel, 1));
-    g.setAttribute('bakeAnchor', new THREE.BufferAttribute(d.bakeAnchor, 4));
-    g.setAttribute('bakeAo', new THREE.BufferAttribute(d.bakeAo, 1));
-    const goreKind = piece.rest.getAttribute('goreKind') as THREE.BufferAttribute;
-    g.setAttribute('goreKind', new THREE.BufferAttribute(new Float32Array(goreKind.array), 1));
-    g.setIndex(new THREE.BufferAttribute(d.indices, 1));
+    // The channels that never change are the library's own attributes, so every mesh of a part draws from one GPU
+    // copy: uploading them again for each body was a good part of a blast's long frame.
+    for (const name of SHARED_CHANNELS) g.setAttribute(name, piece.rest.getAttribute(name));
+    g.setIndex(piece.rest.index);
     this.created++;
     return { geometry: g, positions, normals };
   }

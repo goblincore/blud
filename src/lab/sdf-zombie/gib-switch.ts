@@ -85,3 +85,12 @@ export function blastBloodPlacement(torso: Vec3, at: Vec3, sideM: number = GIB_S
 /** The pre-tear window with `timing` on (an explicit `?gibtear=` still wins): the swap lands at ~90 ms, beside
  *  the explosion light's peak (~83 ms), instead of 217 ms. */
 export const GIB_SWITCH_TEAR_SEC = 0.09;
+
+/**
+ * Which torn bodies come apart in this step, nearest the blast first. One body costs several milliseconds to turn into
+ * pieces, and a blast tears all of its bodies for the same time, so they used to land in one long frame. The rest keep
+ * their last torn shape for a frame or two. A big crowd goes several at a time, so that nobody hangs for long.
+ */
+export function bodiesToBurst<T extends { falloff: number }>(torn: readonly T[]): T[] {
+  return [...torn].sort((a, b) => b.falloff - a.falloff).slice(0, Math.ceil(torn.length / 4));
+}

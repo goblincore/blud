@@ -13,7 +13,7 @@ import { spawnImpactGout } from '../blood-sim';
 import { type BuildResult } from '../build-body';
 import { concussionVelocity } from '../explosion-aoe';
 import { gibBlastLaunchVelocity, gibLaunchVelocity } from '../gib-launch';
-import { GIB_SWITCH_BLOOD, blastBloodPlacement } from '../gib-switch';
+import { GIB_SWITCH_BLOOD, blastBloodPlacement, bodiesToBurst } from '../gib-switch';
 import { carryGibPieces, displaceGibPieces, gibTierPlan, retargetGibPieces, type GibPiece } from '../gib-parts';
 import { gibAll, gibAllPieces } from '../sever';
 import { type Vec3 } from '../types';
@@ -27,7 +27,7 @@ import { rngStreams } from './rng';
 
 
 /**
- * TURN EVERY BODY WHOSE WINDOW HAS CLOSED INTO PIECES. Runs once per tick,
+ * TURN BODIES WHOSE WINDOW HAS CLOSED INTO PIECES, a few a tick (bodiesToBurst). Runs once per tick,
  * AFTER the actors have stepped, so `a.posed()` is the pose the body was last
  * DRAWN in and the hand-off from bent body to pieces has nothing to hide.
  *
@@ -43,10 +43,11 @@ export function spawnScheduledGibs(ctx: GameContext, dt: number): number {
   // would never become pieces. Stepping it here also means the separating
   // body is re-drawn on frames the body itself did not step.
   for (const q of ctx.gibs.pendingGibs) q.actor.stepTear(dt);
-  const ready = ctx.gibs.pendingGibs.filter(q => !q.actor.tearing());
-  if (ready.length === 0) return 0;
+  const torn = ctx.gibs.pendingGibs.filter(q => !q.actor.tearing());
+  if (torn.length === 0) return 0;
+  const ready = bodiesToBurst(torn);
   let remaining = gibBudget(ctx);
-  let left = ready.length;
+  let left = torn.length;
   let spawned = 0;
   for (const q of ready) {
     const i = ctx.gibs.pendingGibs.indexOf(q);

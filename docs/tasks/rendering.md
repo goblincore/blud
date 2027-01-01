@@ -28,6 +28,8 @@ open ideas below are historical, and the opt-in path remains available.
 - [x] Weapon swaps and looking away from the last enemy no longer rebuild materials (70–93 ms down to 11–17), the dynamite
   blast is 87 → 52 ms and a 64-piece gib burst 179 → 100. Settled corpses sleep until hit, 5.2 → 2.6 ms a frame late in the
   fight. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md)
+- [x] **The gib burst no longer freezes** (2026-12-31): a blast's bodies come apart over a few frames, nearest first. Eight bodies in a
+  crowd: 99-116 ms down to 47-49. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md#the-gib-burst-2026-12-31)
 - [x] Dead soldiers in an SD skin are no longer baked to a plain mesh: it lost the skin and kept a CPU core busy for tens of
   seconds a body. Meshes for all the dead were tried and dropped; drawing them costs 2-3 ms of GPU in the busiest frames.
 - [ ] The gib burst could be spread over a few frames. It would change the timing of the blast.

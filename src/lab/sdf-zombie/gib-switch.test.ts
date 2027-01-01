@@ -9,7 +9,7 @@ import { buildBody, type BuildResult } from './build-body';
 import { applyRig, bindRig } from './rig-bind';
 import { carryGibPieces, displaceGibPieces, gibPlan, retargetGibPieces } from './gib-parts';
 import { TEAR_TUNING, regionDrift, rupturePosed, type TearState } from './gib-tear';
-import { DEFAULT_GIB_SWITCH, GIB_SWITCH_STEPS, blastBloodPlacement, parseGibSwitch } from './gib-switch';
+import { DEFAULT_GIB_SWITCH, GIB_SWITCH_STEPS, blastBloodPlacement, bodiesToBurst, parseGibSwitch } from './gib-switch';
 import { GIB_BLAST_LAUNCH, gibBlastLaunchVelocity } from './gib-launch';
 import type { Primitive, Vec3 } from './types';
 
@@ -133,5 +133,34 @@ describe('gibBlastLaunchVelocity (launch)', () => {
   });
   it('is deterministic', () => {
     expect(launch([-2, 0.15, 0], 0.5)).toEqual(launch([-2, 0.15, 0], 0.5));
+  });
+});
+
+describe('bodiesToBurst: a blast\'s bodies come apart over a few frames', () => {
+  const drain = (falloffs: number[]) => {
+    let left = falloffs.map((falloff, id) => ({ id, falloff }));
+    const steps: number[][] = [];
+    while (left.length) {
+      const now = bodiesToBurst(left);
+      steps.push(now.map(b => b.id));
+      left = left.filter(b => !now.includes(b));
+    }
+    return steps;
+  };
+  it('takes a few bodies one at a time, nearest the blast first, and a tie in the order they were hit', () => {
+    expect(drain([])).toEqual([]);
+    expect(drain([0.4])).toEqual([[0]]);
+    expect(drain([0.2, 0.9, 0.2])).toEqual([[1], [0], [2]]);
+  });
+  it('takes a crowd several at a time: everyone goes, and nobody waits long', () => {
+    const steps = drain(Array.from({ length: 16 }, (_, i) => i / 16));
+    expect(steps[0]).toHaveLength(4);
+    expect(steps.flat()).toHaveLength(16);
+    expect(steps.length).toBeLessThanOrEqual(9);
+  });
+  it('leaves the list it was given alone', () => {
+    const torn = [{ falloff: 0.1 }, { falloff: 0.8 }];
+    bodiesToBurst(torn);
+    expect(torn.map(b => b.falloff)).toEqual([0.1, 0.8]);
   });
 });
