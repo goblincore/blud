@@ -1015,3 +1015,12 @@ grown into cannons. Three owner looks in one day; what they taught:
 - **A new character with `glow=` prims needs a `GLOW_PRIMS` entry** in `pack.test.ts` (each glow author at its exact
   count). `npm run test:changed` does not run that file for a new `.blob` (nothing beside it changed); CI's full suite
   caught the tallow's two eyes.
+
+### The cinder: a character that is nearly all kit
+
+- **Rounds do not see kit.** They trace the marched field, so a skull of mesh over small embers is a tiny target. Push the surface
+  out with `skinnedTraceField` (body-field.ts). Never subtract from `traceField` yourself: its far answer is a flat `eps * 2`, and
+  taking 5 cm off it made every round within 1.35 m a hit. Always test shots aimed BESIDE the body, not only at it.
+- **Embers inside bone read red where they poke through.** Fit them with rays from the inside before choosing colours.
+- **Stepping the game many times in one script leaves the kit behind the body** (three skins once per animation frame). Wait for one
+  `requestAnimationFrame` before a screenshot.

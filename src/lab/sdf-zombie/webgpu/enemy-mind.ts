@@ -24,6 +24,7 @@ import { GIBBET_TUNING, HOUND_TUNING, houndContact, isHoundVariant, pounceAdvanc
 import { CHARGE_REST, stepCharge, type ChargeState } from '../charge';
 import { IMP_TUNING, TALLOW_VOLLEY, throwFires, volleyShot } from '../fireball';
 import { BRAIN_TUNING, type BrainTuning } from '../brain';
+import { hurtFlyerBrain, makeFlyerBrain, stepFlyerBrain, type FlyCommand, type FlyerWorld } from '../flyer-brain';
 import { RAKE_TUNING, type SwingVariant } from '../attack';
 import { PLAYER } from './game-player';
 import type { Vec3 } from '../types';
@@ -59,6 +60,9 @@ export interface MindInput {
   /** The stalker's: can he cross to there in a straight line, and stand there? */
   canReach?: (point: Vec3) => boolean;
   canMoveTo?: (point: Vec3) => boolean;
+  /** The flyer's: what it can fly through, and where its orders send it while it sees nobody. */
+  flight?: FlyerWorld;
+  goal?: Vec3 | null;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   /** The profile's disarm plate is gone (game-actor disarmed(); the
    *  warbull's launcher). Only the warbull mind reads it. */
@@ -103,6 +107,8 @@ export interface MindOutput {
   fireSide?: 'L' | 'R';
   /** What a stalker's body is doing (motion/stalker.ts). */
   stalk?: StalkCommand;
+  /** What a flyer's body is doing (motion/flyer.ts). */
+  fly?: FlyCommand;
 }
 
 /** Fields every mind reports, merged into ZombieActor.debug() by the actor. */
@@ -591,6 +597,36 @@ export function makeStalkerMind(): EnemyMind {
     }),
   };
 }
+
+/** THE FLYER'S MIND (the cinder): flyer-brain.ts flies it. It halts the walk and moves the root itself. */
+export function makeFlyerMind(): EnemyMind {
+  let brain = makeFlyerBrain();
+  return {
+    kind: 'zombie',
+    meleeCapable: false,
+    step(input) {
+      const p = input.player;
+      const out = stepFlyerBrain(brain, {
+        dt: input.dt, self: input.self, player: p && { x: p.x, y: p.y ?? 0, z: p.z }, sight: input.lineOfSight !== false,
+        goal: input.goal ?? null, roll: input.roll, roll2: input.rollDrift, world: input.flight ?? OPEN_AIR,
+      });
+      brain = out.brain;
+      return {
+        target: null, halt: true, attack: out.contact ? { phase: 0.5, side: 'R', variant: 'pounce' } : null, fire: false,
+        weaponUp: false, faceHeading: out.command.face, engaged: false, committed: brain.mode !== 'drift', contact: out.contact,
+        aimError: 0, advance: out.move, fly: out.command,
+      };
+    },
+    stagger() { brain = hurtFlyerBrain(brain, true); },
+    flinch() { brain = hurtFlyerBrain(brain, false); },
+    debug: () => ({
+      state: brain.mode, alert: brain.alert, side: 'R', variant: brain.mode, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
+      holdSecs: 0, hasToken: false, aimT: 0, cooldown: brain.wait,
+    }),
+  };
+}
+/** No level at all (a test, the character lab): a 3 m ceiling and no walls. */
+const OPEN_AIR: FlyerWorld = { opening: () => ({ floor: 0, ceil: 3 }), clear: () => true };
 
 /** THE TALLOW'S MIND: the zombie mind's club up close, and at range a two-cannon VOLLEY (fireball.ts TALLOW_VOLLEY).
  *  Seeing a player between band.min and band.max with the volley off cooldown, no swing running and at least one

@@ -33,6 +33,8 @@ export const VITALS = {
   crawlerSlam: 16,
   /** One Mauler claw crossing the player after its wind-up. */
   maulerRake: 18,
+  /** The cinder's skull driven into you (flyer-brain.ts; one hit per charge). Light: two or three come at once. */
+  cinderRam: 12,
   /** One soldier pellet or cultist SMG round (they share a projectile list). */
   soldierPellet: 3,
   /** After a melee hit, further melee is ignored for this long. */

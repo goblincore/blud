@@ -124,6 +124,8 @@ export function registerBleed(ctx: GameContext,
   contact?: { point: Vec3; incoming: Vec3 },
 ): void {
   if (!ctx.vfx.bleedEnabled) return;
+  // Fire and bone: a flyer has nothing to bleed.
+  if (a.flies) return;
   // A small-calibre BULLET HOLE in cloth (damage.ts clothifyWound 'hole') is
   // a hole in a robe, not a wound: no trickle, no gout, no spill. Returned
   // BEFORE the bleed stream is touched, so it spends no bleedRng either.

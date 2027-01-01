@@ -34,7 +34,7 @@ export function spawnDamage(ctx: GameContext, name: string, getActor: () => Zomb
       // charge.ts, one per run) hurts twice as much. Its brawl swings keep
       // the sword's value.
       const charged = characterEntry(name).profile.charger && variant === 'shove';
-      const damage = variant === 'bite' ? VITALS.houndBite : variant === 'pounce' ? VITALS.houndPounce
+      const damage = characterEntry(name).profile.flyer ? VITALS.cinderRam : variant === 'bite' ? VITALS.houndBite : variant === 'pounce' ? VITALS.houndPounce
         : variant === 'stab' ? VITALS.gibbetStab : variant === 'slam' ? VITALS.crawlerSlam
         : variant === 'rake' ? VITALS.maulerRake : charged ? VITALS.chargeHit : VITALS.swordHit;
       damagePlayer(ctx, damage, 'melee');

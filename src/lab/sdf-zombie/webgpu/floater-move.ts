@@ -49,8 +49,11 @@ export interface FloaterBody {
  *  1.45 m over its rig floor, the eye stalk and little arms hanging below it to ~0.75 m. */
 export const TERATOMA_FLOAT_BODY: FloaterBody = { radius: 0.6, bottom: 0.75, top: 2.1, centre: 1.45 };
 
+/** The cinder: only its size matters here (walls, low openings, the routing grid); flyer-brain.ts picks its height. */
+export const CINDER_FLOAT_BODY: FloaterBody = { radius: 0.3, bottom: 1.06, top: 1.74, centre: 1.4 };
+
 /** The floaters by registry character name (game-spawn.ts): a character listed here floats on sector levels. */
-export const FLOATER_BODIES: Readonly<Record<string, FloaterBody>> = { teratoma: TERATOMA_FLOAT_BODY };
+export const FLOATER_BODIES: Readonly<Record<string, FloaterBody>> = { teratoma: TERATOMA_FLOAT_BODY, cinder: CINDER_FLOAT_BODY };
 
 export const FLOAT_TUNING = {
   /** Idle: the centre cruises at this fraction of the opening (floor..ceiling) under it. */

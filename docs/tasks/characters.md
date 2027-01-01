@@ -179,6 +179,26 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
   fired from the under-barrel (`webgpu/game-actor-cerebrax.test.ts`).
 - [ ] Owner look; a death (it uses the authored falls); drone or swarm variants; kit triangle optimisation; kit shedding.
 
+## Cinder (the burning skull, our lost soul) — built 2027-01-01
+
+A small, fast, fragile flyer for tight dark rooms, met in groups of 2 to 4. Owner's pick of the look: a burning skull. Ours is
+the house demon skull with the crown broken open, one horn snapped and a stub of torn spine. Kind and character `cinder`.
+
+- [x] **Behaviour** (`flyer-brain.ts`, pure): drift 2.6 m/s, flare and rear back 0.7 s (the line locks 0.14 s before it goes),
+  charge 10.5 m/s in a straight line to 3.2 m past where the player stood, then recover: 1.0 s after a hit, 0.85 s after a
+  miss, 1.35 s stunned by a wall. 12 damage a hit (`PLAYER_DAMAGE.cinderRam`). There is no game audio, so the tell is glow and motion.
+- [x] **Body**: three marched embers inside a Blender bone kit (`assets-source/cinder-kit/build.py`), posed whole by
+  `motion/flyer.ts`. The fire is one instanced draw for every skull (`skull-fire.ts`, `webgpu/skull-fire-view.ts`).
+- [x] **Hits**: rounds do not see kit, so the trace counts 7 cm of bone over the embers (`skinnedTraceField`). Three pellets, a slug
+  or a blast end it. Arena, aimed at the skull, one barrel: 10/10 at 2.5 and 4 m, 9/10 at 6 m, 2/10 at 9 m. It dies into bone
+  shards and a fire burst, no flesh (`webgpu/game-flyer.ts`).
+- [x] **Checked**: a player sidestepping at 6.5 m/s was never hit in 17 charges; standing still is hit nearly every time. Four at once
+  keep at least 0.48 m apart. In E1M1 under a 2.06 m ceiling three stayed inside floor and ceiling.
+- [x] **Frame rate**, headless Chrome, arena, the 30 fps cap lifted (`__sdfGame.setFrameCap(0)`): one cinder 161 frames a second,
+  four 100 to 130; four zombies 84 to 99. One noisy run each, CPU side; not measured in a headed browser or a full level.
+- [ ] Owner play: the length of the tell, charge speed, damage, and how three or four feel together.
+- [ ] Place it in levels (the level session). A sound for the flare once the game has audio.
+
 ## Imp (gaunt fireball-throwing demon: burning socket fists, a forge-heart feeding them) — first pass 2026-10-24
 
 - [x] **Body** `characters/imp.blob`: a gaunt, hunched, pale-hide demon on the butcher's digitigrade legs (flesh, not

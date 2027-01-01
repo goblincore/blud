@@ -19,6 +19,7 @@ import { isSoldierFamily } from '../motion-profile';
 import { BARREL_REST, INDEX_REST, barrelsDriven, stepBarrelIndex, stepBarrelSpin, type BarrelIndex, type BarrelSpin } from '../barrel-spin';
 import { lightsModeFor, statusLights } from '../status-lights';
 import type { SwingVariant } from '../attack';
+import type { FlyCommand } from '../flyer-brain';
 import { SWORD_TUNING } from '../sword-swing';
 import { HOUND_TUNING } from '../hound-attack';
 import type { WoundPointTransform } from './character-view';
@@ -182,6 +183,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let stationaryCapture = false;
   let forcedSwing: { phase: number; side: 'L' | 'R'; variant: SwingVariant } | null = null;
   let lastEngaged = false;
+  /** A flyer's last command. */
+  let flying: FlyCommand | null = null;
   let lastCommitted = false;
 
   function refreshWounds(frame?: RuptureFrame | null) {
@@ -348,6 +351,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         // The warbull's charge runs at its own speed (MindOutput.runSpeed).
         * (think.runSpeed !== undefined && opts.profile ? think.runSpeed / opts.profile.cruise : 1);
       lastEngaged = think.engaged;
+      flying = think.fly ?? null;
       lastCommitted = think.committed;
       // Facing and travel are independent for a ranged actor. The motion
       // profile owns the turn rate; the mind gates release on actual yaw.
@@ -418,6 +422,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
             ? { carryOverride: opts.profile.carries.fire }
             : {}),
           ...(think.stalk ? { stalk: think.stalk } : {}),
+          ...(think.fly ? { fly: think.fly } : {}),
           ...(think.weaponUp && think.firePose ? { firePose: think.firePose } : {}),
           ...(swingPin !== null
             ? { attack: swingPin }
@@ -708,6 +713,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     advanceWoundPreview: wounds.advanceWoundPreview,
     stampWorldOf: wounds.stampWorldOf,
     floatState: movement.floatState,
+    ...(opts.profile?.flyer ? { flies: true, flight: () => flying && !live.lastFrame?.collapsed ? {
+      command: flying, at: [live.state.wander.pos[0], flying.y, live.state.wander.pos[2]] as Vec3, yaw: live.bodyYaw, pitch: live.state.flyer?.pitch ?? 0,
+    } : null } : {}),
     debug: () => lastDebug ?? {
       holdSecs: mind.debug().holdSecs, knockV: reactions.knockV, phase: 'standing', meter: 0,
       blend: 0, speed: 0,

@@ -31,16 +31,18 @@ export function createActorMovement(opts: ActorOptions) {
   // sector navigation stands it on), so it falls only once clear of a ledge, and a rise over
   // SECTOR_STEP_M (a wall) never lifts it. A ground without floorUnder reads the floor at the centre.
   // Mid-fall, a lip the disc touches is no landing: fallFloorAt (the centre floor) is.
-  const floater = opts.floater && ground ? createFloater(opts.floater, opts.start, opts.seed) : null;
+  // A flyer keeps its own height (flyer-brain.ts): its root just follows the floor below, and nothing trips it.
+  const flyer = !!opts.profile?.flyer;
+  const floater = opts.floater && ground && !flyer ? createFloater(opts.floater, opts.start, opts.seed) : null;
   /** A floater stops floating once it is dead: from then on it falls to, and lies on, the real floor. */
   let floaterDown = false;
   const floating = (): boolean => floater !== null && !floaterDown;
   const motionFloor = floater ? (x: number, z: number) => (floaterDown ? ground!.floorAt(x, z) : floater.altitude)
-    : ground ? (ground.floorUnder
+    : ground ? (ground.floorUnder && !flyer
     ? (x: number, z: number) => ground.floorUnder!(x, z, SECTOR_BODY_RADIUS_M)
     : (x: number, z: number) => ground.floorAt(x, z)) : undefined;
   // A floater has no step rule (it floats to fit) and no lip to fall past: floorAt alone.
-  const floorAt = floater ? { floorAt: motionFloor! } : ground && motionFloor ? {
+  const floorAt = floater || (flyer && motionFloor) ? { floorAt: motionFloor! } : ground && motionFloor ? {
     floorAt: motionFloor,
     maxStepUp: SECTOR_STEP_M,
     fallFloorAt: (x: number, z: number) => ground.floorAt(x, z),

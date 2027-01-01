@@ -1,0 +1,102 @@
+# THE CINDER: a burning skull that flies, flares and hurls itself at the player (our lost soul).
+#
+# Almost all of it is KIT (assets-source/cinder-kit/build.py): the demon skull with its crown blown open, in six shards,
+# and a torn length of spine. What is marched here is what burns INSIDE it: a knot of embers that shows through the
+# sockets, the nose, the jaws and the breach, and that a shot has to reach. So it is small, it is cheap (five prims)
+# and it is also the target: pellets are traced against these prims, not against the kit.
+#
+# It never walks. motion/flyer.ts places every joint; the height below is only where it is authored.
+
+model cinder
+  # The tip of the one whole horn.
+  height 1.72
+
+skeleton
+  # THE ROOT IS THE SKULL'S CENTRE: the point that flies, turns and is thrown.
+  root pelvis at 1.40 len=0.0708
+  # STUBS, all straight up and all inside. Nothing is skinned to where they are: each only carries one SHARD of the
+  # skull, so that the kit has a bone per shard to come apart on (kit-burst.ts splits a kit by bone). Every one of them
+  # is placed in the same rigid frame, so while it lives the shards are one skull. They keep the gait's names because a
+  # bone that gait/joints.ts JOINT_AT does not know turns the whole body into a statue.
+  #   pelvis  face and brow     spine  left crown and occiput     neck  right crown     skull  jaw
+  #   clavicle.l / .r  temples, cheeks and horns
+  bone spine parent=pelvis dir=up len=0.03
+  bone neck  parent=spine  dir=up len=0.03
+  bone skull parent=neck   dir=up len=0.03
+  mirror
+    bone clavicle parent=spine side=0.03 dir=up len=0.03
+  end
+  # THE TORN SPINE: the pendulum chain (gait/joints.ts hem, hem2, hem3), out of the back of the skull and down. Its
+  # joints are typed again in build.py CHAIN: there before the kit's GROW of 1.18, which is in the lengths here.
+  bone hem   parent=pelvis dir=up pitch=-150.02 len=0.2833
+  bone hem2  parent=hem    dir=up pitch=-129.86 len=0.1768
+  bone hem3  parent=hem2   dir=up pitch=-111.94 len=0.1768
+
+body
+  # THE EMBER in the braincase: as big as the bone round it allows (measured against the
+  # kit by casting rays out of each centre), so a pellet that hits the skull hits it.
+  blob torso on pelvis at=0.00 offset=(0.00,0.070,-0.020) r=0.096 wide=0.95 tall=0.92 deep=1.20 blend=0.030 color=ffa23c glow=0.95 rigid core
+  # Behind the sockets and the nose.
+  blob torso on pelvis at=0.00 offset=(0.00,0.000,0.070) r=0.046 wide=1.30 tall=0.80 deep=0.80 blend=0.020 color=ffb24a glow=1.0 rigid
+  # THE THROAT: between the jaws, and down to the hinge.
+  blob torso on pelvis at=0.00 offset=(0.00,-0.100,0.045) r=0.047 wide=1.00 tall=0.90 deep=0.90 blend=0.020 color=ff9430 glow=0.95 rigid
+
+bones
+  # None: the skull IS the bone, and it is kit.
+  ratio 0
+
+# Generated face prims buried in the ember (the teratoma's settings; the format needs the block).
+face
+  headRadius 0.030
+  headWidth  1.00
+  headHeight 1.00
+  headDepth  1.00
+  jawWidth   0.80
+  jawHeight  0.70
+  jawDrop    0.010
+  jawJut     0.000
+  noseLength 0.0004
+  noseWidth  0.30
+  noseDrop   0.010
+  browHeavy  0.0004
+  browRise   0.030
+  headBlend  0.004
+
+sheet
+  enabled    0
+  eyeGap     0.42
+  eyeSize    0.0
+  eyeRise    0.39
+  eyeTilt    0
+  eyeSquash  1.20
+  eyePupil   0
+  browHeavy  0.0
+  browAngle  0
+  mouthWidth 0.0
+  mouthRise  0.70
+  mouthCurve 0.0
+  mouthOpen  0.0
+  nostril    0.0
+  noseRidge  0.0
+  noseWide   0.0
+  noseLong   0.0
+  jawShade   0.0
+  grain      0.05
+  seed       61
+
+# What a shot opens: slag, dark at the skin and orange under it.
+palette
+  baseColor     0.30 0.07 0.03
+  deepColor     0.75 0.16 0.03
+  charColor     0.05 0.03 0.02
+  specIntensity 0.30
+  specRoughness 0.55
+  fresnelBoost  0.20
+  translucency  0.10
+  wetness       0.10
+  surfaceNoiseAmp    0.08
+  silhouetteNoiseAmp 0.02
+  mottleAmp     0.50
+  mottleScale   6.0
+  mottleColor   0.10 0.02 0.01
+  grain         0.10

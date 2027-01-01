@@ -10,7 +10,7 @@ import { GUNNER_TUNING } from '../../soldier-brain';
 import { TEMPERAMENT_TUNING, temperamentOf } from '../../soldier-temperament';
 import type { Vec3 } from '../../types';
 import {
-  makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
+  makeFlyerMind, makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
@@ -33,6 +33,8 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
   const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
     ? new URLSearchParams(globalThis.location?.search) : undefined;
   return {
+    // A FLYER (the cinder): flyer-brain.ts, which rams and has nothing to fire.
+    ...(profile.flyer ? { mind: makeFlyerMind() } : {}),
     ...(profile.melee?.kind === 'rake' ? {
       mind: maulerStudio(params) && params?.get('dreamRake') === '1' ? makeMaulerRehearsal() : makeMaulerMind(),
     } : {}),

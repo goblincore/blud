@@ -69,6 +69,7 @@
 
 - [~] **Enemy test arena built 2026-10-23; owner look pending.** `npm run dev:arena` (`/sdf-game.html?level=arena&spawn=<character>`): one big lit room, one enemy 7 m out, god mode, every weapon, infinite ammo. `` ` `` respawns it fresh, `-`/`=` step through the registry's characters, a label names it. `"arena": true` in a level turns this on (`game-arena.ts`, `level-json.ts`); `__sdfGame.arena(step)` for scripts. Input waits for the ~30 s warm-up after boot.
 
+- [~] **Cinder built 2027-01-01 (our lost soul); owner play pending.** A burning demon skull that drifts, flares, and hurls itself in a straight line; one good shotgun hit breaks it. `?level=arena&spawn=cinder`, level kind `cinder`. [Characters](docs/tasks/characters.md#cinder-the-burning-skull-our-lost-soul--built-2027-01-01).
 - [x] **Imp reworked as a stalker** (2026-12-29, branch `claude/imp-stalker`; played and accepted by the owner): a longer body that runs on all fours, circles, rears up to throw, leaps, and is thrown down by a hard hit. `npm run context -- stalker`. [Characters](docs/tasks/characters.md). Open: wall clinging, open hands.
 - [~] **Imp built 2026-10-24, second pass 2026-11-02 (proportions, claw feet, demon skull when shot); owner look pending.** A gaunt fireball-throwing demon on the butcher's digitigrade legs, flesh over a simplified demon skull, burning socket fists; it claws up close and throws overhand at range (`fireball.ts`, `makeImpMind`). `?spawn=imp`. [Characters](docs/tasks/characters.md).
 

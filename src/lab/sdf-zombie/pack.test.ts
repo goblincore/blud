@@ -560,6 +560,8 @@ describe('primClip row — w = per-prim glow (hard-surface task 3)', () => {
     'venus.blob': 2,
     'gorehound.blob': 2,
     'gibbet.blob': 3,
+    // The cinder (2027-01-01): its three embers, the fire inside the skull.
+    'cinder.blob': 3,
     'chair.blob': 2,
     'gamer.blob': 1,
     'imp.blob': 2,
