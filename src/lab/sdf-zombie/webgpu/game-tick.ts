@@ -144,6 +144,7 @@ export function tick(ctx: GameContext, dt: number) {
   // Player rounds have a separate bullet-time scale. Enemy rounds follow world time.
   stepPelletHits(ctx, rdt * btScales.shot);
   stepEnemyProjectiles(ctx, dt);
+  ctx.vfx.damageMarks?.step();
   // The burning skulls: a dead one breaks here, before it can be drawn lying down; the rest get their fire.
   stepFlyers(ctx, dt);
   syncProjectileViews(ctx, dt);

@@ -332,6 +332,23 @@ export const features: Record<string, Feature> = {
     note: 'The blood mix is on by default. Check the surface stain switch and pending landing clocks when a visible burst leaves no marks. Use impact-splash for hit bursts and goo for droplet blending.',
     checks: ['bash scripts/blood-paint-capture.sh'],
   },
+  'damage-marks': {
+    prefixes: ['damage-marks', 'mark-surfaces', 'webgpu/damage-marks', 'webgpu/game-damage-marks', 'webgpu/level-receivers'],
+    keywords: 'bullet hole pellet slug crater scorch soot burn mark wall floor ceiling door decal explosion damage level surface',
+    steps: {
+      Game: 'webgpu/game-damage-marks.ts',
+      Surfaces: 'webgpu/level-receivers.ts',
+      Sweep: 'mark-surfaces.ts',
+      Rules: 'damage-marks.ts',
+      View: 'webgpu/damage-marks-view.ts',
+      Shader: 'webgpu/damage-marks.wgsl.ts',
+      Rounds: 'webgpu/game-pellet-hits.ts',
+      Blasts: 'webgpu/game-dynamite-step.ts',
+      Triangles: 'blood-surface.ts',
+    },
+    note: 'On by default; ?damagemarks=0 or __sdfGame.setDamageMarks(false). A mark is clipped to drawn level triangles, so no mark usually means no drawn surface on the path. markShot and markBlast lay one without firing.',
+    checks: ['bash scripts/damage-marks-capture.sh'],
+  },
   wounds: {
     prefixes: ['webgpu/game-wound-', 'webgpu/march/fields/wound'],
     keywords: 'wound hit damage pellet crater flesh stamp armor cut bullet',

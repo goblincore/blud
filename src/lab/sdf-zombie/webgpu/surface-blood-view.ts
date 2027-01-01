@@ -6,11 +6,13 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Vec3 } from '../types';
 import type { BloodSim, Droplet } from '../blood-sim';
-import { createStains, clearStains, depositStain, indexTriangles, projectStain, sweepTriangles,
+import { createStains, clearStains, depositStain, projectStain, sweepTriangles,
   type SurfaceHit, type Stain, type StainLook, type TriangleIndex, type DecalSoup } from '../blood-surface';
 import { PAINT_MIN_NY, spatterStamp, surfaceKind, type Stamp } from '../blood-spatter';
 import { createBloodPaintView, type BloodPaintView, type BloodPaintStats } from './blood-paint-view';
 import { bloodSurfaceGeometry, bloodSurfaceMaterial } from './blood-surface-material';
+import { isDynamicReceiver, levelReceivers } from './level-receivers';
+export { isDynamicReceiver } from './level-receivers';
 const MAX_VERTICES = 65536;
 
 type Drop = Pick<Droplet, 'vel' | 'size'> & { burst?: boolean };
@@ -39,12 +41,6 @@ interface Receiver {
   paintable: boolean;
 }
 
-/** A level mesh that moves or hides in play: a barrel (its drum, lid or stub), a door, the merged barrel batches, or
- *  anything tagged `userData.dynamic`. */
-export function isDynamicReceiver(mesh: THREE.Object3D): boolean {
-  const u = mesh.userData;
-  return u.barrel !== undefined || u.door !== undefined || !!u.dynamic;
-}
 export interface SurfaceBloodView {
   enabled: boolean;
   look: StainLook;
@@ -70,22 +66,6 @@ export interface SurfaceBloodView {
   dispose(): void;
 }
 
-function soup(mesh: THREE.Mesh): Float32Array {
-  const g = mesh.geometry, p = g.getAttribute('position'), ix = g.index;
-  if (!p) return new Float32Array();
-  const instanced = mesh as THREE.InstancedMesh;
-  const instances = instanced.isInstancedMesh ? instanced.count : 1;
-  const count = ix?.count ?? p.count;
-  const out = new Float32Array(count * instances * 3), v = new THREE.Vector3(), matrix = new THREE.Matrix4();
-  for (let instance = 0; instance < instances; instance++) {
-    if (instanced.isInstancedMesh) instanced.getMatrixAt(instance, matrix); else matrix.identity();
-    for (let i = 0; i < count; i++) {
-      v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(matrix);
-      v.toArray(out, (instance * count + i) * 3);
-    }
-  }
-  return out;
-}
 function geometry(data: DecalSoup, tangents: number[], params: number[]): THREE.BufferGeometry {
   return bloodSurfaceGeometry({ positions: data.positions, normals: data.normals, uvs: data.uvs, tangents, data: params });
 }
@@ -136,14 +116,8 @@ export function createSurfaceBloodView(opts: {
   function build() {
     if (built) return; built = true;
     opts.level.updateMatrixWorld(true);
-    const pieces = new Set<THREE.Object3D>(opts.pieces);
-    const add = (o: THREE.Object3D) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || mesh.userData.skipLevelLights || mesh.userData.sway || !mesh.visible) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (mats.some(m => m.transparent || m.opacity < 0.99)) return;
-      const positions = soup(mesh); if (!positions.length) return;
-      const index = indexTriangles(positions), room = opts.roomFor(mesh);
+    for (const { mesh, positions, index } of levelReceivers(opts.level, opts.pieces)) {
+      const room = opts.roomFor(mesh);
       const decal = new THREE.Mesh(geometry({ positions: [], normals: [], uvs: [] }, [], []), material(mesh, room));
       decal.name = `surface-blood:${mesh.name || receivers.length}`;
       decal.matrixAutoUpdate = false; decal.frustumCulled = false; decal.renderOrder = 2;
@@ -160,9 +134,7 @@ export function createSurfaceBloodView(opts: {
         for (let k = 0; k < positions.length; k += 3) v.fromArray(positions, k).applyMatrix4(mesh.matrixWorld).toArray(world, k);
         paint.addReceiver(mesh, world, room);
       }
-    };
-    pieces.forEach(add);
-    opts.level.traverse((o) => { if (!pieces.has(o) && !o.userData.mergedSurfaces) add(o); });
+    }
     transforms();
   }
   function transforms() {

@@ -29,6 +29,8 @@ export interface GameBarrels extends BarrelRuntime {
   materialCount(): number;
   /** The floor scorches laid so far (their centres, gate readback). */
   scorches(): [number, number, number][];
+  /** Draw the barrels' own floor scorch: only while damage marks are off (they lay a blast's soot themselves). */
+  showScorches(on: boolean): void;
   /** The per-zone merges (level-batch.ts): intact drums each; null with `?batch=0`. */
   batches(): { zoneRoom: number; drums: number }[] | null;
   /** In-boot A/B of the per-zone merges (game-level-batch.ts setLevelBatchLive). */
@@ -52,6 +54,7 @@ export function createBarrelRuntime(ctx: GameContext, defs: readonly BarrelDef[]
   const batches = batched ? createBarrelBatches(ctx, new Map(groupByZone(defs.map(b => ({ id: b.id, zone: zoneOf.get(b.id)! })))
     .map(([zoneRoom, ids]) => [zoneRoom, ids.map(id => { const view = views.get(id)!; return { view, intact: () => view.drum.visible }; })])), mats) : null;
   const scorches = createScorchPool(ctx);
+  scorches.mesh.visible = false;
   const shielded = (from: Vec3, to: Vec3, inside?: Vec3) => blastShielded(ctx, from, to, inside);
 
   const core = createBarrelCore(defs, ctx.world.colliders, {
@@ -71,6 +74,6 @@ export function createBarrelRuntime(ctx: GameContext, defs: readonly BarrelDef[]
     },
   });
   console.info(`[barrels] ${defs.length} barrels, ${mats.count()} materials (2 per zone with barrels)`);
-  return Object.assign(core, { materialCount: () => mats.count(), scorches: () => scorches.positions(), batches: () => batches?.report() ?? null,
+  return Object.assign(core, { materialCount: () => mats.count(), scorches: () => scorches.positions(), showScorches: (on: boolean) => { scorches.mesh.visible = on; }, batches: () => batches?.report() ?? null,
     setBatchLive: (on: boolean) => batches?.setLive(on) });
 }
