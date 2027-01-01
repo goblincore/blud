@@ -211,6 +211,7 @@ export function detonateAt(ctx: GameContext, at: Vec3, inHand = false, inside?: 
   // corridor still gets a light (it does nothing useful, but consistency beats
   // a distance gate nobody can see).
   igniteExplosionLight(ctx, at);
+  ctx.vfx.damageMarks?.blast(at);
   const burst = scaleBurstVisual(ctx, fx.burst);
   // BLAST REFRACTION (experiment, default OFF): feed the bounded post-aa ring
   // the blast's WORLD position, the shell's birth radius and its peak screen
