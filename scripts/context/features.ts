@@ -38,7 +38,7 @@ export const features: Record<string, Feature> = {
       Shading: 'webgpu/dream.wgsl.ts',
       Arms: 'webgpu/dream-arm.wgsl.ts',
     },
-    note: 'Run npm run dev:skins for the development archive. Rooms replays saved projections on the forward renderer without a worker. Levels (dev) uses ?enemySkins=sd to dress normal spawns by kind. Keep patrol order aligned with GPU layers and select gear and head style by look ID. See scripts/character-skin-lab/README.md.',
+    note: 'Run npm run dev:skins for the development archive. Rooms replays saved projections on the forward renderer without a worker. Levels dress normal spawns by kind unless ?enemySkins=original. Keep patrol order aligned with GPU layers and select gear and head style by look ID. See scripts/character-skin-lab/README.md.',
   },
   'body-field': {
     prefixes: ['body-field/', 'body-normal-bake/'],

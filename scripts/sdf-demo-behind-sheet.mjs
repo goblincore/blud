@@ -32,7 +32,7 @@ mkdirSync(OUT, { recursive: true });
 writeFileSync(`${OUT}/behind.jsonl`, '');
 
 const { send, evaluate } = await connectGame({ vite: VITE, cdp: CDP, width: 800, height: 600 });
-const q = new URLSearchParams(file.query);
+const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
 q.set('demo', 'replay');
 for (const [k, v] of new URLSearchParams(process.env.SHEET_QUERY ?? 'vhs=off')) q.set(k, v);
 await send('Page.navigate', { url: 'about:blank' });

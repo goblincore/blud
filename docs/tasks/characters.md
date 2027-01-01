@@ -28,7 +28,7 @@ Start with the [contact sheet and replay controls](../../assets-source/mauler-ki
 
 [Spec](../superpowers/specs/2026-12-28-soldier-fluidity-design.md). `MotionProfile.agile`, the soldier only; the juggernaut,
 chaingunner, warbull and the brain's other gunners keep their old movement. Owner: the stock kit is to be deprecated, so judge the
-reworked soldier (`&enemySkins=sd`). Same profile, same motion.
+reworked soldier (the default; `&enemySkins=original` for the stock one). Same profile, same motion.
 
 - [x] **Movement**: velocity steering, walk 1.9 and run 3.1 m/s, long planted steps, hips and shoulders read off the feet
   (`motion/agile.ts`, `soldier-footwork.ts`, `soldier-pace.ts`). Longer moves he commits to (`soldier-brain.ts`).

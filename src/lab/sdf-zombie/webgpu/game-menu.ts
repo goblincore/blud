@@ -66,8 +66,8 @@ export function levelUrl(href: string, id: string, sd?: boolean): string {
     for (const key of Array.from(q.keys())) if (key.startsWith('dream')) q.delete(key);
     q.delete('gunnerFace');
     if (q.get('spawn') === 'chaingunner') q.delete('spawn');
-    if (sd) q.set('enemySkins', 'sd');
-    else q.delete('enemySkins');
+    if (sd) q.delete('enemySkins');
+    else q.set('enemySkins', 'original');
   }
   if (id === 'ring') url.searchParams.delete('level');
   else url.searchParams.set('level', id);

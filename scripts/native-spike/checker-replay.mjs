@@ -22,7 +22,7 @@ const cappedMasks = new Map();
 for (const mode of modes) {
   if (!Object.hasOwn(queries,mode)) throw Error(mode);
   const {send,evaluate:ev} = await connectGame({vite,cdp,width:800,height:600});
-  const q = new URLSearchParams(file.query);
+  const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
   q.set('demo','replay');
   for(const [k,v] of new URLSearchParams(queries[mode])) q.set(k,v);
   console.log('opening', mode);

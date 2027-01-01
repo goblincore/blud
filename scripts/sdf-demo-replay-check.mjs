@@ -165,7 +165,7 @@ if (MODE === 'record') {
   const results = [];
   for (let r = 0; r < runs; r++) {
     // A fresh ?demo=replay page per run: the loop is held, so the world is the recording's frame 0.
-    const q = new URLSearchParams(file.query); q.set('demo', 'replay');
+    const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); q.set('demo', 'replay');
     await boot(q.toString());
     const before = await evaluate('__sdfGame.simState().parts.clock');
     const res = await evaluate(`(async () => {

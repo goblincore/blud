@@ -47,7 +47,8 @@ Blud is the SDF FPS. Start with the [task board](TASKS.md), the
   (`?livecrowd=N`, 0 = always), changing over only while unwatched. An enemy that is being
   sawn, or is wounded and near, stays marched. See
   [Trace a body mesh](docs/architecture/repository-map.md#trace-a-body-mesh).
-  Judge and time rendering work with SD skins on (`?enemySkins=sd`).
+  Judge and time rendering work with SD skins on, the default
+  (`?enemySkins=original` turns them off).
 - The sprite game and NotBlood simulation were removed. Look up old behavior
   with `git show d6d76867b:src/main.ts` or the [reference guide](docs/reference/legacy-dynamite-gibbing.md).
 

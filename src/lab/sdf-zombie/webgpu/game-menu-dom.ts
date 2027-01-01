@@ -11,7 +11,7 @@ import { createDebugMenu, type DebugControls } from './game-menu-debug';
 import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsControls, type GraphicsSettings } from './game-graphics';
 import { relightingMenu } from './level-relighting-menu';
 import { relightingModes } from './level-relighting';
-import { usesLevelSkins } from './level-skins';
+import { prefersSdSkins } from './level-skins';
 import {
   LEVEL_CHOICES, LEVEL_GROUPS, NEW_GAME_LEVEL, levelUrl, shouldShowMenu, type LevelChoice, type LevelGroup,
 } from './game-menu';
@@ -398,8 +398,9 @@ export function mountGameMenu(
     );
     panel.scrollTop = 0;
   };
-  const showLevels = (sd = usesLevelSkins(new URLSearchParams(location.search))): void => {
+  const showLevels = (sd = prefersSdSkins(new URLSearchParams(location.search))): void => {
     const query = new URLSearchParams(location.search);
+    const deferred = query.get('renderer') === 'deferred';
     const skins = document.createElement('div');
     skins.className = 'menu-skins';
     skins.setAttribute('role', 'group');
@@ -408,12 +409,11 @@ export function mountGameMenu(
     const rework = button('SD rework', () => select(true));
     function select(value: boolean) {
       sd = value;
-      original.setAttribute('aria-pressed', String(!sd));
-      rework.setAttribute('aria-pressed', String(sd));
+      original.setAttribute('aria-pressed', String(!sd || deferred));
+      rework.setAttribute('aria-pressed', String(sd && !deferred));
     }
     select(sd);
     skins.append(original, rework);
-    const deferred = query.get('renderer') === 'deferred';
     rework.disabled = deferred;
     panel.replaceChildren(
       Object.assign(document.createElement('div'), { className: 'menu-title', textContent: 'LEVELS (DEV)' }),

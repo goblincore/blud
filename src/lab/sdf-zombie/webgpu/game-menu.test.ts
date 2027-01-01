@@ -65,7 +65,7 @@ describe('game menu', () => {
     const labels = () => [...document.querySelectorAll('#menu button')].map(b => b.textContent);
     click('Levels (dev)');
     expect(document.querySelector('#menu .menu-current')!.textContent).toBe('Doom sequence ›');
-    click('SD rework');
+    click('Original');
     click('Doom sequence ›');
     expect(labels()).toEqual([...LEVEL_GROUPS[0]!.levels.map(c => c.label), 'Back']);
     expect(document.querySelector('#menu .menu-current')!.textContent).toBe('9 · Hell Gate');
@@ -73,10 +73,10 @@ describe('game menu', () => {
     click('10 · Hell Keep');
     const target = new URL(String(assign.mock.calls[0]![0])).searchParams;
     assign.mockRestore();
-    expect([target.get('level'), target.get('enemySkins')]).toEqual(['doom-seq-e3m1', 'sd']);
+    expect([target.get('level'), target.get('enemySkins')]).toEqual(['doom-seq-e3m1', 'original']);
     click('Back');
     expect([...document.querySelectorAll('#menu .menu-skins button')].map(b => b.getAttribute('aria-pressed')))
-      .toEqual(['false', 'true']);
+      .toEqual(['true', 'false']);
   });
 
   it('the ring drops ?level and ?state; other params survive', () => {
@@ -103,9 +103,11 @@ describe('game menu', () => {
 it('starts a regular level from a preview and carries the selected skins through level transitions', () => {
   const preview = 'http://x/sdf-game.html?dream=1&dreamPatrol=a&dreamPatrol=b&gunnerFace=deadpan&frozen=1&spawn=chaingunner&fov=tight#p';
   const sd = levelUrl(preview, 'ring', true);
-  expect(sd).toBe('http://x/sdf-game.html?fov=tight&enemySkins=sd#p');
-  expect(new URL(levelUrl(sd, 'the-wake')).searchParams.get('enemySkins')).toBe('sd');
-  expect(levelUrl(sd, 'ring', false)).toBe('http://x/sdf-game.html?fov=tight#p');
+  expect(sd).toBe('http://x/sdf-game.html?fov=tight#p');
+  const original = levelUrl(sd, 'ring', false);
+  expect(original).toBe('http://x/sdf-game.html?fov=tight&enemySkins=original#p');
+  expect(new URL(levelUrl(original, 'the-wake')).searchParams.get('enemySkins')).toBe('original');
+  expect(levelUrl(original, 'ring', true)).toBe('http://x/sdf-game.html?fov=tight#p');
   expect(levelUrl('http://x/sdf-game.html?spawn=cultist&vhs=on', 'ring', true))
-    .toBe('http://x/sdf-game.html?spawn=cultist&vhs=on&enemySkins=sd');
+    .toBe('http://x/sdf-game.html?spawn=cultist&vhs=on');
 });

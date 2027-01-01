@@ -19,7 +19,7 @@ if (sampling!==undefined && process.env.LEAN_CENSUS) throw Error('sampling requi
 const samplingQuery=woundSampling(sampling);
 async function open(mode) {
   const {send,evaluate:ev} = await connectGame({vite,cdp,width:800,height:600});
-  const q = new URLSearchParams(file.query);
+  const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
   q.set('demo','replay');
   q.delete('woundedlean');
   if (mode==='on') q.set('woundedlean','1');

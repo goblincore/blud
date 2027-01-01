@@ -40,7 +40,7 @@ mkdirSync(OUT, { recursive: true });
 const { send, evaluate } = await connectGame({
   vite: VITE, cdp: CDP, width: Number(process.env.CAPTURE_W ?? 800), height: Number(process.env.CAPTURE_H ?? 600),
 });
-const q = new URLSearchParams(file.query);
+const q = new URLSearchParams(file.query); if (!q.has('enemySkins')) q.set('enemySkins', 'original'); // recorded before SD skins were the default
 q.set('demo', 'replay');
 await send('Page.navigate', { url: `http://localhost:${VITE}/sdf-game.html?${q}` });
 for (let i = 0; ; i++) {
