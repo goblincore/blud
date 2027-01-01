@@ -59,8 +59,36 @@ The blast has different random numbers after 2383, so a recording made before th
 pictures the waiting is hard to see. More of the pieces by the blast are motion-blurred: the 64 that get blur are the first
 64 to appear, and those are now the nearest.
 
-The plain fight (two bodies in the blast) was only timed on a busy machine, at about twice its usual cost: 95 and 97 ms before,
-80 and 82 after. Time it again on a quiet one before quoting it.
+The plain fight (two bodies in the blast) was first timed on a busy machine, 95 and 97 ms before and 80 and 82 after. On a
+quiet one (2027-01-01) frame 2383 is 32 to 33 ms with this change. The old code was not timed again there.
 
 Left in frame 2383: about 17 ms of bursting two bodies and three shader builds. The blast itself (2380, 2381) is
 about 43 ms a frame and is now the next longest.
+
+## The blast itself, 2027-01-01
+
+Same replays, main against the new code. Two clean pairs in the crowd and two in the plain fight, CPU time in ms. Every
+frame's state matched main's, so recordings still play the same.
+
+| Frame | Crowd before | Crowd after | Plain before | Plain after |
+| --- | --- | --- | --- | --- |
+| 2380, the dynamite goes off | 43, 43 | 36, 37 | 31, 32 | 23, 24 |
+| 2381 | 46, 44 | 33, 33 | 18, 18 | 18, 18 |
+| 2383, the tear ends | 47, 48 | 46, 48 | 32, 33 | 33, 33 |
+
+- **A wound walks the flesh behind it once.** The lip and the depth each walked the same line. Every weapon's wounds use this.
+  With the blast's prepared field (`bodySampler`) shared by all its wounds, stamping 16 wounds on a survivor went from about
+  1.7 ms to 0.5-0.7 in a unit timing.
+- **A blast ray stops once its hit could not be one that is read**: the nearest 16, or the nearest alone on a body that gibs.
+  0.27 ms to 0.11 on a gibbed body, little on a survivor.
+- **Shed armour is warmed on room levels too.** `warmDetachedKit` only ran on sector levels, so on the ring the first shin
+  guard knocked off built its shader mid-fight (11-20 ms, frame 2381). A kit that loads after the loader's draw still misses it.
+  Loading: 0.3 s more in that draw in one clean pair, none in the other.
+
+Old and new gave identical results for 1,060 blasts and 3,816 single wounds on all 53 characters, split heads included.
+
+Left in 2380: posing and uploading the survivors again (about 3.7 ms), planning the gibs (2), the tear upload (2.7). In the
+crowd 2383 and 2384 are now the longest frames, 42-48 ms.
+
+Trap: several runs here were useless because the Mac was asleep or another session was using it. Check that the frames just
+before the blast cost the same in both runs (about 14-15 ms in the crowd) before comparing.

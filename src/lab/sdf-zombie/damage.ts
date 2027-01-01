@@ -5,7 +5,7 @@
 import type { Primitive, Vec3 } from './types';
 import { add, basisFromAxis, dot, len, normalize, qFromTo, qRotate, scale, sub } from './vec';
 import { rotateYaw } from './gait';
-import { sdBody, sdBodyClosed, sdPrimitive, type Body } from './validate';
+import { sdBodyClosed, sdPrimitive, type Body } from './validate';
 import { unwarpDir, unwarpPoint } from './head-split';
 import { bodyField, shotFixEnabled } from './body-field';
 
@@ -406,13 +406,15 @@ export function fleshBehind(
  */
 export function rimScaleFor(
   field: (p: Vec3) => number, hit: Vec3, prim: Primitive, radius: number, type: WoundType,
+  /** A probe of the same hit already made, to `cap` metres: used when it reaches as far as the rim needs. */
+  made?: { thick: number; inward: Vec3 | null; cap: number },
 ): number {
   const lip = radius * STOCK_RIM_SPLAY * WOUND_PROFILES[type].rimSplayScale;
   const full = 2 * lip;
   // Inward direction: toward the nearest point on the primitive's axis.
   // `full` is the cap: at or beyond it the rim is 1 whatever the probe would
   // have kept marching to find (see probeFlesh's stopAtThick).
-  const { thick, inward } = probeFlesh(field, hit, prim, full);
+  const { thick, inward } = made && made.cap >= full ? made : probeFlesh(field, hit, prim, full);
   if (!inward) return 1;
   return Math.max(0, Math.min(1, thick / full));
 }
@@ -442,11 +444,12 @@ export interface UnwarpedHit {
  * On a body with no split this is the identity: `hit` is the same point, `dir`
  * returns its argument, and `field` is sdBody on the body as given.
  */
-export function unwarpHit(body: Body, hit: Vec3): UnwarpedHit {
+export function unwarpHit(body: Body, hit: Vec3, prepared?: (p: Vec3) => number): UnwarpedHit {
   const split = body.split;
-  // body-field.ts: the same fold, bit for bit, minus the limbs that cannot change it (?shotfix=0: sdBody).
-  if (!split) return { hit, piece: 0, field: shotFixEnabled() ? bodyField(body) : p => sdBody(p, body), dir: v => v };
-  const field = shotFixEnabled() ? bodyField({ ...body, split: null }) : (p: Vec3) => sdBodyClosed(p, body);
+  // body-field.ts: the same fold, bit for bit, minus the limbs that cannot change it (?shotfix=0: sdBodyClosed).
+  // `prepared`: that field already made, for several hits on a body that holds still.
+  const field = prepared ?? (shotFixEnabled() ? bodyField(split ? { ...body, split: null } : body) : (p: Vec3) => sdBodyClosed(p, body));
+  if (!split) return { hit, piece: 0, field, dir: v => v };
   const { q, piece } = unwarpPoint(split, hit, field);
   return { hit: q, piece, field, dir: v => unwarpDir(split, piece, v) };
 }
@@ -495,7 +498,6 @@ export function worldHitToWound(
   const wound: Wound = { primIdx, local: [dot(rel, u), dot(rel, v), dot(rel, w)], radius, type, ageSec: 0 };
   if (axis0) wound.axis0 = axis0;
   if (field) {
-    wound.rimScale = rimScaleFor(field, hit, prim, radius, type);
     // DEPTH-SLAB CAP (2026-08-27): the GPU carve sphere stays centred ON the
     // surface anchor — the lab's deep-bowl look, whose cavity reads RED —
     // and is clipped by a slab through the anchor along the measured inward
@@ -523,8 +525,11 @@ export function worldHitToWound(
     // for the capped rim probe beside it, and a 5-body blast stamps 16 wounds
     // on each. The cap lands at 73 samples for a 0.13 m blast wound and 17 for
     // a 0.03 m pellet one.
-    const { thick, inward } = probeFlesh(field, hit, prim,
-      carveProbeCapEnabled ? radius / WOUND_CARVE_DEPTH_FRAC : PROBE_MAX);
+    //
+    // The rim reads the same walk (it needs less of it), so a wound walks its flesh once.
+    const cap = carveProbeCapEnabled ? radius / WOUND_CARVE_DEPTH_FRAC : PROBE_MAX;
+    const { thick, inward } = probeFlesh(field, hit, prim, cap);
+    wound.rimScale = rimScaleFor(field, hit, prim, radius, type, { thick, inward, cap });
     if (inward) {
       wound.carveDepth = WOUND_CARVE_DEPTH_FRAC * thick;
       wound.carveN = [dot(inward, u), dot(inward, v), dot(inward, w)];

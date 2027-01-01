@@ -30,6 +30,8 @@ open ideas below are historical, and the opt-in path remains available.
   fight. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md)
 - [x] **The gib burst no longer freezes** (2026-12-31): a blast's bodies come apart over a few frames, nearest first. Eight bodies in a
   crowd: 99-116 ms down to 47-49. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md#the-gib-burst-2026-12-31)
+- [x] The dynamite blast is cheaper (2027-01-01), same wounds: in a crowd 43 → 37 ms as it goes off and 45 → 33 the frame
+  after; in the plain fight 32 → 24. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md#the-blast-itself-2027-01-01)
 - [x] Dead soldiers in an SD skin are no longer baked to a plain mesh: it lost the skin and kept a CPU core busy for tens of
   seconds a body. Meshes for all the dead were tried and dropped; drawing them costs 2-3 ms of GPU in the busiest frames.
 

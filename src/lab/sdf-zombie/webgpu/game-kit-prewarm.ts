@@ -141,7 +141,7 @@ export function createKitPrewarm(ctx: GameContext): KitPrewarm {
 /** Detached pieces draw as ordinary meshes with the kit material, without the
  * skin weights or bone bindings. Stage that variant on the loader's real draw. */
 export function warmDetachedKit(ctx: GameContext): (() => void) | undefined {
-  if (!ctx.world.zoneCull || ctx.boot.deferredMode) return;
+  if (ctx.boot.deferredMode) return;
   const roots = new Set<string>();
   const group = new THREE.Group();
   const textured = new THREE.BoxGeometry(0, 0, 0);
