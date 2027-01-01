@@ -65,6 +65,10 @@ let meltSlump = true;
 export function setMeltSlump(on: boolean): void { meltSlump = on; }
 export function meltSlumpOn(): boolean { return meltSlump; }
 
+/** A charge breaks into its run fast (m/s²): the tell came before it. Much harder than this and the first strides cannot
+ *  keep up with the body, which waits on a planted foot. */
+const CHARGE_ACCEL = 18;
+
 export function createZombieActor(opts: ActorOptions): ZombieActor {
   const { view } = opts;
   // Skin detail under the highlight shoulder, per character (skin-detail-proto.ts). Optional call:
@@ -345,6 +349,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       }
       // Alight, he forgets the hunt: a leap already in the air finishes, everything else is running.
       if (burn.active && think.stalk && think.stalk.mode !== 'air') think = { ...think, stalk: { mode: 'prowl', phase: 0 } };
+      // Alight or melting he is no longer hunting: the burn's own pace, no charge.
+      if (opts.profile?.hunt && (burn.active || live.melt)) think = { ...think, runSpeed: opts.profile.cruise, charging: false };
+      if (opts.profile?.hunt) signals.accel = think.charging ? CHARGE_ACCEL : opts.profile.hunt.accel;
       signals.cruiseScale = burn.cruiseScale
         // Melting: from full speed down to a quarter by the time its legs go.
         * (live.melt ? 1 - 0.75 * Math.min(1, live.melt.state.t / MELT_MOTION_UNTIL) : 1)
@@ -444,7 +451,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       const f = stepR.frame;
       if (think.contact && think.attack && !f.collapsed && !signals.fatal) {
         meleeContacts++;
-        opts.onMeleeContact?.({ actorId: opts.id, variant: think.attack.variant });
+        opts.onMeleeContact?.({ actorId: opts.id, variant: think.charging ? 'shove' : think.attack.variant });
       }
       live.state = movement.correct(live.state, f, beforeMove, pinRoot, think);
       burn.noteMovement(beforeMove, live.state, sdt);

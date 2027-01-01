@@ -12,6 +12,7 @@
 //
 // This wrapper is the ONLY place the two vocabularies meet. brain.ts and
 // soldier-brain.ts do not import each other and never should.
+import { SECTOR_STEP_M } from './sector-def';
 import {
   makeBrain, staggerNow, stepBrain, type Brain, type BrainPlayer, type BrainSelf,
 } from '../brain';
@@ -21,7 +22,7 @@ import {
 } from '../soldier-brain';
 import { SWORD_TUNING, isSwordVariant, lungeAdvance, swordContact } from '../sword-swing';
 import { GIBBET_TUNING, HOUND_TUNING, houndContact, isHoundVariant, pounceAdvance, slamAdvance, squirtFires, stabAdvance } from '../hound-attack';
-import { CHARGE_REST, stepCharge, type ChargeState } from '../charge';
+import { CHARGE_REST, MAULER_CHARGE, stepCharge, type ChargeState } from '../charge';
 import { IMP_TUNING, TALLOW_VOLLEY, throwFires, volleyShot } from '../fireball';
 import { BRAIN_TUNING, type BrainTuning } from '../brain';
 import { hurtFlyerBrain, makeFlyerBrain, stepFlyerBrain, type FlyCommand, type FlyerWorld } from '../flyer-brain';
@@ -38,6 +39,8 @@ export interface MindInput {
   self: BrainSelf;
   /** Actual speed of the last planted step, in m/s. */
   travelSpeed?: number;
+  /** His own feet height (m); with `player.y` (sector levels) it tells the Mauler whether a claw can reach. */
+  selfY?: number;
   player: BrainPlayer | null;
   /** A shot was fired in this mind's room since the last step. */
   alerted: boolean;
@@ -57,12 +60,14 @@ export interface MindInput {
   ordered?: boolean;
   mayFire?: boolean;
   bounds?: WanderBounds;
-  /** The stalker's: can he cross to there in a straight line, and stand there? */
+  /** The stalker's and the Mauler's: can he cross to there in a straight line, and stand there? */
   canReach?: (point: Vec3) => boolean;
   canMoveTo?: (point: Vec3) => boolean;
   /** The flyer's: what it can fly through, and where its orders send it while it sees nobody. */
   flight?: FlyerWorld;
   goal?: Vec3 | null;
+  /** The Mauler's, on sector levels: the floor's height at an XZ point. */
+  floorAt?: (x: number, z: number) => number;
   missing?: { armL: boolean; armR: boolean; legL: boolean; legR: boolean };
   /** The profile's disarm plate is gone (game-actor disarmed(); the
    *  warbull's launcher). Only the warbull mind reads it. */
@@ -102,6 +107,8 @@ export interface MindOutput {
    *  scales the gait's cruise so the legs RUN the run rather than the root
    *  sliding under a walk. Absent = the profile's cruise. */
   runSpeed?: number;
+  /** A charge owns the body: no encounter order, route or pace changes its line, and a contact is the ram. */
+  charging?: boolean;
   /** Which of a two-gun body's muzzles `fire` leaves (the tallow's cannons: MotionProfile.spit is the right,
    *  spitL the left). Absent = the right / the only one. */
   fireSide?: 'L' | 'R';
@@ -210,12 +217,25 @@ export function makeZombieMind(tuning: BrainTuning = BRAIN_TUNING): EnemyMind {
   };
 }
 
+/** Coming in for the claw faster than this (m/s), he paces himself to it (his own run is 1.92). */
+const HUNT_PACED = 2;
+/** The most his feet and the player's may differ in height for a claw or the ram to land (m). */
+const CLAW_LEVEL = 1.2;
+/** A charging Mauler's claw starts up this long before he arrives (s). */
+const RAM_LEAD_SEC = 0.32;
+
 /** The Mauler winds up on the run and commits to the last bearing as the
- *  arm comes through. A standing Mauler still has to be inside claw reach. */
+ *  arm comes through. A standing Mauler still has to be inside claw reach.
+ *
+ *  From further off he CHARGES (charge.ts, MAULER_CHARGE): he coils, then runs straight at where you were. Only with a
+ *  melee token, so no more than the ring's two come at once, and only down a line he can run. A wall ends it with him
+ *  dazed, a ledge only stops him; a heavy hit or a lost leg ends it at any point. Hide while he coils and he runs at where he last saw you. */
 export function makeMaulerMind(): EnemyMind {
   const T = RAKE_TUNING;
   const tuning: BrainTuning & { meleeRadius: number } = {
     ...BRAIN_TUNING, meleeRadius: T.reach, swingSec: T.swingSec, cooldownSec: 0.45,
+    // At a hunting run the claw has to start up from further out than the zombie's ring.
+    engageRange: 3.2, releaseRange: 3.8,
     pickVariant: () => 'rake',
   };
   const ring = makeZombieMind(tuning);
@@ -223,6 +243,80 @@ export function makeMaulerMind(): EnemyMind {
   let prevPhase = 0;
   let side: 'L' | 'R' = 'R';
   let armed = true;
+  let charge: ChargeState = CHARGE_REST;
+  /** The ram's claw, as a rake phase; null = not thrown. */
+  let ram: number | null = null;
+  /** Where he last saw the player since the coil began. */
+  let mark: BrainPlayer | null = null;
+
+  const onLevel = (input: MindInput) => input.player?.y === undefined || input.selfY === undefined
+    || Math.abs(input.player.y - input.selfY) <= CLAW_LEVEL;
+  function endCharge() {
+    if (charge.phase !== 'none') charge = { ...charge, phase: 'none', t: 0, cooldown: MAULER_CHARGE.cooldownSec };
+    ram = null;
+  }
+
+  function stepRam(input: MindInput, visible: boolean): MindOutput | null {
+    const { self, player, missing } = input;
+    // In sight he has to keep his place in the ring; out of sight nobody holds one, and he goes for the mark.
+    const coiling = charge.phase === 'windup';
+    if ((coiling || charge.phase === 'charge') && (missing?.legL || missing?.legR)
+        || coiling && visible && !input.hasToken) endCharge();
+    const { alert, state } = ring.debug();
+    const seen = visible ? player : null;
+    if (seen) mark = { ...seen };
+    // A run past you stops at a ledge, unless you are down there.
+    if (charge.phase === 'charge' && input.floorAt) {
+      const ahead = MAULER_CHARGE.wallProbe + MAULER_CHARGE.speed * input.dt;
+      const here = input.floorAt(self.x, self.z);
+      const next = input.floorAt(self.x + charge.dir[0] * ahead, self.z + charge.dir[1] * ahead);
+      if (next < Math.min(here, mark?.y ?? here) - SECTOR_STEP_M) {
+        charge = { ...charge, phase: 'recover', t: 0, cooldown: MAULER_CHARGE.cooldownSec };
+      }
+    }
+    const reachable = (x: number, z: number) => input.canReach?.([x, 0, z]) ?? true;
+    // The line only has to be clear to where he would hit you: his body is wider than yours, so against a wall you
+    // stand where he cannot.
+    const clearRun = (to: BrainPlayer) => {
+      const dx = to.x - self.x, dz = to.z - self.z;
+      const k = Math.max(0, 1 - MAULER_CHARGE.hitRadius / Math.max(Math.hypot(dx, dz), 1e-6));
+      return reachable(self.x + dx * k, self.z + dz * k);
+    };
+    const c = stepCharge(charge, {
+      dt: input.dt, self, travelSpeed: input.travelSpeed ?? 0,
+      // Running, the player only matters as something to hit: in sight, on his level, and his turn in the ring.
+      player: charge.phase === 'windup' ? mark : charge.phase === 'charge' && !(input.hasToken && onLevel(input)) ? null : seen,
+      enraged: false, roll: input.rollDrift,
+      visible: alert && input.hasToken && armed && !missing?.legL && !missing?.legR && !!seen
+        && (charge.phase !== 'none' || clearRun(seen)),
+      busy: state === 'attack' || state === 'recover' || state === 'stagger',
+      canStand: reachable,
+    }, MAULER_CHARGE);
+    if (charge.phase === 'none' && c.active) side = missing?.armR ? 'L' : missing?.armL ? 'R' : side === 'L' ? 'R' : 'L';
+    charge = c.state;
+    const lands = c.contact && !!seen && input.hasToken && onLevel(input);
+    if (!c.active) { ram = null; return null; }
+    const running = charge.phase === 'charge';
+    if (running && ram === null && seen) {
+      const ahead = (seen.x - self.x) * charge.dir[0] + (seen.z - self.z) * charge.dir[1];
+      if (ahead > 0 && ahead - MAULER_CHARGE.hitRadius <= RAM_LEAD_SEC * MAULER_CHARGE.speed) ram = 0;
+    }
+    if (ram !== null) {
+      ram = c.contact ? Math.max(ram, T.strikeEnd)
+        : ram + input.dt * (ram < T.strikeEnd ? T.strikeEnd / RAM_LEAD_SEC : 1 / T.swingSec);
+      if (ram >= 1) ram = null;
+    }
+    // The tell: he rears back onto one side and comes down again as he goes.
+    const phase = charge.phase === 'windup' ? T.windupEnd * .8 * Math.sin(Math.PI * Math.min(1, c.progress)) : ram;
+    return {
+      target: c.target, halt: c.halt, fire: false, weaponUp: false,
+      attack: armed && (phase !== null || c.contact) ? { phase: phase ?? T.strikeEnd, side, variant: 'rake' } : null,
+      faceHeading: running ? Math.atan2(charge.dir[0], charge.dir[1]) : c.faceHeading,
+      engaged: true, committed: input.hasToken, contact: lands && armed && !missing?.[`arm${side}`], aimError: 0, charging: true,
+      ...(c.speed > 0 ? { runSpeed: c.speed } : {}),
+    };
+  }
+
   return {
     ...ring,
     get meleeCapable() { return armed; },
@@ -234,6 +328,8 @@ export function makeMaulerMind(): EnemyMind {
       const dist = Math.hypot(dx, dz);
       const forward = dx * Math.sin(self.yaw) + dz * Math.cos(self.yaw);
       // Enlarge only this actor's start window. Never extend the hit test.
+      const charging = stepRam(input, visible);
+      if (charging) { carry = 0; prevPhase = 0; return charging; }
       const speed = input.travelSpeed ?? 0;
       const running = visible && speed >= T.minRunSpeed && forward > .85 * dist
         && !missing?.legL && !missing?.legR && !input.ordered;
@@ -261,19 +357,30 @@ export function makeMaulerMind(): EnemyMind {
           || dist <= T.brakeDistance || a.phase >= T.strikeEnd + .05) carry = 0;
       if (carry > 0) {
         out.halt = false;
-        out.runSpeed = carry * (a.phase < T.windupEnd * .5 ? .78 : 1.12);
+        // From a hunting run he spreads the ground left over the swing left, so he and the claw arrive together.
+        const left = (T.strikeEnd + .05 - a.phase) * T.swingSec;
+        out.runSpeed = carry > HUNT_PACED
+          ? Math.min(carry, Math.max(T.minRunSpeed, (dist - T.brakeDistance) / left))
+          : carry * (a.phase < T.windupEnd * .5 ? .78 : 1.12);
         // The final step goes straight even if the player has dodged.
         out.target = [self.x + Math.sin(self.yaw), 0, self.z + Math.cos(self.yaw)];
       }
       if (prevPhase < T.strikeEnd && a.phase >= T.strikeEnd && visible && !missing?.[`arm${side}`]) {
         const across = dx * Math.cos(self.yaw) - dz * Math.sin(self.yaw);
-        out.contact = forward > 0 && dist <= T.reach && Math.abs(across) <= PLAYER.radius + T.clawRadius;
+        out.contact = forward > 0 && dist <= T.reach && onLevel(input) && Math.abs(across) <= PLAYER.radius + T.clawRadius;
       }
       prevPhase = a.phase;
       return out;
     },
+    stagger(holdSec) {
+      // Dazed on a wall he is already down for longer than a hit would hold him.
+      if (charge.phase === 'stunned' && MAULER_CHARGE.stunSec - charge.t > (holdSec ?? tuning.blastHoldSec)) return;
+      endCharge();
+      ring.stagger(holdSec);
+    },
     debug() {
       const state = ring.debug();
+      if (charge.phase !== 'none') return { ...state, side, state: charge.phase === 'recover' ? 'chargeRecover' : charge.phase };
       return state.state === 'attack' ? { ...state, side } : state;
     },
   };

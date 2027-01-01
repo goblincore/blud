@@ -263,6 +263,8 @@ export interface MotionSignals {
   fatal?: boolean;
   /** Burning-panic speed multiplier on the cruise speed; absent = 1. */
   cruiseScale?: number;
+  /** How fast the walker changes speed (m/s²). Absent = WANDER_TUNING.accel. */
+  accel?: number;
   /** Every wound ADDED since the last frame (shots + stumps) — meter fuel. */
   freshWounds: readonly Wound[];
 }

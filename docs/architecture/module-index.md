@@ -54,7 +54,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/head-damage/](#webgpuhead-damage) | 13 | Apply head damage events, projectile bursts and attached pieces to live actors. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
-| [motion/](#motion) | 22 | Character motion from hit reactions to the final rig targets. |
+| [motion/](#motion) | 23 | Character motion from hit reactions to the final rig targets. |
 | [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
@@ -451,6 +451,7 @@ Character motion from hit reactions to the final rig targets.
 - `motion/plants.ts` — Apply fire kicks and solve foot and hand plants against the ground.
 - `motion/reaction.ts` — Resolve collapse, judder, hit stagger and flailing before movement.
 - `motion/recoil.ts` — Apply hit recoil and burning overrides to the posed body and weapon.
+- `motion/sprint-step.ts` — Longer, quicker planted steps for a body that outruns its own run gait (the Mauler hunting and charging).
 - `motion/stalker.ts` — The STALKER body (MotionProfile.stalker, the imp): it runs on all fours, rears up to throw, and leaps.
 - `motion/standing.ts` — Build standing joint targets with lean, stagger, attack and crouch offsets.
 - `motion/step.ts` — Run one deterministic motion step in order from hit reactions to the final rig frame.

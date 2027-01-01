@@ -26,6 +26,7 @@ The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned t
 - [plants.ts](plants.ts) — Apply fire kicks and solve foot and hand plants against the ground.
 - [reaction.ts](reaction.ts) — Resolve collapse, judder, hit stagger and flailing before movement.
 - [recoil.ts](recoil.ts) — Apply hit recoil and burning overrides to the posed body and weapon.
+- [sprint-step.ts](sprint-step.ts) — Longer, quicker planted steps for a body that outruns its own run gait (the Mauler hunting and charging).
 - [stalker.ts](stalker.ts) — The STALKER body (MotionProfile.stalker, the imp): it runs on all fours, rears up to throw, and leaps.
 - [standing.ts](standing.ts) — Build standing joint targets with lean, stagger, attack and crouch offsets.
 - [step.ts](step.ts) — Run one deterministic motion step in order from hit reactions to the final rig frame.

@@ -45,6 +45,9 @@ export function createActorReactions(
   const softTarget = !!opts.profile?.soft;
   // A flyer is as light on a shot as a stalker on his toes: it is thrown, never just rocked.
   const flyer = !!opts.profile?.flyer, stalker = !!opts.profile?.stalker || flyer;
+  /** The Mauler: a blast or an axe blow breaks his charge, as a slug does. Only that: swung steadily, a melee weapon
+   *  would otherwise hold him helpless until he died. */
+  const rake = opts.profile?.melee?.kind === 'rake';
   /** The agile soldier is held for exactly as long as he is off his balance (advance, below); a hit only starts it. */
   const agile = !!opts.profile?.agile;
   const holdFor = (level: SoldierStaggerLevel, full = false) => agile ? AGILE_HOLD_SEC : soldierStaggerDuration(level, full);
@@ -210,7 +213,7 @@ export function createActorReactions(
       });
       if (soldierDamage || stalker) {
         mind.stagger(holdFor('medium'));
-      }
+      } else if (rake && ['windup', 'charge'].includes(mind.debug().state)) mind.stagger();
       if (!soldierDamage || effect.forceKnock) {
         const l = Math.hypot(dirWorld[0], dirWorld[2]);
         if (l > 1e-6) {

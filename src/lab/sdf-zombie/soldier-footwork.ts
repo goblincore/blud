@@ -40,6 +40,8 @@ interface FootworkInput {
   agile?: boolean;
   /** The widest stance he may take standing still (m); absent = .64. A kneel spreads the feet further. */
   stillSpan?: number;
+  /** A foot that landed past the leg's reach may still be walked toward (the agile gait always may). */
+  catchUp?: boolean;
   /** He is pulling up into a firing stance: a step in the air turns for its place in it. */
   planting?: boolean;
 }
@@ -150,7 +152,7 @@ export function stepSoldierFootwork(previous: SoldierFootwork | undefined, input
         const out = len(sub(feet[side], hip));
         // A long step can land past the leg's reach when the body was held up. Coming TOWARD that foot is always
         // allowed, or neither could ever move again.
-        if (out > input.reach[side] + 1e-6 && !(input.agile
+        if (out > input.reach[side] + 1e-6 && !((input.agile || input.catchUp)
           && out < len(sub(feet[side], add(fromRoot, rotateYaw(input.hips[side], yaw)))))) return false;
       }
       const sign = Math.sign(input.homes[side][0]);

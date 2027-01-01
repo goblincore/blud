@@ -5,7 +5,7 @@
 import type { EncounterOrder } from '../encounter-director';
 import type { Vec3 } from '../../types';
 import type { MotionState } from '../../motion';
-import { makeRng, type Rng } from '../../wander';
+import { WANDER_TUNING, makeRng, wrapPi, type Rng } from '../../wander';
 import { BRAIN_TUNING, type BrainPlayer } from '../../brain';
 import { makeZombieMind, type EnemyMind, type MindOutput } from '../enemy-mind';
 import type { MissingLimbs } from '../../collapse';
@@ -15,7 +15,7 @@ import { soldierPace } from '../../soldier-pace';
 import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
-  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'flight'>,
+  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'flight' | 'ground'>,
   rangedSight: (state: MotionState, player: BrainPlayer) => boolean,
   disarmedNow: () => boolean,
   missingLimbs: () => MissingLimbs,
@@ -62,7 +62,8 @@ export function createActorDecision(
       ...(encounterOrder ? { lineOfSight: encounterOrder.visible, mayFire: encounterOrder.fireAllowed } : {}),
       hasToken: ringToken,
       drift: ringDrift,
-      ...(opts.profile?.melee?.kind === 'rake' ? { travelSpeed: state.wander.speed } : {}),
+      ...(opts.profile?.melee?.kind === 'rake' ? { travelSpeed: state.wander.speed, selfY: state.wander.pos[1],
+        ...(opts.ground ? { floorAt: opts.ground.floorAt } : {}) } : {}),
       ...(encounterOrder?.moveTarget || encounterOrder?.halt ? { ordered: true } : {}),
       ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
       ...(opts.flight ? {
@@ -71,7 +72,7 @@ export function createActorDecision(
       roll: swingRng(),
       rollDrift: swingRng(),
       missing: missingLimbs(),
-      ...(opts.profile?.stalker ? { canReach: (to: Vec3) => opts.navigation
+      ...(opts.profile?.stalker || opts.profile?.melee?.kind === 'rake' ? { canReach: (to: Vec3) => opts.navigation
         ? opts.navigation.canStand(to) && opts.navigation.canTravel(state.wander.pos, to)
         : clearCombatMove(state.wander.pos, to, opts.furniture) } : {}),
       ...(!mind.meleeCapable && !encounterOrder ? {
@@ -96,7 +97,7 @@ export function createActorDecision(
       if (melt.state.t >= MELT_MOTION_UNTIL) think = { ...think, target: null, halt: true, advance: null };
     }
     // A flyer moves itself: its orders reached it as sight and a goal, above.
-    if (encounterOrder && !opts.flight) {
+    if (encounterOrder && !opts.flight && !think.charging) {
       if (encounterOrder.moveTarget) {
         think = {
           ...think, target: encounterOrder.moveTarget, halt: think.committed && think.halt,
@@ -112,6 +113,23 @@ export function createActorDecision(
       if (think.target) {
         const routed = routeGoal(state.wander.pos, think.target, sdt);
         think = { ...think, ...(routed && routed !== think.target ? { through: true } : {}), target: routed, halt: think.halt || routed === null };
+      }
+    }
+    const hunt = opts.profile?.hunt;
+    const lost = hunt ? missingLimbs() : null;
+    if (hunt && !lost?.legL && !lost?.legR && !think.charging && !think.attack && !think.halt && think.target && !doomed && !melt) {
+      const prey = encounterOrder ? encounterOrder.player : brainPlayer, mode = encounterOrder?.mode;
+      const after = mode === 'pursue' || (mode === undefined || mode === 'combat') && mind.debug().alert && prey
+        && Math.hypot(prey.x - state.wander.pos[0], prey.z - state.wander.pos[2]) > hunt.beyond;
+      if (after) {
+        let pace = hunt.speed;
+        if (think.faceHeading === null) {
+          // He walks where he is turned to, so he goes no faster than he can turn onto the spot, or he would circle it.
+          const dx = think.target[0] - state.wander.pos[0], dz = think.target[2] - state.wander.pos[2];
+          const off = Math.min(Math.PI / 2, Math.abs(wrapPi(Math.atan2(dx, dz) - state.wander.heading)));
+          pace = Math.min(pace, Math.max(opts.profile!.cruise, WANDER_TUNING.turnRate * Math.hypot(dx, dz) / (2 * Math.max(Math.sin(off), 1e-3))));
+        }
+        think = { ...think, runSpeed: pace };
       }
     }
     const agile = opts.profile?.agile;

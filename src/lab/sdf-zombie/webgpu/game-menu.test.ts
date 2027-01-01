@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GameContext } from './game-context';
 import { createLoop, godModeControls, damagePlayer } from './game-loop';
 import { mountGameMenu } from './game-menu-dom';
-import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
+import sequenceScript from '../../../../scripts/levels/doom_sequence.sh?raw';
+import { LEVEL_CHOICES, LEVEL_GROUPS, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
 
 describe('game menu', () => {
   it('toggles the live damage gate and HUD while preserving the level and lens', () => {
@@ -39,9 +40,43 @@ describe('game menu', () => {
     history.replaceState(null, '', initial);
   });
 
-  it('New game starts in the Void; the dev picker lists every level', () => {
+  it('New game starts in the Void; the dev picker lists the authored levels first', () => {
     expect(NEW_GAME_LEVEL).toBe('the-void');
-    expect(LEVEL_CHOICES.map(c => c.id)).toEqual(['ring', 'the-void', 'night-train', 'the-wake', 'flat', 'doom-e1m1', 'doom-map28', 'doom-seq-e1m2', 'freedoom1-e1m1']);
+    expect(LEVEL_CHOICES.map(c => c.id)).toEqual(['ring', 'the-void', 'night-train', 'the-wake', 'flat']);
+  });
+
+  it('lists the Doom sequence in the order the converter chains it', () => {
+    const chained = [...sequenceScript.matchAll(/^ {2}"([a-z0-9]+)\|MAP\d+\|([^|"]+)/gm)]
+      .map(([, id, name], i) => ({ id: `doom-seq-${id}`, label: `${i + 1} · ${name}` }));
+    expect(chained).toHaveLength(12);
+    expect(LEVEL_GROUPS.find(g => g.id === 'doom-seq')!.levels).toEqual(chained);
+  });
+
+  it('opens a group of levels as a submenu, keeps the skin choice, and goes back', () => {
+    document.body.replaceChildren();
+    const canvas = document.createElement('canvas');
+    mountGameMenu(canvas, 'doom-seq-hellgate');
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: canvas });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    Reflect.deleteProperty(document, 'pointerLockElement');
+    document.dispatchEvent(new Event('pointerlockchange'));
+    const click = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('#menu button')]
+      .find(b => b.textContent === label)!.click();
+    const labels = () => [...document.querySelectorAll('#menu button')].map(b => b.textContent);
+    click('Levels (dev)');
+    expect(document.querySelector('#menu .menu-current')!.textContent).toBe('Doom sequence ›');
+    click('Original');
+    click('Doom sequence ›');
+    expect(labels()).toEqual([...LEVEL_GROUPS[0]!.levels.map(c => c.label), 'Back']);
+    expect(document.querySelector('#menu .menu-current')!.textContent).toBe('9 · Hell Gate');
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => {});
+    click('10 · Hell Keep');
+    const target = new URL(String(assign.mock.calls[0]![0])).searchParams;
+    assign.mockRestore();
+    expect([target.get('level'), target.get('enemySkins')]).toEqual(['doom-seq-e3m1', 'original']);
+    click('Back');
+    expect([...document.querySelectorAll('#menu .menu-skins button')].map(b => b.getAttribute('aria-pressed')))
+      .toEqual(['true', 'false']);
   });
 
   it('the ring drops ?level and ?state; other params survive', () => {
