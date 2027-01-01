@@ -19,8 +19,8 @@ export interface TissuePair {
 function makeTails(group: THREE.Group, bridges: TissueBridge[], lights?: THREE.LightsNode) {
   const geometry = new THREE.BufferGeometry();
   const count = bridges.length * SIDES * RINGS;
-  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
   const color = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
   const indices: number[] = [];
   let vertex = 0;

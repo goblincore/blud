@@ -4,6 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import { sheetFallDrop } from '../../blood-sheet-cards';
+import { markLive } from '../mark-live';
 import type { ImpactSplashSpriteMode } from './contract';
 import { sprayFrame } from './droplets';
 import type { ImpactSplashEvent } from './event';
@@ -111,8 +112,8 @@ export function createSplashUpload(meshes: SplashMeshes) {
     // shrink and regrowth. Nothing ever consumes the unused capacity.
     mist.count = droplets.count = dOff;
     if (dOff) {
-      mist.instanceMatrix.needsUpdate = true;
-      droplets.instanceMatrix.needsUpdate = true;
+      markLive(mist.instanceMatrix, dOff);
+      markLive(droplets.instanceMatrix, dOff);
     }
     if (!drawCrown) return vOff;
     // Sort all translucent triangles across events back-to-front. Sorting

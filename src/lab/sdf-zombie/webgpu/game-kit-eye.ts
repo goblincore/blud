@@ -197,7 +197,7 @@ export function createKitEye(ctx: GameContext, deps: KitEyeDeps): KitEyeLeaf {
     const { uv, index } = stalkTubeLayout(KIT_EYE_LOOK.stalkSegs, KIT_EYE_LOOK.stalkRadial);
     const g = new THREE.BufferGeometry();
     const n = (KIT_EYE_LOOK.stalkSegs + 1) * (KIT_EYE_LOOK.stalkRadial + 1);
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     return g;

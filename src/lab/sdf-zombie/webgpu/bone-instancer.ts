@@ -21,6 +21,7 @@ import type { Primitive } from '../types';
 import { boneInstanceOf, buildTubeGeometry } from './bone-tube-geom';
 import { encodeSurfaceClass, SURFACE_CLASS_MESH, type SurfaceOutputOptions } from './deferred-surface';
 import { BODY_LIGHTS } from './march/body-lights.wgsl';
+import { markLive } from './mark-live';
 import { fallbackLightListNode } from './zombie-gpu';
 
 /** 18 geometry floats + the owner's 4 packed light picks (iLights, shared light list Task 11)
@@ -308,7 +309,6 @@ export function createBoneInstancer(max = 256, options?: SurfaceOutputOptions, l
   for (const name of ['position', 'tubeT', 'tubeTheta', 'tubeLat']) geo.setAttribute(name, base.getAttribute(name));
   const arrays = boneInstanceArrays(max);
   const ib = new THREE.InstancedInterleavedBuffer(arrays.ab, INSTANCE_FLOATS, 1);
-  ib.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('iA', new THREE.InterleavedBufferAttribute(ib, 3, 0));
   geo.setAttribute('iB', new THREE.InterleavedBufferAttribute(ib, 3, 3));
   geo.setAttribute('iC', new THREE.InterleavedBufferAttribute(ib, 3, 6));
@@ -415,14 +415,6 @@ export function createBoneInstancer(max = 256, options?: SurfaceOutputOptions, l
   const owners: (PicksLike | undefined)[] = [];
   /** Each live instance's owner key (the source's `owner`, handed to fillOf). */
   const ownerKeys: unknown[] = [];
-  /** Upload only the live rows (M3): the buffer is DynamicDrawUsage, so three uploads it every
-   *  frame, the whole `max` rows unless a range is set; r186's WebGPU backend honours an
-   *  InterleavedBuffer's updateRanges (clears them after the write). */
-  const markLive = () => {
-    ib.clearUpdateRanges();
-    ib.addUpdateRange(0, Math.max(count, 1) * INSTANCE_FLOATS);
-    ib.needsUpdate = true;
-  };
   const syncLights = (fillOf?: (owner: unknown) => number) => {
     const ab = arrays.ab;
     let lastKey: unknown = undefined, lastFill = 1;
@@ -438,7 +430,7 @@ export function createBoneInstancer(max = 256, options?: SurfaceOutputOptions, l
       lastKey = k;
       ab[i * INSTANCE_FLOATS + IFILL_OFFSET] = lastFill;
     }
-    markLive();
+    markLive(ib, count, INSTANCE_FLOATS);   // only the live rows (M3)
   };
 
   return {

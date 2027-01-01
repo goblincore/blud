@@ -6,6 +6,13 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Idle buffers are no longer re-uploaded — 2027-01-01
+
+- [x] three uploads a buffer with the `DynamicDrawUsage` hint at every draw, changed or not. The hint is off all game buffers but the
+  disco stars; writers use `markLive`. Upload CPU with 24 gibs 0.82 → 0.06 ms, idle 0.16 → 0.02. Frame time: no change above the
+  noise. [Table](../dev-notes/2027-01-01-idle-uploads/NOTES.md)
+- [ ] The outer shell hull uploads 512 KB a frame for a few live rows (`shell-hull-outer.ts`).
+
 ## Dead bodies are meshes — 2026-12-31 (on by default)
 
 [#200](https://github.com/goblincore/blud/pull/200), on top of [#199](https://github.com/goblincore/blud/pull/199). Run `npm run context -- body-meshes`;

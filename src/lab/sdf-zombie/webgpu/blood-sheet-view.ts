@@ -18,6 +18,7 @@ import {
 import { BLOOD_SHEET_NO_FLOOR } from '../blood-sheet-shade';
 import { BLOOD_SHEET_FLOOR_FADE_WGSL, BLOOD_SHEET_SHADE_WGSL } from './blood-sheet.wgsl';
 import type { ImpactSplashLightRig } from './impact-splash';
+import { markLive } from './mark-live';
 
 export interface LoadedBloodSheets {
   side: { tex: THREE.Texture; meta: BloodSheetMeta };
@@ -110,7 +111,6 @@ export function createBloodSheetView(
   const geometry = new THREE.PlaneGeometry(1, 1);
   const inst = (name: string, size: number) => {
     const a = new THREE.InstancedBufferAttribute(new Float32Array(N * size), size);
-    a.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, a);
     return a;
   };
@@ -158,7 +158,6 @@ export function createBloodSheetView(
 
   const mesh = new THREE.InstancedMesh(geometry, material, N);
   mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 2;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   let disposed = false;
   let failed = false;
@@ -214,9 +213,7 @@ export function createBloodSheetView(
         aUp.setXYZ(i, c.up[0], c.up[1], c.up[2]);
       }
       mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
-      aCell0.needsUpdate = true; aCell1.needsUpdate = true; aMix.needsUpdate = true;
-      aRight.needsUpdate = true; aUp.needsUpdate = true;
+      if (count > 0) for (const a of [mesh.instanceMatrix, aCell0, aCell1, aMix, aRight, aUp]) markLive(a, count);
     },
     dispose() {
       disposed = true;

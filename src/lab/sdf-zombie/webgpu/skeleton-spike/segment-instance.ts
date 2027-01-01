@@ -43,7 +43,6 @@ export function ensureSegmentMatrices(geometry: THREE.BufferGeometry, cap: numbe
   for (let i = 0; i < n; i++) array[i * 16] = array[i * 16 + 5] = array[i * 16 + 10] = array[i * 16 + 15] = 1;
   if (cur) array.set(cur.array as Float32Array);
   const next = new THREE.InstancedInterleavedBuffer(array, SEGMENT_MATRIX_FLOATS);
-  next.setUsage(THREE.DynamicDrawUsage);
   SEGMENT_MATRIX_ATTRS.forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(next, 4, k * 4)));
   return next;
 }
