@@ -37,6 +37,8 @@ import { waitingArrivals } from '../game-monster-teleports';
  *  there is room for one more bump before the melee radius has to move too;
  *  the gate is what tells us. */
 const ENGAGED_RADIUS = 0.80;
+/** A flyer's: small enough that separation lets it reach the player it is charging (flyer-brain.ts player.radius). */
+const FLYER_CROWD_RADIUS = 0.3;
 
 export function stepActors(ctx: GameContext, dt: number): void {
   if (!ctx.demo.wanderFrozen) {
@@ -102,7 +104,7 @@ export function stepActors(ctx: GameContext, dt: number): void {
       const p = a.pose().pos;
       return {
         x: p[0], z: p[2],
-        r: ctx.world.level.keyAt(p[0],p[2]).startsWith('tunnel') ? .34 : a.engagedForCrowd() ? ENGAGED_RADIUS : .45,
+        r: ctx.world.level.keyAt(p[0],p[2]).startsWith('tunnel') ? .34 : a.flies ? FLYER_CROWD_RADIUS : a.engagedForCrowd() ? ENGAGED_RADIUS : .45,
         mobile: !a.motionFrame()?.collapsed,
       };
     });

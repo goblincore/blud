@@ -73,7 +73,11 @@ function d2(a: Vec3, b: Vec3): number {
 /** A lit rocket this frame: where its light is and how strong (0..1, before each path's peak). */
 export interface RocketLit { pos: Vec3; level: number }
 
-/** Every live volley rocket's light this frame (all of them: the gather and the bodies take more than the pool). */
+/** The burning skulls (the homunculus) throw the same orange light on the same three paths: game-flyer.ts sets it each tick. */
+const skullLights = new WeakMap<GameContext, readonly RocketLit[]>();
+export function setSkullLights(ctx: GameContext, lit: readonly RocketLit[]): void { skullLights.set(ctx, lit); }
+
+/** Every live volley rocket's and burning skull's light this frame (all of them: the gather and the bodies take more than the pool). */
 export function liveRocketLights(ctx: GameContext): RocketLit[] {
   const out: RocketLit[] = [];
   const fb = ctx.weapon.fireballs;
@@ -88,6 +92,7 @@ export function liveRocketLights(ctx: GameContext): RocketLit[] {
     out.push({ pos: nozzleOf(b.pos, b.vel), level });
   }
   for (const s of spitFires(ctx)) if (!s.eye && s.level * GAIN > 0) out.push({ pos: s.at, level: s.level * GAIN });
+  for (const l of skullLights.get(ctx) ?? []) out.push({ pos: l.pos, level: l.level * GAIN });
   return out;
 }
 

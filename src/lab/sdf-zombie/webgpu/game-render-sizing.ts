@@ -39,6 +39,7 @@ export function setupRenderSizing(ctx: GameContext, mark: (name: string) => void
   //   ?bloodmix=0         turns OFF the blood mix (on by default: baked burst + mist +
   //                       droplets per hit, game-blood-mix.ts); ?bloodmix=<recipe> for one recipe
   //   ?surfaceblood=0     turns OFF the blood decals (on by default)
+  //   ?damagemarks=0      turns OFF bullet holes and blast soot (on by default)
   //   ?bloodpaint=0       floor blood as the old geometry stains instead of baked paint (A/B; paint on by default)
   //   ?bloodpaintlayers=N blood paint's texture starts at N layers (test the growth path with 2)
   //   ?sheetslide=<m>     with ?bloodmix: the burst card's camera slide (0 = off,

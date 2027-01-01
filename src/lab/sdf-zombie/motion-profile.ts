@@ -148,6 +148,9 @@ export interface MotionProfile {
   agile?: { walkSpeed: number; runSpeed: number };
   /** THE STALKER (motion/stalker.ts, stalk-brain.ts): runs on all fours, rears up to throw, and leaps. */
   stalker?: boolean;
+  /** THE FLYER (motion/flyer.ts, flyer-brain.ts): flies at its own height, hurls itself at the player, and shatters when
+   *  it dies (webgpu/game-flyer.ts). */
+  flyer?: boolean;
   /** HOW THIS BODY BURNS (burn-behaviour.ts): absent fields take BURN_TIER_DEFAULT. */
   burn?: Partial<BurnTier>;
 }
@@ -698,6 +701,24 @@ export const TERATOMA_PROFILE: MotionProfile = {
   },
 };
 
+/** The homunculus (characters/homunculus.blob): a burning skull that drifts, flares and hurls itself at the player. A FLYER:
+ *  flyer-brain.ts moves it and motion/flyer.ts places it; the gait below is never drawn. */
+export const HOMUNCULUS_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE,
+  physicsDeath: false,
+  name: 'homunculus',
+  gait: { walk: HOVER, run: HOVER },
+  runBand: { from: Infinity, to: Infinity },
+  cruise: 2.6,
+  // It has to be looking down its line by the time it goes.
+  turnRate: 9,
+  armStyle: 'swing',
+  flyer: true,
+  // FRAGILE. On the shared meter (pellet 0.055, slug 0.13, threshold 0.8) three pellets of a shell's ten end it
+  // (0.055 / 0.2 = 0.275 each, less with range: pellet-falloff.ts), or any one slug or blast that reaches it.
+  toughness: { pellet: 0.2, blast: 0.15 },
+};
+
 /** The imp (characters/imp.blob): a gaunt hunched demon on the butcher's digitigrade legs that THROWS FIREBALLS.
  *  A STALKER: motion/stalker.ts places his whole body (all fours, reared up, leaping) and stalk-brain.ts decides; the
  *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball is born in the right hand's burning socket and leaves from it. */
@@ -904,6 +925,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   chair: CHAIR_PROFILE,
   gamer: GAMER_PROFILE,
   teratoma: TERATOMA_PROFILE,
+  homunculus: HOMUNCULUS_PROFILE,
   imp: IMP_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
   tallow: TALLOW_PROFILE,
