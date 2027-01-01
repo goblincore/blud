@@ -267,7 +267,7 @@ const LOOK: Record<string, {
   // (GLOW_FROM_ATTRIBUTE below). Same looks as skullmetal and horn.
   impmetal: { metalness: 0.62, roughness: 0.34, envIntensity: 0.55 },
   impclaw: { metalness: 0.0, roughness: 0.42, envIntensity: 0.45 },
-  // The cinder's skull (assets-source/cinder-kit/): scorched bone with the demon skull's metal still in it. Duller than
+  // The homunculus's skull (assets-source/homunculus-kit/): scorched bone with the demon skull's metal still in it. Duller than
   // skullmetal, so the heat in its cracks and sockets (GLOW_FROM_ATTRIBUTE) is the brightest thing on it.
   cinderbone: { metalness: 0.2, roughness: 0.5, envIntensity: 0.35 },
   // The tallow's (assets-source/tallow-kit/): torn, clotted meat and blood where the metal goes into him (round the

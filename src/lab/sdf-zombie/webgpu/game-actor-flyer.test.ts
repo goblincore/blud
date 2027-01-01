@@ -1,14 +1,14 @@
 // src/lab/sdf-zombie/webgpu/game-actor-flyer.test.ts
 //
-// The flyer (the cinder) as an actor: it stays one rigid skull in the air, its charge lands once, and a blow ends it.
+// The flyer (the homunculus) as an actor: it stays one rigid skull in the air, its charge lands once, and a blow ends it.
 import { describe, expect, it } from 'vitest';
 import { buildBody, DEFAULT_BUILD_OPTS } from '../build-body';
 import { parseBlob } from '../blob-parse';
 import { compileBlob } from '../blob-compile';
-import cinderSrc from '../characters/cinder.blob?raw';
+import homunculusSrc from '../characters/homunculus.blob?raw';
 import { createZombieActor } from './game-actor';
 import { makeFlyerMind } from './enemy-mind';
-import { CINDER_PROFILE } from '../motion-profile';
+import { HOMUNCULUS_PROFILE } from '../motion-profile';
 import { translateBody } from '../translate';
 import { skinnedTraceField } from '../body-field';
 import { sdBody } from '../validate';
@@ -16,11 +16,11 @@ import { GRAPESHOT, traceProjectile } from './game-weapon';
 import type { Vec3 } from '../types';
 
 const stubView = () => ({ setRootShift: () => {}, update: () => {}, setHeadRotation: () => {}, setTime: () => {} });
-const built = buildBody(compileBlob(parseBlob(cinderSrc)), DEFAULT_BUILD_OPTS, {});
+const built = buildBody(compileBlob(parseBlob(homunculusSrc)), DEFAULT_BUILD_OPTS, {});
 
 function spawn(start: Vec3) {
   return createZombieActor({
-    id: 1, room: 1, body: translateBody(built, start), view: stubView() as never, start, seed: 4, profile: CINDER_PROFILE, mind: makeFlyerMind(),
+    id: 1, room: 1, body: translateBody(built, start), view: stubView() as never, start, seed: 4, profile: HOMUNCULUS_PROFILE, mind: makeFlyerMind(),
     bounds: { minX: -12, maxX: 12, minZ: -12, maxZ: 12 }, furniture: [],
   } as never);
 }

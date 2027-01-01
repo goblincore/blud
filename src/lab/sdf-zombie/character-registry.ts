@@ -53,7 +53,7 @@ import gibbetBlobSrc from './characters/gibbet.blob?raw';
 import chairBlobSrc from './characters/chair.blob?raw';
 import gamerBlobSrc from './characters/gamer.blob?raw';
 import bloatmawBlobSrc from './characters/bloatmaw.blob?raw';
-import cinderBlobSrc from './characters/cinder.blob?raw';
+import homunculusBlobSrc from './characters/homunculus.blob?raw';
 import teratomaBlobSrc from './characters/teratoma.blob?raw';
 import windlassBoreBlobSrc from './characters/windlass-bore.blob?raw';
 import windlassBristleBlobSrc from './characters/windlass-bristle.blob?raw';
@@ -529,13 +529,13 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('teratoma'),
   },
-  // The burning skull that charges (cinder.blob's header): the skull is kit in shards, the embers in it are marched, and
+  // The burning skull that charges (homunculus.blob's header): the skull is kit in shards, the embers in it are marched, and
   // its fire is webgpu/skull-fire.ts.
-  cinder: {
-    name: 'cinder', src: cinderBlobSrc,
-    kit: '/assets/lab/cinder-kit.gltf', kitSheds: true,
+  homunculus: {
+    name: 'homunculus', src: homunculusBlobSrc,
+    kit: '/assets/lab/homunculus-kit.gltf', kitSheds: true,
     face: ZOMBIE_FLAT,
-    profile: motionProfileFor('cinder'),
+    profile: motionProfileFor('homunculus'),
   },
   windlass: {
     name: 'windlass', src: windlassBlobSrc,

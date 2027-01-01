@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/skull-fire.ts
 //
-// THE CINDER'S FIRE, placed: which flame quads each burning skull wears, how big, which way, and the light it throws.
+// THE HOMUNCULUS'S FIRE, placed: which flame quads each burning skull wears, how big, which way, and the light it throws.
 //
 // Pure: no three. Each live skull is two licks and a halo; a dead one is a burst that swells and goes out. The look is
 // webgpu/skull-fire.wgsl.ts and the drawing webgpu/skull-fire-view.ts. The fire streams AWAY from where the skull is

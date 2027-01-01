@@ -705,7 +705,7 @@ export function makeStalkerMind(): EnemyMind {
   };
 }
 
-/** THE FLYER'S MIND (the cinder): flyer-brain.ts flies it. It halts the walk and moves the root itself. */
+/** THE FLYER'S MIND (the homunculus): flyer-brain.ts flies it. It halts the walk and moves the root itself. */
 export function makeFlyerMind(): EnemyMind {
   let brain = makeFlyerBrain();
   return {

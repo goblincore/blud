@@ -5,7 +5,7 @@ import { dot, len } from './vec';
 const skull = (id: number, glow = 0.5, vel: [number, number, number] = [0, 0, 0], x = 0) => ({ id, at: [x, 1.5, 0] as [number, number, number], vel, glow });
 const eye: [number, number, number] = [0, 1.6, 6];
 
-describe('the cinder’s fire', () => {
+describe('the homunculus’s fire', () => {
   it('rises from a still skull and streams back from a charging one', () => {
     expect(fireAxis([0, 0, 0])[1]).toBe(1);
     const axis = fireAxis([0, 0, 10.5]);

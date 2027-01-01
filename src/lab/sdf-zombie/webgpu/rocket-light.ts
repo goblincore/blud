@@ -72,7 +72,7 @@ function d2(a: Vec3, b: Vec3): number {
 /** A lit rocket this frame: where its light is and how strong (0..1, before each path's peak). */
 export interface RocketLit { pos: Vec3; level: number }
 
-/** The burning skulls (the cinder) throw the same orange light on the same three paths: game-flyer.ts sets it each tick. */
+/** The burning skulls (the homunculus) throw the same orange light on the same three paths: game-flyer.ts sets it each tick. */
 const skullLights = new WeakMap<GameContext, readonly RocketLit[]>();
 export function setSkullLights(ctx: GameContext, lit: readonly RocketLit[]): void { skullLights.set(ctx, lit); }
 

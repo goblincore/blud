@@ -18,8 +18,6 @@ exports[`packBody byte pin > chaingunner.blob packs the pinned bytes 1`] = `"afa
 
 exports[`packBody byte pin > chair.blob packs the pinned bytes 1`] = `"615ffe63abf0b16a"`;
 
-exports[`packBody byte pin > cinder.blob packs the pinned bytes 1`] = `"3fd590e3b0025e0b"`;
-
 exports[`packBody byte pin > clown.blob packs the pinned bytes 1`] = `"089ef86f25134853"`;
 
 exports[`packBody byte pin > clown-alt.blob packs the pinned bytes 1`] = `"089ef86f25134853"`;
@@ -59,6 +57,8 @@ exports[`packBody byte pin > goblin-home.blob packs the pinned bytes 1`] = `"e21
 exports[`packBody byte pin > gorehound.blob packs the pinned bytes 1`] = `"ee09e397f85a38cb"`;
 
 exports[`packBody byte pin > gutcrawler.blob packs the pinned bytes 1`] = `"e943b18546481ef3"`;
+
+exports[`packBody byte pin > homunculus.blob packs the pinned bytes 1`] = `""`;
 
 exports[`packBody byte pin > imp.blob packs the pinned bytes 1`] = `"713c0d8443ec8666"`;
 

@@ -370,7 +370,7 @@ export function createGameBurning(ctx: GameContext): GameBurning {
     flameCards: () => cards,
     cullStats: () => ({ cardsCulled, capsuleSets: fireSrc.size }),
     igniteActor(a) {
-      if (a.flies) return;   // the cinder is already on fire
+      if (a.flies) return;   // the homunculus is already on fire
       burning.ignite(a);
       ensureCards();
     },

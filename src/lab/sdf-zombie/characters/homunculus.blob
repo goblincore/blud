@@ -1,13 +1,13 @@
-# THE CINDER: a burning skull that flies, flares and hurls itself at the player (our lost soul).
+# THE HOMUNCULUS: a burning skull that flies, flares and hurls itself at the player.
 #
-# Almost all of it is KIT (assets-source/cinder-kit/build.py): the demon skull with its crown blown open, in six shards,
+# Almost all of it is KIT (assets-source/homunculus-kit/build.py): the demon skull with its crown blown open, in six shards,
 # and a torn length of spine. What is marched here is what burns INSIDE it: a knot of embers that shows through the
 # sockets, the nose, the jaws and the breach, and that a shot has to reach. So it is small, it is cheap (five prims)
 # and it is also the target: pellets are traced against these prims, not against the kit.
 #
 # It never walks. motion/flyer.ts places every joint; the height below is only where it is authored.
 
-model cinder
+model homunculus
   # The tip of the one whole horn.
   height 1.72
 
@@ -38,8 +38,9 @@ body
   blob torso on pelvis at=0.00 offset=(0.00,0.070,-0.020) r=0.096 wide=0.95 tall=0.92 deep=1.20 blend=0.030 color=ffa23c glow=0.95 rigid core
   # Behind the sockets and the nose.
   blob torso on pelvis at=0.00 offset=(0.00,0.000,0.070) r=0.046 wide=1.30 tall=0.80 deep=0.80 blend=0.020 color=ffb24a glow=1.0 rigid
-  # THE THROAT: between the jaws, and down to the hinge.
-  blob torso on pelvis at=0.00 offset=(0.00,-0.100,0.045) r=0.047 wide=1.00 tall=0.90 deep=0.90 blend=0.020 color=ff9430 glow=0.95 rigid
+  # THE THROAT: between the jaws, and down to the hinge. Its top reaches the ember behind the nose: 1 cm lower and it
+  # floated 24 mm clear of it (blob-checks strandedOf allows 15).
+  blob torso on pelvis at=0.00 offset=(0.00,-0.090,0.045) r=0.047 wide=1.00 tall=1.11 deep=0.90 blend=0.020 color=ff9430 glow=0.95 rigid
 
 bones
   # None: the skull IS the bone, and it is kit.

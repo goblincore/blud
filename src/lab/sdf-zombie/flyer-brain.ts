@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/flyer-brain.ts
 //
-// THE FLYER'S BRAIN (the cinder, a burning skull): it drifts round the player, glares, and hurls itself at them.
+// THE FLYER'S BRAIN (the homunculus, a burning skull): it drifts round the player, glares, and hurls itself at them.
 //
 // Pure: no three, no clock, no rng of its own. It owns the body's HEIGHT and velocity and does its own collision, against
 // a small world it is handed (FlyerWorld), so the same code flies on a room level and on a sector level.

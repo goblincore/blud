@@ -1,13 +1,13 @@
-# The cinder's kit: a burning skull, built headless from the house demon skull (twinhead-kit.blend `skull|demonskull`).
-#   Blender -b --python assets-source/cinder-kit/build.py -- [--preview OUTDIR]
-# writes cinder-parts.glb beside this file (and the .blend), then:
-#   npx tsx scripts/blender-kit.ts cinder assets-source/cinder-kit/cinder-parts.glb
+# The homunculus's kit: a burning skull, built headless from the house demon skull (twinhead-kit.blend `skull|demonskull`).
+#   Blender -b --python assets-source/homunculus-kit/build.py -- [--preview OUTDIR]
+# writes homunculus-parts.glb beside this file (and the .blend), then:
+#   npx tsx scripts/blender-kit.ts homunculus assets-source/homunculus-kit/homunculus-parts.glb
 #
-# What makes it the cinder and not a head on a stick: the crown is BLOWN OPEN and the fire stands out of it, cracks run
+# What makes it the homunculus and not a head on a stick: the crown is BLOWN OPEN and the fire stands out of it, cracks run
 # from the breach down over the brow with the heat in them, one horn is snapped off, the jaw hangs wide, and a torn
 # length of spine trails behind. Soot blackens it from the breach back.
 #
-# It is cut into SHARDS, each on its own bone of cinder.blob. Alive they are one rigid head (motion/flyer.ts); when it
+# It is cut into SHARDS, each on its own bone of homunculus.blob. Alive they are one rigid head (motion/flyer.ts); when it
 # dies the kit comes apart by bone (kit-burst.ts), so the skull shatters into these pieces.
 #
 # Frames: blender (x, y, z) = blob (x, -z, y). The face is -y here, +z there.
@@ -17,18 +17,18 @@ from mathutils import Vector, Matrix, noise
 HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 bpy.ops.wm.read_factory_settings(use_empty=True)
-G = {'__name__': 'cinder'}
+G = {'__name__': 'homunculus'}
 exec(open(os.path.join(HERE, '../twinhead-kit/kit_sculpt.py')).read(), G)
 bv, tube, ball, horn, fuse, decimate, clear_work = (G[k] for k in ('bv', 'tube', 'ball', 'horn', 'fuse', 'decimate', 'clear_work'))
 # The imp's skull already cuts this sculpt into bones and swings its jaw (region, open_jaw): the same cut here.
-S = {'__name__': 'cinder', '__file__': os.path.join(HERE, '../../scripts/build_imp_skull.py')}
+S = {'__name__': 'homunculus', '__file__': os.path.join(HERE, '../../scripts/build_imp_skull.py')}
 exec(open(S['__file__']).read(), S)
 S['JAW_OPEN'], S['JAW_THRUST'], S['JAW_WIDTH'] = 0.34, 0.006, 1.0
 
 SCALE = 1.45                                # 0.31 m across the horns in the source, 0.45 here
 SOURCE = Vector((0.1789, -0.155, 2.065))    # the source point that becomes the head's centre
-CENTRE = bv(0, 1.40, 0)                     # cinder.blob `root pelvis at 1.40`
-GROW = 1.18                                 # applied last; cinder.blob's offsets and hem chain include it
+CENTRE = bv(0, 1.40, 0)                     # homunculus.blob `root pelvis at 1.40`
+GROW = 1.18                                 # applied last; homunculus.blob's offsets and hem chain include it
 TRIS = 17000
 BREACH = Vector((0.045, 0.060, 0.150))      # the hole in the crown, from the centre: high, behind, off to its left
 BREACH_R = 0.082
@@ -133,7 +133,7 @@ bpy.ops.object.modifier_apply(modifier='d')
 
 
 # ---------- the spine ----------
-# cinder.blob's hem chain before GROW (blob metres): the joints the vertebrae hang between.
+# homunculus.blob's hem chain before GROW (blob metres): the joints the vertebrae hang between.
 CHAIN = [Vector(p) for p in ((0, 1.46, 0), (0, 1.252, -0.120), (0, 1.156, -0.235), (0, 1.100, -0.374))]
 def vertebra(name, a, b, t, size):
     p = bv(*a.lerp(b, t)); d = (bv(*b) - bv(*a)).normalized(); up = Vector((1, 0, 0)).cross(d).normalized()
@@ -219,7 +219,7 @@ for o in mech.objects:
     print('PART', o.name, len(o.data.polygons), [round(min(p[i] for p in pts), 3) for i in range(3)], [round(max(p[i] for p in pts), 3) for i in range(3)])
 for o in bpy.context.view_layer.objects: o.select_set(False)
 for o in mech.objects: o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'cinder-parts.glb'), use_selection=True, export_format='GLB',
+bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'homunculus-parts.glb'), use_selection=True, export_format='GLB',
                           export_vertex_color='ACTIVE', export_attributes=True, export_apply=True)
 
 if '--preview' in argv:

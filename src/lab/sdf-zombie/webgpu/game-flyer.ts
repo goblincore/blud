@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/webgpu/game-flyer.ts
 //
-// The flyers (MotionProfile.flyer, the cinder) as the game runs them: their fire, its light, and how they end.
+// The flyers (MotionProfile.flyer, the homunculus) as the game runs them: their fire, its light, and how they end.
 //
 // A flyer never leaves a corpse. The blow that kills it breaks it: the skull flies apart along the shards its kit is cut
 // into (kit-burst.ts), its fire goes up in one burst, and the actor leaves the world on that tick.

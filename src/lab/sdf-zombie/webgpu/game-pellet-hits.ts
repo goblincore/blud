@@ -18,7 +18,7 @@ import { GRAPESHOT, segmentBoxHit, segmentPointDistance, stepProjectiles, traceP
 import { skinnedTraceField, traceField } from '../body-field';
 import { sectorWorldHit } from './game-projectile-world';
 
-/** How thick the bone is over a flyer's marched embers, m. Measured on the cinder's kit: half its vertices lie within
+/** How thick the bone is over a flyer's marched embers, m. Measured on the homunculus's kit: half its vertices lie within
  *  0.08 of the embers, and 0.07 gives the skull's own half width (0.16; the kit's is 0.15, horns left out). */
 const FLYER_BONE_M = 0.07;
 

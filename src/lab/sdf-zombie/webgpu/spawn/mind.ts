@@ -33,7 +33,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
   const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
     ? new URLSearchParams(globalThis.location?.search) : undefined;
   return {
-    // A FLYER (the cinder): flyer-brain.ts, which rams and has nothing to fire.
+    // A FLYER (the homunculus): flyer-brain.ts, which rams and has nothing to fire.
     ...(profile.flyer ? { mind: makeFlyerMind() } : {}),
     ...(profile.melee?.kind === 'rake' ? {
       mind: maulerStudio(params) && params?.get('dreamRake') === '1' ? makeMaulerRehearsal() : makeMaulerMind(),

@@ -1,6 +1,6 @@
 // src/lab/sdf-zombie/motion/flyer.ts
 //
-// THE FLYER'S BODY (MotionProfile.flyer, the cinder): a hard skull carried as one piece, and a spine that trails it.
+// THE FLYER'S BODY (MotionProfile.flyer, the homunculus): a hard skull carried as one piece, and a spine that trails it.
 //
 // As with the stalker, nothing here is an offset on a walk: every rig point is placed. The head is a rigid frame at the
 // height its mind flies at (flyer-brain.ts), pitched, rolled and shaken by what it is doing; the chain of `hem` joints

@@ -700,12 +700,12 @@ export const TERATOMA_PROFILE: MotionProfile = {
   },
 };
 
-/** The cinder (characters/cinder.blob): a burning skull that drifts, flares and hurls itself at the player. A FLYER:
+/** The homunculus (characters/homunculus.blob): a burning skull that drifts, flares and hurls itself at the player. A FLYER:
  *  flyer-brain.ts moves it and motion/flyer.ts places it; the gait below is never drawn. */
-export const CINDER_PROFILE: MotionProfile = {
+export const HOMUNCULUS_PROFILE: MotionProfile = {
   ...ZOMBIE_PROFILE,
   physicsDeath: false,
-  name: 'cinder',
+  name: 'homunculus',
   gait: { walk: HOVER, run: HOVER },
   runBand: { from: Infinity, to: Infinity },
   cruise: 2.6,
@@ -924,7 +924,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   chair: CHAIR_PROFILE,
   gamer: GAMER_PROFILE,
   teratoma: TERATOMA_PROFILE,
-  cinder: CINDER_PROFILE,
+  homunculus: HOMUNCULUS_PROFILE,
   imp: IMP_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
   tallow: TALLOW_PROFILE,

@@ -1016,7 +1016,7 @@ grown into cannons. Three owner looks in one day; what they taught:
   count). `npm run test:changed` does not run that file for a new `.blob` (nothing beside it changed); CI's full suite
   caught the tallow's two eyes.
 
-### The cinder: a character that is nearly all kit
+### The homunculus: a character that is nearly all kit
 
 - **Rounds do not see kit.** They trace the marched field, so a skull of mesh over small embers is a tiny target. Push the surface
   out with `skinnedTraceField` (body-field.ts). Never subtract from `traceField` yourself: its far answer is a flat `eps * 2`, and

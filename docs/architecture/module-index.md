@@ -442,7 +442,7 @@ Character motion from hit reactions to the final rig targets.
 - `motion/contract.ts` — Define motion state, configuration, signals and frame output and initialize persistent state.
 - `motion/fall.ts` — Resolve authored deaths, corpse poses, ledge release and topple impulses.
 - `motion/floor-contact.ts` — Apply corpse floor contact, lift and rest release to the simulated rig.
-- `motion/flyer.ts` — THE FLYER'S BODY (MotionProfile.flyer, the cinder): a hard skull carried as one piece, and a spine that trails it.
+- `motion/flyer.ts` — THE FLYER'S BODY (MotionProfile.flyer, the homunculus): a hard skull carried as one piece, and a spine that trails it.
 - `motion/frame.ts` — Commit motion state and assemble rig targets, impulses and pose controls.
 - `motion/gun-recoil.ts` — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - `motion/joints.ts` — Index rig joints and derive foot, grip and body dimensions from the authored pose.
@@ -1022,7 +1022,7 @@ Other gameplay features wired into the game loop.
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
 - `webgpu/game-fire-sky.ts` — The burning sky's dome (fire-sky.wgsl.ts): the outdoor dome's recipe (game-outdoor.ts) without its moon, for a sector level whose open sectors look…
-- `webgpu/game-flyer.ts` — The flyers (MotionProfile.flyer, the cinder) as the game runs them: their fire, its light, and how they end.
+- `webgpu/game-flyer.ts` — The flyers (MotionProfile.flyer, the homunculus) as the game runs them: their fire, its light, and how they end.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 - `webgpu/game-lifts.ts` — LIFTS IN PLAY (2026-11-01): the level's `lifts` on ctx.world.lifts.
 - `webgpu/game-monster-teleports.ts` — MONSTER TELEPORTS IN PLAY: monster-teleports.ts decides who goes and when; this leaf moves the body and plays the flash at both ends (the room it…
@@ -1611,7 +1611,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `expression.ts` — THE EXPRESSION LAYER's pure half (spec docs/superpowers/specs/2026-10-13-goblin-expressions-design.md, plan…
 - `fireball.ts` — The imp's FIREBALL (characters/imp.blob) and its THROW.
 - `flesh-jiggle.ts` — FLESH JIGGLE: a hit makes a soft mass on a rigid frame QUIVER, violently and out of shape (the cerebrax: owner, 2026-11-09, "the wobble when hit…
-- `flyer-brain.ts` — THE FLYER'S BRAIN (the cinder, a burning skull): it drifts round the player, glares, and hurls itself at them.
+- `flyer-brain.ts` — THE FLYER'S BRAIN (the homunculus, a burning skull): it drifts round the player, glares, and hurls itself at them.
 - `gore-spread.ts` — GORE SPREAD: the queue that moves a gun hit's gore one tick past the hit frame, a few jobs a tick (gore spread pass, 2026-10-29).
 - `gore-tuning.ts` — PER-CHARACTER GORE (owner, 2026-10-24, on the teratoma: "when I shoot him it isn't as satisfying as I would have thought since he is a giant meatball…
 - `impact-mist.ts` — Impact mist: the soft red cloud of one hit as a few large puffs, closed-form in event time, renderer-free.
@@ -1630,7 +1630,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `saw-spill.ts` — Seat loose coils of gut in actual mesh cross sections and let them unspool under gravity as the cut opens.
 - `saw-tissue.ts` — Places paired muscle and tendon roots inside a sawn torso and times their rupture as the two sides separate.
 - `seed-band.ts` — SEED DIRTY BAND: which rows of a shutter motion seed changed since the last upload (meat pool and seed upload pass, 2026-10-29).
-- `skull-fire.ts` — THE CINDER'S FIRE, placed: which flame quads each burning skull wears, how big, which way, and the light it throws.
+- `skull-fire.ts` — THE HOMUNCULUS'S FIRE, placed: which flame quads each burning skull wears, how big, which way, and the light it throws.
 - `skull-fracture.ts` — Anatomical skull damage and ray selection.
 - `slump-death.ts` — THE FORWARD SLUMP (owner playtest 2026-11-03: "it's not possible for the zombie to die like his knees bend and he falls over, back bent, rear in the…
 - `squash.ts` — HEAD SQUASH AND STRETCH (goblin expressions Task 18; owner on PR #48: "make his face distort more, like when he grins it should be a bit cartoonish…
