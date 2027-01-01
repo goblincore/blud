@@ -29,6 +29,7 @@ import { stepShotgunPose } from './game-shotgun-pose';
 import { stepPelletHits } from './game-pellet-hits';
 import { stepEnemyProjectiles } from './game-projectile-step';
 import { syncProjectileViews } from './game-projectile-views';
+import { stepFlyers } from './game-flyer';
 import { stepGibs } from './game-gib-step';
 import { stepGameBlood } from './game-blood-step';
 import { stepCamera } from './game-camera-step';
@@ -143,6 +144,9 @@ export function tick(ctx: GameContext, dt: number) {
   // Player rounds have a separate bullet-time scale. Enemy rounds follow world time.
   stepPelletHits(ctx, rdt * btScales.shot);
   stepEnemyProjectiles(ctx, dt);
+  ctx.vfx.damageMarks?.step();
+  // The burning skulls: a dead one breaks here, before it can be drawn lying down; the rest get their fire.
+  stepFlyers(ctx, dt);
   syncProjectileViews(ctx, dt);
 
   // Chunk physics and blood share a capped step. Scheduled gibs and melts still use world time.

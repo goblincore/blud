@@ -105,6 +105,7 @@ import { setupRoomProbes } from './game-probe-room-setup';
 import { setupChunkLighting } from './game-chunk-lighting-setup';
 import { setupPlayer } from './game-player-setup';
 import { setupBlood, connectBloodViews } from './game-blood-setup';
+import { createDamageMarks } from './game-damage-marks';
 import { setupPanels } from './game-panel-setup';
 import { setupHud } from './game-hud-setup';
 import { setupTelemetry } from './game-telemetry-setup';
@@ -267,6 +268,7 @@ async function main() {
 
   mark('bleed-start');
   setupBlood(ctx);
+  ctx.vfx.damageMarks = createDamageMarks(ctx);
   mark('goo-start');
   setupGoo(ctx);
   setupPanels(ctx, mark);

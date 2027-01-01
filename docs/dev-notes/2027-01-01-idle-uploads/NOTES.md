@@ -36,6 +36,7 @@ the splash matrices and the record buffers, which are nearly all of the bytes.
 | Crowd and bone instance rows (`crowd-type.ts`, `bone-instancer.ts`) | up to 92 KB | when filled | yes | hint off, live rows |
 | Skeleton instances | about 1.4 KB each | yes | yes | hint off, live rows |
 | Flame cards | 81 KB | only while burning | while burning | hint off, live rows |
+| Burning skull fire (`skull-fire-view.ts`, came in with main) | small | no | while a skull burns | hint off, live rows; not seen in the game since |
 | Explosion fire, embers, shockwave | 15 to 41 KB | no | while alive | hint off, live rows |
 | Fire capsules (`fire-volume.ts`) | 6 KB | no | while burning | hint off |
 | Casings (not batched) | small | when present | while flying | hint off |

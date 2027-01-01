@@ -2,6 +2,19 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Damage marks: bullet holes, slug craters, blast soot — 2027-01-01
+
+Rounds (the player's and enemies') and blasts leave lasting marks on walls, floors, ceilings and doors, in room and
+sector levels. Clipped to the drawn level triangles and multiplied over the lit wall, in one draw. On by default;
+`?damagemarks=0` or `__sdfGame.setDamageMarks(false)`. [Notes, cost and captures](../dev-notes/2027-01-01-damage-marks/NOTES.md)
+· `npm run context -- damage-marks`. Branch `claude/damage-decals-b95318`.
+
+- [x] Pellet holes, slug craters with cracks, enemy rounds, soot from dynamite, barrels and rockets. Marks ride door
+  leaves and lifts. Caps: 384 holes, 40 scorches, oldest dropped first.
+- [x] Owner's look (2027-01-01): good enough for now.
+- [ ] Iterate on the look later: overlapping soot goes very dark. Sizes and blast reach are `MARKS` in `damage-marks.ts`; the drawing is `webgpu/damage-marks.wgsl.ts`.
+- [ ] Not asked for: one look for every material (metal, flesh and stone walls all chip alike), and imp fireballs leave no soot.
+
 ## Blood paint: baked floor blood — 2026-12-09
 
 Owner's direction: hits leave spatter that stays for the whole level. Floor landings are baked once into

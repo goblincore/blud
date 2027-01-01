@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [~] **Damage marks** (2027-01-01, branch `claude/damage-decals-b95318`): bullet holes, slug craters and blast soot that stay on walls, floors, ceilings and doors. On by default (`?damagemarks=0` off). Built and measured; look good enough for now (owner, 2027-01-01), to iterate later. [Combat and gore](docs/tasks/combat-and-gore.md#damage-marks-bullet-holes-slug-craters-blast-soot--2027-01-01) · [notes](docs/dev-notes/2027-01-01-damage-marks/NOTES.md)
 - [~] **Windlass · Iris** · [Four archived takes](assets-source/windlass-kit/README.md#iris-captures) include two with painted backs. [Movement and cannon attack](docs/tasks/characters.md#windlass--iris) remain open.
 - [~] **Iron Mauler** · [Eight saved looks and three early studies](assets-source/mauler-kit/README.md) are in the skin lab. [Try the Husk head and alternating claw rake](assets-source/mauler-kit/README.md#husk-motion-study) before settling on a skin or attack. Now tougher, faster and charging (2026-12-31), [playtest pending](docs/tasks/characters.md#iron-mauler--movement-and-attack).
 - [~] **Enemies drawn as meshes** (2026-12-31) · [#200](https://github.com/goblincore/blud/pull/200), [#201](https://github.com/goblincore/blud/pull/201). The dead by default (`?corpsemesh=0` off). The living too (`?livemesh=0` off), from 2 in view (`?livecrowd=N`) and switched only while unwatched, except when sawn, or wounded and near. In a recorded fight a frame with 7 or more is about 3 ms cheaper; the whole fight 0.3 to 0.9. Run `npm run context -- body-meshes`. [Rendering](docs/tasks/rendering.md#dead-bodies-are-meshes--2026-12-31-on-by-default)
@@ -69,6 +70,7 @@
 
 - [~] **Enemy test arena built 2026-10-23; owner look pending.** `npm run dev:arena` (`/sdf-game.html?level=arena&spawn=<character>`): one big lit room, one enemy 7 m out, god mode, every weapon, infinite ammo. `` ` `` respawns it fresh, `-`/`=` step through the registry's characters, a label names it. `"arena": true` in a level turns this on (`game-arena.ts`, `level-json.ts`); `__sdfGame.arena(step)` for scripts. Input waits for the ~30 s warm-up after boot.
 
+- [~] **Homunculus built 2027-01-01; owner play and its final look pending.** A burning demon skull that drifts, flares, and hurls itself in a straight line; one good shotgun hit breaks it. `?level=arena&spawn=homunculus`, level kind `homunculus`. [Characters](docs/tasks/characters.md#homunculus-the-burning-skull--built-2027-01-01).
 - [x] **Imp reworked as a stalker** (2026-12-29, branch `claude/imp-stalker`; played and accepted by the owner): a longer body that runs on all fours, circles, rears up to throw, leaps, and is thrown down by a hard hit. `npm run context -- stalker`. [Characters](docs/tasks/characters.md). Open: wall clinging, open hands.
 - [~] **Imp built 2026-10-24, second pass 2026-11-02 (proportions, claw feet, demon skull when shot); owner look pending.** A gaunt fireball-throwing demon on the butcher's digitigrade legs, flesh over a simplified demon skull, burning socket fists; it claws up close and throws overhand at range (`fireball.ts`, `makeImpMind`). `?spawn=imp`. [Characters](docs/tasks/characters.md).
 

@@ -11,6 +11,7 @@ import type { Vec3 } from '../../types';
 import { FLAT_GROUND, type LevelGround } from '../level-ground';
 import type { RoomDef } from '../game-level';
 import type { ActiveLevel } from '../active-level';
+import type { FlyerWorld } from '../../flyer-brain';
 
 export function spawnPlacement(level: ActiveLevel, room: RoomDef, spawnAt: Vec3) {
   // SECTOR LEVELS: the feet stand on the floor under the spawn point (standingFloor; a point off the
@@ -39,6 +40,20 @@ export function spawnNavigation(ctx: GameContext, name: string, sectorGround: Le
       ? { sectorSight: sectorSightBlocker(ctx.world.level.def.sectors, sectorGround as SectorGround) } : {}),
     navigation: floatSpace ? floatSpace.navigation : ctx.world.encounterNav,
   };
+}
+
+/** What a FLYER (flyer-brain.ts) may fly through: on a sector level its floater space, on a room level the encounter
+ *  grid's clearances under the room's own ceiling. */
+export function spawnFlight(ctx: GameContext, nav: ReturnType<typeof spawnNavigation>): FlyerWorld {
+  const space = 'floater' in nav ? nav.floater : undefined, { navigation } = nav;
+  const clear = (a: Vec3, b: Vec3) => navigation.canTravel(a, b);
+  if (space) return { clear, opening: (x, z) => navigation.canStand([x, 0, z]) ? space.opening(x, z) : null };
+  const { rooms, tunnels } = ctx.world.level;
+  const over = (x: number, z: number) => [...rooms, ...tunnels].find(r => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+  return { clear, opening: (x, z) => {
+    const r = navigation.canStand([x, 0, z]) ? over(x, z) : undefined;
+    return r ? { floor: 0, ceil: r.height } : null;
+  } };
 }
 
 /** One floater space per sector map and body (its grid takes a few hundred ms: built at the first spawn). */

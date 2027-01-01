@@ -185,3 +185,11 @@ export function traceField(body: Body, eps: number, slack = 0.05): (p: Vec3) => 
     return eps * 2;
   };
 }
+
+/** traceField with the surface pushed out by `skin` m, for a body whose outside is kit the field does not hold (a
+ *  flyer's skull). The skin goes into the margin too: traceField's flat "nowhere near" answer is only `eps * 2`, and
+ *  taking the skin off that alone would read as a hit anywhere in the air around it. */
+export function skinnedTraceField(body: Body, eps: number, skin: number): (p: Vec3) => number {
+  const field = traceField(body, eps + skin);
+  return p => field(p) - skin;
+}

@@ -15,7 +15,7 @@ import { soldierPace } from '../../soldier-pace';
 import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
-  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'ground'>,
+  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'flight' | 'ground'>,
   rangedSight: (state: MotionState, player: BrainPlayer) => boolean,
   disarmedNow: () => boolean,
   missingLimbs: () => MissingLimbs,
@@ -66,6 +66,9 @@ export function createActorDecision(
         ...(opts.ground ? { floorAt: opts.ground.floorAt } : {}) } : {}),
       ...(encounterOrder?.moveTarget || encounterOrder?.halt ? { ordered: true } : {}),
       ...(armor?.disarmPlate ? { disarmed: disarmedNow() } : {}),
+      ...(opts.flight ? {
+        flight: opts.flight, goal: encounterOrder?.moveTarget ? routeGoal(state.wander.pos, encounterOrder.moveTarget, sdt) : null,
+      } : {}),
       roll: swingRng(),
       rollDrift: swingRng(),
       missing: missingLimbs(),
@@ -93,7 +96,8 @@ export function createActorDecision(
       think = { ...think, attack: null, fire: false, weaponUp: false, contact: false };
       if (melt.state.t >= MELT_MOTION_UNTIL) think = { ...think, target: null, halt: true, advance: null };
     }
-    if (encounterOrder && !think.charging) {
+    // A flyer moves itself: its orders reached it as sight and a goal, above.
+    if (encounterOrder && !opts.flight && !think.charging) {
       if (encounterOrder.moveTarget) {
         think = {
           ...think, target: encounterOrder.moveTarget, halt: think.committed && think.halt,
