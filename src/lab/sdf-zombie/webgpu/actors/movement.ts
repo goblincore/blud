@@ -148,6 +148,8 @@ export function createActorMovement(opts: ActorOptions) {
     // keeps its new height, clamped up to the floor under the reverted spot when it can step onto
     // it (a body that never left the ledge goes back onto it, and stops falling). Otherwise a body pushing toward a lip
     // navigation refuses would hover, its drop undone every frame.
+    // On a wall or a ceiling his way was felt out before he took it (wall-crawl.ts): the floor's rules are not his.
+    if (think.stalk?.cling) return state;
     const correctFrame = (to: Vec3) => {
       let pos = to;
       if (motionFloor && !floating() && ((state.floorVel ?? 0) < 0 || state.wander.pos[1] < to[1])) {
@@ -230,7 +232,8 @@ export function createActorMovement(opts: ActorOptions) {
   /** Ground-plane displacement from crowd separation, clamped exactly like a
    *  wander step: room bounds, then the furniture rejection. Separation must
    *  never be able to push a body into a crate or through a wall. */
-  function nudge(state: MotionState, stationaryCapture: boolean, dx: number, dz: number): MotionState {
+  function nudge(state: MotionState, stationaryCapture: boolean, dx: number, dz: number, clinging = false): MotionState {
+    if (clinging) return state;
     if (stationaryCapture || (dx === 0 && dz === 0) || state.collapse.phase !== 'standing') return state;
     const w = state.wander;
     const next: Vec3 = [

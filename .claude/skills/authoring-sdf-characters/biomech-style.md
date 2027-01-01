@@ -1015,3 +1015,15 @@ grown into cannons. Three owner looks in one day; what they taught:
 - **A new character with `glow=` prims needs a `GLOW_PRIMS` entry** in `pack.test.ts` (each glow author at its exact
   count). `npm run test:changed` does not run that file for a new `.blob` (nothing beside it changed); CI's full suite
   caught the tallow's two eyes.
+
+## Lessons from the kiln and the imps' hands (2027-01-01)
+
+- **A variant can be numbers.** The kiln shares the imp's rig, motion, brain and kit scripts. `StalkerForm` and
+  `StalkTuning` hold what differs, so a fix to one is a fix to both. Every new field is optional and absent on the imp.
+- **Hands are mesh, in the flesh shader.** `assets-source/imp-kit/clawed_hand.py` builds one from a wrist, a girth and a
+  claw length. Give it the `clawskin` material and tint it with vertex colours to meet the arm. Shrink the SDF hand to a
+  small core inside it.
+- **Darken the palette for the torch.** A red that looked right in the lab blew out to pink under the player's light.
+- **An effect in `characterEffects.scene` must be drawn once during boot.** The warm-up walks the main scene only. Left to
+  its first use, `ember-view.ts`'s pipeline met another compile and never appeared. It now shows one quad of no size
+  until it has been drawn.

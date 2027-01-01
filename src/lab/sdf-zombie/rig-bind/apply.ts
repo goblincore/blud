@@ -13,6 +13,7 @@ import type { PrimBind, BoundRig } from './contract';
 import { poseRotations } from './rotations';
 import { refitClusters } from './bounds';
 import { headFollowOf, headTransform } from './head-pose';
+import { tiltBody, uprightRig } from './tilt';
 
 /**
  * A SHELL's clip plane is authored in REST model space (`clip=(0,-1,0)
@@ -69,6 +70,8 @@ function poseShellPlane(rest: Primitive, posedA: Vec3, q: Quat): NonNullable<Pri
  * head back to the authored facing.
  */
 export function applyRig(body: BuildResult, bound: BoundRig, bodyYaw = 0): BuildResult {
+  const tilt = bound.rig.tilt;
+  if (tilt) return tiltBody(applyRig(body, uprightRig(bound, tilt), bodyYaw), tilt);
   const pos = bound.rig.points;
   // PER-PRIM MORPHS (morph.ts, goblin expressions Task 12): the rig's channel weights move a prim's REST geometry before any
   // rotation. Only prims that carry morphs AND have a nonzero weight get an entry; every other prim (every prim of every body

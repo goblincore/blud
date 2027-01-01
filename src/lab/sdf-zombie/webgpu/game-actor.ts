@@ -735,7 +735,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       const turn: Quat = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], first = qRotate(turn, rest[0]!);
       const points = bound.rig.points.map((p, i) => ({ ...p, pos: add(at, sub(qRotate(turn, rest[i]!), first)) }));
       try {
-        live.bound = { ...bound, rig: { ...bound.rig, points, trunkFollows: false } };
+        live.bound = { ...bound, rig: { ...bound.rig, points, trunkFollows: false, tilt: undefined } };
         const body = applyRig(live.current, live.bound, yaw);
         live.posed = headDeform ? headDeform(body) : body;
         uploaded = null;

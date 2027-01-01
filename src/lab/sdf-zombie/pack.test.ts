@@ -563,6 +563,7 @@ describe('primClip row — w = per-prim glow (hard-surface task 3)', () => {
     'chair.blob': 2,
     'gamer.blob': 1,
     'imp.blob': 2,
+    'kiln.blob': 2,
     // The two red ember eyes in his slanted sockets.
     'tallow.blob': 2,
     // Both Mauler rigs mirror a single glowing eye across the skull.

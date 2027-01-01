@@ -86,6 +86,7 @@ import { setupAmmo } from './game-weapon-ammo';
 import { applyGibSettings } from './game-gib-settings';
 import { setupGibs } from './game-gib-setup';
 import { setupDynamite } from './game-dynamite-setup';
+import { setupEmbers } from './ember-view';
 import { setupGoo } from './game-render-goo';
 import { installGameDraw } from './game-render-frame';
 import { lightingRoomIdAt } from './game-level-rooms';
@@ -264,6 +265,7 @@ async function main() {
 
   mark('dynamite-start');
   setupDynamite(ctx, DYN_PARAMS, mark);
+  setupEmbers(ctx);
 
   mark('bleed-start');
   setupBlood(ctx);

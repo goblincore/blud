@@ -13,7 +13,10 @@ import { igniteExplosionLight } from './game-dynamite-throw';
 import { scaleBurstVisual } from './game-wound-vfx';
 import { blastShielded, ceilingAt } from './game-hit-trace';
 import { damagePlayer } from './game-loop';
-import { PLAYER } from './game-player';
+import { PLAYER, eyeOf } from './game-player';
+import { embersOf } from './ember-view';
+import { playerBurst, splatBurst, surfaceAhead } from '../ember-ball';
+import { hitFeedback } from '../player-hit-feedback';
 import { expired, stepProjectiles } from './game-weapon';
 import { spawnBurstStandIn } from './game-weapon-rig';
 import { VITALS, segmentHitsCapsule } from './player-vitals';
@@ -107,14 +110,15 @@ export function stepEnemyProjectiles(ctx: GameContext, dt: number): void {
     }
   }
   // FIREBALLS (the imp's throw, fireball.ts): flung straight with a slight droop, bursting on the first thing they
-  // touch in a small fire flash (the dynamite's burst visual and light at a fraction of its height). Only the player
+  // touch (the tallow's shell in a small fire flash: the dynamite's burst visual and light at a fraction of its height). Only the player
   // is hurt: a direct hit, or a singe from a burst beside them. Never the thrower or its kin (#69).
   if (ctx.weapon.fireballs.length) {
     const pp = ctx.player.player.pos;
+    const hitsWorld = (from: Vec3, to: Vec3): boolean => (ctx.world.level.def?.sectors ? sectorWorldHit(ctx, from, to) !== null
+      : to[1] <= 0.02 || to[1] >= ceilingAt(ctx, to[0], to[2]))
+      || ctx.world.colliders.some(box => segmentHitsBox(from, to, box));
     const stepped = stepFireballs(ctx.weapon.fireballs, dt, {
-      hitsWorld: (from, to) => (ctx.world.level.def?.sectors ? sectorWorldHit(ctx, from, to) !== null
-        : to[1] <= 0.02 || to[1] >= ceilingAt(ctx, to[0], to[2]))
-        || ctx.world.colliders.some(box => segmentHitsBox(from, to, box)),
+      hitsWorld,
       hitsPlayer: (from, to) => segmentHitsCapsule(from, to, pp, PLAYER.radius + FIREBALL.radius, PLAYER.height),
     });
     ctx.weapon.fireballs = stepped.live;
@@ -125,6 +129,20 @@ export function stepEnemyProjectiles(ctx: GameContext, dt: number): void {
       // A direct hit always lands; a near miss's singe stops at sector geometry, like the rocket's blast.
       if (hurt > 0 && (b.cause === 'player' || !blastShielded(ctx, b.at, centre))) damagePlayer(ctx, hurt, 'blast');
       if (b.cause === 'age') continue;
+      // An imp's ball splats on what it hits, or bursts past the player it hit (ember-ball.ts). The tallow's shell keeps the
+      // small blast below.
+      if (b.look !== 'rocket') {
+        const embers = embersOf(ctx).state, size = b.size ?? 1, vel = b.vel ?? [0, 0, 1];
+        igniteExplosionLight(ctx, b.at, { color: [1.0, 0.40, 0.10], gain: 0.16 * size });
+        if (b.cause === 'player') {
+          playerBurst(embers, eyeOf(ctx.player.player), vel, size);
+          ctx.player.hitFeedback = hitFeedback(ctx.player.hitFeedback, 'throw');
+        } else {
+          const on = surfaceAhead(hitsWorld, b.at, vel) ?? { at: b.at, normal: [-vel[0], -vel[1], -vel[2]] as Vec3 };
+          splatBurst(embers, on.at, on.normal, vel, size);
+        }
+        continue;
+      }
       // A fist-sized flash, not a bundle's blast: 0.55 m of fire against the dynamite's ~2 m.
       const burst = scaleBurstVisual(ctx, { kind: 'air', at: b.at, heightM: 0.55 });
       igniteExplosionLight(ctx, b.at);

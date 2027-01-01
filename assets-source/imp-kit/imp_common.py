@@ -18,7 +18,7 @@ FORWARD = 0.1315
 # kit-overlay.ts LOOK by name; `impmetal` and `impclaw` also burn orange from their baked `_glow` (GLOW_FROM_ATTRIBUTE).
 MATS = {'skullmetal': (0.30, 0.31, 0.33), 'impmetal': (0.30, 0.31, 0.33), 'chrome': (0.42, 0.44, 0.48),
         'iron': (0.055, 0.058, 0.065), 'horn': (1.0, 1.0, 1.0), 'impclaw': (1.0, 1.0, 1.0), 'tooth': (1.0, 1.0, 1.0),
-        'void': (0.01, 0.008, 0.008), 'black': (0.02, 0.02, 0.022), 'ventglow': (1.0, 0.45, 0.04), 'eyeglow': (1.0, 0.10, 0.03)}
+        'void': (0.01, 0.008, 0.008), 'black': (0.02, 0.02, 0.022), 'clawskin': (1.0, 1.0, 1.0), 'forgeglow': (1.0, 0.25, 0.02), 'ventglow': (1.0, 0.45, 0.04), 'eyeglow': (1.0, 0.10, 0.03)}
 for _n, _c in MATS.items():
     m = bpy.data.materials.get(_n) or bpy.data.materials.new(_n)
     m.use_fake_user = True; m.diffuse_color = (*_c, 1.0); m.use_nodes = True

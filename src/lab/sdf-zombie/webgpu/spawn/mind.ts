@@ -12,6 +12,7 @@ import type { Vec3 } from '../../types';
 import {
   makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
+import { KILN_BALL } from '../../kiln';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
 import type { ActorOptions, ZombieActor } from '../game-actor';
@@ -63,14 +64,15 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
         ctx.weapon.bile.push(spawnBile(origin, [pp[0], pp[1] + SMG_TARGET_CHEST_Y, pp[2]], zombieId));
       },
     } : {}),
-    // A THROWER (the imp): claws up close and, at range, a fireball thrown overhand from the right fist's socket
+    // A THROWER (the imp): claws up close and, at range, a fireball thrown overhand from the right hand
     // (MotionProfile.spit) at the player's chest (fireball.ts), enemy-mind.ts makeImpMind.
     ...(profile.throws === 'fireball' ? {
-      mind: profile.stalker ? makeStalkerMind() : makeImpMind(),
+      mind: profile.stalker ? makeStalkerMind(profile.stalkTuning) : makeImpMind(),
       onFire: ({ origin }: { origin: Vec3; direction: Vec3 }) => {
         ctx.world.encounter.shot(zombieId);
         const pp = ctx.player.player.pos;
-        ctx.weapon.fireballs.push(spawnFireball(origin, [pp[0], pp[1] + SMG_TARGET_CHEST_Y, pp[2]], zombieId));
+        ctx.weapon.fireballs.push(spawnFireball(origin, [pp[0], pp[1] + SMG_TARGET_CHEST_Y, pp[2]], zombieId,
+          name === 'kiln' ? KILN_BALL.damage : undefined, undefined, profile.palm?.size));
       },
     } : {}),
     // A VOLLEY (the tallow): clubs up close and, at range, braces both arm-cannons and fires fireballs right and

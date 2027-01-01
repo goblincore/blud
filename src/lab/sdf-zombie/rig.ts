@@ -93,6 +93,9 @@ export interface RigState {
   /** A LIVING body whose trunk leaves the upright (MotionProfile.stalker, on all fours): its trunk flesh turns with the
    *  spine and pelvis bones as a corpse's does, while its head keeps its look cone. */
   trunkFollows?: boolean;
+  /** THE SURFACE a living body is on, when it is not a floor (the imp on a wall or a ceiling, wall-crawl.ts): the turn from
+   *  standing to lying along it, over `bodyYaw`. rig-bind/tilt.ts poses him standing and turns the result. Absent = a floor. */
+  tilt?: [number, number, number, number];
   /** THE JAW's gape (rad, jaw.ts), from MotionFrame.jawGape: rig-bind opens
    *  the `on jaw` prims by it. Absent = shut. An explicit scalar rather than
    *  a read of the jaw point: the pivot moves ~2.5 cm a step at a walk, and

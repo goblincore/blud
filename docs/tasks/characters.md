@@ -181,6 +181,41 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
   fired from the under-barrel (`webgpu/game-actor-cerebrax.test.ts`).
 - [ ] Owner look; a death (it uses the authored falls); drone or swarm variants; kit triangle optimisation; kit shedding.
 
+## Kiln (the big upright imp) and the imps' fireball — first pass 2027-01-01
+
+Owner: the imp is "abit too thin and spends too much time on all fours"; keep him, add one "more upright and abit
+bigger/fleshier"; the attack is "not very fun to look at". Stills and the before: [dev note](../dev-notes/2027-01-01-kiln/README.md).
+
+- [x] **Body** `characters/kiln.blob`, `?level=arena&spawn=kiln`, level spawn kind `kiln`. 2.02 m, thick chest, shoulders,
+  arms and thighs, dark red hide, black scorched forearms, a belly split open on fire behind a grate of fangs.
+- [x] **Kit** `assets-source/kiln-kit/` (the imp kit's `build.py`): tall horns, tusks, spines, clawed hands. ~52k tris.
+- [x] **Movement** is the stalker's with other numbers (`kiln.ts`: `KILN_FORM`, `KILN_STALK`). He walks upright; all fours
+  only for a 0.8 s rush, a leap and a knock-down. On his feet over 75% of a hunt (`characters/kiln-blob.test.ts`).
+- [x] **Hands, both imps** (owner: no cables to "burners", "proper clawed hands"): one mesh hand,
+  `assets-source/imp-kit/clawed_hand.py`, worn in the flesh shader (`clawskin`). The imp's fuel hoses are gone.
+- [x] **Fireball, both imps** (`ember-ball.ts`, `webgpu/ember.wgsl.ts`, `webgpu/ember-view.ts`): fire gathers in the open
+  palm, a tumbling lump of slag in a shell of flame, sparks and smoke behind it, a splat that cools on what it hits, and a
+  burst that leaves the middle of the view clear when it hits the player. All of it lights the room. The imp's damage,
+  timing and movement are unchanged; the kiln's ball does 18 (imp 14) and is drawn 1.45x.
+- [ ] Owner look. Open: SD textures for both imps; his own exposed skull (he wears the shared one); frame cost of the
+  ball is not measured; no sound of his own.
+
+### The thin imp as a wall crawler: paused, not switched on (2027-01-01)
+
+Owner: the imp lacks "the wall crawler aspect". Wanted: he climbs walls and crosses ceilings on all fours and drops or
+leaps from there; works on sector levels and the arena; never through walls or in doorways; noticeable, with a clear tell
+before the drop; falls when hit hard or killed; damage unchanged. The kiln stays on the ground.
+
+- [~] **Path** `wall-crawl.ts` (pure): finds a wall, feels out the strip of wall and ceiling, rounds both corners, lets
+  go, aims the drop. Written, no tests.
+- [~] **Body** `StalkCommand.cling` in `motion/stalker.ts`, `motion/locomotion.ts` and `motion/step.ts`; `RigState.tilt`
+  (`rig-bind/tilt.ts`) turns flesh, kit, head and wounds onto the surface. Written, never run on a wall.
+- [ ] `webgpu/crawl-world.ts`: `CrawlWorld.cast` over `sectorSegmentHit` and the collider boxes, with normals; door lines are not fixed.
+- [ ] Brain states in `stalk-brain.ts` (mount, climb, lurk, tell, plunge, tumble) behind an optional tuning only the imp has.
+- [ ] Callers that take him for a body on the floor: separation, the player's collision boxes, rocket capsules, burning, melting, the crowd mesh.
+- [ ] Cue: the game has no sound, so embers falling from his claws and fire in both hands before the drop.
+- [ ] Tests, a run in the arena and on a sector level, stills on a wall and on a ceiling.
+
 ## Imp (gaunt fireball-throwing demon: burning socket fists, a forge-heart feeding them) — first pass 2026-10-24
 
 - [x] **Body** `characters/imp.blob`: a gaunt, hunched, pale-hide demon on the butcher's digitigrade legs (flesh, not
@@ -256,10 +291,9 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
   Fixed after: anywhere but x = 0 his limbs stood metres off his trunk (hip and shoulder width were read from the
   spawn-placed rest pose; the arena spawns at x = 0 and hid it). With both arms shot off he now goes down on his chest.
 - [ ] Stalker, next (owner decides after playing): clinging to walls at chosen spots; open hands for running on (they
-  are fists round a coal).
+  were fists round a coal; clawed hands since 2027-01-01).
 - [ ] Owner review. Open: the cut horn knob on each temple; metal skull parts
-  on the head (a version is kept locally, to revisit); toes have no normal-map detail; a charging fireball visible in the socket through the wind-up; the in-flight look of the
-  ball (a tinted tracer, like the bile); kit optimisation.
+  on the head (a version is kept locally, to revisit); toes have no normal-map detail; kit optimisation.
 
 ## Venus (heavy biomech woman: corset cage, talon gauntlets, knee braces) — first pass 2026-10-22
 

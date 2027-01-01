@@ -11,7 +11,9 @@
 // near miss. It bursts on whatever it touches and harms only the player (the zombie mind's teammates are not its
 // targets, and #69's lesson is that monsters must not wound themselves with their own blasts).
 //
-// THE THROW. The fireball is born in the right hand's burning socket (kit hand.r|ember) and leaves from it: the arm
+// THE LOOK is ember-ball.ts: the fire building in the palm, the ball, its trail and its impact.
+//
+// THE THROW. The fireball builds in the open right palm (MotionProfile.palm) and leaves from it: the arm
 // cocks up and back over the shoulder, whips forward overhand, and the ball flies on the release, from the hand's
 // tip (MotionProfile.spit from handTipR), at the player's chest. The arm motion is attack.ts's `throw` arc; the
 // beat timings below place the release where that arc's strike carries the hand forward of the shoulder.
@@ -24,7 +26,7 @@ export const FIREBALL = {
   gravity: 1.5,
   /** Drawn and collision radius, m. */
   radius: 0.085,
-  /** Seconds before it can hit anything (it leaves from inside the socket). */
+  /** Seconds before it can hit anything (it leaves from inside the hand). */
   armSec: 0.08,
   /** Gone after this long in flight, s. */
   maxAge: 2.5,
@@ -90,6 +92,8 @@ export interface Fireball {
   /** How it draws (game-tick.ts): absent, the imp's small orange ball; 'rocket', the tallow's shell, exhaust flame
    *  and smoke trail (webgpu/rocket-view.ts). Collision is the same ball either way. */
   look?: 'rocket';
+  /** How big it is drawn and lights, and its collision is not (the kiln's); absent = 1. */
+  size?: number;
 }
 
 export interface FireballWorld {
@@ -100,7 +104,9 @@ export interface FireballWorld {
 }
 
 export type FireballCause = 'world' | 'player' | 'age';
-export interface Burst { at: Vec3; cause: FireballCause; owner: number; damage?: number }
+export interface Burst { at: Vec3; cause: FireballCause; owner: number; damage?: number;
+  /** What its look needs: the velocity it struck with, its drawn size, and whether it was a shell. */
+  vel?: Vec3; size?: number; look?: 'rocket' }
 
 /** The launch velocity that carries a ball from `origin` to `target` at FIREBALL.speed under its slight droop: the
  *  straight line, lifted by the drop over the flight time. Pure. */
@@ -114,10 +120,11 @@ export function fireballVelocity(origin: Vec3, target: Vec3, speed: number = FIR
   return [v[0] * s, v[1] * s, v[2] * s];
 }
 
-export function spawnFireball(origin: Vec3, target: Vec3, owner: number, damage?: number, look?: 'rocket'): Fireball {
+export function spawnFireball(origin: Vec3, target: Vec3, owner: number, damage?: number, look?: 'rocket', size?: number): Fireball {
   const b: Fireball = { pos: [...origin] as Vec3, vel: fireballVelocity(origin, target), ageSec: 0, owner };
   if (damage !== undefined) b.damage = damage;
   if (look) b.look = look;
+  if (size !== undefined) b.size = size;
   return b;
 }
 
@@ -139,7 +146,9 @@ export function stepFireballs(balls: readonly Fireball[], dt: number, world: Fir
         : world.hitsWorld(from, to) ? 'world'
           : ageSec >= FIREBALL.maxAge ? 'age' : null;
     if (cause) {
-      const burst: Burst = { at: [...from] as Vec3, cause, owner: b.owner };
+      const burst: Burst = { at: [...from] as Vec3, cause, owner: b.owner, vel };
+      if (b.size !== undefined) burst.size = b.size;
+      if (b.look) burst.look = b.look;
       if (b.damage !== undefined) burst.damage = b.damage;
       bursts.push(burst); continue;
     }
