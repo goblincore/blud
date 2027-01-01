@@ -21,7 +21,15 @@ public/assets/animations/
 public/assets/blood-tiles/
 # Doom maps converted by scripts/levels/doom_map.py: derived from id data, dev placeholders only
 public/assets/levels/doom-*.level.json
+public/assets/levels/doom-*.art.glb
+# Ours: cut down, recast, re-lit and repainted from a Doom layout (scripts/levels/tighten_level.py), no data of theirs in it
+!public/assets/levels/doom-tight-*.level.json
+!public/assets/levels/doom-tight-*.art.glb
+# 20 MB that build.py makes again
+assets-source/refinery-kit/refinery-kit.blend
 public/assets/levels/freedoom*-*.level.json
+# Corridor 7 floors converted by scripts/levels/c7_map.py: same rule
+public/assets/levels/c7-*.level.json
 assets-source/blood-extracted/
 __pycache__/
 

@@ -7,6 +7,8 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import { setPainted } from './game-sector-mesh';
+import type { PaintedConfig } from './painted-surfaces';
 import { temperamentOf } from '../soldier-temperament';
 import { FLOAT_TUNING } from './floater-move';
 import { setChunkListGain } from './chunk-light-pick';
@@ -697,6 +699,8 @@ export function createWorldSeams(ctx: GameContext) {
       windows: ctx.world.level.surfaces.windows.map(w => w.id),
       geometry: ctx.world.level.def?.sectors ? 'sectors' : 'rooms',
     }),
+    /** The painted levels' surfaces: { relief, wet, gain } (painted-surfaces.ts). */
+    painted: (patch?: Partial<PaintedConfig>) => setPainted(patch),
     /** Sector light (spec 2026-10-24 §7): read or patch the curve, the on/off toggle, the pool glowGain and the glow bounceGain. */
     sectorLight: (patch?: SectorLightPatch & { emitLightGain?: number }) =>
       ctx.world.sectorFx ? { ...setSectorLightConfig(ctx.world.sectorFx, patch ?? {}),

@@ -155,6 +155,8 @@ export interface LevelDef {
   arrivals?: readonly ArrivalDef[];
   /** This level's own fog (metres, linear colour); absent = fog-range.ts's. */
   fog?: { near: number; far: number; color: Vec3 };
+  /** Surfaces wear by where they stand (sector-wear.ts): acid beside pools, rust runs, growth. */
+  wear?: boolean;
   /** The sky over open sectors (fire-sky.wgsl.ts); absent = the plain dark. */
   dome?: 'hellfire';
   /** The playtest guide's map (level-guide.ts), written by scripts/levels/doom_map.py --guide. */

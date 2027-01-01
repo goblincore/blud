@@ -77,6 +77,58 @@ export const SECTOR_LAVA = /* wgsl */ `fn sectorLava(wpos: vec3<f32>, t: f32) ->
   return mix(col, vec3<f32>(8.0, 4.6, 1.3), smoothstep(0.70, 1.0, heat));
 }`;
 
+// SLUDGE (owner, 2027-01-01: the pools were "just a flat green texture"; then "set the scene ... in a frame from a horror
+// movie ... and then try to rebuild it from there"): nukage and acid are a PAINTING (scripts/levels/paint_sludge.py) of thick
+// slime under the level's real lights, and these two fns only move it. sludgeFlow bends and drags the picture (two copies a
+// half cycle apart, faded over each other, so the drift never stretches it); sludgeLife adds what swells on top.
+// `?sludge=0` is the old flow.
+export const SECTOR_SLUDGE_FLOW = /* wgsl */ `fn sludgeFlow(xz: vec2<f32>, t: f32) -> vec4<f32> {
+  let e = 0.35;
+  let p = xz * 0.33;
+  let d = vec2<f32>(t * 0.013, -t * 0.009);
+  let n = sgNoise(p + d);
+  let curl = vec2<f32>(sgNoise(p + d + vec2<f32>(0.0, e)) - n, n - sgNoise(p + d + vec2<f32>(e, 0.0))) / e;
+  let heave = vec2<f32>(sin(t * 0.55 + xz.y * 1.7 + n * 6.0), cos(t * 0.48 + xz.x * 1.5 + n * 5.0)) * 0.018;
+  let phase = fract(t * 0.045);
+  return vec4<f32>(curl * 0.55, heave + vec2<f32>(phase));
+}`;
+/** xy: the slope of what swells (bubbles, the shore's heave), z: how much is bubble skin, w: froth along the shore. */
+export const SECTOR_SLUDGE_LIFE = /* wgsl */ `fn sludgeLife(xz: vec2<f32>, t: f32, shore: f32) -> vec4<f32> {
+  var tilt = vec2<f32>(0.0);
+  var skin = 0.0;
+  for (var k = 0; k < 2; k++) {
+    let size = select(0.95, 0.42, k == 1);
+    let q = xz / size + f32(k) * 7.3;
+    let id = floor(q);
+    let rate = 0.10 + 0.12 * sgHash(id + 2.1);
+    let clock = t * rate + sgHash(id + 8.8);
+    let life = fract(clock);
+    let turn = floor(clock);
+    if (sgHash(id + vec2<f32>(turn * 0.37, 5.5)) > 0.62) {
+      let at = vec2<f32>(0.34) + 0.32 * vec2<f32>(sgHash(id + 1.3 + turn * 0.11), sgHash(id + 4.9 + turn * 0.17));
+      let v = fract(q) - at;
+      let d = length(v);
+      let grown = (0.12 + 0.15 * sgHash(id + 3.7 + turn * 0.21)) * sqrt(smoothstep(0.0, 0.85, life)) + 0.001;
+      if (life < 0.86) {
+        let inside = 1.0 - smoothstep(grown * 0.90, grown, d);
+        tilt = tilt + v / grown * 1.5 * inside;
+        skin = max(skin, inside);
+      } else {
+        let gone = (life - 0.86) / 0.14;
+        let ring = 1.0 - smoothstep(0.0, 0.07, abs(d - grown - gone * 0.10));
+        tilt = tilt + v / max(d, 0.01) * ring * (1.0 - gone) * 1.2;
+      }
+    }
+  }
+  let lumps = sgNoise(xz * 7.0 + vec2<f32>(t * 0.05, 0.0));
+  let reach = 0.10 + 0.16 * sgNoise(xz * 1.3 + vec2<f32>(3.0, t * 0.03)) + 0.03 * sin(t * 0.7 + (xz.x + xz.y) * 1.4);
+  let froth = (1.0 - smoothstep(reach * 0.35, reach, shore)) * (0.35 + 0.65 * smoothstep(0.25, 0.65, lumps));
+  return vec4<f32>(tilt, skin, froth);
+}`;
+export const sludgeOn = (search: URLSearchParams): boolean => search.get('sludge') !== '0';
+/** How far the pools' light on the room swells and sinks with them. */
+export const SLUDGE_PULSE = 0.16;
+
 /** `?lava=0`: lava is the old flow (for A/B), at glowGain, with the old bounce. */
 export const lavaOn = (search: URLSearchParams): boolean => search.get('lava') !== '0';
 /** The baked bounce off a lava floor is this many times the other kinds': the room should read as lit from below. */

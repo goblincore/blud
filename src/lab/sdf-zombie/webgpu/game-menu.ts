@@ -44,6 +44,19 @@ export const LEVEL_GROUPS: readonly LevelGroup[] = [
     ],
   },
   {
+    id: 'doom-tight', label: 'Doom maps, cut down', note: 'smaller, recast, repainted',
+    levels: [{ id: 'doom-tight-toxin', label: 'Toxin Refinery' }],
+  },
+  {
+    id: 'c7', label: 'Corridor 7 mazes', note: 'local conversions · painted look · the first three run in order',
+    levels: [
+      { id: 'c7-base', label: '1 · Base' },
+      { id: 'c7-junctions', label: '2 · Junctions' },
+      { id: 'c7-hive', label: '3 · Hive' },
+      { id: 'c7-floor1', label: 'Whole floor, for size' },
+    ],
+  },
+  {
     id: 'doom-other', label: 'Other Doom maps', note: 'local conversions',
     levels: [
       { id: 'doom-e1m1', label: 'Doom E1M1' },

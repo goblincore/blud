@@ -59,6 +59,10 @@ export interface SectorFxRuntime {
   ceilWhisper: FloatUniform;
   /** Sim seconds for the glow surfaces' flow. */
   glowTime: FloatUniform;
+  /** The pools are the living sludge (`?sludge=0`: the old flow). */
+  sludge?: boolean;
+  /** Where the level is worn (sector-wear.ts): its map, and how x and z reach it. `grime`: surfaces wear too. */
+  wear?: { map: THREE.Texture; x0: number; z0: number; sx: number; sz: number; grime: boolean };
   /** Multiplies the glow floors' colour (DEFAULT_GLOW_GAIN unless ?glowgain or the seam set it). */
   glowGain: FloatUniform;
   /** Per sector, the room's mood (sector tint); null on a level without moods (game-sector-mesh.ts sets it). */
