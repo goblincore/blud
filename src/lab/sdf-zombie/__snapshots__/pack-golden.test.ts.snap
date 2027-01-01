@@ -58,7 +58,7 @@ exports[`packBody byte pin > gorehound.blob packs the pinned bytes 1`] = `"ee09e
 
 exports[`packBody byte pin > gutcrawler.blob packs the pinned bytes 1`] = `"e943b18546481ef3"`;
 
-exports[`packBody byte pin > homunculus.blob packs the pinned bytes 1`] = `""`;
+exports[`packBody byte pin > homunculus.blob packs the pinned bytes 1`] = `"7e7700487c5d762a"`;
 
 exports[`packBody byte pin > imp.blob packs the pinned bytes 1`] = `"713c0d8443ec8666"`;
 
