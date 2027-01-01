@@ -81,10 +81,13 @@ export interface MotionProfile {
   /** A KIT EYE THAT POPS (kit-eye.ts, webgpu/game-kit-eye.ts): a gun hit in it hangs it out on a stalk, the next hit
    *  or death snaps it off. Absent = no eye damage beyond craters. */
   eye?: KitEyeSpec;
-  /** A CHARGER: the game gives it the warbull mind (enemy-mind.ts
-   *  makeWarbullMind), the bull charge (charge.ts) over its gunner brain,
-   *  and a brawl once disarmed. Needs `gunner`. */
+  /** A CHARGER: its 'shove' contact is the charge's hit (VITALS.chargeHit). With a `gunner` the game gives it the
+   *  warbull mind (enemy-mind.ts makeWarbullMind), the bull charge (charge.ts) over its gunner brain and a brawl once
+   *  disarmed; the Mauler's own mind (makeMaulerMind) charges on MAULER_CHARGE. */
   charger?: boolean;
+  /** HUNTING: once it is after the player and further off than `beyond` (m), it goes at `speed` (m/s), picking up at
+   *  `accel` (m/s²). Its steps must be able to keep up (motion/sprint-step.ts). Absent = it hunts at `cruise`. */
+  hunt?: { speed: number; accel: number; beyond: number };
   /** Selects an enemy-specific melee mind and matching motion, including
    *  the Mauler's rake. Absent means the zombie's unarmed swing. */
   melee?: { kind: 'sword' | 'bite' | 'stab' | 'slam' | 'rake' };
@@ -145,6 +148,9 @@ export interface MotionProfile {
   agile?: { walkSpeed: number; runSpeed: number };
   /** THE STALKER (motion/stalker.ts, stalk-brain.ts): runs on all fours, rears up to throw, and leaps. */
   stalker?: boolean;
+  /** THE FLYER (motion/flyer.ts, flyer-brain.ts): flies at its own height, hurls itself at the player, and shatters when
+   *  it dies (webgpu/game-flyer.ts). */
+  flyer?: boolean;
   /** HOW THIS BODY BURNS (burn-behaviour.ts): absent fields take BURN_TIER_DEFAULT. */
   burn?: Partial<BurnTier>;
 }
@@ -694,6 +700,24 @@ export const TERATOMA_PROFILE: MotionProfile = {
   },
 };
 
+/** The homunculus (characters/homunculus.blob): a burning skull that drifts, flares and hurls itself at the player. A FLYER:
+ *  flyer-brain.ts moves it and motion/flyer.ts places it; the gait below is never drawn. */
+export const HOMUNCULUS_PROFILE: MotionProfile = {
+  ...ZOMBIE_PROFILE,
+  physicsDeath: false,
+  name: 'homunculus',
+  gait: { walk: HOVER, run: HOVER },
+  runBand: { from: Infinity, to: Infinity },
+  cruise: 2.6,
+  // It has to be looking down its line by the time it goes.
+  turnRate: 9,
+  armStyle: 'swing',
+  flyer: true,
+  // FRAGILE. On the shared meter (pellet 0.055, slug 0.13, threshold 0.8) three pellets of a shell's ten end it
+  // (0.055 / 0.2 = 0.275 each, less with range: pellet-falloff.ts), or any one slug or blast that reaches it.
+  toughness: { pellet: 0.2, blast: 0.15 },
+};
+
 /** The imp (characters/imp.blob): a gaunt hunched demon on the butcher's digitigrade legs that THROWS FIREBALLS.
  *  A STALKER: motion/stalker.ts places his whole body (all fours, reared up, leaping) and stalk-brain.ts decides; the
  *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball is born in the right hand's burning socket and leaves from it. */
@@ -829,6 +853,12 @@ const MAULER_PROFILE: MotionProfile = {
   gait: { walk: maulerProwl, run: maulerPursuit },
   runBand: { from: .68, to: 1.78 }, cruise: 1.92, turnRate: 2.15,
   melee: { kind: 'rake' },
+  // He runs you down (owner 2026-12-31: "too weak and slow"): under the player's 6.5 m/s walk, so a retreat buys time.
+  hunt: { speed: 4, accel: 9, beyond: 2.6 },
+  charger: true,
+  // Three point-blank doubles to put him down (each adds 1.1 / 3 to a meter that drops him at 0.8); one, on the shared
+  // rule. Slugs count for less of a rise, so they stay the weaker round per trigger pull.
+  toughness: { pellet: 3, blast: 1.4, sever: 3 },
 };
 
 // Keep the pile driver low between strikes. A zero pitch retains the
@@ -894,6 +924,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   chair: CHAIR_PROFILE,
   gamer: GAMER_PROFILE,
   teratoma: TERATOMA_PROFILE,
+  homunculus: HOMUNCULUS_PROFILE,
   imp: IMP_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
   tallow: TALLOW_PROFILE,

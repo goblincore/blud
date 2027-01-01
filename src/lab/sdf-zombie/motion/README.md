@@ -17,6 +17,7 @@ The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned t
 - [contract.ts](contract.ts) — Define motion state, configuration, signals and frame output and initialize persistent state.
 - [fall.ts](fall.ts) — Resolve authored deaths, corpse poses, ledge release and topple impulses.
 - [floor-contact.ts](floor-contact.ts) — Apply corpse floor contact, lift and rest release to the simulated rig.
+- [flyer.ts](flyer.ts) — THE FLYER'S BODY (MotionProfile.flyer, the homunculus): a hard skull carried as one piece, and a spine that trails it.
 - [frame.ts](frame.ts) — Commit motion state and assemble rig targets, impulses and pose controls.
 - [gun-recoil.ts](gun-recoil.ts) — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - [joints.ts](joints.ts) — Index rig joints and derive foot, grip and body dimensions from the authored pose.
@@ -25,6 +26,7 @@ The injected RNG drives wandering. [rig.ts](../rig.ts) integrates the returned t
 - [plants.ts](plants.ts) — Apply fire kicks and solve foot and hand plants against the ground.
 - [reaction.ts](reaction.ts) — Resolve collapse, judder, hit stagger and flailing before movement.
 - [recoil.ts](recoil.ts) — Apply hit recoil and burning overrides to the posed body and weapon.
+- [sprint-step.ts](sprint-step.ts) — Longer, quicker planted steps for a body that outruns its own run gait (the Mauler hunting and charging).
 - [stalker.ts](stalker.ts) — The STALKER body (MotionProfile.stalker, the imp): it runs on all fours, rears up to throw, and leaps.
 - [standing.ts](standing.ts) — Build standing joint targets with lean, stagger, attack and crouch offsets.
 - [step.ts](step.ts) — Run one deterministic motion step in order from hit reactions to the final rig frame.

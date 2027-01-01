@@ -17,6 +17,7 @@ import { rngStreams } from './rng';
 import { EXPLOSION_PROFILE, resolveExplosion, type ExplosionBody } from '../explosion-aoe';
 import { chargeFraction, stepCook, type CookSignal } from '../fpv';
 import { type Vec3 } from '../types';
+import { shatterFlyer } from './game-flyer';
 import { EXPLOSION_LIGHT, bundleHitsBody, explosionLightEnv, igniteExplosionLight, propWorld, throwBundle } from './game-dynamite-throw';
 import { gibActor } from './game-gib-actor';
 import { gibAllowance, gibBudget, gibDebit, newBlastProfile, reacquireHeldProp, scheduleGib } from './game-gib-spawn';
@@ -133,6 +134,8 @@ export function detonateAt(ctx: GameContext, at: Vec3, inHand = false, inside?: 
     const a = ctx.world.actors.find(q => String(q.id) === pb.bodyId);
     // A melting body is goo: a blast neither gibs nor wounds it (game-melter.ts).
     if (!a || a.melting()) continue;
+    // A flyer has no flesh to tear: it breaks into its shards (game-flyer.ts).
+    if (pb.gibbed && a.flies) { shatterFlyer(ctx, a, at); gibbed++; condemnedLeft = Math.max(0, condemnedLeft - 1); continue; }
     if (pb.gibbed) {
       const tg = performance.now();
       // SINGLE-HIT RULE: damage ≥ GIB_THRESHOLD skips death entirely. The

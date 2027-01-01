@@ -12,6 +12,7 @@ import { stepSoldierFootwork } from '../soldier-footwork';
 import { blendProfiles, rotateYaw } from '../gait';
 import { add, len, sub } from '../vec';
 import { agilePose, drive, lowShare, makeAgile, planting, stepAgile, sidewaysShare, splitStance, steerVelocity, stepTurn, coastDown, travel } from './agile';
+import { sprintStep } from './sprint-step';
 import { makeStalker, stalkerVelocity } from './stalker';
 import { offBalance, stepStumble, STUMBLE, type StumbleHit } from './stumble';
 
@@ -84,7 +85,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     wander = { ...wander, pos: drive(wander.pos, vel, bounds, dt), heading: wrapPi(cfg.stalk.face ?? ahead),
       speed: Math.hypot(vel[0], vel[2]), idle: 0 };
   } else if (!collapsed && cfg.wander) wander = stepWander(wander, rng, dt, bounds, travelCruise,
-    cfg.faceHeading === undefined ? undefined : { faceHeading: cfg.faceHeading });
+    cfg.faceHeading === undefined ? undefined : { faceHeading: cfg.faceHeading }, sig.accel);
   if (!collapsed && soldierReact && soldierStagger.active) {
     wander = { ...wander, pos: [
       clamp(wander.pos[0] + soldierStagger.travelDelta[0], bounds.minX, bounds.maxX),
@@ -155,6 +156,9 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   const mauler = profile.melee?.kind === 'rake' && cfg.forceSpeed === undefined
     && !collapsed && !sig.missing.legL && !sig.missing.legR;
   const pursuit = mauler ? runWeight(profile, cfg.wander ? wander.speed : 0) : 0;
+  const maulerStep = mauler && cfg.wander
+    // Setting off hard, the first steps are already the length of the run they lead into.
+    ? sprintStep(profile, wander.speed, sig.accel !== undefined ? travelCruise : wander.speed) : undefined;
   const stanceBlend = clamp((state.stanceBlend ?? 0) + (groundedSoldier ? 1 : -1) * SOLDIER_STANCE.blendRate * dt, 0, 1);
   if (agileBefore && facing === undefined && dt > 0)
     vel = [(wander.pos[0] - state.wander.pos[0]) / dt, 0, (wander.pos[2] - state.wander.pos[2]) / dt];
@@ -188,8 +192,11 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
       const off = rotateYaw([p[0] - joints.pelvis[0], 0, p[2] - joints.pelvis[2]], state.bodyYaw);
       return [state.wander.pos[0] + off[0], worldGround, state.wander.pos[2] + off[2]];
     }) as [Vec3, Vec3],
-    ...(mauler ? { duration: .5 / (profile.gait.walk.strideFreq +
+    ...(mauler ? { duration: maulerStep?.sec ?? .5 / (profile.gait.walk.strideFreq +
       pursuit * (profile.gait.run.strideFreq - profile.gait.walk.strideFreq)) } : {}),
+    // Slowing down too: his last long step can still be out past the leg's reach.
+    ...(mauler ? { catchUp: true } : {}),
+    ...(maulerStep ? { stillSpan: maulerStep.span } : {}),
     hips: (['L', 'R'] as const).map(side => {
       const p = joints.base[idx[`hip${side}`]]!;
       return [p[0] - joints.pelvis[0], p[1] - stanceDrop, p[2] - joints.pelvis[2]] as Vec3;
@@ -211,7 +218,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     }) as [number, number],
     stepScale: (['L', 'R'] as const).map(side => {
       const injured = sig.mobilityInjury?.side === side || sig.mobilityInjury?.side === 'both';
-      return mauler ? 1.28 : 1 - mobilityPosture * (injured ? .62 : .38);
+      return mauler ? maulerStep?.scale ?? 1.28 : 1 - mobilityPosture * (injured ? .62 : .38);
     }) as [number, number],
     groundY: worldGround,
     ...(agile ? { agile: true, planting: planting(agile), stillSpan: agile.taking === 'kneel' || agile.taking === 'low' ? 1.04 : .64 } : {}),

@@ -19,6 +19,8 @@ Start with the [contact sheet and replay controls](../../assets-source/mauler-ki
 - [x] Try the [VHS chase](http://127.0.0.1:5581/sdf-game.html?dream=1&dreamSolo=1&dreamMauler=1&room=1&god=1&vhs=on&dreamSlow=0&dreamLook=mauler-iron-husk&frozen=1&dreamChase=1) with the [limb shutter](../../src/lab/sdf-zombie/webgpu/mauler-shutter.ts). Compare with `&maulerShutter=0`.
 - [x] Carry the run into alternating claw rakes. The Mauler tracks the player while winding up and commits to a straight final stride. [Chase tests](../../src/lab/sdf-zombie/mauler-motion.test.ts) cover contact at 30, 60 and 120 Hz, sidesteps and retreats. [Mind tests](../../src/lab/sdf-zombie/webgpu/enemy-mind.test.ts) cover lost sight, severed claws and damage timing.
 - [x] Keep Husk's SD front and add [ImageGen rear and side views](../../assets-source/mauler-kit/README.md#husk-motion-study) at 224 × 224 on replay. Wrap the exposed chest from the original shoulder. Remove the inset wrist and skull hardware from Husk, including the painted rear cuff.
+- [x] Make him a threat (2026-12-31; owner: "too weak and slow", "too easy to kill"). Three point-blank doubles to kill (`toughness`), a 4 m/s hunt (`hunt`), and a straight 7.5 m/s charge from 3.4 to 9 m: 0.55 s coil, 30 damage, 1.4 s stun on a wall, cancelled by a heavy hit or a lost leg; a ledge stops him (`MAULER_CHARGE` in [charge.ts](../../src/lab/sdf-zombie/charge.ts)). Longer planted strides carry it ([sprint-step.ts](../../src/lab/sdf-zombie/motion/sprint-step.ts)). Try it with `?level=arena&spawn=mauler-iron`.
+- [ ] Playtest the charge and hunt: can the coil be read in time, is three doubles right, does he crowd a corridor.
 - [ ] Playtest the wind-up and recovery from the front and three-quarter view. Judge the 1.38 m reach and 18 damage against a near miss. Check projection stretch around the forehead and elbow at close range. No attack or skin is final.
 - [ ] If testing a bite, articulate the jaw first. The Iron jaw flesh, teeth and brace currently ride the skull. Check the hoses and projected mouth through the full motion. Compare the unpainted body with Grin, Fly, Snarl and Husk in Sprite and Lit.
 
@@ -178,6 +180,30 @@ Owner, watching the melt strip a body: floating parts, no clavicles, gaps at the
 - [x] **Attack**: `gunner: chaingun` + `spit` from the hips: the soldier brain on the juggernaut's sweeping-burst tuning,
   fired from the under-barrel (`webgpu/game-actor-cerebrax.test.ts`).
 - [ ] Owner look; a death (it uses the authored falls); drone or swarm variants; kit triangle optimisation; kit shedding.
+
+## Homunculus (the burning skull) — built 2027-01-01
+
+A small, fast, fragile flyer for tight dark rooms, met in groups of 2 to 4. Owner's pick of the look: a burning skull. Ours is
+the house demon skull with the crown broken open, one horn snapped and a stub of torn spine. Kind and character `homunculus`.
+
+- [x] **Behaviour** (`flyer-brain.ts`, pure): drift 2.6 m/s, flare and rear back 0.7 s (the line locks 0.14 s before it goes),
+  charge 10.5 m/s in a straight line to 3.2 m past where the player stood, then recover: 1.0 s after a hit, 0.85 s after a
+  miss, 1.35 s stunned by a wall. 12 damage a hit (`PLAYER_DAMAGE.homunculusRam`). There is no game audio, so the tell is glow and motion.
+- [x] **Body**: three marched embers inside a Blender bone kit (`assets-source/homunculus-kit/build.py`), posed whole by
+  `motion/flyer.ts`. The fire is one instanced draw for every skull (`skull-fire.ts`, `webgpu/skull-fire-view.ts`).
+- [x] **Hits**: rounds do not see kit, so the trace counts 7 cm of bone over the embers (`skinnedTraceField`). Three pellets, a slug
+  or a blast end it. Arena, aimed at the skull, one barrel: 10/10 at 2.5 and 4 m, 9/10 at 6 m, 2/10 at 9 m. It dies into bone
+  shards and a fire burst, no flesh (`webgpu/game-flyer.ts`).
+- [x] **Checked**: a player sidestepping at 6.5 m/s was never hit in 17 charges; standing still is hit nearly every time. Four at once
+  keep at least 0.48 m apart. In E1M1 under a 2.06 m ceiling three stayed inside floor and ceiling.
+- [x] **Frame rate**, headless Chrome, arena, the 30 fps cap lifted (`__sdfGame.setFrameCap(0)`): one homunculus 161 frames a second,
+  four 100 to 130; four zombies 84 to 99. One noisy run each, CPU side; not measured in a headed browser or a full level.
+- [ ] **Redesign, owner's idea (2027-01-01), parked: not to be started yet.** The burning skull is a stand-in. The homunculus would be
+  a foetus with one central eye (cyclopia) and skin split into hard plates with deep red cracks (harlequin ichthyosis), a torn
+  spine for a tail, and maybe little bat wings. Probably not on fire, so its tell needs something other than the flare (the eye,
+  the cracks or the wings). Open: whether the burning skull is replaced or stays as an enemy of its own.
+- [ ] Owner play: the length of the tell, charge speed, damage, and how three or four feel together.
+- [ ] Place it in levels (the level session). A sound for the flare once the game has audio.
 
 ## Imp (gaunt fireball-throwing demon: burning socket fists, a forge-heart feeding them) — first pass 2026-10-24
 
