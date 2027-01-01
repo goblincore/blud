@@ -15,8 +15,12 @@ import { skullPasses } from './game-skull-shots';
 import { eyeOf } from './game-player';
 import { triggerAdrenalineRush } from './game-bullet-time';
 import { GRAPESHOT, segmentBoxHit, segmentPointDistance, stepProjectiles, traceProjectile } from './game-weapon';
-import { traceField } from '../body-field';
+import { skinnedTraceField, traceField } from '../body-field';
 import { sectorWorldHit } from './game-projectile-world';
+
+/** How thick the bone is over a flyer's marched embers, m. Measured on the homunculus's kit: half its vertices lie within
+ *  0.08 of the embers, and 0.07 gives the skull's own half width (0.16; the kit's is 0.15, horns left out). */
+const FLYER_BONE_M = 0.07;
 
 export function stepPelletHits(ctx: GameContext, shotDt: number): void {
   // GORE SPREAD: the earlier ticks' gun gore (game-gore-spread.ts), before this tick's hits queue theirs.
@@ -149,7 +153,8 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
         if (segmentPointDistance(from, p.pos, c) > 1.35) continue;
         const posedA = a.posed();
         // body-field.ts traceField: the same landing as sdBody, folding only near the body (?shotfix=0: sdBody).
-        const field = traceField(posedA, GRAPESHOT.hitEps);
+        // A flyer's skull is kit, which a round does not see: its bone is counted as a skin over the embers inside it.
+        const field = a.flies ? skinnedTraceField(posedA, GRAPESHOT.hitEps, FLYER_BONE_M) : traceField(posedA, GRAPESHOT.hitEps);
         const hp = traceProjectile(from, p.pos, field);
         if (!hp) continue;
         const d = Math.hypot(hp[0]-from[0], hp[1]-from[1], hp[2]-from[2]);

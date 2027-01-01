@@ -54,7 +54,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/head-damage/](#webgpuhead-damage) | 13 | Apply head damage events, projectile bursts and attached pieces to live actors. |
 | [webgpu/chainsaw/](#webgpuchainsaw) | 19 | Slot 9 input, the saw in hand, continuous cuts, severing and torso slices. |
 | [webgpu/actors/](#webgpuactors) | 19 | Actor setup, simulation, movement, damage and death. |
-| [motion/](#motion) | 22 | Character motion from hit reactions to the final rig targets. |
+| [motion/](#motion) | 23 | Character motion from hit reactions to the final rig targets. |
 | [webgpu/sdf-layer/](#webgpusdf-layer) | 25 | Forward SDF render targets, depth passes, temporal history and composition. |
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 9 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 10 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 119 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 121 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 26 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 40 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 42 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -442,6 +442,7 @@ Character motion from hit reactions to the final rig targets.
 - `motion/contract.ts` — Define motion state, configuration, signals and frame output and initialize persistent state.
 - `motion/fall.ts` — Resolve authored deaths, corpse poses, ledge release and topple impulses.
 - `motion/floor-contact.ts` — Apply corpse floor contact, lift and rest release to the simulated rig.
+- `motion/flyer.ts` — THE FLYER'S BODY (MotionProfile.flyer, the homunculus): a hard skull carried as one piece, and a spine that trails it.
 - `motion/frame.ts` — Commit motion state and assemble rig targets, impulses and pose controls.
 - `motion/gun-recoil.ts` — The shooter's own recoil: a kick that travels gun -> shoulder -> trunk -> hips, one critically damped spring each.
 - `motion/joints.ts` — Index rig joints and derive foot, grip and body dimensions from the authored pose.
@@ -1021,6 +1022,7 @@ Other gameplay features wired into the game loop.
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
 - `webgpu/game-fire-sky.ts` — The burning sky's dome (fire-sky.wgsl.ts): the outdoor dome's recipe (game-outdoor.ts) without its moon, for a sector level whose open sectors look…
+- `webgpu/game-flyer.ts` — The flyers (MotionProfile.flyer, the homunculus) as the game runs them: their fire, its light, and how they end.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 - `webgpu/game-lifts.ts` — LIFTS IN PLAY (2026-11-01): the level's `lifts` on ctx.world.lifts.
 - `webgpu/game-monster-teleports.ts` — MONSTER TELEPORTS IN PLAY: monster-teleports.ts decides who goes and when; this leaf moves the body and plays the flash at both ends (the room it…
@@ -1390,6 +1392,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/shell-hull.ts` — CPU iso-surface extraction for the shell-march spike.
 - `webgpu/shell-spike.wgsl.ts` — The shell-march entry for the hull+shell spike.
 - `webgpu/sim-state-hash.ts` — THE SIM STATE HASH (demo replay, 2026-11-30).
+- `webgpu/skull-fire-view.ts` — Draws the burning skulls' fire (../skull-fire.ts places it, skull-fire.wgsl.ts shades it): one instanced quad mesh.
+- `webgpu/skull-fire.wgsl.ts` — The burning skull's fire in WGSL: skullFireShade, for the quads skull-fire.ts places.
 - `webgpu/soft-fade.ts` — SHARED SOFT-PARTICLE DEPTH FADE (flame-polish task 1, extracted for the explosion-curl task).
 - `webgpu/split-ablate.ts` — THE OPEN HEAD'S COST, TAKEN APART (docs/dev-notes/2026-10-06-open-head-cost/NOTES.md; scripts/open-head-cost.mjs is the driver).
 - `webgpu/stress-spawns.ts` — STRESS CAST (occlusion pass, 2026-10-28): `?stress=N` on a sector level adds N enemies to the level's own spawns, for measuring culling at Doom 2…
@@ -1607,6 +1611,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `expression.ts` — THE EXPRESSION LAYER's pure half (spec docs/superpowers/specs/2026-10-13-goblin-expressions-design.md, plan…
 - `fireball.ts` — The imp's FIREBALL (characters/imp.blob) and its THROW.
 - `flesh-jiggle.ts` — FLESH JIGGLE: a hit makes a soft mass on a rigid frame QUIVER, violently and out of shape (the cerebrax: owner, 2026-11-09, "the wobble when hit…
+- `flyer-brain.ts` — THE FLYER'S BRAIN (the homunculus, a burning skull): it drifts round the player, glares, and hurls itself at them.
 - `gore-spread.ts` — GORE SPREAD: the queue that moves a gun hit's gore one tick past the hit frame, a few jobs a tick (gore spread pass, 2026-10-29).
 - `gore-tuning.ts` — PER-CHARACTER GORE (owner, 2026-10-24, on the teratoma: "when I shoot him it isn't as satisfying as I would have thought since he is a giant meatball…
 - `impact-mist.ts` — Impact mist: the soft red cloud of one hit as a few large puffs, closed-form in event time, renderer-free.
@@ -1625,6 +1630,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `saw-spill.ts` — Seat loose coils of gut in actual mesh cross sections and let them unspool under gravity as the cut opens.
 - `saw-tissue.ts` — Places paired muscle and tendon roots inside a sawn torso and times their rupture as the two sides separate.
 - `seed-band.ts` — SEED DIRTY BAND: which rows of a shutter motion seed changed since the last upload (meat pool and seed upload pass, 2026-10-29).
+- `skull-fire.ts` — THE HOMUNCULUS'S FIRE, placed: which flame quads each burning skull wears, how big, which way, and the light it throws.
 - `skull-fracture.ts` — Anatomical skull damage and ray selection.
 - `slump-death.ts` — THE FORWARD SLUMP (owner playtest 2026-11-03: "it's not possible for the zombie to die like his knees bend and he falls over, back bent, rear in the…
 - `squash.ts` — HEAD SQUASH AND STRETCH (goblin expressions Task 18; owner on PR #48: "make his face distort more, like when he grins it should be a bit cartoonish…

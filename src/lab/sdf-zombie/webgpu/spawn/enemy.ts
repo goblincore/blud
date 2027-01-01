@@ -9,7 +9,7 @@ import type { Vec3 } from '../../types';
 import { createZombieActor, type ZombieActor } from '../game-actor';
 import { wanderBounds, type RoomDef } from '../game-level';
 import { bindSkeletonVolume, buildSkeletonSources } from '../game-skeleton-actors';
-import { spawnPlacement, spawnNavigation } from './placement';
+import { spawnFlight, spawnPlacement, spawnNavigation } from './placement';
 import { buildSpawnView } from './view';
 import { spawnMind } from './mind';
 import { levelSkinLayers, levelSoldiers, nextSkinLayer, usesLevelSkins } from '../level-skins';
@@ -33,11 +33,13 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   const zombieId = ctx.boot.nextId++;
   rigGroup.userData.gameActorId = zombieId;
   const navigation = spawnNavigation(ctx, name, sectorGround);
+  const flight = characterEntry(name).profile.flyer ? { flight: spawnFlight(ctx, navigation) } : {};
   const actor: ZombieActor = createZombieActor({
     id: zombieId, room: room.id, body: placed, view, character, characterName: name, start,
     // A corpse hits the level's boxes (corpse-contact.ts); read each step, since gates open and barrels go.
     colliders: () => ctx.world.colliders,
     ...navigation,
+    ...flight,
     boundedWounds: ctx.vfx.boundedWoundPreview,
     ...spawnMind(ctx, name, zombieId, character, sectorGround, () => actor),
     profile: characterEntry(name).profile,
@@ -69,6 +71,6 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
   // until their source fixtures have been validated.
   if (ctx.render.segVolumeCache && name === 'zombie') bindSkeletonVolume(ctx, actor, name);
   ctx.world.encounterHomes.set(actor.id,[...start] as Vec3);
-  if (characterEntry(name).profile.melee) ctx.world.loop?.biteExempt.add(actor.id);   // its own mind reports contact
+  if (characterEntry(name).profile.melee || characterEntry(name).profile.flyer) ctx.world.loop?.biteExempt.add(actor.id);   // its own mind reports contact
   return actor;
 }

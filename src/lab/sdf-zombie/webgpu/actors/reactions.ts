@@ -32,6 +32,8 @@ const BLAST_KNOCK_DECAY = 7;
 const AGILE_HOLD_SEC = 0.1;
 /** Pellets of one shell that knock a stalker off his feet. */
 const STALKER_PELLETS = 5;
+/** ...and a flyer out of its charge: fewer, since five kill it. */
+const FLYER_PELLETS = 3;
 /** How hard a knock-down throws him back (m/s; it dies away as BLAST_KNOCK_DECAY). */
 const STALKER_KNOCK_MPS = 7.5;
 
@@ -41,7 +43,8 @@ export function createActorReactions(
 ) {
   const soldierDamage = isSoldierFamily(opts.profile);
   const softTarget = !!opts.profile?.soft;
-  const stalker = !!opts.profile?.stalker;
+  // A flyer is as light on a shot as a stalker on his toes: it is thrown, never just rocked.
+  const flyer = !!opts.profile?.flyer, stalker = !!opts.profile?.stalker || flyer;
   /** The Mauler: a blast or an axe blow breaks his charge, as a slug does. Only that: swung steadily, a melee weapon
    *  would otherwise hold him helpless until he died. */
   const rake = opts.profile?.melee?.kind === 'rake';
@@ -133,7 +136,7 @@ export function createActorReactions(
   function finishPellets() {
     // Most of a shell at once puts a stalker over as a slug does; less only makes him move.
     if (stalker && pendingPelletHits > 0) {
-      if (pendingPelletHits >= STALKER_PELLETS && pendingPelletShot) {
+      if (pendingPelletHits >= (flyer ? FLYER_PELLETS : STALKER_PELLETS) && pendingPelletShot) {
         mind.stagger();
         selectPendingShot({ ...pendingPelletShot, type: 'blast' });
         shove(pendingPelletShot.dirWorld);
