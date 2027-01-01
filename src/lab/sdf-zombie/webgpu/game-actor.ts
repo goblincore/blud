@@ -34,6 +34,7 @@ import {
   actorMeltFrame, createActorMelt, meltBodies, stepActorMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_SDF_BONES,
 } from './actors/melt';
 import { createCorpsePhysics } from './actors/corpse';
+import { FLOATER_TUNING, spitCharge, stepSpitSwell } from './floater-attack';
 import { createActorRig } from './actors/rig';
 import { createActorFlesh } from './actors/flesh';
 import { createActorBurn } from './actors/burn';
@@ -96,6 +97,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const reactions = createActorReactions(opts, live, wounds, death, mind, flesh);
   const sever = createActorSever(opts, live, wounds, reactions, repose, showPose);
   let actorClock = 0, lastImpact = -Infinity;
+  /** A floater winds up every shot in its mouth (floater-attack.ts). */
+  const spitter = opts.profile?.gunner ? opts.profile.spit : undefined;
+  let spitSwell = 0;
   const hits = createActorHits(opts, live, {
     wounds, death, reactions, sever, showPose,
     onImpact: () => { lastImpact = actorClock; },
@@ -455,7 +459,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       // LIFE-STATE PRIMS: the first collapsed sub-step swaps the body to its
       // dead look (the cultist's hood drops off his head; death-state.ts).
       death.step(f, sdt, burn.fell);
+      if (spitter) spitSwell = stepSpitSwell(spitSwell, live.doomed || death.killed ? null : spitCharge(mind.debug()), sdt);
       const rigStep = {
+        ...(spitter ? { swell: spitSwell } : {}),
         state: live.state, damageRevision: live.damageRevision, propReleaseRequested: live.propReleaseRequested,
         softKilled: death.killed, slumping: death.slumping, blownAway: death.blownAway, blownT: death.blownT,
       };
@@ -675,6 +681,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     mind: () => mind,
     kind: mind.kind,
     agile: !!opts.profile?.agile,
+    ...(spitter ? {
+      announced: { fireRange: FLOATER_TUNING.fireRange, ...(opts.floater && opts.navigation ? { nav: opts.navigation } : {}) },
+      spitCharge: () => {
+        const charge = spitCharge(mind.debug()), from = joints.index[spitter.from];
+        if (charge === null || from === undefined || live.doomed || live.melt || death.killed || burn.active || live.lastFrame?.collapsed) return null;
+        return { at: add(live.bound.rig.points[from]!.pos, rotateYaw(spitter.offset, live.bodyYaw)), charge };
+      },
+    } : {}),
     gore: opts.profile?.gore ?? null,
     meleeCapable: () => !live.doomed && (soldierDamage ? wounds.missingLimbs().armR : mind.meleeCapable),
     setBodyObstacles: corpse.setBodyObstacles,

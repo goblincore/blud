@@ -2,6 +2,24 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Floater attack and who wakes — built 2027-01-01, to playtest
+
+Owner: floaters "take forever to start attacking", "its unclear when it will happen"; soldiers "a couple rooms over will rush in".
+Measure both with [floater-wake-check.mjs](../../scripts/floater-wake-check.mjs) (`floater`, `rooms`).
+
+- [x] **The teratoma fires at once** (`webgpu/floater-attack.ts`). First sight to first shot, player standing still: 9.5 m 6.0 → 0.9 s,
+  8 m 4.7 → 0.9, 6 m 1.5 → 0.9, 4 m 2.1 → 0.9. It had to drift inside the shared 6 m firing lane first. One shot at a time now, about
+  every 3 s at 6 m, on its own staggered turn.
+- [x] **Every shot is announced** for 0.9 s: the body swells (`morph=swell:` in `teratoma.blob`) and a fire grows in the mouth and eye and
+  lights the room (`webgpu/spit-fire.ts`). Six pellets of one shell, a slug or a blast in the wind-up stop the shot.
+- [x] The fireball flickers, smears a vertical line and leaves a burn-in trail, like an old camera (`webgpu/ccd-glow.ts`; owner's idea).
+- [x] **Enemies sleep until it concerns them** (`WAKE` in `webgpu/encounter-director.ts`, rooms walked in `webgpu/room-reach.ts`). Gunfire and
+  other enemies' alerts reach the same room and the one joined to it by an open way; sight and being hurt wake at any time. In the ring,
+  3 bodies two rooms away used to wake to gunfire; now none do. Woken ones still chase. An opening closet wakes those inside.
+- [x] Idle bodies out of sight and more than a room away are not stepped on room levels either (`webgpu/game-zone-cull.ts`; `?cull=0` off).
+- [ ] Playtest: is 0.9 s enough to dodge at 4 m, is the pace right with several floaters, does the swell read in a dark room.
+- [ ] See a sealed teleport group wake to gunfire in a level that has one (tested in the director only).
+
 ## Windlass · Iris
 
 - [x] Archive [four Iris takes](../../assets-source/windlass-kit/README.md#iris-captures) on the playable base. Hub and Rib keep both rear cameras. The head follows the gait so the slit faces forward.

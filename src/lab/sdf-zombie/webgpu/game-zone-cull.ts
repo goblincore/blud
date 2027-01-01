@@ -217,6 +217,30 @@ export function bodyMaySee(ctx: GameContext, center: readonly number[], which: '
 }
 const discScratch: number[] = [];
 
+const ROOM_SLEEP = typeof location === 'undefined' || new URLSearchParams(location.search).get('cull') !== '0';
+
+/** ROOM LEVELS: who sleeps this frame. The same rule as on a sector level, but rooms take the place of the flood: a body
+ *  in the player's room, or in one joined to it, is awake. No quarter rate: these levels are small. */
+function roomSleepers(ctx: GameContext, orders: ReadonlyMap<number, EncounterOrder> | null): ReadonlySet<ZombieActor> {
+  const out = new Set<ZombieActor>(), feet = ctx.player.player.pos;
+  if (!ROOM_SLEEP || !ctx.world.roomReach) return out;
+  const away = ctx.world.roomReach([...feet]), march = new Set(ctx.render.visibleActors);
+  for (const a of ctx.world.actors) {
+    const pos = a.pose().pos, order = orders?.get(a.id) ?? null;
+    if (lodTier({
+      inView: ctx.render.visualActors.has(a) || march.has(a),
+      sectorVisible: away(pos) <= 1,
+      distM: Math.hypot(pos[0] - feet[0], pos[2] - feet[2]),
+      mode: order?.mode ?? null,
+      orderVisible: order?.visible ?? false,
+      alert: a.mind().debug().alert,
+      // Never stepped: its first pose is still to come.
+      restless: !(a.settled?.() ?? false) || !a.motionFrame(),
+    }, { nearM: ACTOR_LOD.nearM, farM: Infinity }) === 'sleep') out.add(a);
+  }
+  return out;
+}
+
 /** TICK: this frame's LOD tier per actor (ctx.world.zoneCull.tiers) and the dt each actor's step() gets. With the
  *  cull off (or a room level) every actor is full and gets `dt`. Reads zoneCullTick's flood. */
 export function lodStepDts(ctx: GameContext, dt: number,
@@ -224,7 +248,8 @@ export function lodStepDts(ctx: GameContext, dt: number,
   const out = new Map<ZombieActor, number>();
   const z = ctx.world.zoneCull;
   if (!z || !z.on) {
-    for (const a of ctx.world.actors) out.set(a, dt);
+    const asleep = z ? null : roomSleepers(ctx, orders);
+    for (const a of ctx.world.actors) out.set(a, asleep?.has(a) ? 0 : dt);
     z?.tiers.clear();
     return out;
   }

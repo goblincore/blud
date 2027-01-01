@@ -11,6 +11,7 @@
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
+import { spitFires } from './spit-fire';
 
 export const ROCKET_LIGHT = {
   /** Mesh-side point lights. Every one costs a term on every lit wall pixel, so few. */
@@ -86,6 +87,7 @@ export function liveRocketLights(ctx: GameContext): RocketLit[] {
     if (level <= 0) continue;
     out.push({ pos: nozzleOf(b.pos, b.vel), level });
   }
+  for (const s of spitFires(ctx)) if (!s.eye && s.level * GAIN > 0) out.push({ pos: s.at, level: s.level * GAIN });
   return out;
 }
 

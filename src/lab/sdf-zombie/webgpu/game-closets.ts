@@ -10,7 +10,12 @@ import * as THREE from 'three/webgpu';
 import { clamp, positionLocal, uniform, vec3 } from 'three/tsl';
 import type { GameContext } from './game-context';
 import { bakeAttributes, FRAME_RGB, frameMaterial, makeStatus } from './game-doors';
+import { sectorSpread } from './room-reach';
+import type { SectorGround } from './sector-ground';
 import { closetBlockMesh, createClosets, type ClosetPhase, type ClosetRuntime } from './sector-closets';
+
+/** Bodies farther from the player than this sleep through a closet's opening (m). */
+const AMBUSH_M = 20;
 
 export interface GameClosets {
   readonly rt: ClosetRuntime;
@@ -53,10 +58,22 @@ export function createGameClosets(ctx: GameContext): GameClosets | null {
     ctx.world.levelGroup.add(mesh);
     return mesh;
   });
+  const spread = sectorSpread(map, ctx.world.level.ground as SectorGround);
+  /** An open closet is an ambush sprung: whoever waits in it or right behind it comes for the player. Shut, it kept
+   *  the gunfire out (encounter-director.ts WAKE), so they would otherwise still be asleep. */
+  const spring = (closet: number) => {
+    const away = spread(rt.defs[closet]!.sector), feet = ctx.player.player.pos;
+    for (const a of ctx.world.actors) {
+      const at = a.pose().pos;
+      if (away(at) <= 1 && Math.hypot(at[0] - feet[0], at[2] - feet[2]) < AMBUSH_M) ctx.world.encounter.tell(a.id, feet);
+    }
+  };
   return {
     rt, meshes,
     step(dt) {
-      if (rt.step(dt).length === 0 && !rt.phase.includes('opening')) return;
+      const events = rt.step(dt);
+      for (const e of events) spring(e.closet);
+      if (events.length === 0 && !rt.phase.includes('opening')) return;
       rt.defs.forEach((d, i) => {
         slides[i]!.value = rt.at[i]! - d.shut;
         meshes[i]!.visible = rt.phase[i] !== 'open';

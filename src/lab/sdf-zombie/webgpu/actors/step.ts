@@ -15,6 +15,7 @@ import { TEMPERAMENT_SPOTS, temperamentOf } from '../../soldier-temperament';
 import { headShape } from '../game-zombie-face';
 import { kitPoseSkippable, lodStepDts } from '../game-zone-cull';
 import { simTimeMs } from '../sim-clock';
+import { waitingArrivals } from '../game-monster-teleports';
 
 /** Separation radius for any body in the melee ring — attacking, closing,
  *  recovering or waiting.
@@ -56,9 +57,11 @@ export function stepActors(ctx: GameContext, dt: number): void {
     // The snapshot build is INSIDE the phase on purpose: it calls pose()
     // per actor and is part of what the director costs per frame.
     const encounterTiming = ctx.telemetry.telemetry.begin();
+    const waiting = waitingArrivals(ctx);
     const snapshots: EncounterAgent[] = ctx.world.actors.map(a=>({id:a.id,pos:a.pose().pos,yaw:a.pose().yaw,room:a.room,
       home:ctx.world.encounterHomes.get(a.id)??a.pose().pos,soldier:a.kind==='soldier',ranged:a.kind==='soldier'&& !a.meleeCapable(),
-      ...(a.agile?{spots:TEMPERAMENT_SPOTS[temperamentOf(a.id)]}:{}),disabled:!!a.motionFrame()?.collapsed}));
+      ...(a.agile?{spots:TEMPERAMENT_SPOTS[temperamentOf(a.id)]}:{}),...a.announced,
+      hurt:a.sinceImpact()<=0,hearsThroughWalls:waiting.has(a.id),disabled:!!a.motionFrame()?.collapsed}));
     const orders=ctx.world.encounter.update(snapshots,pInfo,ctx.weapon.shotAlert,dt);
     ctx.weapon.shotAlert = false;
     for (const a of ctx.world.actors) a.setEncounterOrder(orders.get(a.id)!);

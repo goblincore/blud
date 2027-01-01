@@ -7,6 +7,7 @@ import { createSectorNavigation } from './sector-navigation';
 import { sectorSightBlocker } from './sector-ray';
 import type { SectorGround } from './sector-ground';
 import { createEncounterDirector } from './encounter-director';
+import { roomReach, sectorReach } from './room-reach';
 import * as THREE from 'three/webgpu';
 import { dungeonMaterialSet } from '../level-materials/theme-material-set';
 import type { GameContext } from './game-context';
@@ -51,14 +52,16 @@ function buildEncounter(ctx: GameContext): void {
     const nav = ctx.world.encounterNav;
     if (sectorGround.doors.defs.length > 0)
       ctx.world.encounterNav = { ...nav, canTravel: doorTravel(sectorGround.doors, nav.canTravel, SECTOR_BODY_RADIUS_M, d => ctx.world.doors?.request(d)) };
-    ctx.world.encounter = createEncounterDirector(ctx.world.encounterNav, ctx.world.colliders, sectorSightBlocker(sectorMap, sectorGround));
+    ctx.world.encounter = createEncounterDirector(ctx.world.encounterNav, ctx.world.colliders, sectorSightBlocker(sectorMap, sectorGround), sectorReach(sectorMap, sectorGround));
+    ctx.world.roomReach = null;   // its own sleep rule (game-zone-cull.ts)
     // The render culls (march + visual set) see through the same geometry (actor-sight.ts).
     ctx.world.sightOccluder = sectorOcclusion(sectorMap, sectorGround);
     // The portal flood cull and the enemy update LOD (game-zone-cull.ts; ?cull=0 off).
     ctx.world.zoneCull = createZoneCull(ctx);
   } else {
     ctx.world.encounterNav = createEncounterNavigation(ctx.world.level.rooms, ctx.world.level.tunnels, ctx.world.level.staticColliders);
-    ctx.world.encounter = createEncounterDirector(ctx.world.encounterNav, ctx.world.colliders);
+    ctx.world.roomReach = roomReach(ctx.world.encounterNav.roomAt, ctx.world.level.tunnels, () => ctx.world.level.gateColliders(ctx.world.openGates));
+    ctx.world.encounter = createEncounterDirector(ctx.world.encounterNav, ctx.world.colliders, undefined, ctx.world.roomReach);
     ctx.world.sightOccluder = null;
     ctx.world.zoneCull = null;
   }

@@ -172,6 +172,10 @@ export interface ZombieActor {
   meleeCapable(): boolean;
   /** MotionProfile.agile: the soldier, who has a temperament (soldier-temperament.ts). */
   readonly agile: boolean;
+  /** How the encounter director should treat a floater (encounter-director.ts EncounterAgent). Absent for everyone else. */
+  readonly announced?: { fireRange: number; nav?: EncounterNavigation };
+  /** The shot it is winding up in its mouth: where, and how far along (0..1). Null between wind-ups. */
+  spitCharge?(): { at: Vec3; charge: number } | null;
   /** The LAST motion frame, or null before the first step. character-view's
    *  pose() reads `gun` (the held prop's transform) and `collapsed` (release
    *  the prop) off it — the whole frame rather than those two fields, so the
