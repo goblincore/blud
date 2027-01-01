@@ -32,7 +32,6 @@ open ideas below are historical, and the opt-in path remains available.
   crowd: 99-116 ms down to 47-49. [Notes](../dev-notes/2026-12-30-fight-freezes/NOTES.md#the-gib-burst-2026-12-31)
 - [x] Dead soldiers in an SD skin are no longer baked to a plain mesh: it lost the skin and kept a CPU core busy for tens of
   seconds a body. Meshes for all the dead were tried and dropped; drawing them costs 2-3 ms of GPU in the busiest frames.
-- [ ] The gib burst could be spread over a few frames. It would change the timing of the blast.
 
 ## A hidden mesh to start the march: tried and dropped — 2026-12-30
 
