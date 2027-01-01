@@ -55,8 +55,8 @@ N, E, S, W = 0.0, math.pi / 2, math.pi, -math.pi / 2
 SOLID = {"tank": 1.2, "specimen": .5, "specimen-broken": .5}     # half a side of the box that stops a body
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 TIGHT = {
-    "doom-tight-toxin": {
-        "from": "doom-seq-e1m3", "name": "Toxin Refinery (tight)",
+    "toxic-gestation": {
+        "from": "doom-seq-e1m3", "name": "Toxic Gestation", "seed": "doom-tight-toxin",   # its first name: the owner liked this cast
         # start > hub > west passage > acid bridge > blue key; the key opens the shutter off the bridge, home through the
         # arena to the hub's blue door > exit. Gone: the west maze, the yellow key's wing, the exit cavern's two halves.
         # Three parts to tell apart (owner, 2027-01-01: "lacks visual interest"): a clean white plant round the start, the key and
@@ -280,7 +280,7 @@ def keep(level: dict, kept: list[int]) -> dict[int, int]:
 def tighten(level_id: str, source: dict) -> dict:
     global FRONT_RIGHT
     spec, level = TIGHT[level_id], json.loads(json.dumps(source))
-    rng = random.Random(level_id)
+    rng = random.Random(spec.get("seed", level_id))
     a, b = (level["vertices"][v] for v in next(ln for ln in level["lines"] if "back" not in ln)["v"])
     front = next(ln for ln in level["lines"] if "back" not in ln)["front"]
     n = math.dist(a, b)
