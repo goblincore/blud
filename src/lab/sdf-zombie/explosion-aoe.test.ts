@@ -635,6 +635,27 @@ describe('resolve prunes whole bodies it provably cannot reach', () => {
     }
   });
 
+  it('stamps the nearest hits the unpruned reference finds, and gibs alike with its wounds unread', () => {
+    // Rays stop once their hit could not be one of the hits that are read. Each wound's radius carries its hit's
+    // distance, so a ray given up too early shows here as a farther wound.
+    let wounds = 0, gibs = 0;
+    for (const at of blasts) {
+      const ref = referenceHits(at, zombie, R_);
+      const e = resolveExplosion(at, [{ id: 'z', body: zombie }]).perBody[0];
+      if (!e) continue;
+      const label = `at ${at.join(',')}`;
+      const want = ref.slice(0, EXPLOSION_TUNING.maxWoundsPerBody).map(d => WOUND_PROFILES.blast.radius * linearFalloff(d, R_));
+      e.wounds.forEach((w, i) => expect(w.radius, `${label} wound ${i}`).toBeCloseTo(want[i]!, 9));
+      wounds += e.wounds.length;
+      const unread = resolveExplosion(at, [{ id: 'z', body: zombie }], { woundsOnGibbed: false }).perBody[0]!;
+      expect([unread.distM, unread.damage, unread.gibbed], label).toEqual([e.distM, e.damage, e.gibbed]);
+      expect(unread.rigImpulse, label).toEqual(e.rigImpulse);
+      if (e.gibbed) gibs++; else expect(unread.wounds, label).toEqual(e.wounds);
+    }
+    expect(wounds).toBeGreaterThan(50);
+    expect(gibs).toBeGreaterThan(0);
+  });
+
   it('a body wholly out of range contributes no effect entry at all', () => {
     const off = 60;
     const far: BuildResult = {

@@ -283,9 +283,10 @@ export function concussionVelocity(
 /** Sphere-trace `sample` from `from` toward `target`, stopping at the first
  *  surface (d < eps) — lab-main raycastBody's march, capped at maxDist =
  *  the target so a shadowed/absent surface simply misses. Starting inside
- *  the field returns `from` immediately (a blast buried in flesh). */
+ *  the field returns `from` immediately (a blast buried in flesh).
+ *  `reach`: give up beyond this distance, where the caller has no use for a hit. */
 function traceSurface(
-  from: Vec3, target: Vec3, sample: (p: Vec3) => number,
+  from: Vec3, target: Vec3, sample: (p: Vec3) => number, reach = Infinity,
 ): Vec3 | null {
   const T = EXPLOSION_TUNING;
   const dir = sub(target, from);
@@ -293,7 +294,7 @@ function traceSurface(
   if (maxDist < 1e-6) return sample(from) < T.traceEps ? from : null;
   const u = scale(dir, 1 / maxDist);
   let t = 0;
-  for (let i = 0; i < T.traceSteps && t < maxDist; i++) {
+  for (let i = 0; i < T.traceSteps && t < maxDist && t <= reach; i++) {
     const p: Vec3 = add(from, scale(u, t));
     const d = sample(p);
     if (d < T.traceEps) return p;
@@ -516,14 +517,27 @@ export function resolveExplosion(
       // the traces that dominate the cost then belong to the prims that matter.
       cands.sort((a, b) => a.lower - b.lower);
       const field = bodySampler(body);
+      // ——— A RAY STOPS WHERE ITS HIT COULD NO LONGER MATTER. ————————————
+      // A ray only moves outward, so past `reach` any hit it finds is farther than every hit the code below reads:
+      // the nearest `maxWoundsPerBody`, or the nearest alone once this body is known to gib with its wounds unread
+      // (a nearer hit only raises the damage). The results are the same. The slack is for rounding.
+      const SLACK = 1e-9;
+      const nearest: number[] = []; // hit distances, ascending, at most maxWoundsPerBody
+      let reach = radiusM + SLACK;
       for (const c of cands) {
-        const p = traceSurface(at, c.mid, field);
+        const p = traceSurface(at, c.mid, field, reach);
         if (!p) continue;
         const distM = len(sub(p, at));
         const fall = linearFalloff(distM, radiusM);
         if (fall <= 0) continue; // prim surface outside the AOE
         hits.push({ point: p, distM, falloff: fall });
         EXPLOSION_PROFILE.traces++;
+        let i = nearest.length;
+        while (i > 0 && nearest[i - 1]! > distM) i--;
+        nearest.splice(i, 0, distM);
+        if (nearest.length > T.maxWoundsPerBody) nearest.pop();
+        if (opts.woundsOnGibbed === false && blastDamage(nearest[0]!, radiusM) >= GIB_THRESHOLD) reach = nearest[0]! + SLACK;
+        else if (nearest.length === T.maxWoundsPerBody) reach = nearest[T.maxWoundsPerBody - 1]! + SLACK;
       }
     }
     EXPLOSION_PROFILE.traceMs += performance.now() - tBody;
@@ -561,8 +575,10 @@ export function resolveExplosion(
     // Each stamped in the UN-WARPED head (damage.ts unwarpHit: on a split
     // head the traces above ran on the opened halves, the prims are the closed
     // head's). No split: the hit and sdBody on the body, as before.
+    // One prepared field for all the wounds: the body holds still.
+    const closed = bodySampler(body.split ? { ...body, split: null } : body);
     const wounds: Wound[] = hits.slice(0, T.maxWoundsPerBody).map((h) => {
-      const u = unwarpHit(body, h.point);
+      const u = unwarpHit(body, h.point, closed);
       return worldHitToWound(
         body.prims, u.hit,
         WOUND_PROFILES.blast.radius * h.falloff, 'blast', bodyYaw,

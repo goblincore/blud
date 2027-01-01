@@ -156,6 +156,11 @@ describe('detached equipment loader draw', () => {
     for (const cleanup of cleanups) expect(cleanup).toHaveBeenCalledOnce();
     expect(dispose).not.toHaveBeenCalled();
     expect(scene.children).toHaveLength(1);
+    // A room level (the ring, the arena) has no zone cull and sheds armour all the same.
+    ctx.world.zoneCull = null;
+    const again = warmDetachedKit(ctx)!;
+    expect(scene.children.at(-1)!.children).toHaveLength(2);
+    again();
     ctx.boot.deferredMode = true;
     expect(warmDetachedKit(ctx)).toBeUndefined();
   });
