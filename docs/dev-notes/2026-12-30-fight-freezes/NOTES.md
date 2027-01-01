@@ -34,5 +34,33 @@ Traps for the next person:
 
 - The first replay on a cool Mac ran about 20% faster than later ones. Compare like with like, or alternate.
 - three.js copies `uuid` onto the node material it makes from an ordinary one. Do not use it as a key.
-- The gib burst is still about 100 ms. Going lower means bursting bodies over several frames, which changes the timing of
-  the blast.
+- The number of pieces the harness shows is the number blurred, and that stops at 64 (`GIB_BLUR_MAX_PIECES`). The big blast
+  has more pieces than that.
+
+## The gib burst, 2026-12-31
+
+The same fight with 12 more zombies, on r188, stopped at frame 2,410. One dynamite blast tears eight bodies. Two runs each
+of the old and new code, alternated (old, new, new, old). CPU time of each frame, in ms:
+
+| Frame | Before | After |
+| --- | --- | --- |
+| 2383, the tear ends | 99, 116 | 47, 49 |
+| 2384 | 30, 32 | 41, 42 |
+| 2385 to 2388 | 23 to 28 | 32 to 35 |
+| 2389 on | 23 to 28 | 23 to 26 |
+
+- **Bodies come apart over a few frames** (`bodiesToBurst`), nearest the blast first: a quarter of those still waiting, at
+  least one, each step. Here that is 2, 2, 1, 1, 1, 1. A waiting body holds its last torn shape and stays doomed, so it
+  cannot act or be hit. This is most of the gain. The total work is about the same.
+- **Pieces share the mesh data that never changes.** Only position and normal are uploaded for each new body.
+- **The contact-point search starts from the points it already has**, and finds the same points.
+
+The blast has different random numbers after 2383, so a recording made before this plays differently from there. In the
+pictures the waiting is hard to see. More of the pieces by the blast are motion-blurred: the 64 that get blur are the first
+64 to appear, and those are now the nearest.
+
+The plain fight (two bodies in the blast) was only timed on a busy machine, at about twice its usual cost: 95 and 97 ms before,
+80 and 82 after. Time it again on a quiet one before quoting it.
+
+Left in frame 2383: about 17 ms of bursting two bodies and three shader builds. The blast itself (2380, 2381) is
+about 43 ms a frame and is now the next longest.

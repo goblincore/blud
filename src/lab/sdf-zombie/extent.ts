@@ -168,7 +168,11 @@ export function supportSpheresFromPoints(points: ArrayLike<number>, directions =
     }
   }
   for (const [dx, dy, dz] of dirs) {
+    // Start from the best of the points already found, a hair short of it: most runs are then skipped at once, and the
+    // scan still ends on the first furthest vertex, as it would from nothing.
     let bk = -1, bd = -Infinity;
+    for (const { c } of best.values()) { const d = c[0] * dx + c[1] * dy + c[2] * dz; if (d > bd) bd = d; }
+    bd -= 1e-9;
     const cx = dx > 0 ? 3 : 0, cy = dy > 0 ? 4 : 1, cz = dz > 0 ? 5 : 2;
     for (let b = 0; b < runs; b++) {
       const o = b * 6;

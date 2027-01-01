@@ -295,6 +295,20 @@ describe('gib-asset runtime eligibility + pool', () => {
     inst.positions.forEach((v, i) => expect(v).toBeCloseTo(decoded.positions[i]!, 5));
   });
 
+  it('two pieces of a part share every channel but position and normal', async () => {
+    const set = await loadGibAssetSet('zombie', { fetchImpl: diskFetch() });
+    const lib = buildGibAssetLibrary(set, dummyMaterial());
+    const pool = new GibAssetInstancePool(lib);
+    const [a, b] = [pool.acquire('torso.chest').geometry, pool.acquire('torso.chest').geometry];
+    const rest = lib.byPart.get('torso.chest')!.rest;
+    expect(Object.keys(a.attributes).sort()).toEqual(Object.keys(rest.attributes).sort());
+    for (const name of Object.keys(a.attributes)) {
+      const own = name === 'position' || name === 'normal';
+      expect(a.getAttribute(name) === b.getAttribute(name), name).toBe(!own);
+    }
+    expect(a.index).toBe(b.index);
+  });
+
   it('the pool reuses geometries across release/acquire', async () => {
     resetGibAssetCache();
     const set = await loadGibAssetSet('zombie', { fetchImpl: diskFetch() });
