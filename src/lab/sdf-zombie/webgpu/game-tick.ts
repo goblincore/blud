@@ -143,6 +143,7 @@ export function tick(ctx: GameContext, dt: number) {
   // Player rounds have a separate bullet-time scale. Enemy rounds follow world time.
   stepPelletHits(ctx, rdt * btScales.shot);
   stepEnemyProjectiles(ctx, dt);
+  ctx.vfx.damageMarks?.step();
   syncProjectileViews(ctx, dt);
 
   // Chunk physics and blood share a capped step. Scheduled gibs and melts still use world time.
