@@ -123,6 +123,8 @@ export function stepWander(
   cruiseSpeed: number = WANDER_TUNING.speed,
   /** Combat locomotion: move toward the endpoint while looking at the threat. */
   combat?: { faceHeading: number },
+  /** Speed change rate (m/s²). */
+  accelRate: number = WANDER_TUNING.accel,
 ): WanderState {
   const dtc = Math.min(Math.max(dt, 0), 0.25);
   const T = WANDER_TUNING;
@@ -135,7 +137,7 @@ export function stepWander(
   };
 
   let { pos, heading, speed, target, idle } = state;
-  const accel = T.accel * dtc;
+  const accel = accelRate * dtc;
 
   if (combat) {
     heading = wrapPi(combat.faceHeading);

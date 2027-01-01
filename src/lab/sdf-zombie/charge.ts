@@ -55,6 +55,24 @@ export const CHARGE = {
   chancePerSec: 1.2,
 } as const;
 
+export type ChargeTuning = { readonly [K in keyof typeof CHARGE]: number } & {
+  /** The run ends on the frame he reaches the player. Absent = he carries on past. */
+  readonly stopOnHit?: boolean;
+};
+
+/** THE MAULER'S CHARGE (webgpu/enemy-mind.ts makeMaulerMind). Faster than the player's 6.5 m/s walk, so backing away
+ *  only buys time; a step aside, a door or a gun answers it. */
+export const MAULER_CHARGE: ChargeTuning = {
+  ...CHARGE,
+  minDist: 3.4, maxDist: 9, armedMaxDist: 9,
+  windupSec: 0.55, enragedWindupSec: 0.55,
+  speed: 7.5, maxSec: 2, overshoot: 1.6,
+  hitRadius: 1.2, wallProbe: 0.35,
+  stunSec: 1.4, recoverSec: 0.55,
+  cooldownSec: 4.5, enragedCooldownSec: 4.5, chancePerSec: 2.4,
+  stopOnHit: true,
+};
+
 export type ChargePhase = 'none' | 'windup' | 'charge' | 'stunned' | 'recover';
 
 export interface ChargeState {
@@ -77,6 +95,8 @@ export const CHARGE_REST: ChargeState = { phase: 'none', t: 0, dir: [0, 1], cool
 export interface ChargeInput {
   dt: number;
   self: { x: number; z: number };
+  /** How fast he is really going (m/s), for a charge that has to pick up speed. Absent = CHARGE.speed throughout. */
+  travelSpeed?: number;
   /** null = no player in his room. */
   player: { x: number; z: number } | null;
   /** He can see the player (and is alert to him). */
@@ -112,8 +132,7 @@ export interface ChargeOutput {
 const idleOut = (state: ChargeState): ChargeOutput =>
   ({ state, active: false, halt: false, faceHeading: null, target: null, speed: 0, contact: false, progress: 0 });
 
-export function stepCharge(s: ChargeState, input: ChargeInput): ChargeOutput {
-  const C = CHARGE;
+export function stepCharge(s: ChargeState, input: ChargeInput, C: ChargeTuning = CHARGE): ChargeOutput {
   const { dt, self, player } = input;
   const cooldown = Math.max(0, s.cooldown - dt);
   const t = s.t + dt;
@@ -137,7 +156,7 @@ export function stepCharge(s: ChargeState, input: ChargeInput): ChargeOutput {
         return { ...idleOut({ ...s, t, cooldown }), active: true, halt: true, faceHeading: face, progress: t / windup };
       }
       const dir: [number, number] = [dx / dist, dz / dist];
-      return stepCharge({ ...s, phase: 'charge', t: 0, dir, lockDist: dist, cooldown }, { ...input, dt: 0 });
+      return stepCharge({ ...s, phase: 'charge', t: 0, dir, lockDist: dist, cooldown }, { ...input, dt: 0 }, C);
     }
     case 'charge': {
       const step = C.speed * dt;
@@ -145,9 +164,9 @@ export function stepCharge(s: ChargeState, input: ChargeInput): ChargeOutput {
       if (!input.canStand(ahead[0], ahead[1])) {
         return { ...idleOut({ ...s, phase: 'stunned', t: 0, cooldown: input.enraged ? C.enragedCooldownSec : C.cooldownSec }), active: true, halt: true };
       }
-      const travelled = s.travelled + step;
+      const travelled = s.travelled + (input.travelSpeed ?? C.speed) * dt;
       const contact = !s.hit && !!player && dist <= C.hitRadius;
-      const done = travelled >= s.lockDist + C.overshoot || t >= C.maxSec;
+      const done = travelled >= s.lockDist + C.overshoot || t >= C.maxSec || (contact && C.stopOnHit === true);
       if (done) {
         return { ...idleOut({ ...s, phase: 'recover', t: 0, travelled, hit: s.hit || contact,
           cooldown: input.enraged ? C.enragedCooldownSec : C.cooldownSec }), active: true, halt: true, contact };

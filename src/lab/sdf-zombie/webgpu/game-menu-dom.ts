@@ -2,7 +2,7 @@
 //
 // The Esc menu overlay. Esc already releases pointer lock (the browser does that); this
 // shows a panel whenever the pointer is free after the first lock: Resume re-locks,
-// New game reloads into the Void, Graphics changes live rendering, and Levels (dev) lists LEVEL_CHOICES.
+// New game reloads into the Void, Graphics changes live rendering, and Levels (dev) lists LEVEL_CHOICES and a submenu per LEVEL_GROUPS entry.
 //
 // The game does NOT pause behind the menu (there is no pause in the sim yet).
 
@@ -12,7 +12,9 @@ import { FLESH_PRESETS, SAMPLING_PRESETS, woundedLeanDefault, type GraphicsContr
 import { relightingMenu } from './level-relighting-menu';
 import { relightingModes } from './level-relighting';
 import { prefersSdSkins } from './level-skins';
-import { LEVEL_CHOICES, NEW_GAME_LEVEL, levelUrl, shouldShowMenu } from './game-menu';
+import {
+  LEVEL_CHOICES, LEVEL_GROUPS, NEW_GAME_LEVEL, levelUrl, shouldShowMenu, type LevelChoice, type LevelGroup,
+} from './game-menu';
 import {
   CENTER_MIN, FOCUS_MIN, FOV_PRESETS, MOTION, RENDER_MAX, RENDER_MIN, SPEED_MAX, SPEED_MIN, WEAPON_MIN, WEAPON_MAX,
   fovControlScale, fovUrl, matchingPreset, type LensTuning, type FovControls,
@@ -136,7 +138,7 @@ export function mountGameMenu(
       ...(debug ? [button('Weapon settings', () => showWeaponMenu(root, panel, note, debug.weapons, button, resume, showMain))] : []),
       ...(god ? [godToggle] : []),
       ...(debugMenu ? [button('Debug', debugMenu.show)] : []),
-      button('Levels (dev)', showLevels),
+      button('Levels (dev)', () => showLevels()),
       note,
     );
   };
@@ -381,10 +383,24 @@ export function mountGameMenu(
     );
     updateCrowd();
   };
-  const showLevels = (): void => {
+  const levelButton = (c: LevelChoice, sd: () => boolean): HTMLButtonElement =>
+    button(c.label, () => location.assign(levelUrl(location.href, c.id, sd())), c.id === currentLevel);
+  const levelsNote = (textContent: string): HTMLElement =>
+    Object.assign(document.createElement('div'), { className: 'menu-sub', textContent });
+  /** One group's levels. `sd` is the skin choice made on the first page; Back returns there with it. */
+  const showLevelGroup = (group: LevelGroup, sd: boolean): void => {
+    panel.replaceChildren(
+      Object.assign(document.createElement('div'), { className: 'menu-title', textContent: group.label.toUpperCase() }),
+      ...group.levels.map(c => levelButton(c, () => sd)),
+      levelsNote(group.note),
+      levelsNote('starts the level fresh (reloads the page)'),
+      button('Back', () => showLevels(sd)),
+    );
+    panel.scrollTop = 0;
+  };
+  const showLevels = (sd = prefersSdSkins(new URLSearchParams(location.search))): void => {
     const query = new URLSearchParams(location.search);
     const deferred = query.get('renderer') === 'deferred';
-    let sd = prefersSdSkins(query);
     const skins = document.createElement('div');
     skins.className = 'menu-skins';
     skins.setAttribute('role', 'group');
@@ -407,8 +423,13 @@ export function mountGameMenu(
         ...(deferred ? [Object.assign(document.createElement('div'), { className: 'menu-sub',
           textContent: 'SD rework requires the forward renderer.' })] : []),
       ] : []),
-      ...LEVEL_CHOICES.map(c => button(c.label, () => location.assign(levelUrl(location.href, c.id, sd)), c.id === currentLevel)),
-      Object.assign(document.createElement('div'), { className: 'menu-sub', textContent: 'starts the level fresh (reloads the page)' }),
+      ...LEVEL_CHOICES.map(c => levelButton(c, () => sd)),
+      ...LEVEL_GROUPS.map(g => {
+        const open = button(`${g.label} ›`, () => showLevelGroup(g, sd), g.levels.some(c => c.id === currentLevel));
+        open.dataset.levels = g.id;
+        return open;
+      }),
+      levelsNote('starts the level fresh (reloads the page)'),
       button('Back', showMain),
     );
   };
