@@ -7,11 +7,11 @@
 import type { Vec3 } from './types';
 import { add, basisFromAxis, cross, dot, len, normalize, scale, sub } from './vec';
 import { clipPolygon } from './blood-surface';
+import { markTile } from './mark-atlas';
+import type { WallClass } from './wall-class';
 import { offsetOf, surfaceTriangles, sweepSurfaces, type MarkHit, type MarkSurface } from './mark-surfaces';
 
 export type MarkKind = 'pellet' | 'slug' | 'round' | 'scorch';
-/** The shader's number for each kind (damage-marks.wgsl.ts). */
-export const MARK_KIND_ID: Record<MarkKind, number> = { pellet: 0, round: 0, slug: 1, scorch: 2 };
 
 /** Sizes and limits. Half-sizes in metres: the whole decal, chips and dust included (the hole is about a third). */
 export const MARKS = {
@@ -37,6 +37,8 @@ export interface Mark {
   seed: number;
   /** 0..1: how strongly it marks (soot fades with distance from the blast). */
   strength: number;
+  /** A hole's picture (mark-atlas.ts); -1: soot. */
+  tile: number;
 }
 
 /** Seeded [0, 1) for mark `n`. Marks never draw from the game's random streams, so a replay is the same with them off. */
@@ -50,16 +52,23 @@ function tangentAt(normal: Vec3, turn: number): Vec3 {
   return add(scale(f.u, Math.cos(a)), scale(f.v, Math.sin(a)));
 }
 
+/** Across the planks' length is not known, so the grain runs upright on a wall and along z on a floor. */
+function grainAt(n: Vec3): Vec3 {
+  const up: Vec3 = Math.abs(n[1]) > 0.7 ? [0, 0, 1] : [0, 1, 0];
+  return normalize(sub(up, scale(n, dot(up, n))));
+}
+
 /** The mark round number `n` leaves at `hit`, flying along `dir`. */
-export function shotMark(surfaces: readonly MarkSurface[], hit: MarkHit, dir: Vec3, kind: Exclude<MarkKind, 'scorch'>, n: number): Mark {
+export function shotMark(surfaces: readonly MarkSurface[], hit: MarkHit, dir: Vec3, kind: Exclude<MarkKind, 'scorch'>, n: number, wall: WallClass = 'stone'): Mark {
   const d = normalize(dir), into = Math.abs(dot(d, hit.normal));
-  const stretch = Math.min(MARKS.maxStretch, 1 / Math.max(into, 1e-3));
+  // Wood splits along its grain whichever way the round came.
+  const stretch = wall === 'wood' ? 1 : Math.min(MARKS.maxStretch, 1 / Math.max(into, 1e-3));
   const slide = sub(d, scale(hit.normal, dot(d, hit.normal)));
   const half = MARKS[kind] * (1 + (markHash(n, 1) * 2 - 1) * MARKS.vary);
   // Head on, the hole is turned at random; at an angle it is gouged along the round's path.
-  const tangent = stretch > 1.15 ? normalize(slide) : tangentAt(hit.normal, markHash(n, 2));
+  const tangent = wall === 'wood' ? grainAt(hit.normal) : stretch > 1.15 ? normalize(slide) : tangentAt(hit.normal, markHash(n, 2));
   return { kind, surface: hit.surface, pos: sub(hit.pos, offsetOf(surfaces[hit.surface]!)), normal: hit.normal, tangent,
-    width: half * stretch, height: half, seed: markHash(n, 3), strength: 1 };
+    width: half * stretch, height: half, seed: markHash(n, 3), strength: 1, tile: markTile(wall, kind === 'slug', markHash(n, 4)) };
 }
 
 const ROUND = 12;
@@ -95,7 +104,7 @@ export function blastMarks(surfaces: readonly MarkSurface[], at: Vec3, n: number
     if (half < MARKS.blastMin) continue;
     laid++;
     for (const surface of on) out.push({ kind: 'scorch', surface, pos: sub(centre.pos, offsetOf(surfaces[surface]!)), normal: centre.normal,
-      tangent: tangentAt(centre.normal, markHash(k, 2)), width: half, height: half, seed: markHash(k, 3), strength: 1 - 0.6 * (d / reach) });
+      tangent: tangentAt(centre.normal, markHash(k, 2)), width: half, height: half, seed: markHash(k, 3), strength: 1 - 0.6 * (d / reach), tile: -1 });
   }
   return out;
 }
@@ -158,7 +167,7 @@ function clipLeft(polygon: Vec3[], ax: number, ay: number, bx: number, by: numbe
   return out;
 }
 
-/** Floats per vertex: position 3, uv 2, data 4 (kind, seed, strength, half-size), normal 3, tangent 3. */
+/** Floats per vertex: position 3, uv 2, data 4 (tile or -1 for soot, seed, a hole's stretch or soot's strength, half-size), normal 3, tangent 3. */
 export const MARK_STRIDE = 15;
 const DEPTH = 0.025, LIFT = 0.0015;
 
@@ -172,7 +181,7 @@ export function projectMark(surfaces: readonly MarkSurface[], m: Mark, limits: r
   const emit = (polygon: Vec3[], norm: Vec3) => {
     for (let k = 1; k + 1 < polygon.length; k++) for (const p of [polygon[0]!, polygon[k]!, polygon[k + 1]!]) {
       const at = add(add(m.pos, scale(norm, LIFT)), add(scale(u, p[0]), add(scale(v, p[1]), scale(n, p[2]))));
-      out.push(at[0], at[1], at[2], p[0] / m.width, p[1] / m.height, MARK_KIND_ID[m.kind], m.seed, m.strength, m.height,
+      out.push(at[0], at[1], at[2], p[0] / m.width, p[1] / m.height, m.tile, m.seed, m.tile < 0 ? m.strength : m.width / m.height, m.height,
         norm[0], norm[1], norm[2], u[0], u[1], u[2]);
     }
   };

@@ -96,6 +96,7 @@ export function setupLevel(ctx: GameContext): void {
     // Outdoor v1 §8: grounds, paths and edges by surface tag; null keeps the
     // stone path below exactly (the ring's planes carry no tag).
     const outdoorMat = outdoorSurfaceMaterial((p as LevelPlane).surface, w, h);
+    if (outdoorMat) outdoorMat.name = (p as LevelPlane).surface!;   // what it is made of (wall-class.ts)
     const base = stoneFor(axis, p.facing) as THREE.MeshStandardMaterial;
     const mesh = new THREE.Mesh(geo, outdoorMat ?? base.clone());
     if (!outdoorMat) {

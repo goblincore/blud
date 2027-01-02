@@ -1,0 +1,34 @@
+{
+ "cost": {
+  "volleyCpuMs": [
+   1.2,
+   0.6,
+   0.9,
+   0.6,
+   3.2
+  ],
+  "volleyChunks": 100,
+  "full": {
+   "chunks": 512,
+   "dust": 128,
+   "onMs": 5.5,
+   "offMs": 5,
+   "pairedMs": 0.5,
+   "quartiles": [
+    0.3,
+    0.9
+   ]
+  },
+  "close": {
+   "chunks": 132,
+   "dust": 16,
+   "onMs": 5.9,
+   "offMs": 5,
+   "pairedMs": 0.9,
+   "quartiles": [
+    0.6,
+    1.3
+   ]
+  }
+ }
+}

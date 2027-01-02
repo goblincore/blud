@@ -2,6 +2,23 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Bullet-time environment: air trails, wall debris, deeper holes — 2027-01-01
+
+Owner's direction: F.E.A.R. and The Matrix. Design accepted in outline.
+[Spec](../superpowers/specs/2027-01-01-bullet-time-environment-design.md).
+
+All on by default since 2027-01-02, by the owner's word. Not yet merged.
+
+- [x] 1 Air trails (`?bullettrails=0` off); 0.7 ms at the 48-trail cap
+  on a quiet machine, 1.4 on a busy one (target 1). [Notes](../dev-notes/2027-01-01-bullet-trails/NOTES.md) ·
+  [x] 2 Stone chunks and dust (`?walldebris=0` off); 0.5 ms with the caps full,
+  0.9 ms in a cloud 1.5 m away. [Notes](../dev-notes/2027-01-01-wall-debris/NOTES.md) ·
+  [x] 3 Sparks, metal, wood, soft, under the same switch ·
+  [x] 4 Deeper holes (`?markrelief=0` off); 0.3 to 0.4 ms over the flat holes, cheaper
+  close up. [Notes](../dev-notes/2027-01-02-mark-relief/NOTES.md) ·
+  [x] 5 Full-volley tuning; 0.4 to 0.5 ms a frame for all together.
+  [Notes](../dev-notes/2027-01-02-volley-tuning/NOTES.md)
+
 ## Damage marks: bullet holes, slug craters, blast soot — 2027-01-01
 
 Rounds (the player's and enemies') and blasts leave lasting marks on walls, floors, ceilings and doors, in room and
@@ -13,7 +30,8 @@ sector levels. Clipped to the drawn level triangles and multiplied over the lit 
   leaves and lifts. Caps: 384 holes, 40 scorches, oldest dropped first.
 - [x] Owner's look (2027-01-01): good enough for now.
 - [ ] Iterate on the look later: overlapping soot goes very dark. Sizes and blast reach are `MARKS` in `damage-marks.ts`; the drawing is `webgpu/damage-marks.wgsl.ts`.
-- [ ] Not asked for: one look for every material (metal, flesh and stone walls all chip alike), and imp fireballs leave no soot.
+- [ ] A breathing flesh wall swells over its marks and hides them (`?breathe=0` shows them).
+- [ ] Not asked for: one look for every material (metal, flesh and stone walls all chip alike: step 4 above answers this), and imp fireballs leave no soot.
 
 ## Blood paint: baked floor blood — 2026-12-09
 

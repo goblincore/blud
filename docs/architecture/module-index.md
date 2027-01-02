@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 13 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 16 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 134 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 141 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 48 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 53 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -1023,6 +1023,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 
 Other gameplay features wired into the game loop.
 
+- `webgpu/game-bullet-trails.ts` — BULLET TRAILS IN PLAY: bullet time's air trails behind the player's and enemies' rounds.
 - `webgpu/game-burrow.ts` — BURROWS DRAWN (burrow.ts has the shape): the round skin over a tunnel's slices, one mesh a zone, and the muscle valves across it (valve-geometry.ts).
 - `webgpu/game-camera-look.ts` — The game's side of the old-camera filter: `?camera=`, the panel, and the two keys that flip looks while playing.
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
@@ -1033,7 +1034,9 @@ Other gameplay features wired into the game loop.
 - `webgpu/game-fov.ts` — Select FOV presets, ease Dynamic world and weapon angles, and preserve tuning in game URLs.
 - `webgpu/game-lifts.ts` — LIFTS IN PLAY (2026-11-01): the level's `lifts` on ctx.world.lifts.
 - `webgpu/game-monster-teleports.ts` — MONSTER TELEPORTS IN PLAY: monster-teleports.ts decides who goes and when; this leaf moves the body and plays the flash at both ends (the room it…
+- `webgpu/game-surface-hits.ts` — WHERE ROUNDS LAND: the level's drawn surfaces, kept where they stand now, and the search for the one a round met.
 - `webgpu/game-switches.ts` — GUN SWITCHES IN PLAY (2026-11-01): the level's `switches` on ctx.world.switches.
+- `webgpu/game-wall-debris.ts` — WALL DEBRIS IN PLAY: the chunks, sparks and dust rounds knock out of walls, floors and ceilings, at any time scale.
 - `webgpu/game-wrist-skin.ts` — Taper the goblin palm into the forearm and spread the wrist bend across a continuous skin surface.
 - `webgpu/game-wrist.ts` — Articulate the forearm behind a planted goblin fist, with a swing limit and no axial twist.
 
@@ -1309,6 +1312,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
 - `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
+- `webgpu/bullet-trails-view.ts` — Draws the bullet trails (bullet-trails.ts): one instanced tube whose shape comes from a small table, and whose surface shows a copy of the frame,…
+- `webgpu/bullet-trails.wgsl.ts` — Bullet trail drawing: a tube laid along each trail's nodes (vertex), and the bend it puts in what stands behind it (fragment).
 - `webgpu/burrow.ts` — BURROWS (owner, 2027-01-02: levels may be organic, "tubular or uneven cave tubes", as long as they stay claustrophobic): a round, folded tunnel…
 - `webgpu/capture-views.ts` — WHICH VIEWS OF A REPLAYED RUN TO KEEP, AND WHERE A SECOND CAMERAMAN LOOKS (2026-12-01, the dream research's training frames:…
 - `webgpu/ccd-glow.ts` — How an old camera sees a light that is too strong for it (owner, 2027-01-01, on the floater's fireball: "shimmering or flickering and maybe also…
@@ -1325,6 +1330,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
 - `webgpu/damage-marks-view.ts` — Draws the damage marks (damage-marks.ts): one mesh, one material and one draw for the whole level.
 - `webgpu/damage-marks.wgsl.ts` — Damage mark shading: bullet holes, slug craters and soot, all procedural (original, no art).
+- `webgpu/debris-lights.ts` — The light on wall debris: the torch and the strongest few lights where the last hit was, from the shared light list (light-list.ts).
 - `webgpu/door-frame-geometry.ts` — DOOR READABILITY CUES (owner playtest 2026-10-28: the shut doors "sometimes just look like wall panels" under fog and the flashlight).
 - `webgpu/door-leaf-geometry.ts` — THE DOOR LEAVES' MESH DATA (game-doors.ts draws them): a split door (sector-doors.ts) has two leaves, slabs that fill the doorway between its faces…
 - `webgpu/dream-arm.wgsl.ts` — Layer torn skin, muscle fibers and blood over the soldier's captured arms.
@@ -1372,10 +1378,12 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/goblin-puppet.ts` — THE GOBLIN PUPPET (emergence in the Flat, plan Task 4; spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): the SDF goblin of the…
 - `webgpu/hazard-floor.ts` — HURT FLOORS (spec 2026-10-24 §8): standing on a hurt sector deals whole points of damage once a second, the first after half a second (Doom hits…
 - `webgpu/held-prewarm.ts` — Build the materials of weapons still in their holsters, one a frame, so the first draw of each one is not a freeze.
+- `webgpu/hit-light.ts` — THE LIGHT WHERE ROUNDS LAND: the torch, the strongest few lights nearby and the ambient, once a frame, as shader uniforms.
 - `webgpu/hull-matrices.ts` — Write uniform-scale sphere transforms into a dedicated Three.js instance buffer.
 - `webgpu/hull-refine-view.ts` — Wraps a shipped body/chunk view so it can be drawn EITHER through its own proxy-box march (unchanged) OR through a per-frame surface-nets hull whose…
 - `webgpu/impact-mist-view.ts` — Draws the impact mist: impact-mist.ts's puff list as lit, soft, camera-facing instanced quads in two meshes (behind and in front of the burst).
 - `webgpu/impact-mist.wgsl.ts` — The impact mist puff's shading in WGSL: impactMistShade, built from impact-mist.ts's constants.
+- `webgpu/late-world-pass.ts` — Meshes drawn when the world is complete: the SD skins and the held weapon are painted after the SDF layer's late scene, and would cover anything…
 - `webgpu/live-mesh-plan.ts` — How a living enemy's mesh follows its body: one turn and shift per primitive, and which primitives may share a point.
 - `webgpu/live-mesh-switch.ts` — When a living enemy may change between its mesh and the march: only in a crowd, and only while nobody is looking.
 - `webgpu/live-mesh.ts` — Living enemies as meshes (?livemesh=0 off): converted like a dead body, from a copy of one pose, then bent to follow the body every frame.
@@ -1435,6 +1443,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/tube-beam.wgsl.ts` — THE TUBE BEAM (owner, 2026-09-26: "harsh overhead light cone ...
 - `webgpu/two-phase.wgsl.ts` — Packs alternate checker squares into one compute dispatch and reconstructs the other half for T16.
 - `webgpu/valve-geometry.ts` — A MUSCLE VALVE'S MESH DATA (game-doors.ts draws it for a door of style 'valve', sector-doors.ts runs it like any other): a ring of muscle across a…
+- `webgpu/wall-debris-view.ts` — Draws the wall debris (wall-debris.ts): three instanced meshes.
+- `webgpu/wall-debris.wgsl.ts` — Wall debris drawing: chunks, sparks and dust.
 - `webgpu/warm-background.ts` — THE BACKGROUND-COMPILE POLICY (defer-compile task, 2026-09-19).
 - `webgpu/warm-gate.ts` — THE WARM-UP'S LIFECYCLE CONTRACT (startup-freeze task, 2026-09-16; corrected 2026-09-16 after reviewer review of the first pass).
 
@@ -1627,6 +1637,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `blast-fx.ts` — THE EXPLOSION PASS SWITCH (owner 2026-10-29: the blast's distortion "is just applied with no regard to depth", and with dynamite that lands off the…
 - `blow-away.ts` — BLOWN AWAY (owner playtest 2026-11-02): "the general deaths from like a shotgun mostly cause enemies to collapse straight down but there should also…
 - `bullet-time.ts` — BULLET TIME (owner 2026-10-25: "like the matrix — you move normal speed but everything else slows down").
+- `bullet-trails.ts` — Bullet-time air trails, renderer-free: the disturbed air each round leaves along its path, how it ages, and which are kept.
 - `camera-look.ts` — The old-camera filter's decisions: the named looks, the artefact switches and every curve behind them.
 - `cloth-sway.ts` — CLOTH SWAY (2026-10-26; eased 2026-10-27).
 - `corpse-contact.ts` — A CORPSE MEETS THE WORLD (owner playtest 2026-11-05: "when the thrown blow back death happens it clips through walls and other enemies").
@@ -1649,7 +1660,9 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `kit-burst.ts` — A KIT THAT OUTLIVES ITS BODY (owner, 2026-10-29: "kit vanishes when a body gibs").
 - `kit-eye-texture.ts` — THE POPPED EYE'S SURFACE (owner, 2026-10-24: the dangling eye "looks like a yellow ball on a lollipop stick; it should have some veins, and bloody…
 - `kit-eye.ts` — A KIT EYE THAT POPS (owner, 2026-10-24, on the teratoma: "we would need to figure out some damage effects to the eye, like the eyeball popping out").
+- `live-tuning.ts` — Live tuning for an effect's numbers, renderer-free: merge a partial set into the live one, refusing what is out of range.
 - `march.glsl.ts` — Shader source as strings.
+- `mark-atlas.ts` — The bullet hole tiles, renderer-free: how deep each hole is, which way its surface leans and how fresh the broken material is, for every wall class…
 - `mark-surfaces.ts` — The level surfaces damage marks can land on, renderer-free: triangle indexes with their transforms, swept by a segment in world space.
 - `meat-pool.ts` — MEAT POOL: the bookkeeping behind the torn meat mesh pool (meat pool pass, 2026-10-29).
 - `morph.ts` — PER-PRIM MORPHS: a per-prim delta per face channel that the expression layer's weight scales (goblin expressions Task 12, a minimal approach C; spec…
@@ -1666,7 +1679,9 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `slump-death.ts` — THE FORWARD SLUMP (owner playtest 2026-11-03: "it's not possible for the zombie to die like his knees bend and he falls over, back bent, rear in the…
 - `squash.ts` — HEAD SQUASH AND STRETCH (goblin expressions Task 18; owner on PR #48: "make his face distort more, like when he grins it should be a bit cartoonish…
 - `stalk-brain.ts` — The STALKER's decisions (the imp): he circles in quick rushes, watches from low down, and then throws or leaps.
+- `wall-class.ts` — What a level surface is made of, renderer-free, for what a round knocks out of it (wall-debris.ts).
 - `wall-crawl.ts` — THE WALL CRAWLER'S SURFACES (the thin imp): which wall he goes up, where on the wall or the ceiling he stops, and how his body lies to the surface…
+- `wall-debris.ts` — Wall debris, renderer-free: the chunks, sparks and dust a round knocks out of the level, by what it is made of (wall-class.ts), and which are kept.
 - `windlass.ts` — Map each Windlass skin to the sculpt and generation prompt it was made for.
 - `wound-grid.ts` — THE CRATER GRID, pure half (`?woundgrid`; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stages 1 and 2).
 - `wound-volume-stamp.ts` — THE BAKED WOUND VOLUME, pure half (`?woundvol`; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").
