@@ -41,6 +41,13 @@ export function createFxSeams(ctx: GameContext) {
     /** Tuning: merge numbers into the spatter rules (blood-spatter.ts SPATTER) and return a copy. Only known keys
      *  with finite numbers (a finite pair for `radius`) are taken; anything else is ignored. */
     setSpatter(partial: Partial<typeof SPATTER>) { return mergeSpatter(SPATTER, partial); },
+    /** DAMAGE MARKS (bullet holes, blast soot; `?damagemarks=0`): false hides them and stops new ones. */
+    setDamageMarks(on: boolean) { ctx.vfx.damageMarks?.setEnabled(on); return ctx.vfx.damageMarks?.stats() ?? null; },
+    damageMarks: () => ctx.vfx.damageMarks?.stats() ?? null,
+    clearDamageMarks: () => ctx.vfx.damageMarks?.clear(),
+    /** Mark what a straight shot from -> to meets, without firing one. */
+    markShot: (from: Vec3, to: Vec3, kind: 'pellet' | 'slug' | 'round' = 'pellet') => ctx.vfx.damageMarks?.shot(from, to, kind) ?? false,
+    markBlast: (at: Vec3) => ctx.vfx.damageMarks?.blast(at),
     surfaceBloodStains: () => ctx.vfx.surfaceBlood?.snapshot(),
     surfaceBloodTrace: (from: Vec3, to: Vec3) => ctx.vfx.surfaceBlood?.sweep(from, to),
     clearSurfaceBlood: () => ctx.vfx.surfaceBlood?.clear(),

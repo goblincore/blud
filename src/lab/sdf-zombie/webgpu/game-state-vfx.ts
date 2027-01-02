@@ -35,6 +35,7 @@ import type { Vec3 } from '../types';
 import type { BakedChunkMaterial } from './baked-chunks';
 import type { BloodView } from './blood-view-gpu';
 import type { SurfaceBloodView } from './surface-blood-view';
+import type { DamageMarks } from './game-damage-marks';
 import type { ExplosionVfx } from './explosion-vfx';
 import type { Rgb } from './face-skin';
 import type { BurstLayer } from './fpv-view';
@@ -72,6 +73,8 @@ interface TearShape {
 // placeholder that the in-place assignment at the original line overwrites.
 export interface VfxState {
   surfaceBlood: SurfaceBloodView | null;
+  /** Bullet holes and blast soot on the level (game-damage-marks.ts). */
+  damageMarks: DamageMarks | null;
   /** DEV-only `?bounded-wounds` gate for the bounded-wound preview. */
   boundedWoundPreview: boolean;
   /** Pool of blast point lights, kept permanently visible (perf contract). */
@@ -191,6 +194,7 @@ export interface VfxState {
 export function makeVfxState(): VfxState {
   return {
     surfaceBlood: null,
+    damageMarks: null,
     boundedWoundPreview: false,
     explosionLightPool: [],
     beamTuning: { gain: 4, shoulder: 0.35, keyFloor: 0 },

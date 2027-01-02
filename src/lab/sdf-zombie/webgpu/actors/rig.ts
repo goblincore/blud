@@ -49,6 +49,8 @@ interface RigStep {
   slumping: boolean;
   blownAway: boolean;
   blownT: number;
+  /** A floater's swell as it winds up a shot, 0..1 (floater-attack.ts). Absent for every other body. */
+  swell?: number;
 }
 
 export function createActorRig(
@@ -167,7 +169,7 @@ export function createActorRig(
     const joy = opts.profile?.joystick;
     const swellMorphs = joy?.swell && !f.collapsed ? {
       swell: joystickSwell(state.gait.time, null, joy),
-    } : undefined;
+    } : step.swell !== undefined ? { swell: f.collapsed ? 0 : step.swell } : undefined;
     bound = {
       ...bound,
       // stepDt: the step just taken (rig.ts TIME-CORRECTED VERLET) — the next step and impulseAt read it.

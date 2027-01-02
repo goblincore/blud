@@ -1,0 +1,113 @@
+{
+ "arena": {
+  "marks": {
+   "enabled": true,
+   "holes": 21,
+   "soot": 2,
+   "caps": {
+    "holes": 384,
+    "holeVertices": 6000,
+    "soot": 40,
+    "sootVertices": 24000
+   },
+   "dropped": 0,
+   "vertices": 6234,
+   "surfaces": 6,
+   "waiting": 0,
+   "buildMs": 0.39999985694885254,
+   "lastShotMs": 0,
+   "lastSootMs": 0.2999999523162842
+  },
+  "seconds": 17
+ },
+ "cost": {
+  "empty": {
+   "holes": 0,
+   "soot": 0,
+   "onMs": 10.3,
+   "offMs": 10.2,
+   "pairedMs": 1,
+   "quartiles": [
+    -1.1,
+    1.6
+   ],
+   "minMs": -0.6
+  },
+  "holes": {
+   "holes": 384,
+   "soot": 0,
+   "onMs": 12,
+   "offMs": 12.3,
+   "pairedMs": -0.2,
+   "quartiles": [
+    -2.2,
+    1.8
+   ],
+   "minMs": 0.2
+  },
+  "oneBlast": {
+   "holes": 384,
+   "soot": 2,
+   "onMs": 12.7,
+   "offMs": 11.7,
+   "pairedMs": 0.3,
+   "quartiles": [
+    -1.4,
+    5.5
+   ],
+   "minMs": -0.2
+  },
+  "full": {
+   "holes": 384,
+   "soot": 40,
+   "onMs": 12.6,
+   "offMs": 10.9,
+   "pairedMs": 1.1,
+   "quartiles": [
+    0,
+    3.9
+   ],
+   "minMs": 0.3
+  },
+  "marks": {
+   "enabled": true,
+   "holes": 384,
+   "soot": 40,
+   "caps": {
+    "holes": 384,
+    "holeVertices": 6000,
+    "soot": 40,
+    "sootVertices": 24000
+   },
+   "dropped": 218,
+   "vertices": 8721,
+   "surfaces": 6,
+   "waiting": 0,
+   "buildMs": 0.09999990463256836,
+   "lastShotMs": 0.09999990463256836,
+   "lastSootMs": 0.2999999523162842
+  },
+  "seconds": 30
+ },
+ "train": {
+  "marks": {
+   "enabled": true,
+   "holes": 7,
+   "soot": 4,
+   "caps": {
+    "holes": 384,
+    "holeVertices": 6000,
+    "soot": 40,
+    "sootVertices": 24000
+   },
+   "dropped": 0,
+   "vertices": 12225,
+   "surfaces": 177,
+   "waiting": 0,
+   "buildMs": 1.2999999523162842,
+   "lastShotMs": 0.40000009536743164,
+   "lastSootMs": 0.5
+  },
+  "seconds": 35
+ }
+}
