@@ -16,6 +16,7 @@ import { setKitOccluderInset } from './kit-occluder';
 import { SCALE_LADDER, initialAdaptiveState, scaleForRung } from '../adaptive-scale';
 import { type SscsTerms } from './post-sscs';
 import { type VhsPreset, type VhsTerms } from './post-vhs';
+import { formatCameraLook } from '../camera-look';
 import { woundWorldPos } from '../damage';
 import { applyBoneCullMode } from './game-render-controls';
 import { applyBoneCull } from './game-bone-cull';
@@ -322,6 +323,15 @@ export function createRenderSeams(ctx: GameContext) {
       ctx.panels.vhsPanel?.refresh();
       return ctx.render.postAa.vhs;
     },
+    /** The old camera (camera-look.ts), as `?camera=` spells it: 'tube', 'lag,comb:0.5', null for off. Returns what is on. */
+    setCamera: (value: string | null) => {
+      ctx.render.postAa.setCameraLook(value);
+      ctx.panels.cameraPanel?.refresh();
+      return formatCameraLook(ctx.render.postAa.cameraLook, ctx.render.postAa.cameraTerms);
+    },
+    /** Give the camera and the tape their clock by hand (s), so stepped frames age their trails by sim time; null lets go. */
+    pinPostClock: (seconds: number | null) => { ctx.render.postAa.setTimeFrozen(seconds !== null, seconds ?? undefined); },
+    get cameraLook() { return formatCameraLook(ctx.render.postAa.cameraLook, ctx.render.postAa.cameraTerms); },
     /** The final S-curve (post-contrast.wgsl.ts): strength 0 off .. 1, optional display-space pivot. */
     setContrast: (k: number, pivot?: number) => ctx.render.postAa.setContrast(k, pivot),
     setVhsTerm: (name: keyof VhsTerms, value: number) => {
