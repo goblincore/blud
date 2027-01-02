@@ -29,8 +29,13 @@ import type { LevelGround } from '../level-ground';
 /** Height above the player's feet an enemy SMG or chaingun round is aimed at (m). */
 export const SMG_TARGET_CHEST_Y = 1.25;
 
+/** How a level has one enemy wait (level-def.ts SpawnDef). */
+export interface SpawnPost { face?: number | undefined; perch?: true | string | undefined }
+
 export function spawnMind(ctx: GameContext, name: string, zombieId: number, character: CharacterView,
-  sectorGround: LevelGround | null, getActor: () => ZombieActor): Pick<ActorOptions, 'mind' | 'onFire'> {
+  sectorGround: LevelGround | null, getActor: () => ZombieActor, post?: SpawnPost): Pick<ActorOptions, 'mind' | 'onFire'> {
+  const until = post?.perch;
+  const perch = until ? { heading: post.face ?? 0, held: () => until !== true && !ctx.world.loop?.fired.has(until) } : undefined;
   const profile = characterEntry(name).profile;
   const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
     ? new URLSearchParams(globalThis.location?.search) : undefined;
@@ -70,7 +75,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
     // A THROWER (the imp): claws up close and, at range, a fireball thrown overhand from the right hand
     // (MotionProfile.spit) at the player's chest (fireball.ts), enemy-mind.ts makeImpMind.
     ...(profile.throws === 'fireball' ? {
-      mind: profile.stalker ? makeStalkerMind(profile.stalkTuning) : makeImpMind(),
+      mind: profile.stalker ? makeStalkerMind(profile.stalkTuning, perch) : makeImpMind(),
       onFire: ({ origin }: { origin: Vec3; direction: Vec3 }) => {
         ctx.world.encounter.shot(zombieId);
         const pp = ctx.player.player.pos;

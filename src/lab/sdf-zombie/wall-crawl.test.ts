@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { crawlWorldOf } from './webgpu/crawl-world';
 import { buildSectorGround } from './webgpu/sector-ground';
 import type { SectorMap } from './webgpu/sector-def';
-import { aimPlunge, clingOf, CRAWL, crawlMid, gazeOff, letGo, mountCrawl, planCrawl, routeAt, routeFoot, routeLength, stepCrawl, stepFree, surfacePoint, type CrawlRoute, type CrawlWorld } from './wall-crawl';
+import { aimPlunge, clingOf, CRAWL, crawlMid, gazeOff, hangCrawl, letGo, mountCrawl, planCrawl, routeAt, routeFoot, routeLength, stepCrawl, stepFree, surfacePoint, type CrawlRoute, type CrawlWorld } from './wall-crawl';
 import { hurtStalkBrain, makeStalkBrain, STALK, stepStalkBrain, type StalkBrain } from './stalk-brain';
 import { KILN_STALK } from './kiln';
 import { makeRng } from './wander';
@@ -257,5 +257,40 @@ describe('the hunt from above', () => {
 
   it('leaves the kiln on the floor', () => {
     expect(hunt(60, { tuning: KILN_STALK }).every(l => l.mid === null)).toBe(true);
+  });
+});
+
+describe('waiting overhead', () => {
+  const hang = (sec: number, seenAt: number, o: Partial<{ held: (t: number) => boolean; shotAt: number; seed: number }> = {}) => {
+    const { world } = rooms(2.4), rng = makeRng(o.seed ?? 3), dt = 1 / 60, log: { state: string; t: number; y: number; contact: string | null }[] = [];
+    let b = makeStalkBrain(STALK, Math.PI / 2), x = -2, z = -3, yaw = 0;
+    for (let i = 0; i < sec * 60; i++) {
+      const t = i * dt, sight = t >= seenAt;
+      if (o.shotAt !== undefined && Math.abs(t - o.shotAt) < dt / 2) b = hurtStalkBrain(b, false, STALK);
+      const out = stepStalkBrain(b, { dt, self: { x, z, yaw }, player: sight ? { x: 0.3, z: -2 } : null, alerted: sight, sight, roll: rng(), roll2: rng(), clear: walkable(world, { x, z }), arm: true,
+        crawl: world, hands: true, held: o.held?.(t) ?? false }, STALK);
+      b = out.brain;
+      const cling = out.command?.cling;
+      if (cling) { [x, , z] = cling.ground; yaw = cling.yaw; }
+      log.push({ state: b.state, t, y: cling?.at[1] ?? 0, contact: out.contact });
+    }
+    return log;
+  };
+  it('he hangs from the ceiling from the first step, and comes down on you once he has seen you', () => {
+    const log = hang(8, 2);
+    expect(log.filter(l => l.t < 2).every(l => l.state === 'hang' && Math.abs(l.y - 2.4) < 1e-6)).toBe(true);
+    expect(log.find(l => l.state !== 'hang')!.t).toBeLessThan(2.05);
+    const order = log.map(l => l.state).filter((s, i, a) => s !== a[i - 1]);
+    expect(order.slice(0, 2)).toEqual(['hang', 'lurk']);
+    expect(order).toContain('poise');
+    expect(order.indexOf('plunge')).toBeGreaterThan(order.indexOf('poise'));
+  });
+  it('one who waits for an event lets you by until it has fired, unless he is shot', () => {
+    expect(hang(6, 0, { held: t => t < 4 }).find(l => l.state !== 'hang')!.t).toBeCloseTo(4, 1);
+    expect(hang(6, 0, { held: () => true, shotAt: 1 }).find(l => l.state !== 'hang')!.t).toBeCloseTo(1, 1);
+  });
+  it('under no ceiling he can hold, he starts on the floor', () => {
+    const { world } = rooms(3, true);
+    expect(hangCrawl(world, { x: -2, z: -3 }, 0)).toBeNull();
   });
 });

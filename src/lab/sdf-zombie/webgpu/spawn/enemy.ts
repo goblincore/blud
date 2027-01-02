@@ -13,12 +13,12 @@ import { wanderBounds, type RoomDef } from '../game-level';
 import { bindSkeletonVolume, buildSkeletonSources } from '../game-skeleton-actors';
 import { spawnFlight, spawnPlacement, spawnNavigation } from './placement';
 import { buildSpawnView } from './view';
-import { spawnMind } from './mind';
+import { spawnMind, type SpawnPost } from './mind';
 import { levelSkinLayers, levelSoldiers, nextSkinLayer, usesLevelSkins } from '../level-skins';
 import { soldierEquipment, soldierStudioBody, soldierStudioFace } from '../dream-soldier';
 import { spawnDamage } from './damage';
 
-export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnAt: Vec3, errs: string[], appearance?: Pick<CharacterViewOpts, 'face' | 'equipment' | 'bodySource'>): ZombieActor {
+export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnAt: Vec3, errs: string[], appearance?: Pick<CharacterViewOpts, 'face' | 'equipment' | 'bodySource'>, post?: SpawnPost): ZombieActor {
   const layer = import.meta.env?.DEV && !appearance && !ctx.boot.deferredMode &&
     usesLevelSkins(new URLSearchParams(globalThis.location?.search)) ? nextSkinLayer(name, ctx.world.actors) : undefined;
   if (layer !== undefined && name === 'soldier') {
@@ -44,7 +44,8 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
     ...flight,
     ...(crawls(characterEntry(name).profile) ? { crawl: crawlWorldFor(ctx) } : {}),
     boundedWounds: ctx.vfx.boundedWoundPreview,
-    ...spawnMind(ctx, name, zombieId, character, sectorGround, () => actor),
+    ...spawnMind(ctx, name, zombieId, character, sectorGround, () => actor, post),
+    ...(post?.face !== undefined ? { heading: post.face } : {}),
     profile: characterEntry(name).profile,
     seed: 1337 + ctx.boot.nextId * 101,
     bounds: wanderBounds(room),

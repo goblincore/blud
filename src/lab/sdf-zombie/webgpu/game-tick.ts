@@ -79,6 +79,7 @@ export function tick(ctx: GameContext, dt: number) {
   stepOutdoor(ctx, dt);
   stepVoid(ctx, dt);
   stepTrain(ctx, dt);
+  ctx.world.breath?.step(dt);
   stepDynamicLight(ctx, dt);
   if (ctx.world.sectorFx) stepSectorLight(ctx);
   lightSteam(ctx);

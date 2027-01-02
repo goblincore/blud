@@ -18,6 +18,8 @@ export function createDoorSeams(ctx: GameContext) {
     switches: () => ctx.world.switches?.field.defs.map((d, i) => ({ ...d, pressed: ctx.world.switches!.field.pressed[i] === 1 })) ?? [],
     lifts: () => ctx.world.lifts?.snapshot() ?? [],
     closets: () => ctx.world.closets?.snapshot() ?? [],
+    /** Level art that breathes: how full it is, and whether it has woken. */
+    breath: () => ctx.world.breath?.snapshot() ?? null,
     pressSwitch: (id: string) => ctx.world.switches?.press(id) ?? false,
     forceDoor: (id: string, open: number, phase?: DoorPhase) => ctx.world.doors?.force(id, open, phase) ?? false,
     /** The leaf meshes: name, zone room, culling, whether the level pre-warm can see them (in the level group). */

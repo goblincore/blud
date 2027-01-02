@@ -25,6 +25,7 @@ import { SECTOR_BODY_RADIUS_M } from './sector-def';
 import { createOutdoor, outdoorSurfaceMaterial } from './game-outdoor';
 import { createVoid } from './game-void';
 import { placeLevelArt } from './game-level-art';
+import { createBreath } from './game-breath';
 import { createTrain } from './game-train';
 import { createLoop } from './game-loop';
 import type { LevelPlane } from './level-def';
@@ -183,6 +184,7 @@ export function setupLevel(ctx: GameContext): void {
   // THE TRAIN: window scenery and sway (null unless the art has them). Before the
   // per-room light lists: the glass is unlit and skipped there.
   ctx.world.train = createTrain(ctx);
+  ctx.world.breath = createBreath(ctx);
   // THE GAME LOOP: health, pickups, events (docs/superpowers/plans/2026-09-26-game-loop.md).
   createLoop(ctx);
 }

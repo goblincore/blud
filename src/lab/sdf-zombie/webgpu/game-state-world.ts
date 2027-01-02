@@ -22,6 +22,7 @@
 
 import type { DynamicLightRuntime } from './game-dynamic-light';
 import type { LoopRuntime } from './game-loop';
+import type { BreathRuntime } from './game-breath';
 import type { TrainRuntime } from './game-train';
 import type { DiscoRuntime } from './game-disco';
 import type { EggRuntime } from './game-egg';
@@ -78,6 +79,8 @@ export interface WorldState {
   artScene: THREE.Group | null;
   /** Carriage kit: window scenery, sway, camera motion; null without windows/sway art. */
   train: TrainRuntime | null;
+  /** Level art that breathes; null without any. */
+  breath: BreathRuntime | null;
   /** The game loop: vitals, inventory, pickups, triggers, events, completion. */
   loop: LoopRuntime | null;
   /** Dynamic light: lamp moods and scripts, the flashlight's switch, the storm's window lights. */
@@ -176,6 +179,7 @@ export function makeWorldState(): WorldState {
     art: null,
     artScene: null,
     train: null,
+    breath: null,
     loop: null,
     light: null,
     disco: null,
@@ -228,6 +232,7 @@ export const WORLD_BINDINGS = {
   art: 'world.art',
   artScene: 'world.artScene',
   train: 'world.train',
+  breath: 'world.breath',
   loop: 'world.loop',
   light: 'world.light',
   disco: 'world.disco',

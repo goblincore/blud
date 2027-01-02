@@ -273,10 +273,13 @@ def _components(members: set[int], adj: dict[int, set[int]]) -> list[list[int]]:
     return out
 
 
-def _zones(n_sectors: int, pairs: list[tuple[int, int]], doors: set[int], area: list[float], bbox, split_m2: float = ZONE_SPLIT_M2) -> list[int]:
+def _zones(n_sectors: int, pairs: list[tuple[int, int]], doors: set[int], area: list[float], bbox, split_m2: float = ZONE_SPLIT_M2, apart: dict[int, str] | None = None) -> list[int]:
     """Spec §6.5: sectors joined by lines that touch no door; a door joins its first neighbour.
     A zone whose real area is over ZONE_SPLIT_M2 splits along its longer axis, keeping each part
-    connected; a zone under ZONE_MIN_M2 merges into the neighbour it shares most lines with."""
+    connected; a zone under ZONE_MIN_M2 merges into the neighbour it shares most lines with.
+    `apart` ({sector: name}): sectors of one name are zones of their own, however small, so a lit cell does not shine on the
+    room outside before it opens."""
+    apart = apart or {}
     adj: dict[int, set[int]] = {s: set() for s in range(n_sectors)}
     for a, b in pairs:
         if a != b:
@@ -284,11 +287,12 @@ def _zones(n_sectors: int, pairs: list[tuple[int, int]], doors: set[int], area: 
             adj[b].add(a)
     u = _Union(n_sectors)
     for a, b in pairs:
-        if a not in doors and b not in doors:
+        if a not in doors and b not in doors and apart.get(a) == apart.get(b):
             u.join(a, b)
     for d in sorted(doors):
-        if adj[d]:
-            u.join(d, min(adj[d]))
+        with_it = [o for o in adj[d] if apart.get(o) == apart.get(d)]
+        if with_it:
+            u.join(d, min(with_it))
     groups: dict[int, list[int]] = {}
     for s in range(n_sectors):
         groups.setdefault(u.find(s), []).append(s)
@@ -333,14 +337,17 @@ def _zones(n_sectors: int, pairs: list[tuple[int, int]], doors: set[int], area: 
         areas: dict[int, float] = {}
         for s in range(n_sectors):
             areas[zone_of[s]] = areas.get(zone_of[s], 0.0) + area[s]
-        small = sorted((a, z) for z, a in areas.items() if a < ZONE_MIN_M2)
+        alone = {zone_of[s] for s in apart}
+        small = sorted((a, z) for z, a in areas.items() if a < ZONE_MIN_M2 and z not in alone)
         merged = False
         for _, z in small:
-            shared: dict[int, int] = {}
+            around: dict[int, int] = {}
             for a, b in pairs:
                 if zone_of[a] != zone_of[b] and z in (zone_of[a], zone_of[b]):
                     o = zone_of[b] if zone_of[a] == z else zone_of[a]
-                    shared[o] = shared.get(o, 0) + 1
+                    around[o] = around.get(o, 0) + 1
+            # Not one of those kept apart, unless nothing else is near: a shutter standing in one of them is part of it.
+            shared = {o: n for o, n in around.items() if o not in alone} or around
             if shared:
                 into = max(sorted(shared), key=lambda o: shared[o])
                 zone_of = [into if v == z else v for v in zone_of]

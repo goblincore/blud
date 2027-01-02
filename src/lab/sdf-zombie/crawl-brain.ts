@@ -28,8 +28,9 @@ export interface CrawlTuning {
   plunge: { fastest: number; offWall: number; touch: number };
 }
 
-export type CrawlState = 'climb' | 'lurk' | 'poise' | 'plunge' | 'tumble';
-export const isCrawlState = (s: string): s is CrawlState => s === 'climb' || s === 'lurk' || s === 'poise' || s === 'plunge' || s === 'tumble';
+/** `hang`: he was up there before you came, and keeps still until he has seen you. */
+export type CrawlState = 'hang' | 'climb' | 'lurk' | 'poise' | 'plunge' | 'tumble';
+export const isCrawlState = (s: string): s is CrawlState => s === 'hang' || s === 'climb' || s === 'lurk' || s === 'poise' || s === 'plunge' || s === 'tumble';
 
 export interface Climb {
   body: Crawl;
@@ -51,6 +52,8 @@ export interface CrawlInput {
   lostFor: number;
   /** Both arms on. */
   hands: boolean;
+  /** Hanging, he lets you by: what he waits for has not happened yet. */
+  held?: boolean;
   roll: number;
   roll2: number;
 }
@@ -115,6 +118,11 @@ export function stepClimb(was: CrawlState, t: number, sec: number, prev: Climb, 
     return answer('air', 0, { rise: 0, sec: 0.4 });
   };
   if (!input.hands) return fall();
+  if (was === 'hang') {
+    c = { ...c, hung: 0 };
+    if (p && input.lostFor === 0 && !input.held) go('lurk', K.lurk.least * input.roll);
+    return answer('prowl', 0, { low: 0.35 });
+  }
   if (was !== 'climb' && (!p || input.lostFor > 1.5 || (c.hung > K.hangMost && was !== 'poise'))) return drop();
 
   const want = was === 'climb' ? (c.body.on === 'ceiling' ? Math.min(K.climb, K.creep + 0.8) : K.climb) : 0;

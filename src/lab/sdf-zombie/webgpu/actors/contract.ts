@@ -451,6 +451,8 @@ export interface ActorOptions {
   flight?: FlyerWorld;
   /** What a wall crawler (StalkTuning.crawl) can climb, on any level (webgpu/crawl-world.ts). */
   crawl?: CrawlWorld;
+  /** Which way he first faces (world bearing); absent = by his seed. */
+  heading?: number;
   id: number;
   room: number;
   body: BuildResult;

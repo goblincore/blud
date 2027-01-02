@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { SectorClosetDef, SectorMap } from './sector-def';
 import { buildSectorGround } from './sector-ground';
 import { sectorSegmentHit } from './sector-ray';
-import { closetBlockMesh, closetOpenFraction, createClosets } from './sector-closets';
+import { closetBlockMesh, closetFaces, closetOpenFraction, createClosets } from './sector-closets';
+import { refineNear } from './sector-bounce';
+import { paintedWallV } from './painted-surfaces';
+import { wallQuads } from './sector-geometry';
 
 // Room A (x 0..4), the closet wall C (x 4..5), room B (x 5..9): A | C | B, all 3 m tall, floors at 0.
 const makeMap = (closets: SectorClosetDef[], cFloor = 0): SectorMap => ({
@@ -106,5 +109,47 @@ describe('the block', () => {
     const capYs = new Set<number>();
     for (let i = 0; i < m.count; i++) if (m.normal[3 * i + 1] === 1) capYs.add(m.position[3 * i + 1]!);
     expect([...capYs]).toEqual([3]);
+  });
+});
+
+describe('a closet on a painted level', () => {
+  const painted = (own = 'paint-ward-tile') => {
+    const map = makeMap([ceilCloset]);
+    const walls = ['paint-ward-tile', own, 'paint-womb-wall'];
+    map.sectors.forEach((s, i) => { s.materials.wall = walls[i]!; });
+    return map;
+  };
+
+  it('wears each room\'s own wall, in that room\'s light, and its own under the edge', () => {
+    const faces = closetFaces(painted(), ceilCloset, 3)!;
+    expect(faces.map(f => [f.sector, f.paint, f.mesh.count])).toEqual([[0, 'paint-ward-tile', 6], [2, 'paint-womb-wall', 6], [1, 'paint-ward-tile', 6]]);
+    expect(faces[0]!.mesh.normal.slice(0, 3)).toEqual([-1, 0, 0].map(v => expect.closeTo(v, 6)));   // out into room A
+    expect(faces[1]!.mesh.normal.slice(0, 3)).toEqual([1, 0, 0].map(v => expect.closeTo(v, 6)));
+  });
+
+  it('lines up with the lip over it, as one wall', () => {
+    const map = painted();
+    map.sectors[0]!.ceil = 6;                                // a tall room: the closet opens to 3 m of its 6
+    const f = closetFaces(map, ceilCloset, 3)!.find(q => q.sector === 0)!;
+    const lip = wallQuads(map).find(q => q.sector === 0 && q.part === 'upper')!;
+    expect(lip.whole).toEqual([0, 6]);
+    const top = f.mesh.position.findIndex((v, i) => i % 3 === 1 && v === 3);
+    expect(f.mesh.uv[((top - 1) / 3) * 2 + 1]).toBeCloseTo(paintedWallV(3, ...lip.whole!), 6);
+    expect(f.vPerM).toBeCloseTo((paintedWallV(3, 0, 6) - paintedWallV(0, 0, 6)) / 3, 6);
+  });
+
+  it('keeps the picture of the lip above it through the split near a glow', () => {
+    const map = { ...painted(), closets: [ceilCloset] }, tall = (m: typeof map) => wallQuads(m).filter(q => q.whole).length;
+    map.sectors[0]!.ceil = 6;
+    const near = refineNear(map, [{ min: [-50, -50], max: [50, 50], reach: 5 }]);
+    expect(near.lines.length).toBeGreaterThan(map.lines.length);
+    expect(tall(map)).toBeGreaterThan(0);
+    expect(tall(near as typeof map)).toBeGreaterThan(0);
+  });
+  it('stays the plain block only on the sides that are not painted', () => {
+    const f = closetFaces(painted('rust'), ceilCloset, 3)!;
+    expect(f.some(q => q.paint !== null)).toBe(true);
+    expect(f.some(q => q.paint === null)).toBe(true);
+    expect(closetFaces(makeMap([ceilCloset]), ceilCloset, 3)).toBeNull();
   });
 });

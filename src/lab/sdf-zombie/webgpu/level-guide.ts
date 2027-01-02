@@ -20,24 +20,24 @@ export interface GuideStep {
   distance: number;
 }
 
-interface Node { sector: number; held: bigint; landed: boolean; at: Vec3; cost: number; from: Node | null; pad: boolean; kind: 'way' | 'give'; what: string; needs: string }
+interface Node { sector: number; held: bigint; landed: boolean; at: Vec3; cost: number; from: Node | null; pad: boolean; kind: 'way' | 'give'; what: string; needs: readonly string[] }
 
 const gap = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
 /** The next step toward an exit, or toward the nearest of `secrets` (sector numbers); null when no way is known. */
 export function nextStep(g: GuideDef, sector: number, pos: Vec3, held: ReadonlySet<string>, secrets: readonly number[] | null = null): GuideStep | null {
-  const names = [...new Set(g.ways.flatMap(w => w.needs ? [w.needs] : []))], bit = new Map(names.map((n, i) => [n, 1n << BigInt(i)]));
+  const names = [...new Set([...g.ways.flatMap(w => w.needs ? [w.needs] : []), ...g.gives.flatMap(v => v.needs ?? [])])], bit = new Map(names.map((n, i) => [n, 1n << BigInt(i)]));
   const bitOf = (n: string) => bit.get(n) ?? 0n;
   let start = 0n;
   // A fight can always be won: its events count as had, and the walk back below stops at the way they hold shut.
-  for (const n of [...held, ...g.kills]) start |= bitOf(n);
+  for (const n of [...held, ...g.kills.filter(k => !g.gives.some(v => v.what === k))]) start |= bitOf(n);
   const waysOf = new Map<number, GuideDef['ways']>(), givesOf = new Map<number, GuideDef['gives']>();
   for (const w of g.ways) waysOf.set(w.from, [...(waysOf.get(w.from) ?? []), w]);
   for (const v of g.gives) givesOf.set(v.sector, [...(givesOf.get(v.sector) ?? []), v]);
   const goals = secrets ? g.secrets.filter(s => secrets.includes(s.sector)) : g.exits;
   const forced = new Set(g.forced);
   // Dijkstra over (sector, what is held, free to walk off a pad), a sorted open list: the graphs are small.
-  const open: Node[] = [{ sector, held: start, landed: true, at: pos, cost: 0, from: null, pad: false, kind: 'way', what: '', needs: '' }];
+  const open: Node[] = [{ sector, held: start, landed: true, at: pos, cost: 0, from: null, pad: false, kind: 'way', what: '', needs: [] }];
   const closed = new Set<string>();
   const push = (n: Node) => {
     let lo = 0, hi = open.length;
@@ -53,12 +53,12 @@ export function nextStep(g: GuideDef, sector: number, pos: Vec3, held: ReadonlyS
     closed.add(key);
     for (const x of goals) if (x.sector === n.sector && n.cost + gap(n.at, x.at) < best) { best = n.cost + gap(n.at, x.at); end = n; goal = x; }
     for (const v of givesOf.get(n.sector) ?? []) {
-      if (bitOf(v.what) && !(n.held & bitOf(v.what))) push({ ...n, held: n.held | bitOf(v.what), at: v.at, cost: n.cost + gap(n.at, v.at), from: n, pad: false, kind: 'give', what: v.what, needs: '' });
+      if (bitOf(v.what) && !(n.held & bitOf(v.what)) && (v.needs ?? []).every(x => n.held & bitOf(x))) push({ ...n, held: n.held | bitOf(v.what), at: v.at, cost: n.cost + gap(n.at, v.at), from: n, pad: false, kind: 'give', what: v.what, needs: v.needs ?? [] });
     }
     for (const w of waysOf.get(n.sector) ?? []) {
       if (forced.has(n.sector) && !n.landed && !w.pad) continue;
       if (w.needs && !(n.held & bitOf(w.needs))) continue;
-      push({ sector: w.to, held: n.held, landed: !!w.pad || !forced.has(w.to), at: w.at, cost: n.cost + gap(n.at, w.at), from: n, pad: !!w.pad, kind: 'way', what: '', needs: w.needs ?? '' });
+      push({ sector: w.to, held: n.held, landed: !!w.pad || !forced.has(w.to), at: w.at, cost: n.cost + gap(n.at, w.at), from: n, pad: !!w.pad, kind: 'way', what: '', needs: w.needs ? [w.needs] : [] });
     }
   }
   if (!end || !goal) return null;
@@ -70,8 +70,8 @@ export function nextStep(g: GuideDef, sector: number, pos: Vec3, held: ReadonlyS
   for (const n of path) {
     go(n.at);
     // Dijkstra only detours for what the way ahead needs, or for what lies on it.
-    if (n.kind === 'give') { if (path.slice(path.indexOf(n) + 1).some(m => m.needs === n.what)) return { what: n.what, at: n.at, via, distance }; continue; }
-    if (isKill(n.needs)) return { what: 'kill', at: n.at, via, distance };
+    if (n.kind === 'give') { if (path.slice(path.indexOf(n) + 1).some(m => m.needs.includes(n.what))) return { what: isKill(n.what.split('#')[0]) ? 'kill' : n.what, at: n.at, via, distance }; continue; }
+    if (n.needs.some(isKill)) return { what: 'kill', at: n.at, via, distance };
     via.push({ at: n.at, pad: n.pad });
   }
   go(goal.at);

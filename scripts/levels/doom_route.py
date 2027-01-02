@@ -164,6 +164,9 @@ def flood(level: dict, locks: bool = True) -> dict:
                 gives.setdefault(s, []).append(t["event"])
                 where.setdefault(t["event"], []).append((s, centre(t)))
     have: set[str] = set()
+    # What a trigger waits for: an event, a key (by its pickup, as a door's), or all of a list (`fought` in tighten_level.py).
+    needs = {t["event"]: [n.removeprefix("pickup.") for n in ([t["needs"]] if isinstance(t["needs"], str) else t["needs"])] for t in level.get("triggers", []) if t.get("needs")}
+    owed: dict[int, list[str]] = {}      # what a reached sector gives, and has not given yet
     order: list[str] = []
     waiting: list[int] = []
 
@@ -180,10 +183,12 @@ def flood(level: dict, locks: bool = True) -> dict:
 
     def reach(n: int) -> None:
         """What sector n gives; a door that was waiting for it joins the flood from the sectors beside it."""
-        for g in gives.get(n, []):
-            if g not in have:
-                have.add(g)
-                order.append(f"{g} in s{n}")
+        owed[n] = [g for g in gives.get(n, []) if g not in have]
+        while new := [(s, g) for s, gs in owed.items() for g in gs if g not in have and have.issuperset(needs.get(g, ()))]:
+            for s, g in new:             # a trigger that waits for another event goes off where the player has already been
+                if g not in have:
+                    have.add(g)
+                    order.append(f"{g} in s{s}")
         for d in [d for d in waiting if waits[d] in have]:
             waiting.remove(d)
             del waits[d]
@@ -237,7 +242,12 @@ def flood(level: dict, locks: bool = True) -> dict:
             locked[d["sector"]] = d["opensOn"].removeprefix("pickup.")
     for c in level.get("closets", []) if locks else []:
         locked[c["sector"]] = c["opensOn"].removeprefix("pickup.")
-    first = (start, frozenset(gives.get(start, [])), start in forced)
+    def with_gifts(held: frozenset, n: int) -> frozenset:
+        got = set(gives.get(n, []))
+        while new := {g for g in got - held if held.issuperset(needs.get(g, ()))}:
+            held |= new
+        return held
+    first = (start, with_gifts(frozenset(), start), start in forced)
     states, order_q = {first}, [first]
     succ: dict = {}
     while order_q:
@@ -250,7 +260,7 @@ def flood(level: dict, locks: bool = True) -> dict:
         for o, ok, lands in ways:
             if (o in locked and locked[o] not in held) or not ok:
                 continue
-            nxt = (o, held | frozenset(gives.get(o, [])), lands)
+            nxt = (o, with_gifts(held, o), lands)
             succ[st].append(nxt)
             if nxt not in states:
                 states.add(nxt)
@@ -272,8 +282,10 @@ def flood(level: dict, locks: bool = True) -> dict:
             for n, outs in edges.items() for o, i, w in outs if walkable(n, o, w)]
     ways += [{"from": n, "to": o, "at": pad_at[(n, o)], "pad": True} for n, outs in jumps.items() for o in dict.fromkeys(outs) if o is not None]
     wanted = set(locked.values())
-    guide_map = {"ways": ways, "gives": [{"sector": s, "what": w, "at": at} for w, l in where.items() if w in wanted for s, at in l if s is not None],
-                 "exits": [e for e in exit_at if e["sector"] is not None], "forced": sorted(forced), "kills": [k["event"] for k in level.get("kills", [])]}
+    while more := {n for w in wanted for n in needs.get(w, ())} - wanted:
+        wanted |= more
+    guide_map = {"ways": ways, "gives": [{"sector": s, "what": w, "at": at, **({"needs": needs[w]} if w in needs else {})} for w, l in where.items() if w in wanted for s, at in l if s is not None],
+                 "exits": [e for e in exit_at if e["sector"] is not None], "forced": sorted(forced), "kills": [k["event"] for k in level.get("kills", [])] + level.get("fought", [])}
     middle = lambda s: [round(sum(p[c] for ab in segs[s] for p in ab) / max(1, 2 * len(segs[s])), 3) for c in (0, 1)]  # noqa: E731
     place = lambda items: sum(1 for it in items if sector_of((it["pos"][0], it["pos"][2]), segs) in seen)  # noqa: E731
     return {"guide": guide_map, "middle": middle, "start": start, "reached": sorted(seen), "unlocked": order, "still_locked": sorted(d for d, w in waits.items() if w not in have), "blocked": [b for b in blocked if b[1] not in seen], "exits": exits,

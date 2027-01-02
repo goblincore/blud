@@ -19,7 +19,9 @@ export type LampScript =
   | { mode: 'die'; at: number }
   | { mode: 'blackout'; at: number }
   | { mode: 'strobe'; at: number; reduced?: boolean }
-  | { mode: 'emergency'; at: number };
+  | { mode: 'emergency'; at: number }
+  /** A lamp that waits for its event (AccentLight.on): dark until `at` (Infinity while it waits), then slowly up. */
+  | { mode: 'rise'; at: number };
 
 export const LAMP_SCRIPT = {
   /** die: sputter this long, then dark for good. */
@@ -47,6 +49,8 @@ export const LAMP_SCRIPT = {
   strobeHzReduced: 2,
   /** emergency: dark through the strobe (surgeS + strobeS), then a stutter on over emergencyOnS, then 1 for good. */
   emergencyOnS: 0.3,
+  /** rise: from dark to full over this long, slow at both ends. */
+  riseS: 4,
 } as const;
 
 /** 0..1 from two integers (an integer mix; stable across platforms). */
@@ -124,6 +128,10 @@ function burstAfterglow(e: number, roomSeed: number, lampSeed: number, reduced: 
 /** The lamp's level with a scripted event applied (null: the mood alone). */
 export function lampLevel(mood: LampMood, script: LampScript | null, t: number, seed: number): number {
   const base = moodLevel(mood, t, seed);
+  if (script?.mode === 'rise') {
+    const k = clamp((t - script.at) / LAMP_SCRIPT.riseS, 0, 1);
+    return base * k * k * (3 - 2 * k);
+  }
   if (!script || t < script.at) return base;
   const age = t - script.at;
   const s = iseed(seed);

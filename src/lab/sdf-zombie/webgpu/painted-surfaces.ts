@@ -21,6 +21,7 @@ export const PAINTED_SURFACES = [
   'ward-tile', 'ward-plaster', 'ward-cabinet', 'ward-curtain', 'ward-door', 'ward-floor', 'ward-ceiling',
   'womb-wall', 'womb-cord', 'womb-floor', 'womb-ceiling',
   'gut-lining', 'gut-membrane', 'gut-silt',
+  'hold-enamel', 'hold-plate', 'hold-crate', 'hold-smear', 'hold-sheet', 'hold-pipes', 'hold-melt', 'hold-door', 'hold-floor', 'hold-ceiling',
 ] as const;
 export type PaintedSurface = typeof PAINTED_SURFACES[number];
 export type PaintedKind = `paint-${PaintedSurface}`;

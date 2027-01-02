@@ -134,7 +134,7 @@ export function setupLighting(ctx: GameContext, mark: (name: string) => void): v
         ...(bowl ? { bowl: bowl.material as THREE.MeshStandardMaterial, bowlMesh: bowl } : {}),
         mood: a.mood ?? 'steady', room: r.id,
         fixture: a.fixture ?? 'bulb', ...(a.spin !== undefined ? { spin: a.spin } : {}), ...(a.shadow === false ? { shadow: false } : {}),
-        ...(a.gain !== undefined ? { gain: a.gain } : {}), ...(a.tint ? { tint: a.tint } : {}),
+        ...(a.gain !== undefined ? { gain: a.gain } : {}), ...(a.tint ? { tint: a.tint } : {}), ...(a.on ? { on: a.on } : {}),
       });
     }
   }

@@ -738,3 +738,10 @@ def test_a_doorway_a_walk_over_line_opens_is_a_sealed_door_on_its_event(tmp_path
     assert [t["id"] for t in out["triggers"] if t["event"] == "line.tag-1"] == ["line-0"]
     out, _ = convert_row(tmp_path, (0, 64, "FLOOR4_8", "CEIL3_5", 160, 0), 1, 2)      # open in the WAD: opens on approach
     assert "opensOn" not in out["doors"][0]
+
+
+def test_a_named_sector_keeps_its_own_zone():
+    """A lit cell inside a ring: small as it is, it must not share the ring's lamps before it opens."""
+    pairs, area, box = [(0, 1), (1, 2), (0, 3)], [200.0, 2.0, 20.0, 8.0], [(0, 0, 10, 10)] * 4
+    assert doom_map._zones(4, pairs, {1}, area, box) == [0, 0, 0, 0]                       # 1 is the cell's shutter, 3 a nook
+    assert doom_map._zones(4, pairs, {1}, area, box, apart={1: "cell", 2: "cell"}) == [0, 1, 1, 0]

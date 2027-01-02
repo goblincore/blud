@@ -32,6 +32,11 @@ TEAL, GREEN, RED, FIRE, WHITE = ((.13, .80, .74), "glow", 7), ((.45, .95, .30), 
 CLEAN, AMBER, COLD = (1, [1.7, 1.8, 1.8]), (1, [2.5, 1.35, .65]), (1, [1.3, 1.65, 1.9])
 EMBER = (1, [2.6, 1.3, .8])        # the rock tunnel: dark stone, so a strong warm fill and no bulbs
 BULB_CLEAN, BULB_AMBER, BULB_COLD = ((.92, 1, 1), "bulb", 45), ((1, .50, .16), "bulb", 95), ((.68, .9, 1), "bulb", 80)
+BULB_WHITE = ((.90, .97, 1), "bulb", 38)     # over white enamel, which throws more of it back
+BLACK = (0, [1.0, .5, .4])                    # nothing but the torch, until its lamps come up
+DIM_RED = (AMBIENT, [1.9, .45, .35])     # what a room of red lamps has between them
+PALE = ([.56, .74, 1.0], "steady")
+WARM = ((1, .40, .26), "glow")                # what the cell lights: lamps of `glows`
 OLD, FLESH = (1, [2.1, 1.75, 1.15]), (.8, [1.9, .75, .65])     # a yellowed ward under old bulbs; a dark room that is alive
 BULB_OLD, PINK = ((1, .80, .46), "bulb", 60), ((1, .34, .24), "glow", 8)
 LIT = {"light-panel", "fluorescent", "viewscreen", "screen-bank", "exit-sign"}   # self-lit walls stay as they are
@@ -46,19 +51,46 @@ PAINTED = ("panel", "rib", "console")
 
 def family(name: str) -> str:
     """A recipe's surface name as the game's: the SD-painted ones by their short names, the rest as they are."""
-    return f"paint-base-{name}" if name in PAINTED else f"paint-{name}" if name.startswith(("hive-", "ward-", "womb-")) else name
+    return f"paint-base-{name}" if name in PAINTED else f"paint-{name}" if name.startswith(("hive-", "hold-", "ward-", "womb-")) else name
 
 
 # `bays` are the walls in turn, one every BAY; `floor` and `ceil` are the painted base's unless named.
 # An area: the sectors it takes in, its ceiling height over each floor, its wall, its lamp and how many, its cast; `bright`
 # lights the room itself.
+# A recipe may also say: `start` (x, z, yaw) and `exit` (the box); `drop`, the keys to take out; `apart`, areas whose light stays
+# in; `posts` (kind, x, z, yaw), who stands where; `kills` {event: areas whose cast must die}; `glows` (event, x, y, z, power),
+# lamps that come up on it. An event is (sector, box) or (sector, box, the event it waits for), or a list of them; a closet's `face` is
+# what it shows. A post can go on to say True, for an imp who hangs from the ceiling there until he sees you, or the event he waits
+# for. `health_at` and `barrels_at` (x, z) are added to the scattered ones. `seam`: a bulb this far from where its light stops (m);
+# `gap`: a lamp this far from every wall.
 # carve: (corners, sectors it may cut, what the patch becomes: None is solid, else changes to the sector it was).
 N, E, S, W = 0.0, math.pi / 2, math.pi, -math.pi / 2
 # The box that stops a body: half its width, and how far it reaches behind and in front of the piece's point.
 SOLID = {"tank": (1.2, 1.2, 1.2), "specimen": (.5, .5, .5), "specimen-broken": (.5, .5, .5), "mother": (1.2, 1.2, 1.2), "incubator": (.45, .3, .3),
-         "incubator-broken": (.45, .3, .3), "bed": (.5, 1.03, 1.03), "curtain": (.07, 0, 1.9), "trolley": (.4, .25, .25)}
-LOW = {"bed": 1.0, "trolley": .95, "incubator": 1.35, "incubator-broken": 1.35}     # m: seen and shot over
+         "incubator-broken": (.45, .3, .3), "bed": (.5, 1.03, 1.03), "curtain": (.07, 0, 1.9), "trolley": (.4, .25, .25),
+         "held": (2.6, 2.5, 2.5), "harness": (1.0, 2.0, 2.0), "box": (.4, .65, .65), "bigbox": (.8, 1.35, 1.35), "desk": (.75, .4, .4)}
+LOW = {"held": 3.4, "bed": 1.0, "trolley": .95, "incubator": 1.35, "incubator-broken": 1.35, "harness": 1.1, "box": .7, "bigbox": 1.35, "desk": 1.2}     # m: seen and shot over
 SHINES = {"tank": (1.9, [.50, .95, .16], 16), "mother": (1.9, [1.0, .36, .16], 24)}     # a landmark lights the floor in front of it: how far off, colour, power
+
+
+def R(x0, z0, x1, z1) -> list:
+    return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+
+def room(area: str, cut: list[int], x0, z0, x1, z1, name: str | None = None) -> tuple:
+    """A carve that makes a rectangular room of `area`."""
+    return R(x0, z0, x1, z1), cut, {"area": area, **({"name": name} if name else {})}
+
+
+def solid(cut: list[int], x0, z0, x1, z1) -> tuple:
+    return R(x0, z0, x1, z1), cut, None
+
+
+def lifts(sector, event: str, speed: float, shut: float = -.2424, **more) -> dict:
+    """A wall that lifts on an event."""
+    return {"id": sector, "sector": sector, "opensOn": event, "moves": "ceil", "shut": shut, "speed": speed, **more}
+
+
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 TIGHT = {
     "toxic-gestation": {
@@ -194,6 +226,125 @@ TIGHT = {
             ("incubator", -33.05, -10.6, E), ("incubator", -33.05, -8.6, E), ("incubator-broken", -33.05, -6.6, E), ("incubator", -25.0, -4.0, N), ("incubator-broken", -23.2, -4.0, N),
             ("trolley", 7.6, -2.2, W), ("trolley", -36.4, -29.0, W), ("trolley", 29.6, -5.9, N), ("bed", 7.0, .9, N),
             ("cords", 25.21, -8.0 + 5.0, W), ("cords", -12.3, -28.61, S), ("cords", -37.0, -20.12, N), ("cords", 22.3, -17.94, S), ("cords", -9.21, -14.0, E), ("cords", 35.6, -20.85, S),
+        ],
+    },
+    "the-confinement": {
+        "from": "doom-seq-e2m2", "name": "The Confinement", "kit": "confinement-kit", "zone_m2": 130.0, "flats": ("hold-floor", "hold-ceiling"),
+        # It grew (docs/superpowers/specs/2027-01-02-the-confinement-design.md): a white, well-run building made to hold something
+        # small, and on the way round it the things that held it, each bigger than the last. start > gallery > round three sides of a
+        # shut steel cell > spine > receiving > plastic passage > crate aisle > the blue key > by the shortcut to the blue door >
+        # stair > watch room > washing floor > the black corridor, where the cell is opened > the ring again > the drain.
+        # The big rooms of the original (48, 60, 61 and the rest) are in no area: rooms are cut out of them and what is left is solid.
+        # Solid blocks first, then rooms; where two rooms meet, the second overlaps the first by 3-5 cm and is wider.
+        "start": (55.0, 74.2, W), "exit": ([2.2, -.8, 69.4], [5.0, 1.5, 70.6]), "drop": ("key-red", "key-yellow"),
+        "areas": {
+            "Intake": {"sectors": [100, 101, 102, 103, 104], "top": 2.65, "wall": "hold-enamel", "lit": False, "bright": CLEAN, "lamps": (BULB_WHITE, 2)},
+            "Gallery": {"sectors": [94, 97, 98, 126], "h": 2.5, "wall": "hold-enamel", "bays": ["hold-enamel", "hold-plate", "hold-enamel"], "lamps": (TEAL, 3), "cast": {"soldier": 2, "zombie": 1}},
+            "Bulge": {"sectors": [95, 96], "h": 2.5, "wall": "hold-enamel", "bright": CLEAN, "lamps": (BULB_WHITE, 2)},          # nobody: a shot here would turn the two guards round
+            "Throats": {"sectors": [], "h": 2.4, "wall": "hold-plate", "lamps": (TEAL, 2)},
+            "Ring": {"sectors": [], "top": 6.0, "wall": "hold-plate", "lamps": ((*BULB_COLD[:2], 35), 4), "cast": {"imp": 2}},
+            "Cell": {"sectors": [], "h": 3.4, "wall": "hold-plate", "bright": FLESH, "lamps": (PINK, 0)},
+            "Pockets": {"sectors": [], "h": 2.5, "wall": "hold-plate", "lamps": (RED, 0), "cast": {"kiln": 2}},
+            "Spine": {"sectors": [62], "h": 2.4, "wall": "hold-pipes", "bays": ["hold-pipes", "hold-pipes", "hold-melt", "hold-pipes"], "lamps": (TEAL, 2), "cast": {"soldier": 1, "imp": 1}},
+            "Receiving": {"sectors": [], "h": 2.8, "wall": "hold-enamel", "bays": ["hold-crate", "hold-enamel", "hold-crate"], "bright": CLEAN, "lamps": (BULB_WHITE, 4), "cast": {"soldier": 1, "imp": 4, "zombie": 1}},
+            "Sheeting": {"sectors": [], "h": 2.4, "wall": "hold-sheet", "ceil": "hold-sheet", "lamps": (TEAL, 3)},
+            "Aisle": {"sectors": [], "h": 2.5, "wall": "hold-crate", "bays": ["hold-crate", "hold-crate", "hold-plate"], "bright": DIM_RED, "lamps": (RED, 4), "cast": {"imp": 2, "soldier": 1}},
+            "Pens": {"sectors": [], "h": 2.3, "wall": "hold-smear", "bright": DIM_RED, "lamps": (RED, 0), "cast": {"imp": 2}},
+            "Key office": {"sectors": [], "h": 2.7, "wall": "hold-enamel", "bays": ["hold-enamel", "hold-crate", "hold-enamel"], "bright": AMBER, "lamps": (BULB_AMBER, 3), "cast": {"soldier": 1, "zombie": 1}},
+            "Strap store": {"sectors": [], "h": 2.4, "wall": "hold-crate", "bays": ["hold-crate", "hold-sheet", "hold-crate"], "lamps": (TEAL, 3), "cast": {"imp": 1, "soldier": 1}},
+            "Measuring stair": {"sectors": [125, 118, 119, 120], "h": 2.5, "wall": "hold-enamel", "lamps": (TEAL, 2), "cast": {"imp": 2, "soldier": 1}},
+            "Upper flight": {"sectors": [121, 122, 124], "h": 2.5, "wall": "hold-enamel", "lamps": (TEAL, 1), "cast": {"imp": 1}},
+            "Watch room": {"sectors": [], "h": 2.5, "wall": "hold-enamel", "bays": ["hold-enamel", "hold-plate"], "bright": COLD, "lamps": ((*BULB_COLD[:2], 42), 3), "cast": {"soldier": 2, "imp": 2}},
+            "Washing floor": {"sectors": [], "top": 3.9, "wall": "hold-enamel", "bays": ["hold-enamel", "hold-enamel", "hold-sheet"], "bright": CLEAN, "lamps": ((*BULB_WHITE[:2], 95), 7), "cast": {"imp": 5, "soldier": 2}},
+            "Niche": {"sectors": [], "h": 2.2, "wall": "hold-enamel", "lamps": (RED, 0), "cast": {"imp": 1}},
+            "Return": {"sectors": [], "h": 2.4, "wall": "hold-melt", "bays": ["hold-melt", "hold-plate", "hold-melt"], "bright": DIM_RED, "lamps": (RED, 4), "cast": {"imp": 3, "soldier": 1}},
+            "Steps": {"sectors": [29, 28, 27, 26, 22, 21, 19], "h": 2.5, "wall": "hold-plate", "lamps": (TEAL, 0)},
+            "Lock": {"sectors": [24, 25, 20], "h": 2.9, "wall": "hold-plate", "bright": BLACK, "lamps": (TEAL, 0)},
+            "South throat": {"sectors": [], "h": 2.9, "wall": "hold-plate", "bright": BLACK, "lamps": (TEAL, 0)},
+            "Drain": {"sectors": [], "h": 2.4, "wall": "rust", "bays": ["hold-plate", "rust", "rust"], "floor": "metal-plate", "ceil": "concrete", "lamps": (GREEN, 3), "cast": {"imp": 2}},
+        },
+        "undoor": ["door-25"],
+        "dig": [
+            ("west-way", R(31.5152, 40.3, 33.4545, 42.1), "Receiving", 48, None, {}),
+            ("homeway", R(44.2, 69.3333, 46.2, 71.2727), "Key office", 48, "shutter", {}),
+            ("drain", R(8.0, 72.8, 12.1212, 75.6), "Drain", 60, None, {"floor": -.5}),
+            ("outfall", R(2.0, 69.2, 8.0, 75.6), "Drain", 60, None, {"floor": -.8}),
+        ],
+        "carve": [
+            # the cell: a solid north wall and two posts, three shutters, the inside
+            solid([60], 19.7, 71.1, 25.9, 71.7), solid([60], 19.7, 76.1, 20.9, 77.3), solid([60], 24.7, 76.1, 25.9, 77.3),
+            room("Cell", [60], 20.85, 76.9, 24.75, 77.27, "cell-s"), room("Cell", [60], 19.73, 71.65, 20.1, 76.15, "cell-w"), room("Cell", [60], 25.5, 71.65, 25.87, 76.15, "cell-e"),
+            room("Cell", [60], 20.05, 71.65, 25.55, 76.95, "cell-in"),
+            # the ring: two pockets and the way out behind its west wall, and a wall across the short way round until the cell opens
+            room("Pockets", [60], 12.05, 69.4, 15.63, 72.1, "pocket-n"), room("Pockets", [60], 15.6, 69.36, 16.1, 72.14, "lid-n"),
+            room("Pockets", [60], 12.05, 76.3, 15.63, 78.97, "pocket-s"), room("Pockets", [60], 15.6, 76.26, 16.1, 79.01, "lid-s"),
+            room("Drain", [60], 12.05, 72.8, 15.63, 75.6, "mouth"), room("Drain", [60], 15.6, 72.76, 16.1, 75.64, "breach"),
+            room("Throats", [60], 19.9, 63.4, 25.7, 67.47, "throat-n"), room("Throats", [60], 29.5, 71.2, 33.5, 77.15, "throat-e"),
+            room("South throat", [60], 19.9, 80.9, 25.7, 81.3, "south-gate"), room("South throat", [60], 19.86, 81.27, 25.74, 84.9, "throat-s"),
+            room("Throats", [60], 25.75, 67.4, 26.05, 71.14, "ring-wall"),
+            room("Ring", [60], 16.05, 67.45, 29.52, 80.92, "ring"),
+            # the spine: three half walls, so it is never seen whole
+            solid([61], 21.0, 54.4, 23.0, 54.8), solid([61], 22.6, 57.6, 24.6, 58.0), solid([61], 21.0, 60.8, 23.0, 61.2),
+            room("Spine", [61], 21.2, 51.8, 24.4, 63.56, "spine"),
+            # the crate hall: blocks of crates, then the rooms between them
+            solid([48], 22.0, 42.6, 24.0, 46.4), solid([48], 27.6, 45.9, 31.0, 48.1),
+            solid([48], 52.7, 48.6, 54.7, 50.6), solid([48], 54.8, 54.2, 56.8, 56.2), solid([48], 52.7, 58.6, 54.7, 60.6), solid([48], 54.8, 63.2, 56.8, 65.0),
+            solid([48], 44.3, 61.6, 46.2, 65.4), solid([48], 30.0, 50.0, 32.0, 53.0),
+            room("Pens", [48], 56.68, 50.4, 57.0, 52.8, "penlid-a"), room("Pens", [48], 56.97, 50.36, 58.68, 52.84, "pen-a"),      # a crate wide, and on the
+            room("Pens", [48], 56.68, 57.6, 57.0, 60.0, "penlid-b"), room("Pens", [48], 56.97, 57.56, 58.68, 60.04, "pen-b"),      # picture's own 2.4 m grid
+            room("Receiving", [48], 19.8, 40.19, 33.5, 48.05), room("Receiving", [48], 19.76, 47.95, 25.75, 50.95),
+            room("Sheeting", [48], 33.4, 36.3, 39.25, 42.25), room("Sheeting", [48], 36.8, 42.2, 39.25, 44.7), room("Sheeting", [48], 39.2, 40.3, 48.95, 46.2), room("Sheeting", [48], 37.3, 46.15, 48.95, 49.9),
+            room("Aisle", [48], 48.9, 46.15, 51.05, 51.6), room("Aisle", [48], 51.0, 44.0, 56.7, 69.4, "aisle"),
+            room("Key office", [48], 41.2, 54.4, 42.0, 57.0, "crate-lid"),
+            room("Key office", [48], 41.97, 51.8, 47.1, 57.75), room("Key office", [48], 43.0, 57.65, 49.1, 69.4, "office"), room("Key office", [48], 49.0, 65.4, 51.05, 69.4),
+            room("Strap store", [48], 27.5, 47.95, 35.45, 55.8), room("Strap store", [48], 33.0, 53.7, 41.25, 57.75),
+            # half walls: the gallery, the bulge, the watch room and its bank of screens
+            solid([94], 39.9, 71.1, 40.3, 74.4), solid([94], 44.2, 73.9, 44.6, 77.2), solid([94], 48.6, 71.1, 49.0, 73.6), solid([95], 34.2, 74.2, 34.6, 77.2),
+            solid([123], 44.6, 82.8, 45.0, 85.1), solid([123], 40.6, 79.4, 41.0, 83.4), solid([111], 43.6, 89.0, 46.8, 89.4),
+            room("Watch room", [123], 37.4, 77.7, 49.05, 86.85), room("Watch room", [111], 42.0, 86.7, 49.05, 90.75),
+            # the washing floor
+            solid([113], 45.4, 96.9, 48.6, 97.3), solid([113], 45.3, 106.0, 48.7, 106.4),
+            room("Niche", [112], 50.8, 90.35, 52.9, 90.75, "niche-lid"), room("Niche", [112], 50.8, 88.6, 52.9, 90.4, "niche"),
+            room("Washing floor", [109, 110], 44.0, 90.6, 52.9, 96.55), room("Washing floor", [113, 114, 115], 43.0, 96.4, 51.0, 108.2, "pit"),
+            room("Washing floor", [116], 39.2, 108.05, 50.0, 111.0),
+            # the return and the black corridor
+            solid([31], 36.0, 107.9, 36.4, 109.6), solid([31], 31.5, 109.4, 31.9, 111.1), solid([30], 20.9, 101.2, 22.9, 101.6), solid([30], 22.7, 104.2, 24.7, 104.6),
+            room("Return", [30, 32], 21.0, 98.6, 24.6, 109.5, "return-n"), room("Return", [30, 31, 32], 22.9, 108.05, 39.35, 111.0),
+            solid([19, 21, 22, 26, 27, 28, 29], 19.5, 93.5, 21.0, 98.75), solid([19, 21, 22, 26, 27, 28, 29], 24.6, 93.5, 26.0, 98.75),
+            room("Lock", [23], 21.0, 84.8, 24.6, 92.45, "lock"),
+        ],
+        "floors": {101: -.2424, 62: -.2424}, "plain": [113], "hurt": 5,
+        "doors": {"door-104": {"key": None}},
+        "closets": [
+            lifts(25, "back.reached", 2.0, id="back-wall"), lifts("south-gate", "gate.reached", 1.2),
+            *(lifts(c, "cell.open", 1.5) for c in ("cell-s", "cell-w", "cell-e", "ring-wall")), *(lifts(c, "ring.in", 1.2) for c in ("lid-n", "lid-s")),
+            lifts("breach", "pockets.dead", 1.2), lifts("homeway", "pickup.key-blue", 2.5), lifts("crate-lid", "office.in", 5.0),
+            lifts("penlid-a", "aisle.a", 2.5, face="hold-smear"), lifts("penlid-b", "aisle.b", 2.5, face="hold-smear"), lifts("niche-lid", "pit.in", 2.5, shut=1.4545),
+        ],
+        "keys": {"key-blue": (46.0, 59.6)},
+        "events": {
+            "aisle.a": ("aisle", (51, 52.9, 56.7, 54.2)), "aisle.b": ("aisle", (51, 60.6, 56.7, 61.8)), "office.in": ("aisle", (51.1, 65.4, 52.5, 69.3)), "pit.in": ("pit", (43, 97.5, 51, 99)),
+            "back.reached": ("return-n", (21, 99.0, 24.6, 100.4)), "gate.reached": (21, (21, 94.3, 24.6, 95.8)), "cell.open": (20, (20.9, 93.1, 24.7, 93.55)),
+            "ring.in": [("ring", (25.9, 71.1, 29.5, 77.3), "cell.open"), ("ring", (16.1, 71.1, 19.7, 77.3), "cell.open")],   # past a corner: they come round both ends
+        },
+        "kills": {"pockets.dead": ("Pockets",)},
+        "apart": ("Cell", "Pockets", "Ring", "Upper flight", "Washing floor"), "seam": 2.0, "gap": .45,
+        # Two guards with their backs to the way in, watching it.
+        "posts": [("soldier", 27.6, 72.6, W), ("soldier", 27.2, 76.3, W),
+                  ("imp", 36.0, 39.0, W, True), ("imp", 41.3, 43.8, W, True), ("imp", 45.0, 48.7, W, True), ("imp", 47.3, 45.4, W, True),     # overhead, in the plastic
+                  ("imp", 44.8, 67.4, N, "pickup.key-blue"), ("imp", 47.2, 68.0, N, "pickup.key-blue"),                                         # and over the way out with the key
+                  ("butcher", 40.2, 55.7, E), ("mauler-iron", 44.5, 104.0, N)],
+        # The cell's light, as far as it would reach: a lamp lights only its own zone.
+        "glows": [("cell.open", 22.8, 1.2, 78.6, 40), ("cell.open", 27.2, 1.2, 74.2, 40), ("cell.open", 18.4, 1.2, 74.2, 40), ("cell.open", 22.8, .5, 77.1, 14), ("cell.open", 22.8, .5, 82.2, 14), ("cell.open", 22.8, .4, 87.0, 9),
+                  # And cold from above along each open side of it, in its own zone: its back is seen from the far end, and this is what wakes it.
+                  ("cell.open", 23.6, 3.0, 77.1, 9, PALE), ("cell.open", 19.8, 3.0, 75.6, 6, PALE), ("cell.open", 25.8, 3.0, 72.4, 6, PALE)],
+        "health": 7, "health_at": [(48.0, 87.6), (41.5, 109.5)], "barrels": 3, "barrels_at": [(50.0, 101.0)], "quiet": ("Intake", "Cell", "Pockets", "Pens", "Niche", "Throats", "South throat", "Lock", "Steps", "Drain"),
+        "pieces": [
+            ("held", 22.8, 74.3, S), ("harness", 47.0, 102.0, N), ("box", 29.4, 44.4, S), ("bigbox", 36.5, 56.9, N),
+            ("desk", 39.3, 81.4, E), ("desk", 42.6, 80.6, W), ("desk", 45.0, 58.4, N), ("suits", 54.4, 71.3, S), ("marks", 52.85, 78.3, S),
+            ("strips", 33.43, 41.2, W), ("strips", 48.93, 47.15, E),     # into the plastic, and out of it
+            ("pipes", 24.38, 56.0, W), ("pipes", 24.38, 60.0, W), ("pipes", 21.22, 58.8, E),
+            ("gutter", 15.6, 74.2, W),                                                                # what ran off the cell, out to the drain: behind the wall
         ],
     },
 }
@@ -407,6 +558,13 @@ def tighten(level_id: str, source: dict) -> dict:
     front = next(ln for ln in level["lines"] if "back" not in ln)["front"]
     n = math.dist(a, b)
     FRONT_RIGHT = inside(((a[0] + b[0]) / 2 + .01 * (b[1] - a[1]) / n, (a[1] + b[1]) / 2 - .01 * (b[0] - a[0]) / n), sides(level, front))
+    if "start" in spec:
+        x, z, yaw = spec["start"]
+        level["start"] = {"pos": [x, 0, z], "yaw": yaw}
+    for t in level["triggers"]:
+        if t["id"] == "exit" and "exit" in spec:
+            t["min"], t["max"] = (list(p) for p in spec["exit"])
+    level["pickups"] = [p for p in level["pickups"] if p["item"] not in spec.get("drop", ())]
     areas = {k: {**v, "sectors": list(v["sectors"])} for k, v in spec["areas"].items()}
     for s, f in spec["floors"].items():
         level["sectors"][s]["floor"] = f
@@ -450,10 +608,10 @@ def tighten(level_id: str, source: dict) -> dict:
         acid = s.get("glow") == "acid"
         if acid:
             s["hurtPerSec"] = spec["hurt"]
-        elif s.get("special") == "flicker":
+        elif s.get("special") in ("flicker", "strobe"):
             del s["special"]
-        s["materials"] = {"floor": "acid" if acid else family(x["floor"]) if "floor" in x else BASE[0], "ceil": family(x["ceil"]) if "ceil" in x else BASE[1],
-                          "wall": s["materials"]["wall"] if s["materials"]["wall"] in LIT else family(x["wall"])}
+        s["materials"] = {"floor": "acid" if acid else family(x.get("floor") or spec.get("flats", BASE)[0]), "ceil": family(x.get("ceil") or spec.get("flats", BASE)[1]),
+                          "wall": s["materials"]["wall"] if x.get("lit", True) and s["materials"]["wall"] in LIT else family(x["wall"])}
     for ln in level["lines"]:
         lit = LIT if areas[of[ln["front"]]].get("lit", True) else ()               # an area can lose its light panels
         walls = {side: {k: v for k, v in w.items() if v in lit} for side, w in ln.pop("walls", {}).items()}
@@ -475,18 +633,25 @@ def tighten(level_id: str, source: dict) -> dict:
         s = secs[d["sector"]]
         d["height"] = round(min(2.3, *(secs[o]["ceil"] - s["floor"] for o in rooms)), 4)
         s["ceil"] = round(s["floor"] + d["height"], 4)
-    level["closets"] = [{**c, "sector": to[number(c["sector"])]} for c in spec["closets"]]
+    if "start" in spec:
+        level["start"]["pos"][1] = secs[next(i for i in range(len(secs)) if inside(level["start"]["pos"][::2], sides(level, i)))]["floor"]
+    level["closets"] = [{**{k: v for k, v in c.items() if k != "face"}, "sector": to[number(c["sector"])]} for c in spec["closets"]]
+    for c, made in zip(spec["closets"], level["closets"]):        # what it shows, to whoever stands outside it
+        for ln in level["lines"] if "face" in c else []:
+            if made["sector"] in (ln["front"], ln.get("back")) and "back" in ln:
+                side = "back" if ln["front"] == made["sector"] else "front"
+                ln.setdefault("walls", {}).setdefault(side, {})["mid"] = family(c["face"])
     level["lifts"] = []
     exit_box = [t for t in level["triggers"] if t["id"] == "exit"]
-    level["triggers"] = exit_box + [{"id": e, "event": e, "once": True, "min": [x0, secs[to[number(s)]]["floor"], z0], "max": [x1, round(secs[to[number(s)]]["floor"] + 2, 4), z1]}
-                                    for e, (s, (x0, z0, x1, z1)) in spec["events"].items()]
+    level["triggers"] = exit_box + [{"id": f"{e}-{n}" if n else e, "event": e, "once": True, "min": [x0, secs[to[number(s)]]["floor"], z0], "max": [x1, round(secs[to[number(s)]]["floor"] + 2, 4), z1], **({"needs": needs[0]} if needs else {})}
+                                    for e, x in spec["events"].items() for n, (s, (x0, z0, x1, z1), *needs) in enumerate(x if isinstance(x, list) else [x])]
     soup = [sides(level, i) for i in range(len(secs))]
     # Zones, as the converter draws them: a closed door or shutter parts two.
     shut = {d["sector"] for d in level["doors"]} | {c["sector"] for c in level["closets"]}
     box = [(min(p[0] for ab in s for p in ab), min(p[1] for ab in s for p in ab), max(p[0] for ab in s for p in ab), max(p[1] for ab in s for p in ab)) for s in soup]
-    split = spec.get("zone_m2", 300.0)
+    split, apart = spec.get("zone_m2", 300.0), {i: k for i, k in of.items() if k in spec.get("apart", ())}
     while True:
-        zones = _zones(len(secs), [(ln["front"], ln["back"]) for ln in level["lines"] if "back" in ln], shut, [area_of(s) for s in soup], box, split)
+        zones = _zones(len(secs), [(ln["front"], ln["back"]) for ln in level["lines"] if "back" in ln], shut, [area_of(s) for s in soup], box, split, apart)
         if max(zones) < 29:
             break
         split *= 1.3
@@ -510,6 +675,11 @@ def tighten(level_id: str, source: dict) -> dict:
             x, z = spec["keys"][p["item"]]
             p["pos"] = [x, secs[next(i for i, sg in enumerate(soup) if inside((x, z), sg))]["floor"], z]
     place(level, areas, of, soup, rng, spec)
+    here = lambda p: next(i for i, sg in enumerate(soup) if inside(p, sg))  # noqa: E731
+    for event, x, y, z, power, *tint in spec.get("glows", []):
+        level["lights"].append({"pos": [x, round(secs[here((x, z))]["floor"] + y, 3), z], "color": list((tint or [WARM])[0][0]), "power": power, "fixture": "none", "mood": (tint or [WARM])[0][1], "on": event})
+    if "kills" in spec:
+        level["kills"] = [{"event": e, "spawns": [m["id"] for m in level["spawns"] if of[here(m["pos"][::2])] in names]} for e, names in spec["kills"].items()]
     for p in stood:                                       # the burst tank's sludge lights the floor in front of it, in place of the nearest lamp nobody can see
         if p["piece"] in SHINES:
             (x, y, z), yaw, (off, glow, power) = p["pos"], p["yaw"], SHINES[p["piece"]]
@@ -526,10 +696,23 @@ def tighten(level_id: str, source: dict) -> dict:
             names = sorted({of[i] for i in range(len(secs)) if zones[i] == z})
             raise ValueError(f"zone {z} ({', '.join(names)}): {len(lit)} lamps, over {ZONE_LAMPS}")
     level.update(id=level_id, name=spec["name"], fog=FOG)
-    level["guide"] = doom_route.guide(level, [])
+    level["guide"] = doom_route.guide(fought(level), [])
     level["wear"] = True                                  # acid beside the pools, rust runs, growth (sector-wear.ts)
     bays(level, areas, of)
     return level, stood
+
+
+def fought(level: dict) -> dict:
+    """The level as the route check should read it: everyone who must die has to be reached first, where the check would take the kill as given."""
+    at, boxes = {m["id"]: m["pos"] for m in level["spawns"]}, []
+    for k in level.get("kills", []):
+        if not k["spawns"]:
+            raise ValueError(f"nobody has to die for {k['event']}: the game would fire it at once")
+        box = lambda p: {"once": True, "min": [p[0] - .1, p[1], p[2] - .1], "max": [p[0] + .1, p[1] + 2, p[2] + .1]}  # noqa: E731
+        each = [f"{k['event']}#{m}" for m in k["spawns"]]
+        boxes += [{"id": e, "event": e, **box(at[m])} for e, m in zip(each, k["spawns"])]
+        boxes += [{"id": f"{e}-all", "event": k["event"], "needs": each, **box(at[m])} for e, m in zip(each, k["spawns"])]      # whoever falls last
+    return {**level, "kills": [], "fought": [k["event"] for k in level["kills"]], "triggers": level["triggers"] + boxes} if boxes else level
 
 
 def bays(level: dict, areas: dict, of: dict) -> None:
@@ -598,6 +781,12 @@ def place(level: dict, areas: dict, of: dict, soup: list, rng, spec: dict) -> No
         taken.append(p)
         return [round(p[0], 3), secs[i]["floor"], round(p[1], 3)]
     level["spawns"] = []
+    for kind, x, z, yaw, *perch in spec.get("posts", []):
+        if floor((x, z)) is None:
+            raise ValueError(f"a {kind} posted in a wall at {x}, {z}")
+        level["spawns"].append({"id": f"m{len(level['spawns'])}", "kind": kind, "pos": [x, secs[floor((x, z))]["floor"], z], "yaw": yaw,
+                                "face": round(math.pi - yaw, 4), **({"perch": perch[0]} if perch else {})})
+        taken.append((x, z))
     for name, x in areas.items():
         for kind, count in x.get("cast", {}).items():
             for _ in range(count):
@@ -607,10 +796,16 @@ def place(level: dict, areas: dict, of: dict, soup: list, rng, spec: dict) -> No
                 level["spawns"].append({"id": f"m{len(level['spawns'])}", "kind": kind, "pos": pos, "yaw": 0.0})
     level["pickups"] = [p for p in level["pickups"] if p["item"].startswith("key") and floor(p["pos"][::2]) is not None]
     rooms = [k for k in areas if k not in spec.get("quiet", ("start", "ambush", "cell", "pit", "stair", "exit"))]
+    for i, (x, z) in enumerate(spec.get("health_at", [])):
+        level["pickups"].append({"id": f"health-at-{i}", "item": "health", "pos": [x, secs[floor((x, z))]["floor"], z]})
+        taken.append((x, z))
     for i in range(spec["health"]):
         if pos := spot(rooms[(i * 5 + 3) % len(rooms)], .5, 1.5):
             level["pickups"].append({"id": f"health-{i}", "item": "health", "pos": pos})
     level["barrels"] = []
+    for i, (x, z) in enumerate(spec.get("barrels_at", [])):
+        level["barrels"].append({"id": f"b-at-{i}", "pos": [x, secs[floor((x, z))]["floor"], z]})
+        taken.append((x, z))
     for i in range(spec["barrels"]):
         if pos := spot(rooms[(i * 7 + 1) % len(rooms)], .55, 2.2):
             level["barrels"].append({"id": f"b{i}", "pos": pos})
@@ -626,7 +821,7 @@ def place(level: dict, areas: dict, of: dict, soup: list, rng, spec: dict) -> No
                     xs, zs = [p[0] for ab in soup[i] for p in ab], [p[1] for ab in soup[i] for p in ab]
                     for _ in range(120):
                         p = (rng.uniform(min(xs), max(xs)), rng.uniform(min(zs), max(zs)))
-                        if inside(p, soup[i]) and far(p, [(V[ln["v"][0]], V[ln["v"][1]]) for ln in walls]) > .9:
+                        if inside(p, soup[i]) and far(p, [(V[ln["v"][0]], V[ln["v"][1]]) for ln in walls]) > .9 and far(p, [(a, b) for f, g, a, b in seams if f not in shut and g not in shut]) >= spec.get("seam", 0):
                             score = min([math.dist(p, o) for o in hung] or [far(p, solid)])
                             best = max(best or (score, p, i), (score, p, i))
                 if best is None or (hung and best[0] < 2.5):
@@ -649,7 +844,7 @@ def place(level: dict, areas: dict, of: dict, soup: list, rng, spec: dict) -> No
                     j = floor(p)
                     if j is None or of[j] != name or j in shut:
                         continue
-                    if all(far(p, [(a, b)]) > 3 for f, g, a, b in seams if f not in shut and g not in shut and secs[j]["zone"] in (secs[f]["zone"], secs[g]["zone"])):
+                    if far(p, [(V[w["v"][0]], V[w["v"][1]]) for w in walls]) >= spec.get("gap", 0) and all(far(p, [(a, b)]) > 3 for f, g, a, b in seams if f not in shut and g not in shut and secs[j]["zone"] in (secs[f]["zone"], secs[g]["zone"])):
                         at.append((p, j))
         mine: list = []
         for i in (i for i, k in of.items() if k == name and secs[i].get("glow") == "acid"):   # the acid lights its own room
@@ -669,8 +864,11 @@ def place(level: dict, areas: dict, of: dict, soup: list, rng, spec: dict) -> No
             level["lights"].append({"pos": [round(p[0], 3), round(y, 3), round(p[1], 3)], "color": list(colour), "power": round(power * POWER, 1), "fixture": "none", "mood": mood})
 
 
-def walk(level: dict, grid: float = .25) -> set:
-    """Grid points a body can get to from the start, every door open. doom_route.flood goes sector by sector, so a cut
+BODY_M = .3                       # the player is .32 round, and a grid point is not quite where they would stand
+
+
+def walk(level: dict, grid: float = .25, shut=frozenset()) -> set:
+    """Grid points a body can get to from the start, every door open but the sectors `shut`. doom_route.flood goes sector by sector, so a cut
     that parts one sector in two is invisible to it; here a step is refused by the line it crosses."""
     V, secs = level["vertices"], level["sectors"]
     near: dict[tuple, list] = {}
@@ -682,12 +880,25 @@ def walk(level: dict, grid: float = .25) -> set:
     turn = lambda a, b, p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])  # noqa: E731
     at = lambda c: (sx + c[0] * grid + .003, sz + c[1] * grid + .0017)  # noqa: E731
 
+    solid = lambda ln: "back" not in ln or ln.get("impass") or ln["front"] in shut or ln["back"] in shut  # noqa: E731
+    fits = lambda ln: min(secs[ln["front"]]["ceil"], secs[ln["back"]]["ceil"]) - max(secs[ln["front"]]["floor"], secs[ln["back"]]["floor"]) >= doom_route.SECTOR_HEADROOM_M  # noqa: E731
+
+    def stops(ln, a, b, p, q) -> bool:
+        """Whether the game keeps a body, going from q to p, clear of this line: a wall, too low an opening, or a ledge up from p's
+        side (but whoever has just dropped off it is let go)."""
+        if solid(ln) or not fits(ln):
+            return True
+        if doom_route._seg_dist(q, a, b) < BODY_M or (turn(a, b, p) > 0) != (turn(a, b, q) > 0):
+            return False
+        here, there = (ln["front"], ln["back"]) if (turn(a, b, p) < 0) == FRONT_RIGHT else (ln["back"], ln["front"])
+        return secs[there]["floor"] - secs[here]["floor"] > doom_route.SECTOR_STEP_M
+
     def free(p, q) -> bool:
         for a, b, ln in near.get((int(p[0]), int(p[1])), []):
             side = turn(a, b, p)
             if (side > 0) == (turn(a, b, q) > 0) or (turn(p, q, a) > 0) == (turn(p, q, b) > 0):
                 continue
-            if "back" not in ln or ln.get("impass"):
+            if solid(ln):
                 return False
             here, there = (ln["front"], ln["back"]) if (side < 0) == FRONT_RIGHT else (ln["back"], ln["front"])
             f, g = secs[here], secs[there]
@@ -695,23 +906,49 @@ def walk(level: dict, grid: float = .25) -> set:
                 return False
         return True
     boxes = [(b["min"][0] - .3, b["min"][2] - .3, b["max"][0] + .3, b["max"][2] + .3) for b in level.get("solids", [])]
-    blocked = lambda p: any(x0 < p[0] < x1 and z0 < p[1] < z1 for x0, z0, x1, z1 in boxes)  # noqa: E731
+    # A body, not a point: two rooms that only touch through a crack between two walls are not joined.
+    narrow = lambda p, q: any(doom_route._seg_dist(p, a, b) < BODY_M and stops(ln, a, b, p, q) for a, b, ln in near.get((int(p[0]), int(p[1])), []))  # noqa: E731
+    blocked = lambda p, q: any(x0 < p[0] < x1 and z0 < p[1] < z1 for x0, z0, x1, z1 in boxes) or narrow(p, q)  # noqa: E731
     sx, _, sz = level["start"]["pos"]
+    (x0, z0), (x1, z1) = ([f(v[i] for v in V) + pad for i in (0, 1)] for f, pad in ((min, -1), (max, 1)))
     seen, todo = {(0, 0)}, [(0, 0)]
     while todo:
         c = todo.pop()
         for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             n = (c[0] + d[0], c[1] + d[1])
-            if n not in seen and not blocked(at(n)) and free(at(c), at(n)):
+            if n not in seen and not blocked(at(n), at(c)) and free(at(c), at(n)):
+                if not (x0 < at(n)[0] < x1 and z0 < at(n)[1] < z1):
+                    raise ValueError(f"a sector's outline is open: walked out of the map at {at(n)}")
                 seen.add(n)
                 todo.append(n)
     return {at(c) for c in seen}
 
 
+def walk_through(level: dict) -> set:
+    """walk(), with the locks: from the start with everything shut, open what has been reached, and go again. The flood opens the
+    locks too but cannot see a wall that parts one sector, and walk() alone sees it and takes it as open."""
+    locks = {d["sector"]: f"key-{d['key']}" for d in level.get("doors", []) if d.get("key")}
+    locks |= {c["sector"]: c["opensOn"].removeprefix("pickup.") for c in level.get("closets", [])}
+    gives = [(p["item"], p["pos"][0], p["pos"][0], p["pos"][2], p["pos"][2], []) for p in level["pickups"] if p["item"].startswith("key-")]
+    for t in level["triggers"]:
+        needs = t.get("needs") or []
+        gives.append((t["event"], t["min"][0], t["max"][0], t["min"][2], t["max"][2], [n.removeprefix("pickup.") for n in ([needs] if isinstance(needs, str) else needs)]))
+    have: set = set()
+    while True:
+        floor = walk(level, shut=frozenset(s for s, w in locks.items() if w not in have))
+        before = set(have)
+        near = {g: any(x0 - .4 < x < x1 + .4 and z0 - .4 < z < z1 + .4 for x, z in floor) for g in range(len(gives)) for _, x0, x1, z0, z1, _ in [gives[g]] if gives[g][0] not in have}
+        while new := {gives[g][0] for g, ok in near.items() if ok and have.issuperset(gives[g][5])} - have:
+            have |= new
+        if have == before:
+            return floor
+
+
 def check(level: dict) -> str:
+    level = fought(level)
     r = doom_route.flood(level)
     bad = [k for k, v in {"exit": not r["exit_reached"], "dead ends": r["dead_ends"], "locked": r["still_locked"], "spawns": r["spawns"][0] != r["spawns"][1]}.items() if v]
-    floor = walk(level)
+    floor = walk_through(level)
     for t in level["spawns"] + level["pickups"] + [{"id": t["id"], "pos": [(t["min"][0] + t["max"][0]) / 2, 0, (t["min"][2] + t["max"][2]) / 2]} for t in level["triggers"]]:
         if not any(abs(x - t["pos"][0]) < .6 and abs(z - t["pos"][2]) < .6 for x, z in floor):
             bad.append(f"no way on foot to {t['id']}")

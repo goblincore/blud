@@ -78,7 +78,8 @@ export function roomProbeRequest(
     light: {
       dir: light.dir, keyColor: light.keyColor,
       keyIntensity: light.keyIntensity, fillIntensity: light.fillIntensity,
-      points: room.accents.map(a => ({ pos: a.pos, color: a.color })),
+      // A lamp that waits for an event lights nothing yet, and this bounce is baked once.
+      points: room.accents.filter(a => !a.on).map(a => ({ pos: a.pos, color: a.color })),
     },
     options: { dims: opts.dims, raysPerProbe: opts.raysPerProbe, bounces: opts.bounces, occluders, ...(sky ? { sky } : {}) },
   };

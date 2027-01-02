@@ -20,6 +20,7 @@
 // Pure: no three.js, no DOM.
 
 import type { SectorClosetDef, SectorMap } from './sector-def';
+import { isPainted, PAINT_TILE_M, paintedWallV, type PaintedKind } from './painted-surfaces';
 import { sectorPolygons } from './sector-geometry';
 
 /** Leaf travel for a file closet that leaves it out (Doom's door speed, near enough). */
@@ -126,4 +127,57 @@ export function closetBlockMesh(map: SectorMap, def: SectorClosetDef, openHeight
     }
   }
   return out;
+}
+
+/** One side of a block on a painted level, as the sector in front of it sees it. */
+export interface ClosetFace {
+  /** The sector it is seen from: its light and its zone. The moving cap has the closet's own. */
+  sector: number;
+  /** Null: this side is not a painted wall, and stays the plain block. */
+  paint: PaintedKind | null;
+  /** How fast the picture climbs the wall (v to a metre), so it can rise with the block instead of squashing. */
+  vPerM: number;
+  mesh: ClosetMeshData;
+}
+
+/** A shut closet drawn as the wall it pretends to be: each side wears the surface of the room in front of it, laid as
+ *  game-sector-mesh.ts lays that room's own walls, so nothing shows before it moves. A side
+ *  (or the cap) that is not painted stays the plain block's; null when no side is painted. Read from the file's heights, before the level is shut. */
+export function closetFaces(map: SectorMap, def: SectorClosetDef, openHeight: number,
+  triangulate?: (outer: readonly (readonly [number, number])[]) => number[][]): ClosetFace[] | null {
+  const lo = Math.min(def.shut, openHeight), hi = Math.max(def.shut, openHeight);
+  const own = map.sectors[def.sector]!.materials.wall;
+  const faces = new Map<string, ClosetFace>();
+  const face = (sector: number, paint: PaintedKind | null, vPerM: number): ClosetMeshData => {
+    const key = `${sector}:${paint}`;
+    let f = faces.get(key);
+    if (!f) faces.set(key, (f = { sector, paint, vPerM, mesh: { position: [], normal: [], uv: [], mottleUv: [], lamp: [], spill: [], count: 0 } }));
+    return f.mesh;
+  };
+  const push = (m: ClosetMeshData, p: readonly [number, number, number], n: readonly [number, number, number], u: number, v: number, mv: number) => {
+    m.position.push(...p); m.normal.push(...n); m.uv.push(u, v); m.mottleUv.push(u, mv); m.lamp.push(0); m.spill.push(0); m.count++;
+  };
+  for (const l of map.lines) {
+    if (l.back < 0 || l.front === l.back || (l.front !== def.sector && l.back !== def.sector)) continue;
+    const front = l.back === def.sector;                       // the room's side of the line
+    const room = front ? l.front : l.back, s = map.sectors[room]!;
+    const wears = (front ? l.walls?.front : l.walls?.back)?.mid ?? s.materials.wall, paint = isPainted(wears) ? wears : null;
+    const a = map.vertices[l.v[front ? 0 : 1]]!, b = map.vertices[l.v[front ? 1 : 0]]!;
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+    if (len < 1e-6) continue;
+    const V = (y: number) => paint ? paintedWallV(y, s.floor, s.ceil) : y;
+    const u0 = paint ? (a[0] * dx + a[1] * dz) / len / PAINT_TILE_M : 0, u1 = u0 + (paint ? len / PAINT_TILE_M : len);
+    const m = face(room, paint, (V(hi) - V(lo)) / (hi - lo)), n = [-dz / len, 0, dx / len] as const;
+    for (const [p, y] of [[a, lo], [b, lo], [b, hi], [a, lo], [b, hi], [a, hi]] as const) push(m, [p[0], y, p[1]], n, p === a ? u0 : u1, V(y), y / PAINT_TILE_M);
+  }
+  if (![...faces.values()].some(f => f.paint)) return null;
+  // The cap: the plain block's, in the closet's own surface.
+  const cap = closetBlockMesh(map, def, openHeight, triangulate), up = def.moves === 'floor' ? 1 : -1;
+  const m = face(def.sector, isPainted(own) ? own : null, 0), tile = isPainted(own) ? PAINT_TILE_M : 1;
+  for (let i = 0; i < cap.count; i++) {
+    if (cap.normal[i * 3 + 1] !== up) continue;
+    const [x, y, z] = [cap.position[i * 3]!, cap.position[i * 3 + 1]!, cap.position[i * 3 + 2]!];
+    push(m, [x, y, z], [0, up, 0], x / tile, z / tile, z / tile);
+  }
+  return [...faces.values()];
 }
