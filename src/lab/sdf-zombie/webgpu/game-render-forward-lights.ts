@@ -3,7 +3,7 @@
 // Prepare forward lighting for actors, skeletons, probes and debris with reusable per-frame scratch.
 
 import * as THREE from 'three/webgpu';
-import { flashEnvelope } from './game-viewmodel';
+import { flashEnvelope, flashLightLevel } from './game-viewmodel';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
 import type { RoomDef } from './game-level';
@@ -33,7 +33,7 @@ export function createForwardLighting(ctx: GameContext): () => void {
   /** The player's muzzle flash as a LIGHT SOURCE for bodies and probes: a
    *  0.14 s burst shaped like the soldiers' (55 at the shot, (1-t)^2), so it
    *  survives the gather's one-frame lag. The sprite keeps its own envelope. */
-  const playerFlashLightIntensity = () => (ctx.weapon.flashAge >= 0 && ctx.weapon.flashAge < 0.14 ? 55 * (1 - ctx.weapon.flashAge / 0.14) ** 2 : 0);
+  const playerFlashLightIntensity = () => 55 * flashLightLevel(ctx.weapon.flashAge);
   /** An actor counts as in a room when its CURRENT position is inside the
    *  room's ground rect grown by `margin` — a body that wandered from the
    *  next room into this one, or stands in the tunnel mouth, is lit by this

@@ -25,10 +25,10 @@ type Json = Record<string, unknown>;
  *  metre, scripts/levels/doom_map.py). The game does not read it; tools that place things by Doom
  *  position (the doom gate's route) do. */
 const TOP = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette', 'geometry', 'unitsPerM',
-  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels', 'teleports', 'kills', 'arrivals', 'dome', 'fog', 'guide'];
+  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels', 'teleports', 'kills', 'arrivals', 'dome', 'fog', 'guide', 'art', 'wear'];
 /** Handed on to parseLevelJson unchanged. */
 const SHARED = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette',
-  'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues'];
+  'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'art'];
 const SECTOR_KEYS = ['floor', 'ceil', 'tint', 'light', 'special', 'hurtPerSec', 'glow', 'materials', 'zone'];
 const LINE_KEYS = ['v', 'front', 'back', 'door', 'exit', 'walls', 'impass'];
 const TELEPORT_KEYS = ['id', 'on', 'pos', 'yaw'];
@@ -421,6 +421,7 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
     });
   }
   if (j.dome !== undefined && j.dome !== 'hellfire') errors.push('dome: hellfire is the only one');
+  if (j.wear !== undefined && typeof j.wear !== 'boolean') errors.push('wear: true or false');
   const fog = j.fog as { near: number; far: number; color: Vec3 } | undefined;
   if (fog !== undefined && !(fog !== null && isNum(fog.near) && isNum(fog.far) && fog.near >= 0 && fog.far > fog.near && Array.isArray(fog.color) && fog.color.length === 3 && fog.color.every(isNum))) errors.push('fog: { near, far > near, color [r, g, b] }');
   // Written by the route check, for playtests: only its shape and sector numbers are checked.
@@ -474,5 +475,5 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
   for (const l of lifts) sectors[l.sector]!.floor = l.top;
   return { ...base, requires, sectors: map, ...(barrels.length ? { barrels } : {}),
     ...(teleports.length ? { teleports } : {}), ...(kills.length ? { kills } : {}),
-    ...(arrivals.length ? { arrivals } : {}), ...(j.dome ? { dome: 'hellfire' as const } : {}), ...(fog ? { fog } : {}), ...(guide ? { guide } : {}) };
+    ...(arrivals.length ? { arrivals } : {}), ...(j.dome ? { dome: 'hellfire' as const } : {}), ...(fog ? { fog } : {}), ...(guide ? { guide } : {}), ...(j.wear === true ? { wear: true } : {}) };
 }

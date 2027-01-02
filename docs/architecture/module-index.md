@@ -84,11 +84,11 @@ Each line is the first sentence of the module's header comment.
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 65 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 67 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 127 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 128 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1222,6 +1222,8 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/sector-portals.ts` — SECTOR PORTAL VISIBILITY (occlusion pass, 2026-10-28): which sectors the camera can possibly see, from the sector graph alone.
 - `webgpu/sector-ray.ts` — SEGMENT VS SECTOR GEOMETRY (plan 2026-10-24-sector-levels-3a Task 3): where a 3D segment a→b first meets a sector level's walls, floors or ceilings —…
 - `webgpu/sector-switches.ts` — GUN SWITCHES (2026-11-01): a wall line (the level file's `switches`, sector-def.ts SectorSwitchDef) that fires a level event the first time a…
+- `webgpu/sector-wear.ts` — WHERE A SECTOR LEVEL IS WORN (owner, 2027-01-01: "more unique grime"): one small map over the level's x and z, baked at load, of how far each spot is…
+- `webgpu/sector-wear.wgsl.ts` — GRIME THAT BELONGS TO ITS PLACE (sector-wear.ts has the map).
 - `webgpu/sky-color.ts` — TypeScript twin of SKY_COLOR (sky.wgsl.ts).
 - `webgpu/sky.wgsl.ts` — The sky dome's colour, hand-written WGSL (Outdoor v1 §6).
 - `webgpu/train-motion.ts` — The train's motion (carriage kit spec §6), as pure functions of SIM time and speed: camera roll and bob, rail-joint jolts, lamp and curtain swing.
@@ -1382,6 +1384,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/normal-gradient-support.ts` — Support checks for the analytic normal gradient: which bodies and primitives are supported, owner stability and hit point reconstruction.
 - `webgpu/normal-gradient.wgsl.ts` — WGSL for the analytic normal gradient (probe, wounds, bones and body functions) and the builders that wrap it as three wgslFn nodes.
 - `webgpu/occluder-hull.ts` — A conservative INNER hull of the bodies, rasterised so the march can stop early where something solid already covers the ray.
+- `webgpu/painted-surfaces.ts` — PAINTED SURFACES (owner, 2027-01-01): level textures cut out of whole lit rooms painted by SD 1.5 (scripts/levels/paint_level_scenes.py), then shown…
 - `webgpu/prewarm-order.ts` — WARM ORDER for the level pre-warm (game-level-prewarm.ts): of the meshes still to warm, the one whose bounding sphere is nearest the player goes…
 - `webgpu/reprojection.ts` — Chooses the live presentation rate and rejects stale camera history for the opt-in rotation pass.
 - `webgpu/reprojection.wgsl.ts` — Maps the latest camera direction into the last shaded post-AA source before the final canvas blit.

@@ -39,7 +39,8 @@
 
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, exp, float, fwidth, materialColor, max, min, normalLocal, positionLocal, positionWorld, texture, uniform, uniformArray, uv, vec2, vec3, vec4, wgslFn } from 'three/tsl';
+import { attribute, exp, float, fract, fwidth, materialColor, max, min, mix, normalLocal, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, texture, uniform, uniformArray, uv, vec2, vec3, vec4, wgslFn, normalMap } from 'three/tsl';
+import { isPainted, PAINT_TILE_M, PAINT_WALL_RELIEF, paintedConfig, paintedMapsUrl, paintedUrl, paintedWallV, type PaintedConfig, type PaintedKind } from './painted-surfaces';
 import { blankPanel, fillPanel, generatePanel, mottleTexture, panelTextures, wrapPanel, type PanelKind, type PanelMaps, type PanelTextureSet } from '../level-materials/panel-textures';
 import { runPool, type PoolWorker } from './panel-pool';
 import { hellMatOn, isFire, emittersOn, flatFit, isStone, lineSeedTiles, polyBox, sectorMaterialsOn, surfaceKind, SURFACE_LOOKS, wallFit, wallU, type SurfaceKind, type SurfaceLook } from './sector-materials';
@@ -55,7 +56,9 @@ import { SKY_MATERIAL, type GlowKind, type SectorMap, type XZ } from './sector-d
 import { BOUNCE_CUTOFF_M, createGlowBounce, glowSources, nearAny, refineFaces, refineNear, wallRows, wallStrip, type GlowBounce, type Reach, type RGB } from './sector-bounce';
 import { sectorPolygons, wallQuads } from './sector-geometry';
 import { FLESH_BREATH, FLESH_VEINS, breatheOn, FLESH_ROW_M, fleshPin } from './sector-flesh.wgsl';
-import { GLOW_KIND_INDEX, LAVA_BOUNCE, lavaOn, SECTOR_GLOW, SECTOR_GLOW_HASH, SECTOR_GLOW_NOISE, SECTOR_LAVA, SECTOR_LAVA_CELLS } from './sector-glow.wgsl';
+import { GLOW_KIND_INDEX, LAVA_BOUNCE, lavaOn, SECTOR_GLOW, SECTOR_GLOW_HASH, SECTOR_GLOW_NOISE, SECTOR_LAVA, SECTOR_LAVA_CELLS, SECTOR_SLUDGE_FLOW, SECTOR_SLUDGE_LIFE, SLUDGE_PULSE, sludgeOn } from './sector-glow.wgsl';
+import { bakeWear, RUST_RUNS, SHORE_M } from './sector-wear';
+import { SECTOR_WEAR } from './sector-wear.wgsl';
 
 /** Flats get interior vertices (refineFaces) this close to an emitter's box, at most this far apart:
  *  where the bake changes fastest (E1M1: 4855 triangles plain, ~ +40 % with these). */
@@ -215,7 +218,7 @@ const GRIME = {
 };
 let mottle: THREE.DataTexture | null = null;
 
-interface SurfaceSource { base: THREE.MeshStandardMaterial; look: SurfaceLook; glowMap: THREE.Texture | null; roughness: THREE.Texture | null; emit: EmitterKind | null;
+interface SurfaceSource { kind: string; base: THREE.MeshStandardMaterial; look: SurfaceLook; glowMap: THREE.Texture | null; roughness: THREE.Texture | null; emit: EmitterKind | null;
   /** Fire and flesh walls: the shader's own glow on top of the surface, and flesh's breathing. */
   hell?: SurfaceKind; breathe?: boolean }
 
@@ -223,7 +226,7 @@ interface SurfaceSource { base: THREE.MeshStandardMaterial; look: SurfaceLook; g
 const FIRE_WALL_GAIN = 0.32;
 
 /** The glow, lava, fire and flesh fns, one node per WGSL fn (WGSL has no nested fn: helpers ride along as includes). */
-type GlowFns = Record<'glow' | 'lava' | 'breath' | 'veins', WgslFnNode>;
+type GlowFns = Record<'glow' | 'lava' | 'sludgeFlow' | 'sludgeLife' | 'wear' | 'breath' | 'veins', WgslFnNode>;
 let glowFnsCache: GlowFns | null = null;
 function glowFns(): GlowFns {
   if (!glowFnsCache) {
@@ -234,6 +237,9 @@ function glowFns(): GlowFns {
     glowFnsCache = {
       glow: wgslFn(SECTOR_GLOW, [inc(noise)]),
       lava: wgslFn(SECTOR_LAVA, [inc(noise), inc(cells)]),
+      sludgeFlow: wgslFn(SECTOR_SLUDGE_FLOW, [inc(noise)]),
+      sludgeLife: wgslFn(SECTOR_SLUDGE_LIFE, [inc(hash), inc(noise)]),
+      wear: wgslFn(SECTOR_WEAR, [inc(hash), inc(noise), inc(cells)]),
       breath: wgslFn(FLESH_BREATH, [inc(noise)]),
       veins: wgslFn(FLESH_VEINS, [inc(noise), inc(cells)]),
     };
@@ -260,6 +266,25 @@ function emitterFn(kind: EmitterKind): WgslFnNode {
   return emitterFns[kind];
 }
 
+type Vec3Node = ReturnType<typeof vec3>;
+type Role01 = 'floor' | 'wall' | 'ceil';
+/** The wear map (sector-wear.ts) where this surface faces: a wall looks a little into its own room. */
+const nearAt = (wear: NonNullable<SectorFxRuntime['wear']>) =>
+  texture(wear.map, positionWorld.xz.add(normalWorldGeometry.xz.mul(0.1)).sub(vec2(wear.x0, wear.z0)).mul(vec2(wear.sx, wear.sz)));
+/** A surface's colour worn by where it stands (sector-wear.wgsl.ts), and the sludge glow left in it; null where nothing wears. */
+function worn(fx: SectorFxRuntime, kind: string, role: Role01, albedo: Vec3Node, tile: number, floors: ReturnType<typeof uniformArray<'float'>> | null): { albedo: Vec3Node; glow: Vec3Node } | null {
+  if (!fx.wear?.grime || kind.startsWith('paint-hive-')) return null;
+  const h = floors ? positionWorld.y.sub(floors.element(attribute('sectorIndex', 'float').add(0.5).toInt())) : float(0);
+  const w = glowFns().wear({ albedo, p: attribute('mottleUv', 'vec2').mul(tile), h, role: float(role === 'floor' ? 0 : role === 'wall' ? 1 : 2),
+    rust: float(RUST_RUNS[kind] ?? 0), near: nearAt(fx.wear) }) as unknown as ReturnType<typeof vec4>;
+  return { albedo: w.xyz as unknown as Vec3Node, glow: vec3(0.5, 0.95, 0.08).mul(w.w) as unknown as Vec3Node };
+}
+/** The pools' baked bounce, swelling slowly with the sludge. */
+function poolBounce(fx: SectorFxRuntime): Vec3Node {
+  const b = attribute('glowBounce', 'vec3').mul(fx.bounceGain.mul(fx.glowGain));
+  return (fx.sludge ? b.mul(sin(fx.glowTime.mul(0.9).add(positionWorld.x.add(positionWorld.z).mul(0.22))).mul(SLUDGE_PULSE).add(1)) : b) as unknown as Vec3Node;
+}
+
 /** One mesh's own node material (a NodeMaterial is reused as is by the light-list loop, so meshes
  *  never share one): the surface's textures and the palette colour, plus the sector term — the
  *  albedo times the sector's current level — for ceilings plan 1's whisper, and a light panel's glow. */
@@ -280,7 +305,7 @@ function sectorMaterial(src: SurfaceSource, color: readonly [number, number, num
   const ambient = fx.tints ? vec3(lvl).mul(fx.tints.element(attribute('sectorIndex', 'float').add(0.5).toInt()).xyz) : vec3(lvl);
   const base = ceil ? vec3(...color).mul(fx.ceilWhisper) : vec3(0);
   // The pools' baked bounce (sector-bounce.ts), scaled with the pools' own brightness (glowGain).
-  const bounce = attribute('glowBounce', 'vec3').mul(fx.bounceGain.mul(fx.glowGain));
+  const bounce = poolBounce(fx);
   // The emitters' baked bounce (sector-emitters.ts) under their own gain seams and emitBounceGain.
   // A breathing wall's emitFS.x is its pin, not a bake (the 8-buffer limit leaves no room for its own attribute).
   const fs = src.breathe ? vec2(0, 0) : attribute('emitFS', 'vec2');
@@ -288,7 +313,8 @@ function sectorMaterial(src: SurfaceSource, color: readonly [number, number, num
     .add(vec3(...FLUORO_RGB).mul(fs.x.mul(fx.emitGains.fluoroGain)))
     .add(vec3(...SIGN_RGB).mul(fs.y.mul(fx.emitGains.signGain)))
     .mul(fx.emitBounceGain);
-  let albedo = materialColor.rgb;
+  let albedo = materialColor.rgb as unknown as Vec3Node;
+  let left: Vec3Node | null = null;
   if (src.roughness) {
     // GRIME (panel kinds only): a large mottle breaks the 4 m repeat in albedo and roughness, and walls
     // darken toward their sector's floor (the per-sector floor height, read like the level).
@@ -301,11 +327,14 @@ function sectorMaterial(src: SurfaceSource, color: readonly [number, number, num
       const floorY = wallFloors.element(attribute('sectorIndex', 'float').add(0.5).toInt());
       k = k.mul(float(1).sub(exp(positionWorld.y.sub(floorY).max(0).div(-GRIME.falloffM)).mul(GRIME.base)));
     }
-    albedo = albedo.mul(k);
+    albedo = albedo.mul(k) as unknown as Vec3Node;
+    const w = src.emit || src.hell ? null : worn(fx, src.kind, ceil ? 'ceil' : wallFloors ? 'wall' : 'floor', albedo, src.look.tileM, wallFloors);
+    if (w) { albedo = w.albedo; left = w.glow; }
     nm.colorNode = vec4(albedo, 1);
     nm.roughnessNode = texture(src.roughness).r.mul(src.look.roughness).mul(m.mul(GRIME.roughHi - GRIME.roughLo).add(GRIME.roughLo)).clamp(0.04, 1);
   }
-  const lit = albedo.mul(ambient.add(bounce).add(emitBounce)).add(base);
+  let lit = albedo.mul(ambient.add(bounce).add(emitBounce)).add(base);
+  if (left) lit = lit.add(left);
   if (src.hell) {
     const fns = glowFns();
     // World-projected metres on the wall: u along it, v up it.
@@ -343,6 +372,99 @@ function sectorMaterial(src: SurfaceSource, color: readonly [number, number, num
   return nm;
 }
 
+const paintCache = new Map<string, { colour: THREE.Texture; maps: THREE.Texture }>();
+/** Metres to one sludge picture, and how hard its thin parts shine from below (times glowGain). */
+const SLUDGE_TILE_M = 3.6;
+const SLUDGE_UNDER = 6;
+const SLUDGE_PICTURE = '/assets/lab/painted/sludge';
+const paintTextures = (kind: PaintedKind) => pictures(kind, paintedUrl(kind), paintedMapsUrl(kind));
+function pictures(kind: string, colourUrl: string, mapsUrl: string) {
+  let t = paintCache.get(kind);
+  if (!t) {
+    const load = (url: string, space: string) => {
+      const x = new THREE.TextureLoader().load(url, undefined, undefined, () => console.warn(`[painted] no picture ${url}`));
+      x.wrapS = x.wrapT = THREE.RepeatWrapping;
+      x.colorSpace = space;
+      x.anisotropy = 8;
+      return x;
+    };
+    t = { colour: load(colourUrl, THREE.SRGBColorSpace), maps: load(mapsUrl, THREE.NoColorSpace) };
+    paintCache.set(kind, t);
+  }
+  return t;
+}
+const PAINT_START = paintedConfig(new URLSearchParams(typeof location === 'undefined' ? '' : location.search));
+const PAINT = { relief: uniform(PAINT_START.relief), wet: uniform(PAINT_START.wet), gain: uniform(PAINT_START.gain) };
+/** Read or change the painted surfaces live (__sdfGame.painted). */
+export function setPainted(p: Partial<PaintedConfig> = {}): PaintedConfig {
+  for (const k of ['relief', 'wet', 'gain'] as const) if (Number.isFinite(p[k])) PAINT[k].value = Math.max(0, p[k]!);
+  return { relief: PAINT.relief.value, wet: PAINT.wet.value, gain: PAINT.gain.value };
+}
+
+/** How much of the pools' bounce a painted wall takes: whole, it washed the hive room out. */
+const PAINT_BOUNCE = 0.1;
+/** A painted surface (painted-surfaces.ts) under the level's real lights: its evened colour, relief and wetness, with the
+ *  sector's own level as a faint floor. `part` picks a piece of the picture (a door leaf), `aspect` is
+ *  PAINT_WALL_RELIEF or PAINT_LEAF_RELIEF; `floors` darkens a wall's foot. */
+export function paintedMaterial(kind: PaintedKind, fx: SectorFxRuntime, floors: ReturnType<typeof uniformArray<'float'>> | null = null,
+  aspect: readonly [number, number] = [1, 1], part?: { u0: number; du: number }, tone: readonly [number, number, number] = [1, 1, 1], role: Role01 = 'wall'): MeshStandardNodeMaterial {
+  const nm = new MeshStandardNodeMaterial();
+  nm.metalness = 0;
+  const at = part ? vec2(uv().x.mul(part.du).add(part.u0), uv().y) : uv();
+  const t = paintTextures(kind);
+  nm.map = t.colour;                       // only the deferred router reads it: colorNode wins in forward
+  const maps = texture(t.maps, at).rgb;
+  const sector = attribute('sectorIndex', 'float').add(0.5).toInt();
+  const lvl = fx.levels.element(sector);
+  const ambient = fx.tints ? vec3(lvl).mul(fx.tints.element(sector).xyz) : vec3(lvl);
+  // The large mottle breaks the 4.8 m repeat, in colour and in wetness; a wall darkens toward its foot.
+  mottle ??= mottleTexture(977);
+  const m = texture(mottle, attribute('mottleUv', 'vec2').mul(GRIME.mottleScale)).r;
+  let dirt = m.mul(GRIME.hi - GRIME.lo).add(GRIME.lo);
+  if (floors) dirt = dirt.mul(float(1).sub(exp(positionWorld.y.sub(floors.element(sector)).max(0).div(-GRIME.falloffM)).mul(GRIME.base)));
+  const clean = texture(t.colour, at).rgb.mul(vec3(...tone)).mul(dirt).mul(PAINT.gain) as unknown as Vec3Node;
+  const w = worn(fx, kind, role, clean, PAINT_TILE_M, floors);
+  const colour = w ? w.albedo : clean;
+  nm.colorNode = vec4(colour, 1);
+  nm.roughnessNode = maps.b.mul(m.mul(GRIME.roughHi - GRIME.roughLo).add(GRIME.roughLo)).div(max(PAINT.wet, 0.05)).clamp(0.14, 1);
+  // Two channels hold the normal; normalMap() wants all three back in 0..1.
+  const xy = maps.rg.mul(2).sub(1);
+  const z = float(1).sub(xy.dot(xy)).max(0).sqrt();
+  nm.normalNode = normalMap(vec3(maps.rg, z.mul(0.5).add(0.5)), vec2(PAINT.relief.mul(aspect[0]), PAINT.relief.mul(aspect[1])));
+  const lit = colour.mul(ambient.add(poolBounce(fx).mul(PAINT_BOUNCE)).add(attribute('emitScreen', 'vec3').mul(fx.emitGains.screenGain)
+    .add(vec3(...FLUORO_RGB).mul(attribute('emitFS', 'vec2').x.mul(fx.emitGains.fluoroGain))).mul(fx.emitBounceGain)));
+  nm.emissiveNode = w ? lit.add(w.glow) : lit;
+  return nm;
+}
+
+/** The pools' slime: a painting under the level's real lights, dragged and blistered by sludgeFlow and sludgeLife, and lit
+ *  faintly from below where the painting is bright and thin. `nukage` is the same slime, greener. */
+function sludgeMaterial(kind: GlowKind, fx: SectorFxRuntime): MeshStandardNodeMaterial {
+  const nm = new MeshStandardNodeMaterial();
+  nm.metalness = 0;
+  const fns = glowFns(), xz = positionWorld.xz;
+  const t = pictures('sludge', `${SLUDGE_PICTURE}.webp`, `${SLUDGE_PICTURE}.n.webp`);
+  nm.map = t.colour;
+  const f = fns.sludgeFlow({ xz, t: fx.glowTime }) as unknown as ReturnType<typeof vec4>;
+  const life = fns.sludgeLife({ xz, t: fx.glowTime, shore: fx.wear ? nearAt(fx.wear).r.sub(0.5).mul(2 * SHORE_M) : float(SHORE_M) }) as unknown as ReturnType<typeof vec4>;
+  const phase = fract(fx.glowTime.mul(0.045)), other = fract(phase.add(0.5));
+  const heave = f.zw.sub(vec2(phase));
+  const at = (ph: typeof phase, off: number) => xz.add(heave).sub(f.xy.mul(ph.sub(0.5))).add(off).div(SLUDGE_TILE_M);
+  const a = at(phase, 0), b = at(other, 1.9), w = phase.mul(2).sub(1).abs();
+  const paint = mix(texture(t.colour, a).rgb, texture(t.colour, b).rgb, w).mul(kind === 'nukage' ? vec3(0.5, 1.05, 0.9) : vec3(1, 1, 1));
+  const maps = mix(texture(t.maps, a).rgb, texture(t.maps, b).rgb, w);
+  const lum = paint.dot(vec3(0.3, 0.6, 0.1));
+  const colour = mix(mix(paint, paint.mul(1.25).add(vec3(0.02, 0.024, 0.002)), life.z), vec3(0.30, 0.31, 0.13), life.w.mul(0.6));
+  nm.colorNode = vec4(colour, 1);
+  nm.roughnessNode = mix(maps.b, float(0.12), life.z).add(life.w.mul(0.3)).clamp(0.1, 1);
+  const xy = maps.rg.mul(2).sub(1).add(vec2(life.x, life.y.negate()).mul(0.45)).clamp(-0.9, 0.9);
+  const z = float(1).sub(xy.dot(xy)).max(0.05).sqrt();
+  nm.normalNode = normalMap(vec3(xy.mul(0.5).add(0.5), z.mul(0.5).add(0.5)), vec2(1, 1));
+  const under = sin(fx.glowTime.mul(0.9).add(xz.x.add(xz.y).mul(0.22))).mul(SLUDGE_PULSE).add(1);
+  nm.emissiveNode = colour.mul(smoothstep(0.03, 0.30, lum).mul(SLUDGE_UNDER).add(0.25)).mul(under).mul(fx.glowGain);
+  return nm;
+}
+
 /** A panel kind's own sector node material (the walls' recipe: textures, grime, the sector term `albedo ×
  *  level[sectorIndex]`, the bakes) for a mesh outside the batches — the door leaves (game-doors.ts). The mesh must
  *  carry the batch attributes: sectorIndex, mottleUv, glowBounce, emitScreen, emitFS. Its textures are the page's
@@ -354,7 +476,7 @@ export function panelSurfaceMaterial(kind: PanelKind, color: readonly [number, n
   flushPanelJobs();
   const base = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap,
     roughness: look.roughness, metalness: look.metalness, normalScale: new THREE.Vector2(look.normalScale, look.normalScale) });
-  return sectorMaterial({ base, look, glowMap: t.emissiveMap, roughness: t.roughness, emit: null }, color, fx, false, null, over.grime ?? 1);
+  return sectorMaterial({ kind, base, look, glowMap: t.emissiveMap, roughness: t.roughness, emit: null }, color, fx, false, null, over.grime ?? 1);
 }
 
 /** Add the sector level's meshes: stone to the level group, glow floors to the scene. Creates the
@@ -364,6 +486,15 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
   const fx = createSectorFx(map.sectors.length, search, reducedFlashes(search));
   ctx.world.sectorFx = fx;
   if (map.sectors.some(s => s.tint)) fx.tints = sectorTintsNode(map.sectors.map(s => s.tint ?? [1, 1, 1]));
+  const worn = bakeWear(map);
+  fx.sludge = sludgeOn(search);
+  if (worn) {
+    const t = new THREE.DataTexture(worn.data, worn.w, worn.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    fx.wear = { map: t, x0: worn.x0, z0: worn.z0, sx: 1 / (worn.w * worn.cell), sz: 1 / (worn.h * worn.cell),
+      grime: ctx.world.level.def?.wear === true && search.get('wear') !== '0' };
+  }
   const hellOn = hellMatOn(search), breathing = breatheOn(search);
   // The bounce rays test the real lines; the mesh uses the refined copy (same sectors, more vertices).
   const sources = glowSources(map);
@@ -392,10 +523,13 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     if (!b) batches.set(key, (b = new Batch(bounce, cache, emitBounce)));
     return b;
   };
-  const glowBatches = new Map<GlowKind, Batch>();
-  const glowBatch = (kind: GlowKind) => {
-    let b = glowBatches.get(kind);
-    if (!b) glowBatches.set(kind, (b = new Batch(null)));
+  // Lava and the old flow are one unlit mesh a kind; the painted slime is lit, so it is one a zone.
+  const painted = (kind: GlowKind) => fx.sludge && kind !== 'lava';
+  const glowBatches = new Map<string, Batch>();
+  const glowBatch = (kind: GlowKind, zone: number) => {
+    const key = painted(kind) ? `${kind}:${zone}` : kind;
+    let b = glowBatches.get(key);
+    if (!b) glowBatches.set(key, (b = new Batch(null)));
     return b;
   };
 
@@ -415,7 +549,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
       const kind = surfaceKind(role === 'floor' ? s.materials.floor : s.materials.ceil, role, matsOn, emitOn, hellOn);
       const look = SURFACE_LOOKS[kind];
       const tile = look.tileM;
-      const b = glow ? glowBatch(s.glow!) : batch(s.zone, role, kind);
+      const b = glow ? glowBatch(s.glow!, s.zone) : batch(s.zone, role, kind);
       const y = glow ? y0 + GLOW_LIFT_M : y0;
       // A fitted flat (a fluorescent ceiling): whole troffers over the polygon's box; the grime keeps world uv.
       const box = look.fit && role === 'ceil' ? polyBox(poly.outer) : null;
@@ -445,7 +579,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     const cuts = (p: XZ) => (nearAny(reach, p[0], p[1]) ? wallRows(q.y0, q.y1) : [q.y0, q.y1]);
     const cols = [cuts(q.a), cuts(q.b)] as const;
     const ends = [q.a, q.b] as const, us = [u0, u1] as const, ms = [m0, m1] as const;
-    const wuv = (side: number, y: number): number[] => fit
+    const wuv = (side: number, y: number): number[] => isPainted(kind) ? [us[side]!, paintedWallV(y, q.y0, q.y1)] : fit
       ? wallFit(fit, q.along[side]!, q.along[2], y, q.y0, q.y1, seedTiles)
       : [us[side]!, y / tile];
     if (kind === 'fleshWall' && breathing) {
@@ -475,14 +609,14 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
   // shared by every mesh's own node material.
   const P = ctx.world.level.def!.palette;
   const surfaces = new Map<SurfaceKind, SurfaceSource>();
-  const sourceOf = (kind: SurfaceKind): SurfaceSource => {
+  const sourceOf = (kind: Exclude<SurfaceKind, PaintedKind>): SurfaceSource => {
     let src = surfaces.get(kind);
     if (src) return src;
     const look = SURFACE_LOOKS[kind];
     if (isStone(kind)) {
       const set = ctx.world.stoneSet;
       const m = kind === 'stoneFloor' ? set.floor : kind === 'stoneCeil' ? set.perimeterAccent : set.wall;
-      src = { base: worldTiled(m as THREE.MeshStandardMaterial), look, glowMap: null, roughness: null, emit: null };
+      src = { kind, base: worldTiled(m as THREE.MeshStandardMaterial), look, glowMap: null, roughness: null, emit: null };
     } else {
       const t = panelSet(isFire(kind) ? 'redRock' : kind);
       // No roughnessMap: panel roughness is one channel, read as .r by the roughnessNode. The deferred
@@ -490,7 +624,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
       // flat look.roughness, and drops the grime nodes (colorNode, emissiveNode) like every node term.
       const base = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap,
         roughness: look.roughness, metalness: look.metalness, normalScale: new THREE.Vector2(look.normalScale, look.normalScale) });
-      src = { base, look, glowMap: t.emissiveMap, roughness: t.roughness, emit: look.emit && kind in EMITTER_FN ? kind as EmitterKind : null,
+      src = { kind, base, look, glowMap: t.emissiveMap, roughness: t.roughness, emit: look.emit && kind in EMITTER_FN ? kind as EmitterKind : null,
         ...(isFire(kind) || kind === 'fleshWall' ? { hell: kind, breathe: kind === 'fleshWall' && breathing } : {}) };
     }
     surfaces.set(kind, src);
@@ -503,7 +637,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
 
   for (const [key, b] of batches) {
     const [zone, role, kind] = key.split(':') as [string, Role, SurfaceKind];
-    const mesh = new THREE.Mesh(b.geometry(), sectorMaterial(sourceOf(kind), colors[role], fx, role === 'ceil', role === 'wall' ? wallFloors : null));
+    const mesh = new THREE.Mesh(b.geometry(), isPainted(kind) ? (role === 'wall' ? paintedMaterial(kind, fx, wallFloors, PAINT_WALL_RELIEF) : paintedMaterial(kind, fx, null, [1, 1], undefined, [1, 1, 1], role)) : sectorMaterial(sourceOf(kind), colors[role], fx, role === 'ceil', role === 'wall' ? wallFloors : null));
     mesh.name = isStone(kind) ? `sector-${role}-zone-${zone}` : `sector-${role}-${kind}-zone-${zone}`;
     mesh.userData.sectorKind = kind;
     mesh.userData.room = Number(zone) + 1;                       // the zone's synthesized room id
@@ -521,7 +655,16 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     const newLava = lavaOn(search);
     const group = new THREE.Group();
     group.name = 'sector-glow';
-    for (const [kind, b] of glowBatches) {
+    for (const [key, b] of glowBatches) {
+      const [kind, zone] = key.split(':') as [GlowKind, string | undefined];
+      if (zone !== undefined) {
+        const mesh = new THREE.Mesh(b.geometry(), sludgeMaterial(kind, fx));
+        mesh.name = `sector-sludge-${kind}-zone-${zone}`;
+        mesh.userData.room = Number(zone) + 1;
+        mesh.userData.shadow = false;
+        ctx.world.levelGroup.add(mesh);
+        continue;
+      }
       const mat = new MeshBasicNodeMaterial();
       // Lava is its own surface in HDR, not scaled by glowGain (0.35 was picked for nukage's flat colour).
       mat.colorNode = kind === 'lava' && newLava

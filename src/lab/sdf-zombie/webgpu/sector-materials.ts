@@ -16,10 +16,11 @@
 
 import type { PanelKind } from '../level-materials/panel-textures';
 import type { XZ } from './sector-def';
+import { isPainted, PAINTED_LOOKS, type PaintedKind } from './painted-surfaces';
 
 export type SurfaceRole = 'floor' | 'ceil' | 'wall';
 export type StoneKind = 'stoneWall' | 'stoneFloor' | 'stoneCeil';
-export type SurfaceKind = PanelKind | StoneKind | 'fireWall' | 'fireBlue';
+export type SurfaceKind = PanelKind | StoneKind | PaintedKind | 'fireWall' | 'fireBlue';
 
 /** Family → procedural kind (panel-textures.ts). */
 export const FAMILY_KINDS: Readonly<Record<string, PanelKind>> = {
@@ -55,6 +56,7 @@ const STONE: Record<SurfaceRole, StoneKind> = { floor: 'stoneFloor', ceil: 'ston
 
 /** The surface a role wearing `family` draws; `on` false (?sectormat=0) is the old single stone set. */
 export function surfaceKind(family: string, role: SurfaceRole, on = true, emitters = true, hell = true): SurfaceKind {
+  if (on && isPainted(family)) return family;
   if (on && !emitters && PRE_EMITTER[family]) return PRE_EMITTER[family];
   if (on && HELL_KINDS[family]) return hell ? HELL_KINDS[family] : PRE_HELL[family]!;
   return (on && FAMILY_KINDS[family]) || STONE[role];
@@ -126,6 +128,7 @@ export const SURFACE_LOOKS: Readonly<Record<SurfaceKind, SurfaceLook>> = {
   // The sliding door leaf (game-doors.ts): no wall family maps to it; one map per leaf (tileM unused).
   // Metal: the scratches catch the torch as steel, not as a pale dielectric veil.
   slideDoor: { tileM: 4, roughness: 1, metalness: 0.45, normalScale: 0.9, gain: 0.85, glow: 0 },
+  ...PAINTED_LOOKS,
 };
 
 /** The emitter gains' defaults (owner-tunable). */

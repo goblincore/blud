@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHAMBER_DEPTH_M, FLASH, LOAD_STAGE_GAP_M, RECOIL, RELOAD, SHELL_LEN_M, ejectedShell,
-  extractStage, extractorOffset, fireRecoil, flashEnvelope, recoilAge, hingeOpenFraction,
+  extractStage, extractorOffset, fireRecoil, flashEnvelope, flashLightLevel, recoilAge, hingeOpenFraction,
   insertStage, loadCarry, loadHold, magazineAfterFire, reloadPhaseAt, reloadPose,
   stagedShellCenter, supportHandPose, topLeverAngle, WITHDRAW_LIFT_SEC,
   VIEWMODEL_REFERENCE_FOV_DEG, viewmodelFovScale,
@@ -13,6 +13,14 @@ import { FISHEYE_DEFAULTS } from './fisheye';
  *  chambers sit side by side along +X. Simpler than the real open gun's, and
  *  every assertion below is about the SHAPE of the arc, not its exact tilt. */
 const FRAME = { out: [0, 0, 1] as const, side: [1, 0, 0] as const };
+
+describe('flashLightLevel', () => {
+  it('bursts at the shot, still lights the room three frames on, and is out by 0.14 s', () => {
+    expect(flashLightLevel(0)).toBe(1);
+    expect(flashLightLevel(3 / 60)).toBeGreaterThan(0.4);
+    expect([flashLightLevel(-0.01), flashLightLevel(0.14), flashLightLevel(Infinity)]).toEqual([0, 0, 0]);
+  });
+});
 
 describe('flashEnvelope', () => {
   it('is zero before the shot and after the window', () => {
