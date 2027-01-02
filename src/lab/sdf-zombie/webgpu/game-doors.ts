@@ -32,6 +32,7 @@
 // SOUND: the game loads no audio. `onPhase` is the hook: it is called with each phase change (opening,
 // open, closing, closed) and the door's centre, for a door sound to plug into later.
 
+import { perMesh } from './level-room-share';
 import { PAINT_CELL_U, PAINT_LEAF_RELIEF, paintedDoor } from './painted-surfaces';
 import * as THREE from 'three/webgpu';
 import { attribute, float, positionLocal, uniform, vec3, vec4 } from 'three/tsl';
@@ -151,6 +152,14 @@ export function createGameDoors(ctx: GameContext): GameDoors | null {
   const statuses = defs.map(makeStatus);
   const P = ctx.world.level.def!.palette;
   const meshes: THREE.Mesh[] = [];
+  // One leaf material per look and one frame material for all doors: how far a door stands open and its lamp's colour are
+  // read from the door being drawn (perMesh). ?roomshare=0: one each, as before.
+  const shared = new URLSearchParams(location.search).get('roomshare') !== '0';
+  const doorOf = new WeakMap<THREE.Object3D, number>();
+  const openOf = perMesh(0, o => opens[doorOf.get(o)!]?.value as number | undefined);
+  const statusOf = perMesh(new THREE.Vector3(...LAMP_RGB.closed), o => statuses[doorOf.get(o)!]?.value) as unknown as UniformColor;
+  const leaves = new Map<string, MeshStandardNodeMaterial>();
+  let frameLook: MeshStandardNodeMaterial | null = null;
   const centre = (def: SectorDoorDef): Vec3 => [(def.a[0] + def.b[0]) / 2, map.sectors[def.sector]!.floor + def.height / 2, (def.a[1] + def.b[1]) / 2];
 
   defs.forEach((def, d) => {
@@ -183,12 +192,19 @@ export function createGameDoors(ctx: GameContext): GameDoors | null {
       geo.boundingSphere!.radius += def.width / 2;           // the leaves' whole travel
       // A painted level's leaf is half a picture cell (the picture is two doors wide); a lock tints it.
       const paint = sectorMaterialsOn(new URLSearchParams(location.search)) ? paintedDoor(map.sectors[def.sector]!.materials.wall) : null;
-      const mat = paint ? paintedMaterial(paint, fx, null, PAINT_LEAF_RELIEF, { u0: PAINT_CELL_U, du: 0.25 }, def.key ? keyLeafRgb(def.key).map(c => 0.35 + 1.5 * c) as [number, number, number] : undefined)
+      const leafKey = `${paint}:${def.key}`;
+      const made = shared ? leaves.get(leafKey) : undefined;
+      const mat = made ?? (paint ? paintedMaterial(paint, fx, null, PAINT_LEAF_RELIEF, { u0: PAINT_CELL_U, du: 0.25 }, def.key ? keyLeafRgb(def.key).map(c => 0.35 + 1.5 * c) as [number, number, number] : undefined)
         : cues.tone || def.key
         ? panelSurfaceMaterial('slideDoor', def.key ? keyLeafRgb(def.key) : TONE_LEAF_RGB, fx, { grime: TONE_LEAF_GRIME, metalness: 0.4 })
-        : panelSurfaceMaterial('slideDoor', P.wall, fx);
-      mat.positionNode = positionLocal.add(attribute('leafSlide', 'vec3').mul(opens[d]!));
+        : panelSurfaceMaterial('slideDoor', P.wall, fx));
+      if (!made) {
+        mat.positionNode = positionLocal.add(attribute('leafSlide', 'vec3').mul((shared ? openOf : opens[d]!) as never));
+        leaves.set(leafKey, mat);
+      }
       const mesh = new THREE.Mesh(geo, mat);
+      doorOf.set(mesh, d);
+      mesh.userData.sharesLook = shared;
       mesh.name = `door-${def.id}-side-${side}`;
       mesh.userData.room = def.zones[side] + 1;              // the zone's synthesized room id (game-sector-mesh)
       mesh.userData.door = def.id;
@@ -207,7 +223,10 @@ export function createGameDoors(ctx: GameContext): GameDoors | null {
       fg.setAttribute('mottleUv', new THREE.Float32BufferAttribute(f.mottleUv, 2));
       bakeAttributes(fg, f.count, def.sector, f);
       fg.computeBoundingSphere();
-      const frame = new THREE.Mesh(fg, frameMaterial(FRAME_RGB, fx, statuses[d]!));
+      if (!shared || !frameLook) frameLook = frameMaterial(FRAME_RGB, fx, shared ? statusOf : statuses[d]!);
+      const frame = new THREE.Mesh(fg, frameLook);
+      doorOf.set(frame, d);
+      frame.userData.sharesLook = shared;
       frame.name = `door-${def.id}-frame-${side}`;
       frame.userData.room = def.zones[side] + 1;
       frame.userData.door = def.id;

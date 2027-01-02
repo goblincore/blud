@@ -62,7 +62,7 @@ export function createLightingProbeSeams(ctx: GameContext) {
     get levelProbes() {
       return {
         weight: ctx.lighting.levelProbeWeight, gain: ctx.lighting.levelProbeGain, hemi: ctx.lighting.hemi.intensity, hemiBase: ctx.lighting.hemiBase,
-        wired: ctx.lighting.levelProbeNodes.size, materials: ctx.world.levelNodeMaterials.length,
+        wired: ctx.lighting.levelProbeNodes.size, materials: ctx.world.levelNodeMaterials.length, shared: ctx.lighting.roomShare?.materials().length ?? 0,
         lights: [...ctx.world.levelLightLists].map(([id, l]) => [id, l.getLights().length]),
         rooms: [...ctx.lighting.levelProbeNodes].map(([id, n]) => [id, n.slots.probeCfg.value.x, n.slots.probeCfg.value.y, n.slots.probeDynCfg.value.x, n.slots.probeDynCfg.value.y]),
       };

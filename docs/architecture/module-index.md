@@ -84,7 +84,7 @@ Each line is the first sentence of the module's header comment.
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
 | [Fire and explosions (render)](#fire-and-explosions-render) | 15 | Burning bodies, fire volumes, flames, explosion VFX. |
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
-| [Levels and world](#levels-and-world) | 67 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
+| [Levels and world](#levels-and-world) | 68 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
@@ -1207,6 +1207,7 @@ Level definitions, kits, the train, the disco, the egg, sky, encounters.
 - `webgpu/level-receivers.ts` — The level meshes that take marks (surface blood and damage marks): which ones, and their triangles, indexed once and shared by both.
 - `webgpu/level-relighting-menu.ts` — Build the live SD relighting panel for the Graphics menu.
 - `webgpu/level-relighting.ts` — Map the SD level lighting presets to the saved-skin compositor and the current game URL.
+- `webgpu/level-room-share.ts` — One shader build for the same surface in every room: a light list shared by rooms whose real lights are the same.
 - `webgpu/level-skins.ts` — Assign archived soldier and zombie looks to normal level spawns and group visible projections for playback.
 - `webgpu/level-surface-merge.ts` — Merge a room level's generated walls, floors, ceilings and boxes into one mesh per room, material and colour.
 - `webgpu/level-tier.ts` — THE CHEAP LEVEL TIER (spec 2026-09-29-level-list-lighting-design.md).

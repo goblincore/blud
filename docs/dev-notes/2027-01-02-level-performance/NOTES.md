@@ -78,17 +78,44 @@ when Stable Diffusion runs beside the game.
 
 ## Left, in order of likely gain
 
-1. **Sector surfaces build one shader graph per zone and kind**, and doors one per leaf and frame. Node building is still the
-   largest part of a load (about 1.9 s of 7.4 in the ward's profile). Sharing them needs the per-room light lists out of the key.
+1. ~~Sector surfaces and doors build one shader graph per zone.~~ Done, see below. Of the builds left at start, none of the
+   groups is large: per-room floor blood and its wetness pass (about 24 builds, 150 ms) are the next that could share.
 2. **Kit vertex buffers are copied per breakable body** (`geometry.clone()` in `createKitDamage`), part of the ward's 197 MB of
    attributes. Needs care: disposing one body must not free buffers another draws.
 3. **Each living body's mesh builds a material** as it is made (about 3 ms, one every 13 to 20 frames until all are done).
 4. **three walks every object's matrix on each `render()`**, several times a frame: 0.8 to 1 ms in the ward.
-5. **PR goblincore/blud#211** (no re-upload of unchanged buffers) is not in `main` at this base, so none of this includes it.
+5. ~~PR goblincore/blud#211 (no re-upload of unchanged buffers).~~ Merged since; the tables above do not include it.
 
 None of these needs a visible trade-off.
 
+## Follow-up: one shader build for the same surface in every room
+
+Base `b32f39230`. `level-room-share.ts`; `?roomshare=0` gives the old way.
+
+**Why zones differed.** Every room of both levels has the same real lights. Only the room's own two light nodes (probes, cheap
+light picks) had different ids, and each zone's material had its own nodes. All of that is values, not shader. So one
+pair of light nodes now reads the drawn mesh's room, and one material is worn in every zone. Doors read their opening and lamp
+colour the same way. Rooms whose real lights do differ still get their own list, and so their own shader.
+
+| | Before | After |
+|---|---|---|
+| Ward: sector and door materials | 142 | 16 |
+| Ward: shader builds before ready | 413 | 331 |
+| Toxic Gestation: shader builds before ready | 452 | 357 |
+| Ward load, 4 pairs in order (ms) | 9304, 7252, 6997, 6902 | 8962, 6744, 6760, 6431 |
+| Ward load, page's main-thread time (ms) | 8627, 6799, 6525, 6441 | 8181, 6177, 6225, 5871 |
+| Toxic load, 4 pairs in order (ms) | 7455, 7416, 6735, 6556 | 6601, 7637, 8539, 6186 |
+
+- **Ward:** 0.2 to 0.5 s sooner in each of these pairs. The machine was not quiet: other sessions' tests and a browser were running, and
+  an earlier, noisier set of wall times (7 to 10 s a run) showed no gain.
+- **Toxic Gestation:** no gain that can be claimed. Two pairs were faster and two slower.
+- **Frame cost, ward without enemies, 2 runs each (ms):** CPU 4.9, 6.3 before and 5.5, 5.4 after; GPU 2.8, 2.8 and 3.5, 2.9. No change beyond the spread.
+- **Looks:** every zone from two headings, and the doors part open, in both levels (67 pictures, no enemies, VHS off). Each differs
+  before/after by as much as two runs of the old code do. One ward picture caught the loading screen fading and was retaken.
+
 ## Traps
+
+- A node that reads the drawn mesh (`perMesh`) holds the last mesh's value between draws. Write to the room's own node, never to it.
 
 - `?frozen=1` and `__sdfGame.freeze(true)` pin the outer hull at its 4,096-sphere cap (655k triangles; 15k live). Do not judge
   populated still views by it.
