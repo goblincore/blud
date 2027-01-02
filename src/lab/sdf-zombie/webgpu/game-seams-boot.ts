@@ -205,9 +205,11 @@ export function createBootSeams(ctx: GameContext) {
     /** DRAWS BY OBJECT (level batching pass, 2026-10-28): every object three actually renders over `n` drawn
      *  frames, per frame, keyed by its nearest named ancestor's name (digits and ids stripped) and the camera
      *  (`main` = the game camera, else the camera's type: shadow and layer passes). Borrows the render-object
-     *  function for its duration. `objects` counts distinct objects drawn by the main camera. */
+     *  function for its duration. `objects` counts distinct objects drawn by the main camera; `triangles` is
+     *  keyed like `draws`. */
     drawsByObject: async (n = 4, detail = false) => {
-      const det: Record<string, Set<THREE.Object3D>> = {}, detN: Record<string, number> = {};
+      const det: Record<string, Set<THREE.Object3D>> = {}, detN: Record<string, number> = {}, tris: Record<string, number> = {};
+      let nested = 0;
       const r = ctx.boot.handle.renderer, main = ctx.boot.handle.camera;
       const prev = r.getRenderObjectFunction();
       const by: Record<string, number> = {};
@@ -218,11 +220,18 @@ export function createBootSeams(ctx: GameContext) {
         return (k || `(${o.type})`).replace(/[:#].*$/, '').replace(/-?\d+/g, '#');
       };
       r.setRenderObjectFunction((object, scene, camera, geometry, material, group, lightsNode, clip, passId) => {
-        const k = `${camera === main ? 'main' : camera.type}|${keyOf(object)}`;
+        let k = `${camera === main ? 'main' : camera.type}|${keyOf(object)}`;
+        // An unnamed mesh is told apart by what it is made of, as in uploadsByObject.
+        if (k.includes('|(')) k += ` ${material.name || material.type} [${Object.keys(geometry.attributes).join(',')}] ${(geometry.index ?? geometry.getAttribute('position'))?.count ?? 0}i`;
         by[k] = (by[k] ?? 0) + 1;
         if (camera === main) seen.add(object);
         if (detail) { const rt = r.getRenderTarget(); const t = `${camera === main ? 'main' : camera.type}@${rt ? (rt.texture?.name || `rt${rt.width}x${rt.height}`) : 'screen'}|${keyOf(object)}`; (det[t] ??= new Set()).add(object); detN[t] = (detN[t] ?? 0) + 1; }
+        // A draw can start other passes (a node that renders a target first), so those triangles are taken back out.
+        const t0 = r.info.render.triangles, n0 = nested;
         r.renderObject(object, scene, camera, geometry, material, group, lightsNode, clip, passId);
+        const all = r.info.render.triangles - t0;
+        tris[k] = (tris[k] ?? 0) + all - (nested - n0);
+        nested = n0 + all;
       });
       ctx.boot.handle.setLoopRunning(false);   // no rAF frame inside the awaits
       try {
@@ -234,7 +243,9 @@ export function createBootSeams(ctx: GameContext) {
       const out: Record<string, number> = {};
       for (const [k, v] of Object.entries(by).sort((a, b) => b[1] - a[1])) out[k] = +(v / n).toFixed(1);
       const targets = detail ? Object.fromEntries(Object.entries(det).map(([k, v]) => [k, { objects: v.size, draws: +(detN[k]! / n).toFixed(1) }])) : undefined;
-      return { objects: seen.size, draws: out, targets };
+      const triangles: Record<string, number> = {};
+      for (const [k, v] of Object.entries(tris).sort((a, b) => b[1] - a[1])) if (v > 0) triangles[k] = Math.round(v / n);
+      return { objects: seen.size, draws: out, triangles, targets };
     },
     /** UPLOADS BY OBJECT (CPU draw pass, 2026-11-10): every GPU buffer write over `n` hand-stepped frames, per frame,
      *  keyed by the object three was drawing when it happened (as drawsByObject names it) or `(outside a draw)`, with

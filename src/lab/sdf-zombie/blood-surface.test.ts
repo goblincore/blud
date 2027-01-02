@@ -93,3 +93,25 @@ describe('shared triangle helpers', () => {
     expect(seen.length).toBe(2); // the two floor triangles, not the wall at x = 1
   });
 });
+
+it('indexTriangles splits a mixed soup at the median centre of its longest axis, with exact bounds at every node', () => {
+  const soup = new Float32Array(300 * 9);
+  for (let i = 0; i < soup.length; i++) soup[i] = Math.fround((((i * 0.61803398875) % 1) - 0.5) * [40, 3, 12][i % 3]!);
+  const { root } = indexTriangles(soup);
+  const seen: number[] = [];
+  type Node = typeof root;
+  const ids = (b: Node): number[] => b.ids ?? [...ids(b.left!), ...ids(b.right!)];
+  const centre = (id: number, k: number) => soup[id * 9 + k]! + soup[id * 9 + 3 + k]! + soup[id * 9 + 6 + k]!;
+  const walk = (b: Node): void => {
+    const own = ids(b), at = (k: number) => own.flatMap(id => [0, 3, 6].map(v => soup[id * 9 + v + k]!));
+    for (let k = 0; k < 3; k++) { expect(b.min[k]).toBe(Math.min(...at(k))); expect(b.max[k]).toBe(Math.max(...at(k))); }
+    if (b.ids) { expect(b.ids.length).toBeLessThanOrEqual(12); seen.push(...b.ids); return; }
+    const size = [0, 1, 2].map(k => b.max[k]! - b.min[k]!), axis = size.indexOf(Math.max(...size));
+    const left = ids(b.left!), right = ids(b.right!);
+    expect(left.length).toBe(own.length >> 1);
+    expect(Math.max(...left.map(id => centre(id, axis)))).toBeLessThanOrEqual(Math.min(...right.map(id => centre(id, axis))));
+    walk(b.left!); walk(b.right!);
+  };
+  walk(root);
+  expect(seen.sort((a, b) => a - b)).toEqual(Array.from({ length: 300 }, (_, i) => i));
+});

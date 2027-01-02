@@ -2,6 +2,17 @@
 
 Tests, harnesses, the game-main decomposition, tooling, process notes. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Level performance (2027-01-02)
+
+Measured and fixed on `claude/level-performance-70b3ae`: [notes](../dev-notes/2027-01-02-level-performance/NOTES.md).
+
+- [x] Every imp rebuilt its kit shaders on first sight: ward fight CPU p95 51 to 27 ms.
+- [x] Ward load 6.8 to 5.5 s, Toxic Gestation 8.4 to 7.0 s (bone meshes, kit islands, splash atlas, blood tree).
+- [ ] Share sector and door shader graphs between zones (largest load cost left, about 1.9 s).
+- [ ] Share kit vertex buffers between breakable bodies (GPU memory).
+
+A material made per body must reuse its nodes: three keys a shader build by node id.
+
 ## SDF-only source tree (2026-12-19)
 
 The original port, sprite animation pipeline, theme preview and NotBlood simulation
