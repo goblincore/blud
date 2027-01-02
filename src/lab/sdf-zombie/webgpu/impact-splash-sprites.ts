@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, mix, texture, uv, vec2, vec4, vec3, normalMap, normalize, cameraViewMatrix, positionView, dot, max, pow, float } from 'three/tsl';
 import type { ImpactSplashEvent, ImpactSplashLightRig } from './impact-splash';
 import { basisFromAxis } from '../vec';
+import { markLive } from './mark-live';
 import { SPLASH_H as H, SPLASH_SHAPES as SHAPES, SPLASH_VARIANTS as VARIANTS, SPLASH_W as W, hash, smooth, splashAtlasPixels } from './impact-splash-atlas';
 
 const PER_EVENT = 32, CAPACITY = PER_EVENT * 8;
@@ -75,7 +76,6 @@ export function createImpactSplashSprites(rig: ImpactSplashLightRig, softFade?: 
   material.side=THREE.DoubleSide; material.forceSinglePass=true;
   const mesh=new THREE.InstancedMesh(geometry,material,CAPACITY);
   mesh.frustumCulled=false; mesh.count=0; mesh.renderOrder=2;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const m=new THREE.Matrix4(), q=new THREE.Quaternion(), roll=new THREE.Quaternion();
   const scale=new THREE.Vector3(), pos=new THREE.Vector3(), delta=new THREE.Vector3();
   const axis=new THREE.Vector3(0,0,1);
@@ -132,8 +132,8 @@ export function createImpactSplashSprites(rig: ImpactSplashLightRig, softFade?: 
         opacity.setX(n,(card.small?0.40:0.60+h(10)*0.30)*fade*card.opacity);
         n++;
       }
-      mesh.count=n; mesh.instanceMatrix.needsUpdate=true;
-      variant.needsUpdate=true; opacity.needsUpdate=true; front.needsUpdate=true;
+      mesh.count=n;
+      if(n>0) for(const a of [mesh.instanceMatrix,variant,opacity,front]) markLive(a,n);
     },
     dispose(){geometry.dispose();material.dispose();atlas.dispose();normals.dispose();mesh.dispose();}
   };

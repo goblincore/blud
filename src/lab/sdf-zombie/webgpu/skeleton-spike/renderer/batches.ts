@@ -6,7 +6,8 @@ import * as THREE from 'three/webgpu';
 import { NO_OWNER_PICKS, type PicksLike } from '../../bone-instancer';
 import { SPLIT_INSTANCE_FLOATS } from '../mesh-split';
 import { SEGMENT_MATRIX_FLOATS, ensureSegmentMatrices, instancedShareOf, setSegmentMatrix } from '../segment-instance';
-import { ensureLights, eyeGlowRows, markLive, splitRows } from './instances';
+import { markLive } from '../../mark-live';
+import { ensureLights, eyeGlowRows, splitRows } from './instances';
 import type { Materials } from './materials';
 
 /** Updates a segment batch may sit unused before it is dropped (a stale revision's geometry). */

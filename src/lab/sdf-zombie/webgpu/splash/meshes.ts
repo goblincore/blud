@@ -33,9 +33,6 @@ export function createSplashMeshes(rig: ImpactSplashLightRig) {
   const seedAttr = new THREE.BufferAttribute(new Float32Array(maxVerts), 1);
   const disAttr = new THREE.BufferAttribute(new Float32Array(maxVerts), 1);
   const idxAttr = new THREE.BufferAttribute(new Uint32Array(maxIndices), 1);
-  for (const a of [posAttr, nrmAttr, tanAttr, uvAttr, maskAttr, seedAttr, disAttr, idxAttr]) {
-    a.setUsage(THREE.DynamicDrawUsage);
-  }
   geometry.setAttribute('position', posAttr);
   geometry.setAttribute('normal', nrmAttr);
   geometry.setAttribute('splashTangent', tanAttr);
@@ -80,7 +77,6 @@ export function createSplashMeshes(rig: ImpactSplashLightRig) {
     membraneGeometry.setAttribute(name, geometry.getAttribute(name));
   }
   const membraneIndex = new THREE.BufferAttribute(new Uint32Array(maxIndices), 1);
-  membraneIndex.setUsage(THREE.DynamicDrawUsage);
   membraneGeometry.setIndex(membraneIndex);
   membraneGeometry.setDrawRange(0, 0);
   const membraneMaterial = new MeshBasicNodeMaterial();
@@ -135,7 +131,6 @@ export function createSplashMeshes(rig: ImpactSplashLightRig) {
     dropletGeom, dropletMaterial, IMPACT_SPLASH_MAX_DROPLETS * IMPACT_SPLASH_MAX_EVENTS,
   );
   droplets.frustumCulled = false;
-  droplets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   droplets.count = 0;
 
   // Fine atomized blood: soft coverage around a subset of flying drops.
@@ -152,7 +147,6 @@ export function createSplashMeshes(rig: ImpactSplashLightRig) {
   const mist = new THREE.InstancedMesh(mistGeometry, mistMaterial,
     IMPACT_SPLASH_MAX_DROPLETS * IMPACT_SPLASH_MAX_EVENTS);
   mist.frustumCulled = false;
-  mist.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mist.count = 0;
   mist.renderOrder = 3;
   sheet.visible = false;

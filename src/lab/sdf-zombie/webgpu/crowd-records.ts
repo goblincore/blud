@@ -115,24 +115,28 @@ export interface CrowdRecords {
   readonly attribute: THREE.StorageBufferAttribute;
   /** Read-only storage node to bind as the kernel's `inst` param. */
   readonly node: CrowdRecordNode;
+  /** Something was written since the last flush. Setting it marks the buffer for its next draw or dispatch, so a
+   *  write after the frame's flush still lands. */
   dirty: boolean;
   write(slot: number, src: RecordSource, band?: number): void;
   alive(slot: number, on: boolean): void;
-  /** Flags the attribute for upload if dirty; call once per frame after all writes. */
+  /** Clears `dirty` (the upload itself is marked by the write); call once per frame after all writes. */
   flush(): void;
 }
 
 export function createCrowdRecords(capacity = MAX_CROWD_INSTANCES): CrowdRecords {
   const floats = new Float32Array(capacity * REC_VEC4S * 4);
   const attribute = new THREE.StorageBufferAttribute(floats, 4);
-  attribute.setUsage(THREE.DynamicDrawUsage);
   const node = createRecordNode(attribute, capacity * REC_VEC4S);
   const put4 = (o: number, a: ArrayLike<number>, w?: number) => {
     floats[o] = a[0] ?? 0; floats[o + 1] = a[1] ?? 0; floats[o + 2] = a[2] ?? 0;
     floats[o + 3] = w ?? (a[3] ?? 0);
   };
+  let dirty = false;
   const rec: CrowdRecords = {
-    capacity, floats, attribute, node, dirty: false,
+    capacity, floats, attribute, node,
+    get dirty() { return dirty; },
+    set dirty(on) { dirty = on; if (on) attribute.needsUpdate = true; },
     write(slot, s, band = slot * DATA_ROWS) {
       const b = slot * REC_VEC4S * 4;
       put4(b + REC_COUNTS * 4, s.counts);
@@ -190,7 +194,7 @@ export function createCrowdRecords(capacity = MAX_CROWD_INSTANCES): CrowdRecords
       if (!on) floats.fill(0, b + REC_SPLIT_N * 4, b + (REC_SPLIT_R + 1) * 4);
       rec.dirty = true;
     },
-    flush() { if (rec.dirty) { attribute.needsUpdate = true; rec.dirty = false; } },
+    flush() { dirty = false; },
   };
   return rec;
 }

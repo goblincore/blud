@@ -13,7 +13,6 @@ const ensureInstanced = (geometry: THREE.BufferGeometry, name: string, itemSize:
   const cur = geometry.getAttribute(name) as THREE.InstancedBufferAttribute | undefined;
   if (cur && cur.count >= cap) return cur;
   const next = new THREE.InstancedBufferAttribute(new Float32Array(cap * itemSize).fill(init), itemSize);
-  next.setUsage(THREE.DynamicDrawUsage);
   if (cur) (next.array as Float32Array).set(cur.array as Float32Array);
   geometry.setAttribute(name, next);
   return next;
@@ -31,7 +30,6 @@ export const splitRows = (geometry: THREE.BufferGeometry, cap = 0): THREE.Instan
   const cur = (geometry.getAttribute(SPLIT_INSTANCE_ATTRS[0]) as THREE.InterleavedBufferAttribute | undefined)?.data as THREE.InstancedInterleavedBuffer | undefined;
   if (cur && cur.count >= cap) return cur;
   const next = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * SPLIT_INSTANCE_FLOATS), SPLIT_INSTANCE_FLOATS);
-  next.setUsage(THREE.DynamicDrawUsage);
   if (cur) (next.array as Float32Array).set(cur.array as Float32Array);
   SPLIT_INSTANCE_ATTRS.forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(next, 4, k * 4)));
   return next;
@@ -43,12 +41,4 @@ export const ensureLights = (geometry: THREE.BufferGeometry, cap: number, split:
   ensureInstanced(geometry, 'iLights', 4, NO_OWNER_PICKS, cap);
   ensureInstanced(geometry, 'iFill', 1, 1, cap);
   if (split) splitRows(geometry, cap);
-};
-/** Upload only the live instances (M3): the attribute is DynamicDrawUsage, so three uploads it
- *  every frame, whole, unless a range is set; r186's WebGPU backend honours BufferAttribute
- *  updateRanges (and clears them after the write). */
-export const markLive = (attr: THREE.InstancedBufferAttribute | THREE.InstancedInterleavedBuffer, count: number, floats = (attr as THREE.InstancedBufferAttribute).itemSize) => {
-  attr.clearUpdateRanges();
-  attr.addUpdateRange(0, Math.max(count, 1) * floats);
-  attr.needsUpdate = true;
 };
