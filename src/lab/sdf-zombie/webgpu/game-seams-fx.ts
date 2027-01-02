@@ -43,11 +43,32 @@ export function createFxSeams(ctx: GameContext) {
     setSpatter(partial: Partial<typeof SPATTER>) { return mergeSpatter(SPATTER, partial); },
     /** DAMAGE MARKS (bullet holes, blast soot; `?damagemarks=0`): false hides them and stops new ones. */
     setDamageMarks(on: boolean) { ctx.vfx.damageMarks?.setEnabled(on); return ctx.vfx.damageMarks?.stats() ?? null; },
+    /** Bullet holes with depth, lit from where the lights are (on by default, `?markrelief=0`); false: the flat ones. */
+    setMarkRelief(on: boolean) { ctx.vfx.damageMarks?.setRelief(on); return ctx.vfx.damageMarks?.stats() ?? null; },
     damageMarks: () => ctx.vfx.damageMarks?.stats() ?? null,
     clearDamageMarks: () => ctx.vfx.damageMarks?.clear(),
     /** Mark what a straight shot from -> to meets, without firing one. */
     markShot: (from: Vec3, to: Vec3, kind: 'pellet' | 'slug' | 'round' = 'pellet') => ctx.vfx.damageMarks?.shot(from, to, kind) ?? false,
     markBlast: (at: Vec3) => ctx.vfx.damageMarks?.blast(at),
+    /** WALL DEBRIS (chunks, sparks and dust; on by default, `?walldebris=0`): true/false, or numbers from wall-debris.ts WALL_DEBRIS to
+     *  retune it (`reset: true` restores the defaults). Refused values are listed. */
+    setWallDebris: (to: boolean | Record<string, unknown>) => ctx.vfx.wallDebris?.set(to) ?? null,
+    wallDebris: () => ctx.vfx.wallDebris?.stats() ?? null,
+    /** What the surface a shot from -> to would meet is made of (wall-class.ts). */
+    wallAt: (from: Vec3, to: Vec3) => ctx.vfx.surfaceHits?.wallAt(from, to) ?? null,
+    clearWallDebris: () => ctx.vfx.wallDebris?.clear(),
+    /** Show or hide the debris that lives now, until the next step: an A/B of one picture. */
+    wallDebrisVisible(on: boolean, part?: 'chunks' | 'dust' | 'sparks') {
+      const v = ctx.vfx.wallDebris?.view; if (v) for (const k of part ? [part] : ['chunks', 'dust', 'sparks'] as const) v[k].visible = on;
+    },
+    /** BULLET TRAILS (bullet time's air trails; on by default, `?bullettrails=0`): true/false, or numbers from bullet-trails.ts
+     *  BULLET_TRAILS to retune them (`reset: true` restores the defaults). Refused values are listed. */
+    setBulletTrails: (to: boolean | Record<string, unknown>) => ctx.vfx.bulletTrails?.set(to) ?? null,
+    bulletTrails: () => ctx.vfx.bulletTrails?.stats() ?? null,
+    /** Their pipeline is compiled, so they can draw. */
+    bulletTrailsReady: () => ctx.vfx.bulletTrails?.view.pass.ready ?? false,
+    /** Show or hide the trails that live now, until the next step: an A/B of one picture. */
+    bulletTrailsVisible(on: boolean) { if (ctx.vfx.bulletTrails) ctx.vfx.bulletTrails.view.mesh.visible = on; },
     surfaceBloodStains: () => ctx.vfx.surfaceBlood?.snapshot(),
     surfaceBloodTrace: (from: Vec3, to: Vec3) => ctx.vfx.surfaceBlood?.sweep(from, to),
     clearSurfaceBlood: () => ctx.vfx.surfaceBlood?.clear(),

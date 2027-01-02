@@ -1,0 +1,47 @@
+{
+ "proof": {
+  "noise": {
+   "mean": 0.1088,
+   "max": 124,
+   "movedPct": 0.89
+  },
+  "noBend": {
+   "mean": 0.1095,
+   "max": 125,
+   "movedPct": 0.89
+  },
+  "bend": {
+   "mean": 0.1978,
+   "max": 104,
+   "movedPct": 1.08
+  },
+  "stats": {
+   "enabled": true,
+   "live": 6,
+   "flying": 6,
+   "own": 0,
+   "dropped": 0,
+   "drawn": true,
+   "tuning": {
+    "lifeSec": 0.6,
+    "headRadiusM": 0.025,
+    "tailRadiusM": 0.11,
+    "bendM": 0.04,
+    "ownMul": 0.35,
+    "rippleM": 0.1,
+    "shade": 0.16
+   }
+  }
+ },
+ "cost": {
+  "live": 48,
+  "onMs": 17.3,
+  "offMs": 16.6,
+  "pairedMs": 1,
+  "quartiles": [
+   -1.4,
+   3.5
+  ],
+  "minMs": 0.7
+ }
+}

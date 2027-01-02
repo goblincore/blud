@@ -107,6 +107,10 @@ import { setupChunkLighting } from './game-chunk-lighting-setup';
 import { setupPlayer } from './game-player-setup';
 import { setupBlood, connectBloodViews } from './game-blood-setup';
 import { createDamageMarks } from './game-damage-marks';
+import { createSurfaceHits } from './game-surface-hits';
+import { createHitLight } from './hit-light';
+import { createGameWallDebris } from './game-wall-debris';
+import { createGameBulletTrails } from './game-bullet-trails';
 import { setupPanels } from './game-panel-setup';
 import { setupHud } from './game-hud-setup';
 import { setupTelemetry } from './game-telemetry-setup';
@@ -270,11 +274,15 @@ async function main() {
 
   mark('bleed-start');
   setupBlood(ctx);
-  ctx.vfx.damageMarks = createDamageMarks(ctx);
+  ctx.vfx.surfaceHits = createSurfaceHits(ctx);
+  ctx.vfx.hitLight = createHitLight();
+  ctx.vfx.damageMarks = createDamageMarks(ctx, ctx.vfx.surfaceHits, ctx.vfx.hitLight);
   mark('goo-start');
   setupGoo(ctx);
   setupPanels(ctx, mark);
   connectBloodViews(ctx);
+  ctx.vfx.bulletTrails = createGameBulletTrails(ctx);
+  ctx.vfx.wallDebris = createGameWallDebris(ctx, ctx.vfx.surfaceHits, ctx.vfx.hitLight);
 
   mark('hud-start');
   setupHud(ctx);

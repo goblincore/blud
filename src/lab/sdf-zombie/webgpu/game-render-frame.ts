@@ -227,6 +227,9 @@ export function installGameDraw(
         refreshActorTiles();
         if (dream) dream(beforeDraw => drawForward(ctx, chunkObjects, beforeDraw, detail));
         else drawForward(ctx, chunkObjects, undefined, detail);
+        // Over the skins and round the held weapon; the trails last, so they bend the dust too.
+        ctx.vfx.wallDebris?.render();
+        ctx.vfx.bulletTrails?.render();
       };
       const { postAa, sdfLayer } = ctx.render;
       // Run only the draw twice. Keep the wide view last so depth, capture

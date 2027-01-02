@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indexTriangles } from './blood-surface';
 import { MARKS, MARK_STRIDE, blastMarks, createMarkRing, projectMark, shotMark, sightLimits } from './damage-marks';
+import { TILE_COLS } from './mark-atlas';
 import { sweepSurfaces, worldBounds, type MarkSurface } from './mark-surfaces';
 import type { Vec3 } from './types';
 import { add, cross, len, normalize, scale, sub } from './vec';
@@ -56,6 +57,20 @@ describe('shot marks', () => {
     const s = [wall(-2, -50, 50)], m = shoot(s, [-20, 1, 0], [5, 1, -2.5]);
     expect(m.width / m.height).toBeCloseTo(MARKS.maxStretch); expect(Math.abs(m.tangent[0])).toBeCloseTo(1);
     const head = shoot(s, [0, 1, 0], [0, 1, -3]); expect(head.width).toBeCloseTo(head.height);
+  });
+  it('takes its picture from what the wall is made of, and packs it with its stretch', () => {
+    const s = [wall(-2, -50, 50)], of = (w?: 'metal' | 'soft') => shotMark(s, sweepSurfaces(s, [0, 1, 0], [0, 1, -3])!, [0, 0, -1], 'slug', 1, w);
+    expect(Math.floor(of().tile / TILE_COLS)).toBe(0); expect(Math.floor(of('metal').tile / TILE_COLS)).toBe(1); expect(of('soft').tile % TILE_COLS).toBeGreaterThanOrEqual(4);
+    const m = shoot(s, [-20, 1, 0], [5, 1, -2.5]), p = projectMark(s, m);
+    expect(p[5]).toBe(m.tile); expect(p[7]).toBeCloseTo(MARKS.maxStretch);
+    const soot = blastMarks([floor()], [0, 0.1, 0], 1)[0]!; expect(projectMark([floor()], soot)[5]).toBe(-1); expect(projectMark([floor()], soot)[7]).toBe(soot.strength);
+  });
+  it('splits wood along its grain, upright on a wall, whichever way the round came', () => {
+    const s = [wall(-2, -50, 50)];
+    for (const from of [[0, 1, 0], [-20, 1, 0]] as Vec3[]) {
+      const to: Vec3 = [0, 1, -2.5], m = shotMark(s, sweepSurfaces(s, from, to)!, sub(to, from), 'pellet', 1, 'wood');
+      expect(m.tangent).toEqual([0, 1, 0]); expect(m.width).toBe(m.height);
+    }
   });
   it('is clipped at the edge of the wall it is on', () => {
     const s = [wall(-2, -5, 1)], m = shoot(s, [0.98, 1, 0], [0.98, 1, -3], 'slug'), p = points(projectMark(s, m));
