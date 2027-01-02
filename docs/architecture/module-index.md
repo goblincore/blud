@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 11 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 12 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 128 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 130 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1019,6 +1019,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 
 Other gameplay features wired into the game loop.
 
+- `webgpu/game-burrow.ts` — BURROWS DRAWN (burrow.ts has the shape): the round skin over a tunnel's slices, one mesh a zone, and the muscle valves across it (valve-geometry.ts).
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
 - `webgpu/game-damage-marks.ts` — DAMAGE MARKS IN PLAY: bullet holes, slug craters and blast soot on walls, floors, ceilings and doors.
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
@@ -1301,6 +1302,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
 - `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
+- `webgpu/burrow.ts` — BURROWS (owner, 2027-01-02: levels may be organic, "tubular or uneven cave tubes", as long as they stay claustrophobic): a round, folded tunnel…
 - `webgpu/capture-views.ts` — WHICH VIEWS OF A REPLAYED RUN TO KEEP, AND WHERE A SECOND CAMERAMAN LOOKS (2026-12-01, the dream research's training frames:…
 - `webgpu/ccd-glow.ts` — How an old camera sees a light that is too strong for it (owner, 2027-01-01, on the floater's fireball: "shimmering or flickering and maybe also…
 - `webgpu/cloth-proxy.ts` — THE RASTERISED CLOTH PROXY (SDF-cloth cost spike, option 1, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
@@ -1421,6 +1423,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/tile-cull.ts` — CPU tile binning for the per-tile primitive lists (raymarcher perf plan, task 5).
 - `webgpu/tube-beam.wgsl.ts` — THE TUBE BEAM (owner, 2026-09-26: "harsh overhead light cone ...
 - `webgpu/two-phase.wgsl.ts` — Packs alternate checker squares into one compute dispatch and reconstructs the other half for T16.
+- `webgpu/valve-geometry.ts` — A MUSCLE VALVE'S MESH DATA (game-doors.ts draws it for a door of style 'valve', sector-doors.ts runs it like any other): a ring of muscle across a…
 - `webgpu/warm-background.ts` — THE BACKGROUND-COMPILE POLICY (defer-compile task, 2026-09-19).
 - `webgpu/warm-gate.ts` — THE WARM-UP'S LIFECYCLE CONTRACT (startup-freeze task, 2026-09-16; corrected 2026-09-16 after reviewer review of the first pass).
 

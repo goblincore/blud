@@ -92,17 +92,34 @@ THEMES = {
         "floor": ("floor", flat.womb_floor, (.1, .02, .03), (.4, .1, .1), "looking down at glossy wet dark liver red lobes of raw meat, purple blood vessels, slime, clots"),
         "ceiling": ("ceiling", flat.womb_ceiling, (.3, .1, .1), (.7, .4, .4), "wet pink latex membrane stretched over thick tendons, glossy, purple veins, liver red patches, close texture"),
     },
+    # Swallowed (owner, 2027-01-02): the lining of a huge body. Its tunnel has the folds in its mesh and lays these on from three
+    # sides, so a "skin" is no room: it is painted square-on under a flash, 2.4 m both ways, wrapping both ways (skin_maps).
+    "gut": {
+        "room": "extreme close-up filling the frame, endoscope photograph, ring flash",
+        "film": "1980s body horror practical effects, wet, translucent, glistening, 35mm",
+        "neg": WARD_NEG + ", eye, teeth, mouth, flower, fur, hair, yarn, threads, worms, fabric, leaves, plastic, perspective, microscope, histology, cells, bubbles, pebbles",
+        "lining": ("skin", flat.gut_lining, (.15, .04, .03), (.3, .1, .06), "raw stomach lining, smooth wet swollen flesh, glistening, tiny pits, fine capillaries under translucent skin, red-brown, purple bruises, pale fat"),
+        "membrane": ("skin", flat.gut_membrane, (.5, .2, .1), (.6, .4, .2), "thin stretched translucent membrane lit from behind, amber and rose skin, dark branching blood vessels, fine net of capillaries, caul"),
+        "silt": ("skin", flat.gut_silt, (.03, .01, .01), (.15, .04, .03), "thick wet black-brown slime, ragged black clotted blood, rotten sludge, glistening mucus, pools of thin yellow-brown bile, filth on the ground"),
+    },
 }
+SKIN_PX = 768                 # what a skin is painted at
+# skin: relief in metres, the painting's own shapes in metres, how much of the colour is the drawing, how much painted light and dark stays
+SKINS = {"gut-lining": (.040, .004, .75, .40), "gut-membrane": (.030, .005, .78, .50), "gut-silt": (.050, .007, .78, .50)}
 PICKS: dict[str, int] = {"keep-ceiling": 3, "hive-ceiling": 4,     # the seed that --publish takes, where it is not 1
                          # painted at --strength .62, but curtain .78, the womb's floor .76, the ward's ceiling .55, the womb's .5
                          "ward-tile": 2, "ward-plaster": 2, "ward-cabinet": 2, "ward-door": 2, "ward-floor": 2, "ward-ceiling": 2,
-                         "womb-wall": 1, "womb-cord": 3, "womb-floor": 2, "womb-ceiling": 3}
+                         "womb-wall": 1, "womb-cord": 3, "womb-floor": 2, "womb-ceiling": 3,
+                         # the gut at --strength .55 --control .6. The silt's picture is older than its prompt and its drawing (it was asked for
+                         # raw offal under slime): the later ones came back as gravel, and only its texture is used
+                         "gut-lining": 1, "gut-membrane": 1, "gut-silt": 2}
 RELIEF_M = .16                # how far a relief stands out
 MAP_W = 1024                  # the normal map's width: the reliefs are sharper than the painting
 RELIEF_DEPTH, GRAIN_DEPTH = .07, .008    # metres, for the normals
-CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86), "ward": (1, 1, 1), "womb": (1, 1, 1)}    # cold walls, so flesh is the warm thing in the room
+CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86), "ward": (1, 1, 1), "womb": (1, 1, 1), "gut": (1, 1, 1)}    # cold walls, so flesh is the warm thing in the room
 LOOSE, LOOSE_DEPTH = {"hive-sinew", "hive-ceiling", "base-rib"}, .035    # paintings that left their relief: their own light and dark is the shape
-ALBEDO = {"base": .075, "keep": .08, "hive": .12, "ward": .115, "womb": .12, "womb-wall": .095, "womb-ceiling": .10, "womb-cord": .068, "womb-floor": .085}    # mean linear colour of every surface: the torch is strong up close
+ALBEDO = {"base": .075, "keep": .08, "hive": .12, "ward": .115, "womb": .12, "womb-wall": .095, "womb-ceiling": .10, "womb-cord": .068, "womb-floor": .085,
+          "gut-lining": .105, "gut-membrane": .17, "gut-silt": .055}    # mean linear colour of every surface: the torch is strong up close
 SATURATION = .6               # how much of the painted hue it keeps
 HOLD = {"ward": .5, "womb": .55, "womb-cord": .8}    # how far the hue is pulled back to the drawn one, on a surface that has one (flat.TINTS)
 
@@ -147,6 +164,8 @@ def sample(im, x, y):
 def draw(theme: dict, surface: str):
     """The rough room: sRGB picture and inverse depth. The back wall is z=0, the cut's own surface is the one named."""
     kind = theme[surface][0]
+    if kind == "skin":
+        return draw_skin(theme, surface)
     p, d, cam = rays(kind)
     half = 1.5 * CELL if kind == "wall" else 2.05 * CELL
     planes = [(2, 0.0, "wall"), (0, -half, "side"), (0, half, "side"), (1, 0.0, "floor"), (1, CEIL, "ceiling")]
@@ -192,6 +211,48 @@ def draw(theme: dict, surface: str):
     return Image.fromarray(px), Image.fromarray(dep).convert("RGB"), cam, kind
 
 
+def draw_skin(theme: dict, surface: str):
+    """A skin's drawing under a flash at the lens, so no side of it is the lit one, and its depth."""
+    relief = theme[surface][1]; h = relief(); n = h.shape[0]; gy, gx = flat.slopes(h)
+    k = SKINS[f"gut-{surface}"][0] * n / CELL; face = 1 / np.sqrt(1 + (gx * k) ** 2 + (gy * k) ** 2)
+    span_ = np.clip((h - np.percentile(h, .5)) / np.ptp(np.percentile(h, (.5, 99.5))), 0, 1)
+    lit = face ** 1.5 * (.55 + .7 * span_); shine = np.clip((face - .985) / .015, 0, 1) * np.clip(flat.wet_spots(n), 0, 1)
+    c = flat.TINTS[relief]() * (lit / lit.mean())[..., None]; c = c * (.17 / c.mean()) ** .6 + .05 * shine[..., None]
+    size = (SKIN_PX, SKIN_PX)
+    return (Image.fromarray((np.clip(c, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).resize(size, Image.LANCZOS),
+            Image.fromarray((20 + 230 * span_).astype(np.uint8)).resize(size, Image.LANCZOS).convert("RGB"), None, "skin")
+
+
+def skin_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]:
+    """surface_maps for a skin: both maps are MAP_W square, one tile. Vessels and colour lie exactly where the relief has them,
+    and what the model painted over them (its light and dark as paint, its small shapes as height) lies on top."""
+    relief = THEMES["gut"][name.split("-")[1]][1]; deep, own, where, keep = SKINS[name]; lum = np.array([.2126, .7152, .0722]); blur = flat._blur
+    a = np.asarray(img); n = a.shape[0]; e = n // 16; E = MAP_W // 16          # enlarged with its neighbours, or the edge would show
+    a = np.asarray(Image.fromarray(np.pad(a, ((e, e), (e, e), (0, 0)), "wrap")).resize((MAP_W + 2 * E,) * 2, Image.BICUBIC), float)[E:-E, E:-E]
+    a = (np.clip(a, 0, 255) / 255) ** 2.2 + 1e-4; lg = np.log(a @ lum + .003); broad = blur(lg, MAP_W * .05); detail = lg - broad
+    drawn = np.clip(flat.TINTS[relief](), 1e-4, 1); dl = np.log(drawn @ lum); dl = dl - blur(dl, MAP_W * .05)
+    extra = detail - dl * max(0, (detail * dl).mean() / (dl ** 2).mean())          # not the drawing twice over
+    new = drawn * np.exp(keep * np.where(extra > 0, .2 * np.tanh(extra / .2), 1.1 * np.tanh(extra / 1.1)))[..., None]
+    glint = np.exp(-np.maximum(detail - .4, 0))[..., None]; old = a * glint * np.exp(-(1 - keep) * detail)[..., None] * np.exp(-.9 * (broad - broad.mean()))[..., None]; old = old * ((new @ lum).mean() / (old @ lum).mean())
+    c = old * (1 - where) + new * where
+    for place, glaze in flat.MARKS.get(relief, lambda: [])():
+        c = c * (1 - np.clip(place, 0, 1)[..., None] * (1 - np.array(glaze)))
+    c = c * np.exp(-.5 * (lambda b: b - b.mean())(blur(np.log(c @ lum + 1e-4), MAP_W * .09)))[..., None]     # a dark corner would be seen coming back every 2.4 m
+    mean = ALBEDO[name]
+    for _ in range(3):
+        c = c * (mean / (c @ lum).mean()); l3 = c @ lum; knee = mean * 2.2
+        c = c * (np.where(l3 > knee, knee + (1 - np.exp(-(l3 - knee) / knee)) * knee * .5, l3) / np.maximum(l3, 1e-5))[..., None]
+    h = relief(); mid = np.tanh((blur(lg, 2) - blur(lg, 16)) * 1.2); fine = np.tanh((blur(lg, .8) - blur(lg, 4)) * 1.2)
+    z = blur(h, .9) * deep + mid * own + fine * own * .22
+    gy, gx = flat.slopes(z); gx, gy = gx * MAP_W / CELL, gy * MAP_W / CELL
+    if relief in flat.STILL:
+        calm = 1 - .88 * flat.STILL[relief](); gx, gy = gx * calm, gy * calm
+    k = np.hypot(gx, gy); f = np.where(k > 0, 1.7 * np.tanh(k / 1.7) / np.maximum(k, 1e-6), 1); nx, ny = -gx * f, gy * f; nz = 1 / np.sqrt(nx ** 2 + ny ** 2 + 1)
+    rough = flat.ROUGH[relief]() - .03 * fine
+    m = np.stack([nx * nz * .5 + .5, ny * nz * .5 + .5, np.clip(rough, .1, 1)], -1)
+    return Image.fromarray((np.clip(c, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)), Image.fromarray((m * 255).round().astype(np.uint8))
+
+
 def lap(a: np.ndarray, n: int) -> np.ndarray:
     """Fade the last columns (the overhang) over the first, so the picture repeats after n columns."""
     m = a.shape[1] - n
@@ -202,6 +263,8 @@ def lap(a: np.ndarray, n: int) -> np.ndarray:
 
 
 def cut(img: Image.Image, cam, kind: str) -> Image.Image:
+    if kind == "skin":
+        return img
     im = np.asarray(img, float)
     span = CELLS * CELL; over = span * (1 + LAP)
     nw = round(OUT_W * (1 + LAP)); s = (np.arange(nw) + .5) / nw * over - over / 2
@@ -278,6 +341,8 @@ def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]
 
     The large shapes come from the relief the picture was painted over, the cracks and grain from the picture itself."""
     kind = THEMES[name.split("-")[0]][name.split("-")[1]][0]; flat_ = kind != "wall"
+    if kind == "skin":
+        return skin_maps(img, name)
     a = (np.asarray(img, float) / 255) ** 2.2
     lum = a @ [.2126, .7152, .0722] + .002
     lg = np.log(lum)
@@ -382,6 +447,7 @@ def main() -> None:
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     jobs = [(t, s) for t, th in THEMES.items() for s, v in th.items() if isinstance(v, tuple) and len(v) == 5
             and (not a.what or t in a.what or f"{t}/{s}" in a.what)]
+    jobs.sort(key=lambda j: THEMES[j[0]][j[1]][0] == "skin")       # last: flat.wrap changes the model for good
     if not a.rough:
         torch, pipe = load(); pipe.set_progress_bar_config(disable=True)
     for t, s in jobs:
@@ -390,9 +456,14 @@ def main() -> None:
         if a.rough:
             rgb.save(out / f"{name}.rough.png"); dep.save(out / f"{name}.depth.png"); cut(rgb, cam, kind).save(out / f"{name}.roughcut.png"); continue
         prompt = f"{THEMES[t][s][4]}, {THEMES[t]['room']}, {THEMES[t].get('film', FILM)}"
+        if kind == "skin":
+            flat.wrap(torch, pipe, True)
         for seed in a.seeds:
-            src = torch.from_numpy(np.asarray(rgb, np.float32) / 127.5 - 1).permute(2, 0, 1)[None].to("mps")
+            pad = 64 if kind == "skin" else 0                       # the encoder's halving steps pad on one side only: give it the neighbours
+            src = np.pad(np.asarray(rgb, np.float32), ((pad, pad), (pad, pad), (0, 0)), "wrap")
+            src = torch.from_numpy(src / 127.5 - 1).permute(2, 0, 1)[None].to("mps")
             src = (pipe.vae.encode(src).latent_dist.mean * pipe.vae.config.scaling_factor).to(torch.float16)
+            src = src[:, :, pad // 8:src.shape[2] - pad // 8, pad // 8:src.shape[3] - pad // 8]
             lat = pipe(prompt, image=src, control_image=dep, negative_prompt=THEMES[t].get("neg", NEG), strength=a.strength, guidance_scale=7.0,
                        controlnet_conditioning_scale=a.control, num_inference_steps=a.steps,
                        generator=torch.Generator("cpu").manual_seed(seed), output_type="latent").images

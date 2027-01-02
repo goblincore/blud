@@ -11,6 +11,8 @@
 //
 // Pure: no three.js, no DOM.
 
+import type { BurrowDef } from './burrow';
+
 export type XZ = readonly [number, number];
 export type SectorSpecial = 'none' | 'hurt' | 'flicker' | 'pulse' | 'strobe';
 export const SECTOR_SPECIALS: readonly SectorSpecial[] = ['none', 'hurt', 'flicker', 'pulse', 'strobe'];
@@ -53,9 +55,10 @@ export interface SectorLine {
   /** Per-side wall families (optional: older files and fixtures have none). */
   walls?: { front?: SideWalls; back?: SideWalls };
 }
-/** How a door's leaves move. 'split': two leaves part sideways from the middle into the jambs. */
-export type DoorStyle = 'split';
-export const DOOR_STYLES: readonly DoorStyle[] = ['split'];
+/** How a door's leaves move. 'split': two leaves part sideways from the middle into the jambs. 'valve': the same to a body,
+ *  drawn as a ring of muscle that draws back (valve-geometry.ts). */
+export type DoorStyle = 'split' | 'valve';
+export const DOOR_STYLES: readonly DoorStyle[] = ['split', 'valve'];
 /** A DOOR ENTITY (the level file's top-level `doors`, sector-doors.ts runs it): a doorway through
  *  one sector, closed by leaves that stand between its two face lines. Geometry is in the file so a
  *  reader needs no Doom rules: `a` -> `b` is the doorway's centre line, jamb to jamb (its length is
@@ -102,6 +105,8 @@ export interface SectorLiftDef { id: string; sector: number; low: number; top: n
 export type ClosetMoves = 'ceil' | 'floor';
 export interface SectorClosetDef { id: string; sector: number; opensOn: string; moves: ClosetMoves; shut: number; speed: number }
 export interface SectorMap {
+  /** A round tunnel drawn over its slices (optional, burrow.ts). */
+  burrow?: BurrowDef;
   vertices: XZ[]; sectors: SectorDef[]; lines: SectorLine[];
   /** Door entities (optional: older files have none). */
   doors?: readonly SectorDoorDef[];

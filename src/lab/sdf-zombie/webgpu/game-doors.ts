@@ -42,6 +42,7 @@ import { PLAYER } from './game-player';
 import { paintedMaterial, panelSurfaceMaterial } from './game-sector-mesh';
 import { sectorMaterialsOn } from './sector-materials';
 import { doorFaceSigns, doorLeafMesh, LEAF_INSET_M } from './door-leaf-geometry';
+import { valveLeaf } from './game-burrow';
 import { doorCues, doorFrameMesh, LAMP_RGB, leafInset, lockRgb, type DoorCues } from './door-frame-geometry';
 import { SECTOR_BODY_RADIUS_M, type SectorDoorDef } from './sector-def';
 import { closedDoor, createDoorLocks, fireDoorEvent, stepDoors, type DoorBody, type DoorEvent, type DoorField, type DoorLocks, type DoorPhase, type DoorState } from './sector-doors';
@@ -160,6 +161,14 @@ export function createGameDoors(ctx: GameContext): GameDoors | null {
       return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as [number, number];
     }) as [[number, number], [number, number]];
     const signs = doorFaceSigns(def, mids);
+    if (def.style === 'valve') {
+      for (const side of [0, 1] as const) {
+        const mesh = valveLeaf(def, side, floor, signs[side], fx, opens[d]!);
+        ctx.world.levelGroup.add(mesh);
+        meshes.push(mesh);
+      }
+      return;
+    }
     const inset = leafInset(def, cues.recess, LEAF_INSET_M);
     // The rooms beyond each face (the face line's other sector): the frame's posts reach their floor, its header
     // stops under their ceiling, and the threshold plate overhangs only a face whose room floor is the doorway's.
