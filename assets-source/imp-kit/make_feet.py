@@ -20,7 +20,7 @@ TOE = FO1                                  # the toe joint (blob y 0.031)
 # pass (thin talons a third the shin's length on a small pad) read as a bird's foot.
 TOES = (((0.000, 0.000, 0.260), 0.118, 0.030), ((0.150, 0.000, 0.200), 0.108, 0.028),
         ((-0.080, 0.000, 0.190), 0.102, 0.027), ((0.000, 0.000, -0.105), 0.085, 0.024))
-SIZE = 0.74                                # imp.blob's feet, scaled down the same
+SIZE = globals().get('FOOT_SIZE', 0.74)                                # imp.blob's feet, scaled down the same
 TOES = tuple((tuple(x * SIZE for x in off), L * SIZE, r * SIZE) for off, L, r in TOES)
 FWD = Vector((0, -1, 0)); DOWN = Vector((0, 0, -1)); UP = -DOWN; BACK = -FWD
 

@@ -1,0 +1,202 @@
+{
+  "generator": "scripts/bake-body-normal.ts",
+  "character": "kiln",
+  "width": 512,
+  "height": 1153,
+  "version": 2,
+  "yMin": 0.72,
+  "yMax": 1.68,
+  "axisX": 0,
+  "axisZ": 0.195,
+  "regions": [
+    {
+      "label": "torso",
+      "kind": "torso",
+      "head": [
+        0,
+        1.68,
+        0.195
+      ],
+      "tail": [
+        0,
+        0.72,
+        -0.06
+      ],
+      "rMax": 0,
+      "row0": 1,
+      "rows": 256
+    },
+    {
+      "label": "upperArm.l",
+      "kind": "limb",
+      "head": [
+        0.27,
+        1.5333,
+        0.1544
+      ],
+      "tail": [
+        0.374,
+        1.2131,
+        0.2017
+      ],
+      "rMax": 0.17,
+      "row0": 257,
+      "rows": 96
+    },
+    {
+      "label": "foreArm.l",
+      "kind": "limb",
+      "head": [
+        0.374,
+        1.2131,
+        0.2017
+      ],
+      "tail": [
+        0.3941,
+        0.9262,
+        0.342
+      ],
+      "rMax": 0.15,
+      "row0": 353,
+      "rows": 96
+    },
+    {
+      "label": "upperArm.r",
+      "kind": "limb",
+      "head": [
+        -0.27,
+        1.5333,
+        0.1544
+      ],
+      "tail": [
+        -0.374,
+        1.2131,
+        0.2017
+      ],
+      "rMax": 0.17,
+      "row0": 449,
+      "rows": 96
+    },
+    {
+      "label": "foreArm.r",
+      "kind": "limb",
+      "head": [
+        -0.374,
+        1.2131,
+        0.2017
+      ],
+      "tail": [
+        -0.3941,
+        0.9262,
+        0.342
+      ],
+      "rMax": 0.15,
+      "row0": 545,
+      "rows": 96
+    },
+    {
+      "label": "thigh.l",
+      "kind": "limb",
+      "head": [
+        0.165,
+        0.995,
+        0
+      ],
+      "tail": [
+        0.165,
+        0.6673,
+        0.2294
+      ],
+      "rMax": 0.21,
+      "row0": 641,
+      "rows": 96
+    },
+    {
+      "label": "shin.l",
+      "kind": "limb",
+      "head": [
+        0.165,
+        0.6673,
+        0.2294
+      ],
+      "tail": [
+        0.165,
+        0.3206,
+        -0.0415
+      ],
+      "rMax": 0.17,
+      "row0": 737,
+      "rows": 96
+    },
+    {
+      "label": "foot.l",
+      "kind": "limb",
+      "head": [
+        0.165,
+        0.3206,
+        -0.0415
+      ],
+      "tail": [
+        0.165,
+        0.0405,
+        0.0336
+      ],
+      "rMax": 0.11,
+      "row0": 833,
+      "rows": 64
+    },
+    {
+      "label": "thigh.r",
+      "kind": "limb",
+      "head": [
+        -0.165,
+        0.995,
+        0
+      ],
+      "tail": [
+        -0.165,
+        0.6673,
+        0.2294
+      ],
+      "rMax": 0.21,
+      "row0": 897,
+      "rows": 96
+    },
+    {
+      "label": "shin.r",
+      "kind": "limb",
+      "head": [
+        -0.165,
+        0.6673,
+        0.2294
+      ],
+      "tail": [
+        -0.165,
+        0.3206,
+        -0.0415
+      ],
+      "rMax": 0.17,
+      "row0": 993,
+      "rows": 96
+    },
+    {
+      "label": "foot.r",
+      "kind": "limb",
+      "head": [
+        -0.165,
+        0.3206,
+        -0.0415
+      ],
+      "tail": [
+        -0.165,
+        0.0405,
+        0.0336
+      ],
+      "rMax": 0.11,
+      "row0": 1089,
+      "rows": 64
+    }
+  ],
+  "backend": "gpu",
+  "adapter": "apple metal-3 apple-m3 (Metal driver on macOS Version 27.0.1 (Build 26A434))"
+}

@@ -1,3 +1,5 @@
+# RETIRED 2027-01-01 (owner: no cables down the arms). Nothing builds this; kept for the hose recipe.
+#
 # Imp: the FUEL CONDUITS that tie the fire together: from the forge-heart's flanks (make_torso.py) out across the ribs
 # to the armpit (straight up to the shoulders the pair read as a V necklace), down the front of the upper arm, and down the forearm into the fist's socket collar
 # (make_hands.py), so the fire in the hands visibly comes from the chest. A dark iron hose, sunk part-way into the

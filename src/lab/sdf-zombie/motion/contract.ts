@@ -11,6 +11,7 @@ import type { FirePose } from '../soldier-poses';
 import type { Vec3, LimbId } from '../types';
 import type { MotionJoints } from './joints';
 import type { RigPoint } from '../rig';
+import type { Quat } from '../vec';
 import type { WanderBounds, Rng, WanderState } from '../wander';
 import { type StaggerState, makeStaggerState, type StaggerKind } from '../stagger';
 import type { SoldierStaggerState, SoldierStaggerLevel } from '../soldier-stagger';
@@ -271,6 +272,8 @@ export interface MotionSignals {
 
 /** One frame of orchestrator output — everything the wiring applies. */
 export interface MotionFrame {
+  /** A living body on a wall or a ceiling (the stalker, wall-crawl.ts): RigState.tilt. Absent = on a floor. */
+  tilt?: Quat;
   /** Joint collision plane; soldiers use the boot sole when downed. */
   floorY: number;
   /** Whole-body ground-plane translation baked into every rest target. */

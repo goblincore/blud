@@ -235,6 +235,9 @@ const LOOK: Record<string, {
   // dielectric and wet like the henenlotter latex. `zombienail`: yellowed, cracked horn.
   zombieskin: { metalness: 0.0, roughness: 0.38, envIntensity: 0.35 },
   zombienail: { metalness: 0.0, roughness: 0.30, envIntensity: 0.45 },
+  // The imps' clawed hands (assets-source/imp-kit/clawed_hand.py): FLESH, redrawn in the wearer's own hide (kit-flesh.ts),
+  // its vertex colours a tint on that hide. This entry is the lab's fallback.
+  clawskin: { metalness: 0.0, roughness: 0.55, envIntensity: 0.30 },
 
   // The twinhead's metal skull (assets-source/twinhead-kit/): the dark backs of its empty eye socket and nasal
   // cavity. A HOLE must not shine: any sheen on these spheres read as a pair of black eyeballs in the sockets (Blender
@@ -260,6 +263,8 @@ const LOOK: Record<string, {
   cacoeye: { metalness: 0.0, roughness: 0.12, envIntensity: 0.6 },
   // The hover keel's vents: hot yellow-orange cores, eyeglow's recipe in the eye's colour.
   ventglow: { metalness: 0.0, roughness: 0.5, envIntensity: 0.2, emissive: [1.0, 0.45, 0.04], emissiveIntensity: 6.0 },
+  // The kiln's belly fire, a hand's breadth across: ventglow's yellow clips to cream over an area that size.
+  forgeglow: { metalness: 0.0, roughness: 0.6, envIntensity: 0.1, emissive: [1.0, 0.17, 0.012], emissiveIntensity: 3.6 },
   // Its feed hoses: corrugated dull-red rubber, wet enough to catch the key along each ring.
   hose: { metalness: 0.0, roughness: 0.30, envIntensity: 0.55 },
   // The imp's (assets-source/imp-kit/): its socket fists, ocular plate and chest spreader are skullmetal, and its hand

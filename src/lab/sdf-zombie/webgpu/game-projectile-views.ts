@@ -6,7 +6,7 @@ import type { GameContext } from './game-context';
 import * as THREE from 'three/webgpu';
 import { ROCKET } from '../rockets';
 import { BILE } from '../bile';
-import { FIREBALL } from '../fireball';
+import { syncEmbers } from './ember-view';
 import { TRAIL_SMOKE, emitTrailPuff, stepMuzzleSmoke } from './muzzle-smoke';
 import { hideRocketsFrom, placeRocket } from './rocket-view';
 import { liveRocketLights, updateRocketLightPool } from './rocket-light';
@@ -50,12 +50,11 @@ export function syncProjectileViews(ctx: GameContext, dt: number): void {
       }
       continue;
     }
-    // The pool is shared with rockets, so the imp's ball sets its colour each step. Fire: the additive tracer
-    // pushed to a hot orange.
-    for (const m of [v.streak, v.ember]) (m.material as THREE.MeshBasicMaterial).color.setRGB(1.0, 0.45, 0.08);
-    placeTracer(ctx, v, { pos: b.pos, vel: b.vel, ageSec: b.ageSec, radius: FIREBALL.radius, kind: 'slug' }, tracerEye);
+    // An imp's ball is the embers' (ember-view.ts), not a tracer.
+    hideTracer(ctx, v);
   }
   hideRocketsFrom(ctx, rockets);
+  syncEmbers(ctx, dt);
   // ...and light the level as they fly: the mesh pool goes to the rockets nearest the eye.
   updateRocketLightPool(ctx, liveRocketLights(ctx), tracerEye);
   while (ctx.weapon.rocketViews.length < ctx.weapon.rockets.length) {

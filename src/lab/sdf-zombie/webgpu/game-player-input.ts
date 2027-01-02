@@ -27,6 +27,7 @@ import { syncsAimStyle } from './demo-boot-mode';
 import { arenaRespawn } from './game-arena';
 import { toggleBulletTime } from '../bullet-time';
 import { freeAimFor, mouselookTurn, pinLook } from './aim-style';
+import { cameraLookKeys } from './game-camera-look';
 import { fovControlScale } from './game-fov';
 
 /** The mouse delta's effect, extracted so the live handler and the replay
@@ -138,11 +139,13 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
   }
   if (pressed('KeyG')) toggleWeaponAim(ctx, ctx.weapon.slotState.target);
   if (pressed('KeyC')) toggleWeaponCrosshair(ctx, ctx.weapon.slotState.live);
+  cameraLookKeys(ctx, pressed);
   if (pressed('KeyH')) {
     ctx.panels.hidden = !ctx.panels.hidden;
     ctx.panels.woundPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.gooPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.vhsPanel?.setVisible(!ctx.panels.hidden);
+    ctx.panels.cameraPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.lightLayersPanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.dynamitePanel?.setVisible(!ctx.panels.hidden);
     ctx.panels.shutterPanel?.setVisible(!ctx.panels.hidden);

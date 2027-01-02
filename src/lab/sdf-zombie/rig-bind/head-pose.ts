@@ -11,8 +11,9 @@ import { segmentQuat } from '../rig-frames';
 import { JAW_MAX_GAPE, jawOrient, openAboutHinge } from '../jaw';
 import type { MorphResult } from '../morph';
 import { SQUASH_CENTRE_AT, squashPoint } from '../squash';
-import { add, len, normalize, qRotate, scale as vscale, sub } from '../vec';
+import { add, len, normalize, qMul, qRotate, scale as vscale, sub } from '../vec';
 import type { HeadRigid, BoundRig } from './contract';
+import { uprightRig } from './tilt';
 
 /** Head-rigidity knobs — the loose-neck creature is a TUNING, not a code path. */
 export const HEAD_RIGID_TUNING = {
@@ -146,6 +147,8 @@ export function headPose(
  * Null when the body has no skull (gibbed).
  */
 export function headQuatOf(bound: BoundRig, bodyYaw = 0): Quat | null {
+  const tilt = bound.rig.tilt;
+  if (tilt) { const q = headQuatOf(uprightRig(bound, tilt), bodyYaw); return q && qMul(tilt, q); }
   const h = bound.head;
   if (!h) return null;
   const pivot = bound.rig.points[h.pivot]!.pos;

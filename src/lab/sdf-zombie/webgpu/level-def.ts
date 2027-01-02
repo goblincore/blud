@@ -102,8 +102,8 @@ export interface PickupDef { id: string; item: PickupItem; pos: Vec3 }
 /** A spawn's kind is the registry character it spawns (game-spawn.ts spawnAll). `teratoma` is the floater
  *  (2026-10-27, E1M1 overrides): it hovers over the floor under it and walks the same sector navigation. `homunculus` is the
  *  burning skull that charges (flyer-brain.ts). */
-export type SpawnKind = 'zombie' | 'soldier' | 'cultist' | 'juggernaut' | 'warbull' | 'deadeye' | 'butcher' | 'flayer' | 'teratoma' | 'imp' | 'tallow' | 'cerebrax' | 'mauler-iron' | 'homunculus';
-export const SPAWN_KINDS: readonly SpawnKind[] = ['zombie', 'soldier', 'cultist', 'juggernaut', 'warbull', 'deadeye', 'butcher', 'flayer', 'teratoma', 'imp', 'tallow', 'cerebrax', 'mauler-iron', 'homunculus'];
+export type SpawnKind = 'zombie' | 'soldier' | 'cultist' | 'juggernaut' | 'warbull' | 'deadeye' | 'butcher' | 'flayer' | 'teratoma' | 'imp' | 'kiln' | 'tallow' | 'cerebrax' | 'mauler-iron' | 'homunculus';
+export const SPAWN_KINDS: readonly SpawnKind[] = ['zombie', 'soldier', 'cultist', 'juggernaut', 'warbull', 'deadeye', 'butcher', 'flayer', 'teratoma', 'imp', 'kiln', 'tallow', 'cerebrax', 'mauler-iron', 'homunculus'];
 export interface SpawnDef { id: string; kind: SpawnKind; pos: Vec3; yaw: number }
 export interface GraveDef { id: string; wave: number; pos: Vec3; yaw: number }
 export interface BellDef { id: string; pos: Vec3; radius: number }

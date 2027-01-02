@@ -88,7 +88,7 @@ export function createCorpseMeshes(ctx: GameContext, living: { cell: number; cro
     const wounds = [...a.wounds(), ...a.bakedWounds()], p = a.rigJoints().points[0]!;
     const yes = wantsMarch({
       distance: Math.hypot(p[0] - camera.position.x, p[2] - camera.position.z), wounds: wounds.length,
-      sawn: wounds.some(w => w.sawn), cutting: wounds.some(w => w.live), sawOut: ctx.weapon.slotState.live === 'chainsaw', marched: close.has(a.id),
+      sawn: wounds.some(w => w.sawn), cutting: wounds.some(w => w.live), sawOut: ctx.weapon.slotState.live === 'chainsaw', marched: close.has(a.id), tilted: !!a.boundRig().rig.tilt,
     });
     if (yes) close.add(a.id); else close.delete(a.id);
     return yes;

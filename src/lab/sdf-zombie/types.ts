@@ -446,6 +446,8 @@ export interface Primitive {
    * (a centre-chest slug resolved at the neck root and decapitated, 2026-09-22).
    */
   poseOrient?: boolean;
+  /** Posed only: the tilt of a body on a wall or a ceiling (rig-bind/tilt.ts). Wound frames are read standing and turned by it. */
+  stance?: Quat;
   /** See PrimDef.color. Carried through mirror, resolve and the rig untouched. */
   color?: Vec3;
   /** See PrimDef.gloss. */

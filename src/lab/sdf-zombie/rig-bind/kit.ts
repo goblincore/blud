@@ -11,6 +11,7 @@ import { add, qRotate, scale as vscale, sub } from '../vec';
 import type { BoundRig } from './contract';
 import { headFollowOf, headPose } from './head-pose';
 import { poseRotations } from './rotations';
+import { tiltFrames, uprightRig } from './tilt';
 
 /**
  * The per-bone frames a skinned KIT is posed with (character-view.ts -> kit-overlay.ts `pose`): rig-frames.ts `boneFrames`, except
@@ -33,6 +34,8 @@ import { poseRotations } from './rotations';
  * the middle is then off by the squash's spread there, 2-4 mm sideways: they do not widen).
  */
 export function kitFrames(body: BuildResult, bound: BoundRig, bodyYaw: number, rigidSkull = false): Map<string, BoneFrame3> {
+  const tilt = bound.rig.tilt;
+  if (tilt) return tiltFrames(kitFrames(body, uprightRig(bound, tilt), bodyYaw, rigidSkull), tilt);
   const frames = boneFrames(body, bound, bodyYaw);
   // A living body on all fours (rig.trunkFollows): its trunk flesh rolls with the shoulders and hips (applyRig), and the
   // kit on the chest and pelvis must take that same turn, or it slides off the hide as he twists (12 cm on the imp).

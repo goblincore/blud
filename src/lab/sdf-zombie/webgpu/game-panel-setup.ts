@@ -5,6 +5,7 @@
 import { setLightListOn } from './game-light-list';
 import { createDynamitePanel, type DynamiteTuningValues } from './dynamite-panel';
 import { createBulletTimePanel } from './bullet-time-panel';
+import { setupCameraPanel } from './game-camera-look';
 import { createVhsPanel } from './vhs-panel';
 import { createLightLayersPanel } from './light-layers-panel';
 import { layerOn, onLayerChange } from './light-layers';
@@ -114,6 +115,7 @@ export function setupPanels(ctx: GameContext, mark: (name: string) => void): voi
     get vhs() { return ctx.render.postAa.vhs; },
     get vhsTerms() { return ctx.render.postAa.vhsTerms; },
   });
+  setupCameraPanel(ctx);
   // LIGHT LAYERS (light-layers.ts): the body-lighting switches since the melee branch, all off by
   // default. Most are read where they apply each frame; these three hold state and are pushed here.
   onLayerChange((key) => {
