@@ -6,7 +6,8 @@ import { toughnessFor } from '../../collapse';
 import { splashCrowns } from '../crown-rule';
 import { impulseAt } from '../../rig-bind';
 import { CORPSE_SHOVE } from '../../death-fall';
-import { unwarpHit, woundWorldPos, clothDecal, wetLipWound, type ShotProvenance, type Wound, type WoundType } from '../../damage';
+import { RIP_ON } from '../march/rip-walls';
+import { unwarpHit, woundWorldPos, worldDirToWoundLocal, clothDecal, wetLipWound, type ShotProvenance, type Wound, type WoundType } from '../../damage';
 import { burstTuning } from '../../head-burst';
 import { GUN_WET_LIP, gunWetLipFor } from '../../torn-lips';
 import type { Vec3 } from '../../types';
@@ -77,6 +78,7 @@ export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: H
     wound.shot = shot;
     gunWetLip(wound, 'pellet');
     headLip(wound);
+    if (RIP_ON) wound.graze = worldDirToWoundLocal(live.posed.prims, wound, dirWorld, live.bodyYaw);
     return applyProjectileHit(wound, hitWorld, dirWorld);
   }
 
@@ -91,6 +93,7 @@ export function createActorHits(opts: ActorOptions, live: ActorBody, handlers: H
     wound.shot = shot?.weapon === 'slug' ? shot : { weapon: 'slug' };
     gunWetLip(wound, 'slug');
     headLip(wound);
+    if (RIP_ON) wound.graze = worldDirToWoundLocal(live.posed.prims, wound, dirWorld, live.bodyYaw);
     return applyProjectileHit(wound, hitWorld, dirWorld);
   }
 

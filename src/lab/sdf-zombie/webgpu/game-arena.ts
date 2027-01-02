@@ -6,6 +6,7 @@
 // in with `"arena": true` (level-json.ts). In an arena:
 //   `   (Backquote) respawns the enemy fresh (rebuildCast: wounds, gore and gibs cleared),
 //   -/= steps to the previous / next character in the registry and spawns it,
+//   ;   on a ?woundlook page, steps through the wound looks (wound-rip.ts),
 // and a label at the top of the screen names the enemy and the keys. The keys are rising edges in applyInputEdges
 // (game-player-input.ts), like every other key side effect, so a recorded run replays them.
 //
@@ -20,6 +21,8 @@ import * as THREE from 'three/webgpu';
 import { arenaCharacters, arenaPending, arenaStep } from './arena-cycle';
 import { PRECOMPILE_COLD_PASS_TIMEOUT_MS } from './sdf-layer';
 import { rebuildCast } from './game-spawn';
+import { RIP_LOOKS } from '../wound-rip';
+import { RIP_ON, ripLook, setRipLook } from './march/rip-walls';
 
 let label: HTMLDivElement | null = null;
 /** Characters whose pipelines are built this session (the boot character's by the warm-up). */
@@ -40,13 +43,21 @@ function show(ctx: GameContext): void {
   const name = ctx.boot.spawnOverride ?? 'zombie';
   label.textContent = compiling
     ? `ARENA · compiling ${name}… (first time this session)`
-    : `ARENA · ${name} · \` respawn · - / = enemy`;
+    : `ARENA · ${name} · \` respawn · - / = enemy${RIP_ON ? ` · ; wounds: ${ripLook()}` : ''}`;
 }
 
 /** Boot: the label, when the level is an arena. */
 export function installArena(ctx: GameContext): void {
   if (!ctx.world.level.def?.arena) return;
   compiled.add(ctx.boot.spawnOverride ?? 'zombie');   // the boot warm-up compiles the first cast
+  show(ctx);
+}
+
+/** On a ?woundlook page: the next wound look (wound-rip.ts), on the wounds already there too. */
+export function arenaWoundLook(ctx: GameContext): void {
+  if (!RIP_ON) return;
+  setRipLook(RIP_LOOKS[(RIP_LOOKS.indexOf(ripLook()) + 1) % RIP_LOOKS.length]!);
+  for (const a of ctx.world.actors) a.refreshWoundUpload();
   show(ctx);
 }
 

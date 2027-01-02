@@ -7,6 +7,8 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import { ripLook, setRipLook } from './march/rip-walls';
+import type { RipKind } from '../wound-rip';
 import { setPainted } from './game-sector-mesh';
 import type { PaintedConfig } from './painted-surfaces';
 import { temperamentOf } from '../soldier-temperament';
@@ -203,6 +205,16 @@ export function createWorldSeams(ctx: GameContext) {
       const c = a?.posed().clusters.find((cc) => cc.limb === limb && cc.alive)?.center;
       return c ? ([c[0], c[1], c[2]] as Vec3) : null;
     },
+    /** Where a capture aims on an actor: a live cluster's middle, or for a limb the middle of its longest bone's flesh. */
+    woundTarget: (actorId: number, limb: string) => {
+      const posed = ctx.world.actors.find((q) => q.id === actorId)?.posed();
+      const c = posed?.clusters.find((cc) => cc.limb === limb && cc.alive);
+      if (!posed || !c) return null;
+      if (limb === 'torso' || limb === 'head') return [...c.center] as Vec3;
+      const long = posed.prims.slice(c.start, c.start + c.count).filter((p) => !p.dead && p.op !== 'sub')
+        .sort((p, q) => Math.hypot(...q.b.map((v, k) => v - q.a[k]!)) - Math.hypot(...p.b.map((v, k) => v - p.a[k]!)))[0];
+      return long ? ([(long.a[0] + long.b[0]) / 2, (long.a[1] + long.b[1]) / 2, (long.a[2] + long.b[2]) / 2] as Vec3) : ([...c.center] as Vec3);
+    },
     /** Burning-feedback task 1: project a WORLD point to output px (row 0 =
      *  top), or null behind the camera. The neighbour diagnosis crops a fixed
      *  box on the returned (x, y) and measures frame-to-frame change over it;
@@ -383,6 +395,15 @@ export function createWorldSeams(ctx: GameContext) {
       for (const a of ctx.world.actors) a.refreshWoundUpload();
     },
     get raggedCraters() { return raggedCratersOn(); },
+    /** RIPPED WOUNDS, live, on a ?woundlook page (march/rip-walls.ts): today, torn, burst, gash, mixed or calm, on the wounds
+     *  already there and the next; with `weapon`, that weapon's alone ('' = like the rest). Returns the look worn; 'today' on a page opened without the flag. A body already
+     *  baked to a mesh keeps the look it was baked in. */
+    setWoundLook(look: string, weapon?: RipKind) {
+      const now = setRipLook(look, weapon);
+      for (const a of ctx.world.actors) a.refreshWoundUpload();
+      return now;
+    },
+    get woundLook() { return ripLook(); },
     /** Diagnostic: every wounded actor's per-wound threat masks (bit c+1 = cluster c). */
     woundThreats() {
       return ctx.world.actors.map(a => ({ id: a.id, margin: a.view.woundThreatMargin, masks: a.view.woundThreats?.() ?? [] })).filter(m => m.masks.length > 0);

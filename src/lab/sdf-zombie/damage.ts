@@ -105,6 +105,8 @@ export interface Wound {
    *  ROW_WOUND_FLAGS.x bit 4: the torn look's wet red lip / glossy walls / clotted floor SHADING on
    *  the stock crater SHAPE. Absent or 0 = the stock look. Set with `wetLipWound`. */
   wetLip?: number;
+  /** Render-only (?woundlook, wound-rip.ts): the shot's flight in the wound's own frame, for a wound drawn out along it. */
+  graze?: Vec3;
   /** CUT (cut-wound.ts, 2026-10-03): a blade slot instead of a crater. `local` is the slot's MIDPOINT, `radius` its HALF-
    *  LENGTH (the shader's reach and the threat box are supersets; plain `radius` consumers are not, see cut-wound.ts), `carveN`/`carveDepth` its inward direction and depth, `cutDir` its
    *  along-segment unit (prim-local, same frame as `local`), `kerf` its half-width at the skin. Absent = a crater. */

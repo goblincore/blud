@@ -6,6 +6,7 @@ import type * as THREE from 'three/webgpu';
 import type { MarchUniforms, RefineTail, BodyNormalMap, ViewTileBinding } from './uniforms';
 import type { BuildResult } from '../../build-body';
 import type { Vec3 } from '../../types';
+import type { RipRow } from './wound-packing';
 import type { WoundGridStats } from '../../wound-grid';
 import type { FleshMaterial, LightPreset } from '../../material';
 import type { SplitWarp } from '../../head-split';
@@ -74,7 +75,9 @@ export interface ZombieGpuView {
     /** Per-wound cut data (cut-wound.ts): ROW_WOUND_CUT = (along unit, kerf), flags bit 5. Omitted = craters. */
     cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
     /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6. Omitted = none. */
-    crowns?: readonly boolean[]): void;
+    crowns?: readonly boolean[],
+    /** Per-wound RIPPED data (?woundlook, march/rip-walls.ts): bit 9, and the cut row of a crater. Omitted = none. */
+    rips?: readonly (RipRow | null)[]): void;
   /** Wound union-reach cull gate (close-up wound-cull task, 2026-09-05).
    *  Ships ON — the cull is a value no-op (outside the bound every per-wound
    *  reach test would `continue`). false parks the bound's radius at 1e9 (the

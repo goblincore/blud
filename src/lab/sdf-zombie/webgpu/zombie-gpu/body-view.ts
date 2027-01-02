@@ -30,7 +30,9 @@ import { boundsSplit, SPLIT_BOUND, splitAblate } from '../split-ablate';
 import { withCullSphere } from '../tile-cull';
 import { createBodyPasses } from './body-passes';
 import { writeViewRecord } from './crowd-material';
-import { writeWounds, woundReachBound, crownGridFloors } from './wound-packing';
+import { writeWounds, woundReachBound, crownGridFloors, type RipRow } from './wound-packing';
+import { RIP_ON } from '../march/rip-walls';
+import { ripPeak } from '../../wound-rip';
 import { CROWN_MODE, crownReachK } from '../march/crown-flag';
 import { WOUND_GRID, WOUND_GRID_SLACK } from '../march/wound-grid-flag';
 import { WV_MAX_ENTRIES, WV_TABLE_COL } from '../march/wound-volume-flag';
@@ -161,6 +163,7 @@ export function createZombieGpuView(
     /** For a cut row (cuts[i] non-null: flag 32) offsetScales[i] is its sag; cuts[i] = (world along unit, kerf). */
     offsetScales?: number[];
     cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[];
+    rips?: readonly (RipRow | null)[];
   } | null = null;
   let lastThreatMasks: number[] = [];
   let lastThreatMargin = 0;
@@ -180,6 +183,7 @@ export function createZombieGpuView(
       // A cut row with no inward axis is skipped by the shader's guard: no lip either.
       if (cut && (!cap || Math.hypot(cap.n[0], cap.n[1], cap.n[2]) < 0.5)) continue;
       const amp = cut ? cutLipAmp(cut.kerf, w.splayScales?.[i] ?? 1)
+        : w.rips?.[i] ? ripPeak(w.radii[i]!, w.splayScales?.[i] ?? 1)
         : w.radii[i]! * u.woundCfg.value.z * (w.splayScales?.[i] ?? 1) * (w.tears?.[i] ? TORN.PETAL_HI : 1);
       ampByOwner.set(o, (ampByOwner.get(o) ?? 0) + amp);
     }
@@ -420,24 +424,24 @@ export function createZombieGpuView(
       u.meltCfg.value.y = edgeOutAll ? 2 : motionOutAll ? 1 : 0;
       syncRecord();
     },
-    setWounds(worldPositions, radii, types, ages, splayScales, offsetScales, caps, owners, holes, decals, tears, wetLips, cuts, crowns) {
-      lastWoundThreatIn = { worldPositions, radii, splayScales, tears, caps, owners, offsetScales, cuts };
-      u.woundCfg.value.x = writeWounds(texels, worldPositions, radii, types, ages, splayScales, offsetScales, sink.woundLayout, caps, undefined, owners, threatMasks(), holes, decals, tears, wetLips, cuts, crowns);
+    setWounds(worldPositions, radii, types, ages, splayScales, offsetScales, caps, owners, holes, decals, tears, wetLips, cuts, crowns, rips) {
+      lastWoundThreatIn = { worldPositions, radii, splayScales, tears, caps, owners, offsetScales, cuts, rips };
+      u.woundCfg.value.x = writeWounds(texels, worldPositions, radii, types, ages, splayScales, offsetScales, sink.woundLayout, caps, undefined, owners, threatMasks(), holes, decals, tears, wetLips, cuts, crowns, rips);
       // Union-reach bound, from the LIVE woundCfg/woundCfg2 channels the
       // reach formula reads (blendK, rimOffset, rimWidth) — see
       // woundReachBound. Stale only under a live panel edit without a
       // re-upload; the game's values are boot constants.
       const b = woundReachBound(worldPositions, radii, worldPositions.length,
-        u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, CROWN_MODE !== 'off' ? crownReachK() : 0);
+        u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, CROWN_MODE !== 'off' || RIP_ON ? crownReachK() : 0);
       listBound = [b[0], b[1], b[2], b[3]];
-      u.woundProud.value = packProud(woundProud({ radii, types, splayScales, tears, cuts, crowns }, u.woundCfg.value.x, u.woundCfg.value.z));
+      u.woundProud.value = packProud(woundProud({ radii, types, splayScales, tears, cuts, crowns, rips }, u.woundCfg.value.x, u.woundCfg.value.z));
       // THE CRATER GRID (?woundgrid, wound-grid.ts): the index applyWounds walks instead of every row.
       // Rebuilt only when a wound came, went or moved more than a third of the slack since the last build
       // (woundGridFresh): a body that stands or lies dead keeps its grid.
       if (WOUND_GRID && !woundGridFresh(woundGridBuiltFrom, worldPositions, radii, u.woundCfg.value.x, WOUND_GRID_SLACK / 3)) {
         lastWoundGrid = writeWoundGrid(texels, sink.woundLayout, worldPositions, radii, u.woundCfg.value.x,
           u.woundCfg.value.y, u.woundCfg.value.w, u.woundCfg2.value.x, WOUND_GRID_SLACK, offsetScales,
-          crownGridFloors(CROWN_MODE, worldPositions.length, types, crowns));
+          crownGridFloors(CROWN_MODE, worldPositions.length, types, rips ? worldPositions.map((_, i) => !!crowns?.[i] || !!rips[i]) : crowns));
         woundGridBuiltFrom = woundGridKey(worldPositions, radii, u.woundCfg.value.x, woundGridBuiltFrom);
         woundGridBuilds++;
       }

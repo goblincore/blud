@@ -28,6 +28,7 @@ import { CUT_FACE_BLOCK, SAW_SECTION } from './blocks/post/cut-face.wgsl';
 import { woundPomBlock } from './blocks/post/wound-pom.wgsl';
 import { POM_MODE } from '../pom-flag';
 import { crownColour } from '../crown-flag';
+import { ripColour } from '../rip-walls';
 import { WALL_SHADE_MODE, wallHitCapture } from '../saw-walls';
 import { ORGAN_BLOCK } from './blocks/post/organ.wgsl';
 import { MOTTLE_BLOCK } from './blocks/post/mottle.wgsl';
@@ -463,7 +464,7 @@ ${BODY_NORMAL_BLOCK}
 
 ${GORE_BLOCK}
 
-${SOLDIER_MEAT_BLOCK}${crownColour(WALL_SHADE_MODE)}
+${SOLDIER_MEAT_BLOCK}${ripColour(crownColour(WALL_SHADE_MODE))}
 
 ${PAINT_CHAR_BLOCK}
 

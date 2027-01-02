@@ -62,18 +62,21 @@ export interface WriteWoundsLayout {
   stride?: number;
 }
 
+/** A ripped wound's upload: the long axis times the stretch, ripCode, ripSide (META.w). */
+export interface RipRow { axis: Vec3; code: number; side: number }
+
 /** ROW_WOUND_FLAGS.x integer-part bits (the WGSL readers test `i32(flags.x) & bit`). */
-export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256 } as const;
+export const WOUND_FLAG = { cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256, rip: 512 } as const;
 
 /** The integer part of ROW_WOUND_FLAGS.x for one wound. The threat mask rides the
- *  fraction (see writeWounds), so this stays an integer <= 511. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
+ *  fraction (see writeWounds), so this stays an integer <= 1023. Bit 6 (crown) is the crown spike's (march/crown-flag.ts):
  *  only a ?crown page's splash round sets it, and only a ?crown shader reads it. Bits 7 and 8 (sawn, live) are the
  *  chainsaw cut's (march/saw-walls.ts). */
-export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean; sawn?: boolean; live?: boolean }): number {
+export function woundFlagBits(f: { cavity?: boolean; hole?: boolean; decal?: boolean; tear?: boolean; wetLip?: boolean; cut?: boolean; crown?: boolean; sawn?: boolean; live?: boolean; rip?: boolean }): number {
   return (f.cavity ? WOUND_FLAG.cavity : 0) + (f.hole ? WOUND_FLAG.hole : 0)
     + (f.decal ? WOUND_FLAG.decal : 0) + (f.tear ? WOUND_FLAG.tear : 0)
     + (f.wetLip ? WOUND_FLAG.wetLip : 0) + (f.cut ? WOUND_FLAG.cut : 0) + (f.crown ? WOUND_FLAG.crown : 0)
-    + (f.sawn ? WOUND_FLAG.sawn : 0) + (f.live ? WOUND_FLAG.live : 0);
+    + (f.sawn ? WOUND_FLAG.sawn : 0) + (f.live ? WOUND_FLAG.live : 0) + (f.rip ? WOUND_FLAG.rip : 0);
 }
 
 export function writeWounds(
@@ -120,6 +123,8 @@ export function writeWounds(
   cuts?: readonly ({ dir: Vec3; kerf: number; sawn?: boolean; live?: boolean } | null)[],
   /** Per-wound CROWN flags (the crown spike, march/crown-flag.ts): bit 6 (value 64). Omitted = none. */
   crowns?: readonly boolean[],
+  /** Per-wound RIPPED data (march/rip-walls.ts): the long axis times the stretch and ripCode, in the cut row. */
+  rips?: readonly (RipRow | null)[],
 ): number {
   const stride = layout.stride ?? BASE_PRIM_STRIDE;
   const woundRow = layout.woundRow ?? ROW_WOUND;
@@ -162,12 +167,17 @@ export function writeWounds(
       texels[cutBase + i * 4 + 2] = cut.dir[2];
       texels[cutBase + i * 4 + 3] = cut.kerf;
     }
+    const rip = cut ? null : rips?.[i];
+    if (rip) {
+      texels.set([rip.axis[0], rip.axis[1], rip.axis[2], rip.code], ((layout.cutRow ?? ROW_WOUND_CUT) * stride + i) * 4);
+      texels[mBase + i * 4 + 3] = rip.side;
+    }
     // Integer part is a BITFIELD (woundFlagBits): bit 0 cavity, bit 1 cloth
     // bullet hole, bit 2 cloth decal (no carve), bit 3 torn, bit 4 wet lip, bit 5 cut,
     // bit 6 crown, bits 7 and 8 the cut record's sawn and live;
     // the fraction is the threat mask / 1024 (< 0.5).
     texels[flagBase + i * 4] = woundFlagBits({
-      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i], sawn: !!cut?.sawn, live: !!cut?.live,
+      cavity: cavities?.[i], hole: holes?.[i], decal: decals?.[i], tear: tears?.[i], wetLip: wetLips?.[i], cut: !!cut, crown: crowns?.[i], sawn: !!cut?.sawn, live: !!cut?.live, rip: !!rip,
     }) + ((threats?.[i] ?? 0) & 511) / 1024;
     const owner = owners?.[i];
     texels[flagBase + i * 4 + 1] = owner ? owner.cluster + 1 : 0;

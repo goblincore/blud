@@ -96,6 +96,17 @@ it('reveals a moving crown only on its live actor and clears the range on respaw
   expect([range(0), range(1)]).toEqual([[0, 0], [0, 0]]);
 });
 
+it('runs the paint to the edge of a plain hole, and keeps it clear of torn flesh', () => {
+  const hole = { primIdx: 0, local: [0, 0, .15] as Vec3, radius: .05, type: 'blast' as const, ageSec: 0 };
+  const sign = (w: object, flapped = false) => {
+    const out = new Float32Array(FRAME_FLOATS), at = snapshotActor(0, [head(0)], 0, null);
+    packMotion(out, [{ ...at, wounds: poseWounds([torsoPrim(0)], [{ ...hole, ...w }], 0, () => flapped) }], [at]);
+    return Math.sign(out[WOUND_DATA + 7]!);
+  };
+  expect(sign({})).toBe(-1);
+  expect([sign({ crown: true }), sign({ tear: 1 }), sign({ injuryIgnored: true }), sign({}, true)]).toEqual([1, 1, 1, 1]);
+});
+
 it('uses a narrow segment for blade wounds and discards missing anchors', () => {
   const cut = { primIdx: 0, local: [0, 0, 0] as Vec3, radius: 0.25, type: 'blast' as const,
     ageSec: 0, shape: 'cut' as const, cutDir: [1, 0, 0] as Vec3, kerf: 0.01 };

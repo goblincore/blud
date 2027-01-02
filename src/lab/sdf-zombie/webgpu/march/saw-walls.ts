@@ -24,6 +24,7 @@ import { CUT_NEAR } from '../../cut-wound';
 import { noise3 } from '../../validate';
 import type { Vec3 } from '../../types';
 import { ROW_WOUND, ROW_WOUND_CAP, ROW_WOUND_CUT, ROW_WOUND_FLAGS, ROW_WOUND_META } from './layout';
+import { RIP_ON } from './rip-walls';
 import { CROWN_MODE, CROWN_STAIN, crownHitCapture, type CrownMode } from './crown-flag';
 
 const search = (): string => {
@@ -312,7 +313,16 @@ export function wallHitCapture(crown: CrownMode = CROWN_MODE, saw: boolean = SAW
   if (!saw) return crownHitCapture(crown);
   const hit = '\n  let crwHit = crwAt.x < max(0.004, 3.0 * t * aaCfg.x);';
   if (crown === 'off') return `\n  let crwAt = sawAtHit(p, hitField.w, data, hitBest);${hit}`;
-  return `\n  let crwAtC = crownAtHit(p, hitField.w, data, woundCfg, hitBest);
-  let crwAtS = sawAtHit(p, hitField.w, data, hitBest);
-  let crwAt = vec3<f32>(select(crwAtS.xy, crwAtC.xy, crwAtC.x < crwAtS.x), min(crwAtC.z, crwAtS.z));${hit}`;
+  const both = 'vec3<f32>(select(crwAtS.xy, crwAtC.xy, crwAtC.x < crwAtS.x), min(crwAtC.z, crwAtS.z));';
+  const at = `\n  let crwAtC = crownAtHit(p, hitField.w, data, woundCfg, hitBest);
+  let crwAtS = sawAtHit(p, hitField.w, data, hitBest);`;
+  if (!RIP_ON) return `${at}\n  let crwAt = ${both}${hit}`;
+  // A ripped wound's flaps (rip-walls.ts) join the crown's: crwAtC is also what keeps the torch from bleaching the skin
+  // between flaps (light/compose.wgsl.ts), and what a body mesh stores (corpse-mesh.wgsl.ts). Flesh within reach of a
+  // flap and above the old skin is that flap, however loosely the march met it (?crowndebug: most of a flap's pixels
+  // stop a few mm short of its sheet).
+  return `${at.replace('let crwAtC =', 'let crwAtK =')}
+  let crwAtR = ripAtHit(p, hitField.w, data, hitBest);
+  let crwAtC = vec3<f32>(select(crwAtK.xy, crwAtR.xy, crwAtR.x < crwAtK.x), min(crwAtK.z, crwAtR.z));
+  let crwAt = ${both}${hit.replace(/;$/, ' || (gRipNear < 0.02 && hitField.w > 0.0015) || (gRipRing && hitField.w > -0.002)')};`;
 }
