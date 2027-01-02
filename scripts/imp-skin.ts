@@ -2,8 +2,9 @@
 //
 // Write assets-source/imp-kit/skin.json: the imp's rest skeleton and its marched skin seen from the FRONT, so the
 // Blender kit (assets-source/imp-kit/make_*.py) seats the ocular plate, the teeth and the chest spreader ON the flesh
-// instead of on guessed numbers. Re-run after any edit to imp.blob's head or torso:
-//   npx tsx scripts/imp-skin.ts
+// instead of on guessed numbers. Re-run after any edit to imp.blob's head or torso. `kiln` writes the same for his heavy
+// brother (assets-source/kiln-kit/skin.json):
+//   npx tsx scripts/imp-skin.ts [imp|kiln]
 // `front.<limb>` is a grid over x and y (blob rest coords, 5 mm steps): the first surface of that limb's clusters met
 // by a ray travelling -z from z +1, with its normal; null where the ray misses. `back.<limb>` is the same from behind;
 // `front.flesh` is the head without its mouth slot.
@@ -17,11 +18,20 @@ import { sdBody } from '../src/lab/sdf-zombie/validate';
 
 type V = [number, number, number];
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const doc = parseBlob(readFileSync(resolve(ROOT, 'src/lab/sdf-zombie/characters/imp.blob'), 'utf8'));
+/** The box probed on each: [x0, x1, y0, y1]. */
+const BOXES = {
+  imp: { head: [-0.13, 0.13, 1.46, 1.86], torso: [-0.16, 0.16, 0.86, 1.54], flesh: [-0.0625, 0.0625, 1.53, 1.69],
+    backTorso: [-0.20, 0.20, 0.86, 1.59], backHead: [-0.13, 0.13, 1.46, 1.86] },
+  kiln: { head: [-0.14, 0.14, 1.52, 1.98], torso: [-0.26, 0.26, 0.90, 1.66], flesh: [-0.0625, 0.0625, 1.56, 1.80],
+    backTorso: [-0.30, 0.30, 0.90, 1.72], backHead: [-0.14, 0.14, 1.52, 1.98] },
+} satisfies Record<string, Record<string, [number, number, number, number]>>;
+const WHO = (process.argv[2] ?? 'imp') as keyof typeof BOXES, BOX = BOXES[WHO];
+if (!BOX) { console.error(`imp-skin: ${WHO}? one of ${Object.keys(BOXES).join(', ')}`); process.exit(2); }
+const doc = parseBlob(readFileSync(resolve(ROOT, `src/lab/sdf-zombie/characters/${WHO}.blob`), 'utf8'));
 const built = buildBody(compileBlob(doc, compileFace(doc)));
 // The face WITHOUT the dark mouth slot (the one prim painted 2a0a0c): the teeth root in the flesh round it, and the
 // slot stands proud of that flesh, so a probe of the whole head lands on the slot's face instead.
-const docNoSlot = parseBlob(readFileSync(resolve(ROOT, 'src/lab/sdf-zombie/characters/imp.blob'), 'utf8')
+const docNoSlot = parseBlob(readFileSync(resolve(ROOT, `src/lab/sdf-zombie/characters/${WHO}.blob`), 'utf8')
   .split('\n').filter(l => !/head on skull.*color=2a0a0c/.test(l)).join('\n'));
 const builtNoSlot = buildBody(compileBlob(docNoSlot, compileFace(docNoSlot)));
 const r5 = (v: number[]) => v.map(x => +x.toFixed(5));
@@ -53,17 +63,17 @@ for (const [k, b] of built.bones as unknown as Map<string, { head: V; tail: V }>
 const out = {
   bones,
   front: {
-    head: frontGrid('head', -0.13, 0.13, 1.46, 1.86),
-    torso: frontGrid('torso', -0.16, 0.16, 0.86, 1.54),
+    head: frontGrid('head', ...BOX.head),
+    torso: frontGrid('torso', ...BOX.torso),
     // The head with its mouth slot left out (docNoSlot above): where the teeth root.
-    flesh: frontGrid('head', -0.0625, 0.0625, 1.53, 1.69, 0.0025, -1, builtNoSlot),
+    flesh: frontGrid('head', ...BOX.flesh, 0.0025, -1, builtNoSlot),
   },
   // The same from BEHIND (rays travelling +z from z -1): the dorsal spines' seats.
   back: {
-    torso: frontGrid('torso', -0.20, 0.20, 0.86, 1.59, 0.005, 1),
-    head: frontGrid('head', -0.13, 0.13, 1.46, 1.86, 0.005, 1),
+    torso: frontGrid('torso', ...BOX.backTorso, 0.005, 1),
+    head: frontGrid('head', ...BOX.backHead, 0.005, 1),
   },
 };
-writeFileSync(resolve(ROOT, 'assets-source/imp-kit/skin.json'), JSON.stringify(out));
-console.log('imp-skin: wrote assets-source/imp-kit/skin.json');
+writeFileSync(resolve(ROOT, `assets-source/${WHO}-kit/skin.json`), JSON.stringify(out));
+console.log(`imp-skin: wrote assets-source/${WHO}-kit/skin.json`);
 for (const [k, b] of Object.entries(bones)) console.log(k.padEnd(12), b.head, b.tail);

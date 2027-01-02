@@ -8,8 +8,7 @@
 #                              root, bone at the tip (impclaw, lit by the heart)
 #   spines    spine|spines     a row of bony spines raking back and up along the upper back (keratin)
 #   spikes    clavicle.l|spikes  two spikes off each shoulder, raked back (keratin)
-# The heart is the SOURCE of the imp's fire: make_conduits.py runs glowing fuel lines from its flanks over the
-# shoulders and down the arms into the burning fists. (The first chest, a cage of bars over a glowing orb between two
+# The heart is the SOURCE of the imp's fire. (Fuel lines ran from it down the arms until 2027-01-01. The first chest, a cage of bars over a glowing orb between two
 # hooked spreader blades, read as an afterthought: owner, 2026-10-24.)
 # The wound and the back sit on the probed skin (skin.json, scripts/imp-skin.ts).
 import bpy, math
@@ -79,7 +78,7 @@ if 'ribs' in PARTS:
         # Traced ALONG the probed skin: each breaks out of the meat at the wound's outer edge, arches over the skin and
         # reaches in to hook onto the housing's flank, bone fingers gripping the heart. Bursting straight forward they
         # showed as stubs and pegs; a straight horn across the chest's curve buried itself and left only its tip. The
-        # gap at the middle lets the conduit through.
+        # gap at the middle let a fuel line through, until 2027-01-01.
         for k, (y, y1, x0) in enumerate(((1.402, 1.372, 0.098), (1.366, 1.350, 0.108), (1.296, 1.310, 0.108), (1.258, 1.286, 0.098))):
             N_ = 24; pts = []; rad = []
             for i_ in range(N_ + 1):

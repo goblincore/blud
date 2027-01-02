@@ -21,7 +21,10 @@ import type { Vec3 } from '../types';
 import { gibLookFromMaterial, gibSurfaceFromMaterial } from './gib-asset-archetypes';
 
 /** Kit material names whose parts are FLESH (kit-overlay.ts LOOK carries their standard-material fallback). */
-export const KIT_FLESH_MATERIALS: ReadonlySet<string> = new Set(['goblinskin']);
+export const KIT_FLESH_MATERIALS: ReadonlySet<string> = new Set(['goblinskin', 'clawskin']);
+
+/** ... and the ones whose vertex colours TINT that flesh (baked occlusion, sooty fingertips) instead of being ignored. */
+export const KIT_FLESH_TINTED: ReadonlySet<string> = new Set(['clawskin']);
 
 /** Intact skin: no wound, no torn end, flesh everywhere -- bakeChunkAlbedo's skin branch. */
 const INTACT: ChunkFieldEvals = {
@@ -33,7 +36,7 @@ const INTACT: ChunkFieldEvals = {
  * (albedo, wound mask 0), `bakeAnchor` (the bind-space point the micro-detail rides, w = noise amplitude) and
  * `bakeResponse` (legacy gamma, wetness, shininess, spec), laid out exactly as chunk-bake-geometry.ts writes them.
  */
-export function kitFleshAttributes(positions: ArrayLike<number>, flesh: FleshMaterial): {
+export function kitFleshAttributes(positions: ArrayLike<number>, flesh: FleshMaterial, tint?: (i: number, channel: number) => number): {
   bakeColor: Float32Array; bakeAnchor: Float32Array; bakeResponse: Float32Array;
 } {
   // goreStrength 0: a clean body's lodCfg.w (the gore layer is for torn chunks, not skin).
@@ -44,6 +47,7 @@ export function kitFleshAttributes(positions: ArrayLike<number>, flesh: FleshMat
   for (let i = 0; i < n; i++) {
     const p: Vec3 = [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!];
     bakeColor.set(bakeChunkAlbedo(p, p, INTACT, look), i * 4);
+    if (tint) for (let c = 0; c < 3; c++) bakeColor[i * 4 + c]! *= tint(i, c);
     bakeAnchor.set([p[0], p[1], p[2], surf.noiseAmp], i * 4);
     const mottle = Math.min(1, Math.max(0, fbm([p[0] * 6, p[1] * 6, p[2] * 6]) * 0.5 + 0.5));
     const gore = Math.min(1, mottle * 0.55) * look.goreStrength;
@@ -66,7 +70,8 @@ export function dressKitFlesh(root: THREE.Object3D, material: THREE.Material, fl
     // flesh, not once per zombie.
     if (mesh.geometry.userData['kitFleshOf'] !== flesh) {
       const pos = mesh.geometry.getAttribute('position');
-      const a = kitFleshAttributes(pos.array as ArrayLike<number>, flesh);
+      const col = KIT_FLESH_TINTED.has(mesh.material.name) ? mesh.geometry.getAttribute('color') : undefined;
+      const a = kitFleshAttributes(pos.array as ArrayLike<number>, flesh, col && ((i, c) => col.getComponent(i, c)));
       mesh.geometry.setAttribute('bakeColor', new THREE.BufferAttribute(a.bakeColor, 4));
       mesh.geometry.setAttribute('bakeAnchor', new THREE.BufferAttribute(a.bakeAnchor, 4));
       mesh.geometry.setAttribute('bakeResponse', new THREE.BufferAttribute(a.bakeResponse, 4));

@@ -43,7 +43,10 @@ export const MARCH_SLACK = 0.6;
 
 /** Whether a living body needs its true shape. `cutting`: a saw is in it. `sawOut`: the player holds one, so the next
  *  touch cuts, and the change of shape should come before it. */
-export function wantsMarch(b: { distance: number; wounds: number; sawn: boolean; cutting: boolean; sawOut: boolean; marched: boolean }): boolean {
+export function wantsMarch(b: { distance: number; wounds: number; sawn: boolean; cutting: boolean; sawOut: boolean; marched: boolean;
+  /** On a wall or a ceiling (RigState.tilt): a mesh is posed by its yaw alone. */
+  tilted?: boolean }): boolean {
+  if (b.tilted) return true;
   if (b.cutting) return true;
   const within = Math.max(b.wounds > 0 ? MARCH_WITHIN.wounded : 0, b.sawn ? MARCH_WITHIN.sawn : 0, b.sawOut ? MARCH_WITHIN.sawOut : 0);
   return within > 0 && b.distance < within + (b.marched ? MARCH_SLACK : 0);

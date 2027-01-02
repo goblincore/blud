@@ -27,7 +27,7 @@ function fold(a: Vec3, mid: Vec3, b: Vec3, fwd: Vec3): number {
 }
 
 describe('imp', () => {
-  it('builds clean, with a hand bone for the socket and the zombie leg chain', () => {
+  it('builds clean, with hand bones for the claws and the zombie leg chain', () => {
     expect(body.errors).toEqual([]);
     for (const b of ['hand.l', 'hand.r', 'thigh.l', 'shin.l', 'foot.l']) expect(body.bones.has(b), b).toBe(true);
   });

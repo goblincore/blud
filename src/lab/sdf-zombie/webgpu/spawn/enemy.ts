@@ -2,6 +2,8 @@
 //
 // Assemble one enemy in spawn order and bind the skeleton at rest before the first motion tick.
 
+import { crawlWorldFor } from '../crawl-world';
+import { crawls } from '../../stalk-brain';
 import type { GameContext } from '../game-context';
 import { characterEntry } from '../../character-registry';
 import type { CharacterViewOpts } from '../character-view';
@@ -40,6 +42,7 @@ export function spawnEnemy(ctx: GameContext, name: string, room: RoomDef, spawnA
     colliders: () => ctx.world.colliders,
     ...navigation,
     ...flight,
+    ...(crawls(characterEntry(name).profile) ? { crawl: crawlWorldFor(ctx) } : {}),
     boundedWounds: ctx.vfx.boundedWoundPreview,
     ...spawnMind(ctx, name, zombieId, character, sectorGround, () => actor),
     profile: characterEntry(name).profile,

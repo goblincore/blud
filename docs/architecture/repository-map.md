@@ -233,7 +233,9 @@ firing delays only appear in groups. God mode is on in the arena, so add
 ## Trace the imp
 
 Run `npm run context -- stalker`. Paths are under `src/lab/sdf-zombie/`.
-The imp alone has `MotionProfile.stalker`. He is meant to be met alone or in pairs.
+The imp and the kiln have `MotionProfile.stalker`. They are meant to be met alone or in pairs.
+The kiln is the same body and brain with the numbers in `kiln.ts`: he walks upright and
+goes down on all fours only in short bursts (`StalkerForm.upright`, `StalkTuning.upright`).
 
 1. `stalk-brain.ts` picks what he does: rush, watch, throw, leap, claw or reel.
    `STALK` holds the tuning. `makeStalkerMind` in `webgpu/enemy-mind.ts` wires it in.
@@ -245,6 +247,14 @@ The imp alone has `MotionProfile.stalker`. He is meant to be met alone or in pai
    `rig.trunkFollows` is set. A body that leaves the upright needs it.
 4. `webgpu/actors/reactions.ts` decides what counts as a hard hit and how far it
    throws him. `webgpu/actors/rig.ts` lets him go limp with his own speed when he dies.
+5. The imp alone has `StalkTuning.crawl`. `wall-crawl.ts` finds his way up a wall and over a
+   ceiling, `webgpu/crawl-world.ts` tells it what the level's walls are, and `crawl-brain.ts`
+   runs him from the wall's foot until he is down again. `StalkCommand.cling` lays his body on the
+   surface and `rig-bind/tilt.ts` turns flesh, kit and wounds with it. Off the floor,
+   `ZombieActor.offFloor()` says where his body is: `pose().pos` is the floor under him.
+6. `fireball.ts` is the ball. `ember-ball.ts` decides how it looks, from the palm
+   (`MotionProfile.palm`) to the splat. `webgpu/ember-view.ts` draws it with
+   `webgpu/ember.wgsl.ts`, and `webgpu/rocket-light.ts` lights the room with it.
 
 The `toes` bone (joints `toeTipL/R`) keeps a foot flat under a leaning ankle. Any
 character can use it. For body changes follow the imp notes in

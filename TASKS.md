@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [~] **The kiln, a big upright imp, and a new fireball for both imps** (2027-01-01, not merged). `/sdf-game.html?level=arena&spawn=kiln`. The thin imp stays and gets clawed hands in place of his cables and burners. Owner look pending; SD textures later. The thin imp now climbs walls and crosses ceilings and drops on the player from there (2027-01-02). [Characters](docs/tasks/characters.md#kiln-the-big-upright-imp-and-the-imps-fireball--first-pass-2027-01-01)
 - [~] **Damage marks** (2027-01-01, branch `claude/damage-decals-b95318`): bullet holes, slug craters and blast soot that stay on walls, floors, ceilings and doors. On by default (`?damagemarks=0` off). Built and measured; look good enough for now (owner, 2027-01-01), to iterate later. [Combat and gore](docs/tasks/combat-and-gore.md#damage-marks-bullet-holes-slug-craters-blast-soot--2027-01-01) · [notes](docs/dev-notes/2027-01-01-damage-marks/NOTES.md)
 - [~] **Windlass · Iris** · [Four archived takes](assets-source/windlass-kit/README.md#iris-captures) include two with painted backs. [Movement and cannon attack](docs/tasks/characters.md#windlass--iris) remain open.
 - [~] **Iron Mauler** · [Eight saved looks and three early studies](assets-source/mauler-kit/README.md) are in the skin lab. [Try the Husk head and alternating claw rake](assets-source/mauler-kit/README.md#husk-motion-study) before settling on a skin or attack. Now tougher, faster and charging (2026-12-31), [playtest pending](docs/tasks/characters.md#iron-mauler--movement-and-attack).

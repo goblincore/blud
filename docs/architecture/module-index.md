@@ -39,7 +39,7 @@ Each line is the first sentence of the module's header comment.
 | [body-field/](#body-field) | 13 | CPU signed distances, shader budgets, body validation and rest-space noise. |
 | [blob-parse/](#blob-parse) | 12 | Read character source into a BlobDoc with original lines, comments and diagnostics. |
 | [blob-compile/](#blob-compile) | 7 | Turn parsed character documents into body definitions, generated faces, sheets and palettes. |
-| [rig-bind/](#rig-bind) | 18 | Bind rest geometry to Verlet points, then pose flesh, bones and kit frames. |
+| [rig-bind/](#rig-bind) | 19 | Bind rest geometry to Verlet points, then pose flesh, bones and kit frames. |
 | [gait/](#gait) | 13 | Compute deterministic walking targets and contacts for each character. |
 | [gib-parts/](#gib-parts) | 10 | Partition a posed body, select pieces for the blast budget and release them from the final rupture frame. |
 | [gib-tear/](#gib-tear) | 8 | Animate the actor breaking apart between the blast and the first frame of detached chunks. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 128 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 131 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 44 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 48 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -166,6 +166,7 @@ Bind rest geometry to Verlet points, then pose flesh, bones and kit frames.
 - `rig-bind/morphed-rest.ts` — Move rest anchors for morphed and squashed surfaces so skin noise follows the face.
 - `rig-bind/primitives.ts` — Assign rigid, rolling and noise frames to flesh and limb primitives.
 - `rig-bind/rotations.ts` — Compute and cache segment rotations for one pose, including trunk roll during collapse.
+- `rig-bind/tilt.ts` — A body on a wall or a ceiling (RigState.tilt).
 - `rig-bind/tips.ts` — Find leaf hand and foot points and pin them to the wrist or ankle as the rig moves.
 
 ## gait/
@@ -1314,6 +1315,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/corpse-mesh-state.ts` — Which dead bodies a mesh stands in for this frame, and the hooks the forward draw calls for them.
 - `webgpu/corpse-mesh.ts` — Draw dead bodies as triangle meshes made on the GPU, instead of marching them, once they lie still.
 - `webgpu/corpse-mesh.wgsl.ts` — The two shaders of a dead body's mesh: bake the march's surface shading once per vertex, then only light it.
+- `webgpu/crawl-world.ts` — What a wall crawler (wall-crawl.ts) feels round him in this level: the sector map's lines, floors and ceilings or the room level's planes, and the…
 - `webgpu/crown-rule.ts` — WHETHER A SPLASH ROUND THROWS A CROWN (crown spike, march/crown-flag.ts; owner 2026-12-03: "sometimes the round causes the splash/crown but other…
 - `webgpu/curl-volume-node.ts` — THE SHARED CURL VOLUME, TSL SIDE (extracted from flame-cards.ts for the explosion-curl task).
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
@@ -1348,6 +1350,8 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/dream-state.ts` — Select the latest usable dream image and limit the local worker to one request.
 - `webgpu/dream-studio.ts` — Render a portrait of the selected zombie at native resolution only when Solo studio requests a take.
 - `webgpu/dream.wgsl.ts` — Reproject SD onto moving flesh and stationary surfaces using the camera and pose from capture.
+- `webgpu/ember-view.ts` — Draws the imps' fireballs, the fire in their hands and what both leave behind: ../ember-ball.ts's sprites as one world-space quad mesh, shaded by…
+- `webgpu/ember.wgsl.ts` — The fireball's shading in WGSL: one function for every kind of sprite in ../ember-ball.ts (EMBER_KIND).
 - `webgpu/emergence-camera.ts` — THE EMERGENCE'S CAMERAS IN THE FLAT, and the view the player takes over at the end (plan 2026-10-16-emergence-in-the-flat Task 7; spec…
 - `webgpu/emergence-expressions.ts` — THE GOBLIN'S FACE through the emergence (spec docs/superpowers/specs/2026-10-16-emergence-in-the-flat-design.md): which of the goblin's expression…
 - `webgpu/emergence-field.ts` — THE SCREEN EMERGENCE's field, CPU twin (spec docs/superpowers/specs/2026-10-11-screen-emergence-lab-spike-design.md, section 4).
@@ -1620,10 +1624,12 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `camera-look.ts` — The old-camera filter's decisions: the named looks, the artefact switches and every curve behind them.
 - `cloth-sway.ts` — CLOTH SWAY (2026-10-26; eased 2026-10-27).
 - `corpse-contact.ts` — A CORPSE MEETS THE WORLD (owner playtest 2026-11-05: "when the thrown blow back death happens it clips through walls and other enemies").
+- `crawl-brain.ts` — THE WALL CRAWLER'S DECISIONS (the thin imp, off the floor): climb, lurk over you, gather himself, drop on you.
 - `curl-sample.ts` — CPU SIDE OF THE SHARED CURL VOLUME (2026-09-18 blood-curl-spike): a pure, THREE-FREE trilinear sampler over the packed `Uint8Array` from…
 - `death-fall.ts` — AUTHORED DEATH FALLS (owner playtest 2026-11-02: the free ragdoll "still demonstrates unnatural body ragdolling"; "ideally some kind of blended…
 - `debris-ground.ts` — WHAT LOOSE DEBRIS LANDS ON (plan 2026-10-25-sector-levels-3b): the floor under a piece at its CURRENT x/z and the walls it must not pass.
 - `depth-diff.ts` — Depth diff — comparing the INSIDE of the outline: per-pixel surface depth of the compiled body against the reference mesh, where both agree the…
+- `ember-ball.ts` — THE LOOK OF AN IMP'S FIREBALL (fireball.ts is the ball itself): what builds in the palm, what flies, what it leaves behind it and what it does to…
 - `expression-library.ts` — Which expression clips (and which tuning) each character has, by the name the lab and the game use for it.
 - `expression.ts` — THE EXPRESSION LAYER's pure half (spec docs/superpowers/specs/2026-10-13-goblin-expressions-design.md, plan…
 - `fireball.ts` — The imp's FIREBALL (characters/imp.blob) and its THROW.
@@ -1633,6 +1639,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `gore-tuning.ts` — PER-CHARACTER GORE (owner, 2026-10-24, on the teratoma: "when I shoot him it isn't as satisfying as I would have thought since he is a giant meatball…
 - `impact-mist.ts` — Impact mist: the soft red cloud of one hit as a few large puffs, closed-form in event time, renderer-free.
 - `joystick.ts` — THE GAMER WORKS HIS JOYSTICK (characters/gamer.blob; owner: "he jiggles the joystick back n forth or up and down like he's controlling something in…
+- `kiln.ts` — THE KILN's measurements and temper (characters/kiln.blob): the imp's stalker body and brain, stood upright.
 - `kit-burst.ts` — A KIT THAT OUTLIVES ITS BODY (owner, 2026-10-29: "kit vanishes when a body gibs").
 - `kit-eye-texture.ts` — THE POPPED EYE'S SURFACE (owner, 2026-10-24: the dangling eye "looks like a yellow ball on a lollipop stick; it should have some veins, and bloody…
 - `kit-eye.ts` — A KIT EYE THAT POPS (owner, 2026-10-24, on the teratoma: "we would need to figure out some damage effects to the eye, like the eyeball popping out").
@@ -1653,6 +1660,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `slump-death.ts` — THE FORWARD SLUMP (owner playtest 2026-11-03: "it's not possible for the zombie to die like his knees bend and he falls over, back bent, rear in the…
 - `squash.ts` — HEAD SQUASH AND STRETCH (goblin expressions Task 18; owner on PR #48: "make his face distort more, like when he grins it should be a bit cartoonish…
 - `stalk-brain.ts` — The STALKER's decisions (the imp): he circles in quick rushes, watches from low down, and then throws or leaps.
+- `wall-crawl.ts` — THE WALL CRAWLER'S SURFACES (the thin imp): which wall he goes up, where on the wall or the ceiling he stops, and how his body lies to the surface…
 - `windlass.ts` — Map each Windlass skin to the sculpt and generation prompt it was made for.
 - `wound-grid.ts` — THE CRATER GRID, pure half (`?woundgrid`; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stages 1 and 2).
 - `wound-volume-stamp.ts` — THE BAKED WOUND VOLUME, pure half (`?woundvol`; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").

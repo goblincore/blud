@@ -7,9 +7,31 @@
 // and a miss carries him past you with his back turned. Pure and deterministic: the rolls are passed in.
 import type { StalkCommand } from './motion/stalker';
 import type { SwingVariant } from './attack';
+import { isCrawlState, knockLoose, stepClimb, type Climb, type CrawlState, type CrawlTuning } from './crawl-brain';
+import { clingOf, mountCrawl, planCrawl, routeFoot, type CrawlRoute, type CrawlWorld } from './wall-crawl';
 import type { Vec3 } from './types';
 import { IMP_TUNING } from './fireball';
 import { wrapPi } from './wander';
+
+/** One stalker's tempers and timings: STALK is the imp's. */
+export interface StalkTuning {
+  walk: number; run: number;
+  range: { near: number; far: number };
+  watch: { least: number; most: number };
+  rushMost: number;
+  leap: { min: number; max: number; loadSec: number; speed: number; least: number; most: number; past: number; touch: number; landSec: number; missSec: number; cooldown: number; first: number };
+  throw: { min: number; sec: number; fireAt: number; cooldown: number; first: number };
+  claw: { reach: number; sec: number; hitAt: number; cooldown: number };
+  downSec: number;
+  skid: { keep: number; sec: number };
+  flinchSec: number;
+  /** He walks from place to place at this pace (m/s), and only now and then goes down on all fours to cover ground
+   *  at `run`: for this long at most, this often, with this chance, and no nearer than `beyond` (m). Absent: every
+   *  move is at `run` on all fours. */
+  upright?: { pace: number; burst: { sec: number; cooldown: number; chance: number; beyond: number } };
+  /** He takes to the walls and the ceiling (crawl-brain.ts). Absent: he keeps to the floor. */
+  crawl?: CrawlTuning;
+}
 
 export const STALK = {
   walk: 1.25, run: 5,
@@ -24,9 +46,13 @@ export const STALK = {
   /** Shot out of a leap he keeps this share of its speed, and slides it off in about this long (s). */
   skid: { keep: 0.6, sec: 0.2 },
   flinchSec: 0.2,
-} as const;
+  crawl: {
+    climb: 3.1, creep: 1.6, cooldown: 4, first: 1.5, retry: 1.2, chance: 0.65, mountMost: 3, lurk: { least: 0.6, most: 1.6 }, hangMost: 8,
+    poise: { sec: 0.65, unseen: 0.35 }, plunge: { fastest: 7.5, offWall: 1.5, touch: 0.95 },
+  },
+} as const satisfies StalkTuning;
 
-export type StalkState = 'idle' | 'rush' | 'watch' | 'load' | 'air' | 'land' | 'throw' | 'claw' | 'down';
+export type StalkState = 'idle' | 'rush' | 'watch' | 'load' | 'air' | 'land' | 'throw' | 'claw' | 'down' | 'mount' | CrawlState;
 
 export interface StalkBrain {
   state: StalkState;
@@ -44,6 +70,13 @@ export interface StalkBrain {
   /** Where the player was, for leading the leap. */
   seen: { x: number; z: number; vx: number; vz: number } | null;
   lostFor: number;
+  /** An upright one: this move is a rush on all fours, and how long until he may make another (s). */
+  fours: boolean;
+  burstIn: number;
+  /** The way up he is running for, the climb he is on, and how long until he may look for another (s). */
+  way: CrawlRoute | null;
+  climb: Climb | null;
+  climbIn: number;
 }
 
 export interface StalkPrey {
@@ -66,6 +99,9 @@ export interface StalkInput {
   clear: (to: Vec3) => boolean;
   /** The throwing arm is on. */
   arm: boolean;
+  /** The walls and ceilings round him, and whether he has both arms to climb with. */
+  crawl?: CrawlWorld;
+  hands?: boolean;
 }
 
 export interface StalkOutput {
@@ -79,9 +115,13 @@ export interface StalkOutput {
   contact: SwingVariant | null;
 }
 
-export const makeStalkBrain = (): StalkBrain => ({
-  state: 'idle', t: 0, sec: 0, goal: null, side: 1, leapIn: STALK.leap.first, throwIn: STALK.throw.first, clawIn: 0,
-  leap: null, skid: null, seen: null, lostFor: 0,
+/** Does a body of this profile take to the walls? */
+export const crawls = (p: { stalker?: boolean; stalkTuning?: StalkTuning }): boolean => !!p.stalker && !!(p.stalkTuning ?? STALK).crawl;
+
+export const makeStalkBrain = (K: StalkTuning = STALK): StalkBrain => ({
+  state: 'idle', t: 0, sec: 0, goal: null, side: 1, leapIn: K.leap.first, throwIn: K.throw.first, clawIn: 0,
+  leap: null, skid: null, seen: null, lostFor: 0, fours: false, burstIn: K.upright ? K.upright.burst.cooldown / 2 : 0,
+  way: null, climb: null, climbIn: K.crawl?.first ?? 0,
 });
 
 /** How far the player's gaze is off him (0 = looking straight at him .. pi). */
@@ -89,8 +129,8 @@ const unwatched = (p: StalkPrey, self: { x: number; z: number }) =>
   p.facing === undefined ? 0 : Math.abs(wrapPi(Math.atan2(self.x - p.x, self.z - p.z) - p.facing));
 
 /** Somewhere round the player to rush to: off to one side, out of his view when that can be had. */
-function pickGoal(b: StalkBrain, input: StalkInput, p: StalkPrey): Vec3 | null {
-  const from = Math.atan2(input.self.x - p.x, input.self.z - p.z), R = STALK.range;
+function pickGoal(b: StalkBrain, input: StalkInput, p: StalkPrey, K: StalkTuning): Vec3 | null {
+  const from = Math.atan2(input.self.x - p.x, input.self.z - p.z), R = K.range;
   const far = R.near + (R.far - R.near) * input.roll2;
   let best: Vec3 | null = null, score = -Infinity;
   for (const step of [0.55, 0.95, 1.4, -0.55, -0.95, -1.4]) for (const r of [far, R.near]) {
@@ -102,10 +142,11 @@ function pickGoal(b: StalkBrain, input: StalkInput, p: StalkPrey): Vec3 | null {
   return best;
 }
 
-export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput {
+export function stepStalkBrain(prev: StalkBrain, input: StalkInput, K: StalkTuning = STALK): StalkOutput {
   const { dt, self, player: p } = input;
   const b: StalkBrain = { ...prev, t: prev.t + dt, leapIn: Math.max(0, prev.leapIn - dt), throwIn: Math.max(0, prev.throwIn - dt),
-    clawIn: Math.max(0, prev.clawIn - dt), lostFor: input.sight && p ? 0 : prev.lostFor + dt };
+    clawIn: Math.max(0, prev.clawIn - dt), lostFor: input.sight && p ? 0 : prev.lostFor + dt, burstIn: Math.max(0, prev.burstIn - dt),
+    climbIn: Math.max(0, prev.climbIn - dt) };
   if (p) {
     const k = prev.seen && dt > 0 ? 1 - Math.exp(-dt / 0.12) : 0, s = prev.seen;
     b.seen = { x: p.x, z: p.z, vx: s ? s.vx + ((p.x - s.x) / dt - s.vx) * k : 0, vz: s ? s.vz + ((p.z - s.z) / dt - s.vz) * k : 0 };
@@ -116,16 +157,28 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput
   const face = p ? Math.atan2(p.x - self.x, p.z - self.z) : undefined;
   const look = p ? { x: p.x, z: p.z } : null;
   const done = b.t >= b.sec;
-  const out: StalkOutput = { brain: b, target: null, speed: STALK.walk, halt: false, command: null, advance: null, fire: false, contact: null };
+  const out: StalkOutput = { brain: b, target: null, speed: K.walk, halt: false, command: null, advance: null, fire: false, contact: null };
 
+  // Off the floor: crawl-brain.ts has him until he is down again.
+  if (b.climb && K.crawl && input.crawl && isCrawlState(b.state)) {
+    const c = stepClimb(b.state, b.t, b.sec, b.climb, { dt, world: input.crawl, self, prey: p && b.seen ? { ...p, vx: b.seen.vx, vz: b.seen.vz } : null,
+      lostFor: b.lostFor, hands: input.hands !== false, roll: input.roll, roll2: input.roll2 }, K.crawl);
+    b.climb = c.climb; b.sec = c.sec;
+    if (c.state === 'land' || c.state === 'down' || c.state === 'lost') {
+      b.climb = null; b.climbIn = K.crawl.cooldown; b.leapIn = Math.max(b.leapIn, 0.8);
+      go(c.state === 'lost' ? 'idle' : c.state, c.state === 'down' ? K.downSec : c.struck ? K.leap.landSec : K.leap.missSec);
+    } else if (c.fresh) go(c.state, c.sec);
+    out.halt = true; out.command = c.command; out.contact = c.contact;
+    return out;
+  }
   // Finish what is under way first: none of these can be talked out of it, only shot out of it (hurtStalkBrain).
   if (b.state === 'air' && b.leap) {
     const L = b.leap, phase = Math.min(1, b.t / L.sec);
     out.advance = [L.vel[0] * dt, 0, L.vel[2] * dt];
-    if (p && !L.hit && phase > 0.3 && dist < STALK.leap.touch) {
+    if (p && !L.hit && phase > 0.3 && dist < K.leap.touch) {
       out.contact = 'pounce'; L.hit = true; b.leap = { ...L, hit: true };
-      go('land', STALK.leap.landSec);
-    } else if (phase >= 1) go('land', STALK.leap.missSec);
+      go('land', K.leap.landSec);
+    } else if (phase >= 1) go('land', K.leap.missSec);
     out.halt = true;
     out.command = b.state === 'air' ? { mode: 'air', phase, vel: L.vel, rise: L.rise, sec: L.sec, face: Math.atan2(L.vel[0], L.vel[2]), look }
       : { mode: 'land', phase: 0, look };
@@ -134,20 +187,20 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput
   if ((b.state === 'land' || b.state === 'down') && !done) {
     out.halt = true;
     out.command = { mode: b.state, phase: b.t / b.sec, look, low: b.state === 'land' ? 0.35 : 0 };
-    if (b.state === 'down' && b.skid) { const k = Math.exp(-b.t / STALK.skid.sec) * dt; out.advance = [b.skid[0] * k, 0, b.skid[2] * k]; }
+    if (b.state === 'down' && b.skid) { const k = Math.exp(-b.t / K.skid.sec) * dt; out.advance = [b.skid[0] * k, 0, b.skid[2] * k]; }
     return out;
   }
   if (b.state === 'throw' && !done && input.arm) {
     const phase = b.t / b.sec, before = prev.t / b.sec;
     out.halt = true;
-    out.fire = before < STALK.throw.fireAt && phase >= STALK.throw.fireAt;
+    out.fire = before < K.throw.fireAt && phase >= K.throw.fireAt;
     out.command = { mode: 'throw', phase, look, ...(face !== undefined ? { face } : {}) };
     return out;
   }
   if (b.state === 'claw' && !done) {
     const phase = b.t / b.sec;
     out.halt = true;
-    if (prev.t / b.sec < STALK.claw.hitAt && phase >= STALK.claw.hitAt && dist < STALK.claw.reach + 0.1) out.contact = 'bite';
+    if (prev.t / b.sec < K.claw.hitAt && phase >= K.claw.hitAt && dist < K.claw.reach + 0.1) out.contact = 'bite';
     out.command = { mode: 'claw', phase, look, ...(face !== undefined ? { face } : {}) };
     return out;
   }
@@ -160,7 +213,7 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput
       return out;
     }
     // Aimed now and not again: at where the player will be, and a little past.
-    const T = STALK.leap, lead = Math.min(T.most, Math.max(T.least, dist / T.speed)) * 0.6;
+    const T = K.leap, lead = Math.min(T.most, Math.max(T.least, dist / T.speed)) * 0.6;
     let tx = p.x + b.seen!.vx * lead - self.x, tz = p.z + b.seen!.vz * lead - self.z;
     const d = Math.hypot(tx, tz) || 1;
     let far = Math.min(d + T.past, T.max + 1);
@@ -178,41 +231,73 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput
   if (!p || (b.lostFor > 0.6 && b.state !== 'rush') || (b.state === 'idle' && !input.sight && !input.alerted)) {
     // Nobody to hunt, or out of sight: the encounter director walks him there.
     if (!p) go('idle');
-    out.speed = p ? STALK.run * 0.75 : STALK.walk;
+    out.speed = !p ? K.walk : K.upright ? K.upright.pace * 1.15 : K.run * 0.75;
     out.target = p ? [p.x, 0, p.z] : null;
     out.command = p ? { mode: 'prowl', phase: 0, look } : null;
     return out;
   }
 
+  if (b.state === 'mount' && b.way && input.crawl) {
+    // To the foot of the wall, square up to it, and up.
+    const foot = routeFoot(b.way), d = Math.hypot(foot[0] - self.x, foot[2] - self.z), up = Math.atan2(-b.way.normal[0], -b.way.normal[2]);
+    if (d < 0.3 && (Math.abs(wrapPi(up - self.yaw)) < 0.6 || b.goal === null && b.t > 0.4)) {
+      const body = mountCrawl(b.way, self), cling = clingOf(body, input.crawl);
+      b.climb = { body, hung: 0, speed: 0.8, armed: false, ground: cling.ground };
+      b.way = null;
+      go('climb');
+      out.halt = true;
+      out.command = { mode: 'prowl', phase: 0, look, cling };
+      return out;
+    }
+    if (d < 0.3 && b.goal) go('mount');
+    if (b.t < K.crawl!.mountMost) {
+      out.halt = b.goal === null; out.target = b.goal; out.speed = K.run;
+      out.command = { mode: 'prowl', phase: 0, look, ...(b.goal ? {} : { face: up }) };
+      return out;
+    }
+    b.way = null; b.climbIn = K.crawl!.retry;
+  }
+
   const running = b.state === 'rush';
   if (b.state === 'rush') {
     const at = b.goal ? Math.hypot(b.goal[0] - self.x, b.goal[2] - self.z) : 0;
-    if (at < 0.5 || b.t > STALK.rushMost) go('watch', STALK.watch.least + (STALK.watch.most - STALK.watch.least) * input.roll);
+    if (at < 0.5 || b.t > (b.fours ? K.upright!.burst.sec : K.rushMost)) go('watch', K.watch.least + (K.watch.most - K.watch.least) * input.roll);
   } else if (spent) go('watch', 0);
-  else if (b.state !== 'watch') go('watch', STALK.watch.least + 0.25 * input.roll);
+  else if (b.state !== 'watch') go('watch', K.watch.least + 0.25 * input.roll);
 
   // An opening is worth cutting a watch short for.
   const opening = !!p.busy || unwatched(p, self) > 1.1;
-  const T = STALK.leap;
-  const mayThrow = b.throwIn <= 0 && input.arm && dist > STALK.throw.min && b.t >= b.sec;
-  if (input.sight && !running) {
-    if (spent) { /* away first */ } else if (dist < STALK.claw.reach && b.clawIn <= 0 && input.arm) {
-      go('claw', STALK.claw.sec); b.clawIn = STALK.claw.cooldown;
+  const T = K.leap;
+  const mayThrow = b.throwIn <= 0 && input.arm && dist > K.throw.min && b.t >= b.sec;
+  // The walls come first, when he has the time: a reload is answered with a leap.
+  if (K.crawl && input.crawl && b.climbIn <= 0 && b.state === 'watch' && (b.t >= b.sec || opening) && !spent && !p.busy && input.sight && input.hands !== false && input.arm) {
+    b.climbIn = K.crawl.retry;
+    b.way = input.roll < K.crawl.chance ? planCrawl(input.crawl, self, p, input.clear, input.roll2) : null;
+    if (b.way) go('mount', 0, routeFoot(b.way));
+  }
+  if (input.sight && !running && b.state !== 'mount') {
+    if (spent) { /* away first */ } else if (dist < K.claw.reach && b.clawIn <= 0 && input.arm) {
+      go('claw', K.claw.sec); b.clawIn = K.claw.cooldown;
     } else if (b.leapIn <= 0 && dist > T.min && dist < T.max && (opening || b.t >= b.sec) && (opening || input.roll < (mayThrow ? 0.4 : 0.7))
       && input.clear([p.x - (p.x - self.x) / dist * 0.5, 0, p.z - (p.z - self.z) / dist * 0.5])) {
       go('load', T.loadSec);
     } else if (mayThrow) {
-      go('throw', STALK.throw.sec); b.throwIn = STALK.throw.cooldown;
+      go('throw', K.throw.sec); b.throwIn = K.throw.cooldown;
     }
   }
   if (b.state === 'watch' && b.t >= b.sec) {
     if (input.roll2 < 0.3) b.side = b.side === 1 ? -1 : 1;
-    const goal = pickGoal(b, input, p);
-    if (goal) go('rush', 0, goal); else go('watch', STALK.watch.least);
+    const goal = pickGoal(b, input, p, K);
+    if (goal) {
+      go('rush', 0, goal);
+      const B = K.upright?.burst;
+      b.fours = !!B && b.burstIn <= 0 && input.arm && dist > B.beyond && input.roll < B.chance;
+      if (B && b.fours) b.burstIn = B.cooldown;
+    } else go('watch', K.watch.least);
   }
-  if (b.state === 'rush') {
-    out.target = b.goal; out.speed = STALK.run;
-    out.command = { mode: 'prowl', phase: 0, look };
+  if (b.state === 'rush' || b.state === 'mount') {
+    out.target = b.goal; out.speed = K.upright && !b.fours ? K.upright.pace : K.run;
+    out.command = { mode: 'prowl', phase: 0, look, ...(b.fours ? { fours: true } : {}) };
   } else {
     out.halt = true;
     const mode = b.state === 'load' || b.state === 'throw' || b.state === 'claw' ? b.state : 'prowl';
@@ -222,9 +307,14 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput): StalkOutput
 }
 
 /** Shot: a heavy hit, or any that finds him in the air, sends him reeling; a light one only makes him move. */
-export function hurtStalkBrain(b: StalkBrain, heavy: boolean): StalkBrain {
-  if (b.state === 'down') return b;
-  if (heavy || b.state === 'air') return { ...b, state: 'down', t: 0, sec: STALK.downSec, goal: null, leap: null,
-    skid: b.state === 'air' && b.leap ? [b.leap.vel[0] * STALK.skid.keep, 0, b.leap.vel[2] * STALK.skid.keep] : null };
-  return b.state === 'watch' ? { ...b, sec: Math.min(b.sec, b.t + STALK.flinchSec) } : b;
+export function hurtStalkBrain(b: StalkBrain, heavy: boolean, K: StalkTuning = STALK): StalkBrain {
+  if (b.state === 'down' || b.state === 'tumble') return b;
+  if (b.climb && isCrawlState(b.state)) {
+    // Off the wall: a hard hit throws him down, and so does any while he falls. A light one hurries him.
+    if (heavy || b.state === 'plunge') return { ...b, state: 'tumble', t: 0, sec: 0, climb: knockLoose(b.climb) };
+    return b.state === 'lurk' ? { ...b, sec: Math.min(b.sec, b.t + K.flinchSec) } : b;
+  }
+  if (heavy || b.state === 'air') return { ...b, state: 'down', t: 0, sec: K.downSec, goal: null, leap: null,
+    skid: b.state === 'air' && b.leap ? [b.leap.vel[0] * K.skid.keep, 0, b.leap.vel[2] * K.skid.keep] : null };
+  return b.state === 'watch' ? { ...b, sec: Math.min(b.sec, b.t + K.flinchSec) } : b;
 }

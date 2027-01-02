@@ -493,7 +493,7 @@ export const features: Record<string, Feature> = {
     checks: [replay],
   },
   stalker: {
-    keywords: 'stalker imp fours quadruped crawl leap pounce prowl claw reel skid slam knocked',
+    keywords: 'stalker imp kiln fours quadruped crawl climb wall ceiling leap pounce prowl claw reel skid slam knocked',
     steps: {
       Brain: 'stalk-brain.ts',
       Mind: 'webgpu/enemy-mind.ts',
@@ -502,9 +502,14 @@ export const features: Record<string, Feature> = {
       Deaths: 'webgpu/actors/rig.ts',
       Profile: 'motion-profile.ts',
       Fireball: 'fireball.ts',
+      FireballLook: 'ember-ball.ts',
+      Kiln: 'kiln.ts',
+      Climb: 'crawl-brain.ts',
+      ClimbPath: 'wall-crawl.ts',
+      ClimbWorld: 'webgpu/crawl-world.ts',
       Flesh: 'rig-bind/apply.ts',
     },
-    note: 'MotionProfile.stalker turns this layer on for the imp alone. STALK in stalk-brain.ts tunes decisions and STALKER in motion/stalker.ts tunes the body. Every joint is placed and pinned while he lives, so nothing may ring: move a contact or an eased value, never add a spring wobble. rig.trunkFollows must stay on for any body that leaves the upright, or its trunk flesh stands up out of a level spine. Hands and feet keep their own lanes or the arms cut through the legs. His shape is characters/imp.blob. Changing his proportions means rebuilding the normal map, skin.json and kit. MotionJoints.base stands at his spawn point: take differences from it, never a coordinate. The arena spawns at x = 0 and hides that mistake, so also check the ring with /sdf-game.html?spawn=imp. In /sdf-game.html?level=arena&spawn=imp shoot him from every side, on the ground and in a leap.',
+    note: 'MotionProfile.stalker turns this layer on for the imp and the kiln. The kiln is the same code with the numbers in kiln.ts, so a change to STALK or STALKER moves both. STALK in stalk-brain.ts tunes decisions and STALKER in motion/stalker.ts tunes the body. Every joint is placed and pinned while he lives, so nothing may ring: move a contact or an eased value, never add a spring wobble. rig.trunkFollows must stay on for any body that leaves the upright, or its trunk flesh stands up out of a level spine. Hands and feet keep their own lanes or the arms cut through the legs. Anything that reads a yaw as his whole turn is wrong on a wall: use rig.tilt as well. His shape is characters/imp.blob. Changing his proportions means rebuilding the normal map, skin.json and kit. MotionJoints.base stands at his spawn point: take differences from it, never a coordinate. The arena spawns at x = 0 and hides that mistake, so also check the ring with /sdf-game.html?spawn=imp. In /sdf-game.html?level=arena&spawn=imp shoot him from every side, on the ground and in a leap.',
     checks: [replay],
   },
   fov: {
