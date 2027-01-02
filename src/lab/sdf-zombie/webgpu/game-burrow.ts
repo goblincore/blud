@@ -110,6 +110,7 @@ export function addBurrow(ctx: GameContext, map: SectorMap, fx: SectorFxRuntime)
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = `burrow-zone-${zone}`;
     mesh.userData.room = zone + 1;
+    mesh.userData.sectorKind = 'paint-gut-lining';                // what a round knocks out of it (wall-class.ts)
     ctx.world.levelGroup.add(mesh);
     tris += m.index.length / 3;
   });
@@ -139,6 +140,7 @@ export function valveLeaf(def: SectorDoorDef, side: 0 | 1, floor: number, sign: 
   mesh.name = `door-${def.id}-side-${side}`;
   mesh.userData.room = def.zones[side] + 1;
   mesh.userData.door = def.id;
+  mesh.userData.sectorKind = 'paint-gut-membrane';             // flesh, not a steel door
   mesh.userData.dynamic = true;                                 // no blood or bullet marks: it reshapes itself
   return mesh;
 }
