@@ -135,6 +135,8 @@ export interface WorldState {
   encounter: EncounterDirector;
   /** Per-actor home point the encounter director returns agents to. */
   encounterHomes: Map<number, Vec3>;
+  /** Room levels: rooms between two places (room-reach.ts). Null on sector levels. */
+  roomReach: import('./room-reach').RoomReach | null;
   /** Wall/floor/ceiling plane and box specs the level meshes are built from. */
   surfaces: LevelSurfaces;
   /** Root group holding every level mesh (`ring-level`). */
@@ -201,6 +203,7 @@ export function makeWorldState(): WorldState {
     encounterNav: unbuilt<EncounterNavigation>(),
     encounter: unbuilt<EncounterDirector>(),
     encounterHomes: new Map<number, Vec3>(),
+    roomReach: null,
     surfaces: { planes: [], boxes: [] },
     levelGroup: unbuilt<THREE.Group>(),
     surfacePieces: [],
@@ -250,6 +253,7 @@ export const WORLD_BINDINGS = {
   encounterNav: 'world.encounterNav',
   encounter: 'world.encounter',
   encounterHomes: 'world.encounterHomes',
+  roomReach: 'world.roomReach',
   surfaces: 'world.surfaces',
   levelGroup: 'world.levelGroup',
   surfacePieces: 'world.surfacePieces',

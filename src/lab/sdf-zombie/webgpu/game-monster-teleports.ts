@@ -33,6 +33,16 @@ export interface MonsterTeleports {
   step(ctx: GameContext, dt: number): void;
 }
 
+/** The bodies still waiting in their sealed rooms. A shot must reach them through the wall, or nothing would bring them. */
+export function waitingArrivals(ctx: GameContext): ReadonlySet<number> {
+  const out = new Set<number>(), done = ctx.world.loop?.arrivals?.state.done;
+  if (done) for (const d of ctx.world.level.def?.arrivals ?? []) {
+    const a = done.has(d.spawn) ? undefined : ctx.world.spawnActors.get(d.spawn);
+    if (a) out.add(a.id);
+  }
+  return out;
+}
+
 export function createMonsterTeleports(defs: readonly ArrivalDef[]): MonsterTeleports {
   const object = new THREE.Group();
   object.name = 'monster-teleports';

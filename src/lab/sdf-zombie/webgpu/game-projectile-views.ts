@@ -10,6 +10,7 @@ import { FIREBALL } from '../fireball';
 import { TRAIL_SMOKE, emitTrailPuff, stepMuzzleSmoke } from './muzzle-smoke';
 import { hideRocketsFrom, placeRocket } from './rocket-view';
 import { liveRocketLights, updateRocketLightPool } from './rocket-light';
+import { drawSpitFires } from './spit-fire';
 import { eyeOf } from './game-player';
 import { hideTracer, newTracerView, placeTracer } from './game-weapon-rig';
 
@@ -65,9 +66,11 @@ export function syncProjectileViews(ctx: GameContext, dt: number): void {
     const r = ctx.weapon.rockets[k];
     // A rocket draws as a fat tracer at its own calibre (placeTracer reads
     // the radius); the slug kind gives it the heavy streak.
-    if (r) placeTracer(ctx, v, { pos: r.pos, vel: r.vel, ageSec: r.ageSec, radius: ROCKET.radius, kind: 'slug' }, tracerEye);
+    if (r?.look === 'fire') hideTracer(ctx, v);   // drawn below
+    else if (r) placeTracer(ctx, v, { pos: r.pos, vel: r.vel, ageSec: r.ageSec, radius: ROCKET.radius, kind: 'slug' }, tracerEye);
     else hideTracer(ctx, v);
   }
+  drawSpitFires(ctx, tracerEye);
   while (ctx.weapon.soldierPelletViews.length < ctx.weapon.soldierPellets.length) {
     ctx.weapon.soldierPelletViews.push(newTracerView(ctx));
   }

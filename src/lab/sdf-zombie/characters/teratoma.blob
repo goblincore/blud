@@ -87,6 +87,9 @@ skeleton
   end
 
 body
+  # THE WIND-UP (owner, 2027-01-01: "its unclear when it will happen"): before every shot the whole mass swells
+  # (`morph=swell:`, driven by webgpu/floater-attack.ts). It grows sideways, up and down but not FORWARD: the kit's eye and
+  # teeth do not move, and a front that grew would swallow them.
   # ============================================================
   # THE BALL — a lumpy mass, never a sphere from any yaw.
   # ============================================================
@@ -94,19 +97,19 @@ body
   # front so the face can stand out of it (see the header). The first pass was
   # squashed (tall 0.92) under a wide flat cranium and read as a DRUM from the
   # front (first turntable, 2026-10-22). `core` for the fuse probe.
-  blob torso on pelvis at=0.00 r=0.560 wide=1.04 tall=0.98 deep=0.84 blend=0.030 core rigid
+  blob torso on pelvis at=0.00 r=0.560 wide=1.04 tall=0.98 deep=0.84 blend=0.030 core rigid morph=swell:*(1.22,1.16,1)
   # Cranium swell: the top-back bulges over the brow like a brain under skin,
   # which is what pushes the brow forward and down onto the eye.
   # Round, not wide: wide 1.15 x tall 0.80 flattened the top into a drum lid.
-  blob torso on pelvis at=0.00 offset=(0.02,0.16,-0.12) r=0.400 wide=1.02 tall=0.95 deep=1.00 blend=0.060 rigid
+  blob torso on pelvis at=0.00 offset=(0.02,0.16,-0.12) r=0.400 wide=1.02 tall=0.95 deep=1.00 blend=0.060 rigid morph=swell:(0,0.06,-0.03)*1.14
   # TERATOMA LOBES: four uneven growths, each in a different octant so no yaw
   # shows a clean circle. Loose blends (0.04-0.06) so they swell out of the
   # mass instead of reading as balls stuck on it. None sits at an upper
   # front CORNER: there they squared the front outline's shoulders (r2 turntable).
-  blob torso on pelvis at=0.00 offset=(-0.18,0.40,-0.14) r=0.160 wide=1.10 tall=0.90 blend=0.050 rigid   # crown knot, left of centre
-  blob torso on pelvis at=0.00 offset=(0.33,0.05,-0.29) r=0.220 wide=0.95 tall=1.05 blend=0.050 rigid   # back-right swell
-  blob torso on pelvis at=0.00 offset=(-0.10,-0.30,-0.20) r=0.260 wide=1.20 tall=0.80 blend=0.050 rigid   # sagging underbelly
-  blob torso on pelvis at=0.00 offset=(0.32,0.14,-0.24) r=0.150 wide=0.90 tall=1.10 blend=0.040 rigid   # right occiput knot
+  blob torso on pelvis at=0.00 offset=(-0.18,0.40,-0.14) r=0.160 wide=1.10 tall=0.90 blend=0.050 rigid morph=swell:(-0.03,0.07,-0.02)*1.3   # crown knot, left of centre
+  blob torso on pelvis at=0.00 offset=(0.33,0.05,-0.29) r=0.220 wide=0.95 tall=1.05 blend=0.050 rigid morph=swell:(0.05,0.01,-0.03)*1.25   # back-right swell
+  blob torso on pelvis at=0.00 offset=(-0.10,-0.30,-0.20) r=0.260 wide=1.20 tall=0.80 blend=0.050 rigid morph=swell:(0,-0.05,-0.02)*1.2   # sagging underbelly
+  blob torso on pelvis at=0.00 offset=(0.32,0.14,-0.24) r=0.150 wide=0.90 tall=1.10 blend=0.040 rigid morph=swell:(0.04,0.03,-0.02)*1.3   # right occiput knot
 
   # ============================================================
   # THE FACE — built out in front of the shallow ball.
@@ -126,11 +129,11 @@ body
   bar  torso on pelvis from=0 to=0 offset=(-0.14,0.17,0.41) tip=(0.28,0,0) bend=(0,-0.20,0.24) r=0.042 blend=0.016 rigid
   # JOWLS: the mouth's corners, swelling out and down at the flanks. They
   # close the gullet's sides so the mouth is a slot in flesh.
-  blob torso on pelvis at=0.00 offset=(0.35,-0.19,0.30) r=0.115 wide=0.90 tall=1.10 deep=1.00 blend=0.030 both rigid
+  blob torso on pelvis at=0.00 offset=(0.35,-0.19,0.30) r=0.115 wide=0.90 tall=1.10 deep=1.00 blend=0.030 both rigid morph=swell:(0.09,-0.02,0)*1.55
   # JAW: underslung and jutting, the heaviest mass on the front. Its front
   # (z 0.50) stands past the ball's. Wide 1.45, not 1.85: wider, it flattened
   # the ball's bottom into a box (r2).
-  blob torso on pelvis at=0.00 offset=(0.00,-0.40,0.28) r=0.220 wide=1.45 tall=0.70 deep=1.00 blend=0.030 rigid
+  blob torso on pelvis at=0.00 offset=(0.00,-0.40,0.28) r=0.220 wide=1.45 tall=0.70 deep=1.00 blend=0.030 rigid morph=swell:(0,-0.05,0)*(1.16,1.15,1)
 
   # THE GULLET: near-black wet blood, the deepColor of a mouth. Front z 0.466,
   # just proud of the ball (0.441 here), set back ~10 cm behind the lips'
