@@ -57,6 +57,7 @@ import { BOUNCE_CUTOFF_M, createGlowBounce, glowSources, nearAny, refineFaces, r
 import { sectorPolygons, wallQuads } from './sector-geometry';
 import { FLESH_BREATH, FLESH_VEINS, breatheOn, FLESH_ROW_M, fleshPin } from './sector-flesh.wgsl';
 import { GLOW_KIND_INDEX, LAVA_BOUNCE, lavaOn, SECTOR_GLOW, SECTOR_GLOW_HASH, SECTOR_GLOW_NOISE, SECTOR_LAVA, SECTOR_LAVA_CELLS, SECTOR_SLUDGE_FLOW, SECTOR_SLUDGE_LIFE, SLUDGE_PULSE, sludgeOn } from './sector-glow.wgsl';
+import { addBurrow } from './game-burrow';
 import { bakeWear, isGrowthSurface, RUST_RUNS, SHORE_M } from './sector-wear';
 import { SECTOR_WEAR } from './sector-wear.wgsl';
 
@@ -377,7 +378,7 @@ const paintCache = new Map<string, { colour: THREE.Texture; maps: THREE.Texture 
 const SLUDGE_TILE_M = 3.6;
 const SLUDGE_UNDER = 6;
 const SLUDGE_PICTURE = '/assets/lab/painted/sludge';
-const paintTextures = (kind: PaintedKind) => pictures(kind, paintedUrl(kind), paintedMapsUrl(kind));
+export const paintTextures = (kind: PaintedKind) => pictures(kind, paintedUrl(kind), paintedMapsUrl(kind));
 function pictures(kind: string, colourUrl: string, mapsUrl: string) {
   let t = paintCache.get(kind);
   if (!t) {
@@ -533,7 +534,11 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     return b;
   };
 
+  // A burrow's slices are only what bodies meet: its round skin is drawn instead (game-burrow.ts).
+  const unseen = new Set<number>();
+  if (map.burrow) for (let i = 0; i < map.burrow.cuts.length - 1; i++) unseen.add(map.burrow.first + i);
   for (const poly of sectorPolygons(meshMap)) {
+    if (unseen.has(poly.sector)) continue;
     const s = map.sectors[poly.sector]!;
     const contour = poly.outer.map(([x, z]) => new THREE.Vector2(x, z));
     const holes = poly.holes.map(h => h.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -563,6 +568,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
 
   // Walls cut in height on the world grid only on levels with pools (the bounce is all it is for).
   for (const q of wallQuads(meshMap)) {
+    if (unseen.has(q.sector)) continue;
     const zone = map.sectors[q.sector]!.zone;
     const dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], len = Math.hypot(dx, dz);
     const want: [number, number, number] = [-dz / len, 0, dx / len];
@@ -644,6 +650,8 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     ctx.world.levelGroup.add(mesh);
   }
 
+  const skin = addBurrow(ctx, map, fx);
+
   flushPanelJobs();
   let tris = 0;
   for (const b of batches.values()) tris += b.pos.length / 9;
@@ -679,5 +687,5 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     }
     ctx.boot.handle.scene.add(group);
   }
-  return batches.size;
+  return batches.size + skin;
 }

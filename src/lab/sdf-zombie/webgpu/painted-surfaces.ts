@@ -20,11 +20,15 @@ export const PAINTED_SURFACES = [
   'hive-sinew', 'hive-rib', 'hive-floor', 'hive-ceiling',
   'ward-tile', 'ward-plaster', 'ward-cabinet', 'ward-curtain', 'ward-door', 'ward-floor', 'ward-ceiling',
   'womb-wall', 'womb-cord', 'womb-floor', 'womb-ceiling',
+  'gut-lining', 'gut-membrane', 'gut-silt',
 ] as const;
 export type PaintedSurface = typeof PAINTED_SURFACES[number];
 export type PaintedKind = `paint-${PaintedSurface}`;
 
 export const PAINT_TILE_M = 4.8;
+/** The `gut` surfaces are skins: one square tile that repeats both ways with no up or down, for projecting onto a mesh from
+ *  three sides. They are painted to be seen at this size, not at PAINT_TILE_M. */
+export const PAINT_SKIN_TILE_M = 2.4;
 /** The wall height the pictures were painted at. */
 export const PAINT_WALL_M = 2.6;
 /** Where a maze cell starts in a picture: half the overhang the script fades away (LAP / 2). */

@@ -44,6 +44,7 @@ export const SECTOR_WALLS: Readonly<Record<string, Wall>> = {
   'paint-ward-tile': PALE, 'paint-ward-plaster': PALE, 'paint-ward-floor': PALE, 'paint-ward-ceiling': PALE,
   'paint-ward-door': ENAMEL, 'paint-ward-cabinet': OLD_WOOD, 'paint-ward-curtain': PALE_CLOTH,
   'paint-womb-wall': FLESH, 'paint-womb-cord': FLESH, 'paint-womb-floor': FLESH, 'paint-womb-ceiling': FLESH,
+  'paint-gut-lining': FLESH, 'paint-gut-membrane': FLESH, 'paint-gut-silt': EARTH,
 };
 /** By art material name. */
 export const ART_WALLS: Readonly<Record<string, Wall>> = {

@@ -561,6 +561,201 @@ def _vault():
     return np.clip(_warped(_sway(np.maximum(a, b) + .35 * a * b, 119, 46), 114, 5), 0, 1.3) / 1.3
 
 
+# The gut: the inside of a huge body. One tile is 2.4 m both ways, laid on a tunnel from three sides, so nothing here has an up or a
+# down, and the folds are the tunnel's own. @span(2, 2): a cell of _noise is 1.2 m, a pixel 2.3 mm.
+@functools.lru_cache(None)
+def _creases(seed, waves, spread=.28, rounds=14):
+    """Wrinkles as skin makes them: noise held to one width and pushed until it buckles. -1 in a crease .. 1 on a ridge."""
+    r = np.random.default_rng(seed); ny, nx = N * SPAN[0], N * SPAN[1]
+    f = np.hypot(np.fft.fftfreq(nx)[None] * N, np.fft.fftfreq(ny)[:, None] * N)
+    band = np.exp(-(np.log(np.maximum(f, 1e-3) / waves) / spread) ** 2); u = r.standard_normal((ny, nx))
+    for _ in range(rounds):
+        u = np.fft.ifft2(np.fft.fft2(u) * band).real; u = np.tanh(1.6 * u / u.std())
+    return u
+
+
+@functools.lru_cache(None)
+def _vessels(seed, roots, food, step=5.0, kill=9.0, power=2.6, run=0, clear=40):
+    """Blood vessels grown toward the tissue that lacks them, wrapping both ways. Returns every stretch as x0, y0, x1, y1 and how many
+    tips it feeds (to the 1/power), 1 for the thickest: what makes a trunk thick and its last twig a hair."""
+    from scipy.spatial import cKDTree
+    r = np.random.default_rng(seed); size = float(N * SPAN[0]); eat = r.random((food, 2)) * size
+    pos, up, buds = [], [], []
+    apart = lambda a, b: np.linalg.norm((np.asarray(a) - b + size / 2) % size - size / 2, axis=-1); begin = [r.random(2) * size]
+    while len(begin) < roots:                      # spread out: an empty quarter of the tile would be seen coming back
+        c = r.random((40, 2)) * size; begin.append(c[np.argmax(np.min([apart(c, b) for b in begin], 0))])
+    for p in begin:                                # each begins as a vessel passing through, not as a star
+        first = len(pos); pos.append(tuple(p)); up.append(-1); buds.append(True); way = r.random() * 6.28
+        for turn in (0, np.pi):
+            at, a, last = p, way + turn, first
+            for k in range(int(run / step)):
+                a += r.normal(0, .09); at = at + np.array((np.cos(a), np.sin(a))) * step
+                if first and apart(np.array(pos[:first]), at).min() < clear:          # two that met would close a ring
+                    break
+                buds.append(r.random() < .075); pos.append(tuple(at)); up.append(last); last = len(pos) - 1
+    for _ in range(400):
+        if not len(eat):
+            break
+        at = np.array(pos) % size; can = np.flatnonzero(buds); near, who = cKDTree(at[can], boxsize=size).query(eat); who = can[who]     # a trunk buds only here and there, or it grows a comb
+        keep = (near > kill) & (cKDTree(at, boxsize=size).query(eat)[0] > kill * .8); eat, who = eat[keep], who[keep]
+        if not len(eat):
+            break
+        d = (eat - at[who] + size / 2) % size - size / 2; d /= np.linalg.norm(d, axis=1)[:, None] + 1e-9
+        pull = np.zeros_like(at); np.add.at(pull, who, d)
+        for i in np.unique(who):
+            v = pull[i] + r.normal(0, .35, 2); v /= np.linalg.norm(v) + 1e-9
+            if up[i] >= 0:
+                b = np.subtract(pos[i], pos[up[i]]); v = v + .55 * b / (np.linalg.norm(b) + 1e-9); v /= np.linalg.norm(v) + 1e-9
+            pos.append((pos[i][0] + v[0] * step, pos[i][1] + v[1] * step)); up.append(int(i)); buds.append(True)
+    feeds = np.ones(len(pos))
+    for i in range(len(pos) - 1, -1, -1):
+        if up[i] >= 0:
+            feeds[up[i]] += feeds[i]
+    w = (feeds / feeds.max()) ** (1 / power)
+    return [(*pos[up[i]], *pos[i], w[i]) for i in range(len(pos)) if up[i] >= 0]
+
+
+@functools.lru_cache(None)
+def _plumbing(seed, roots, food, wide, least=1.0, thin=0.0, kill=9.0, sway=7, run=0, clear=40):
+    """_vessels drawn: 1 on the spine, 0 away. `wide` and `least` are widths in pixels; stretches thinner than `thin` are left out."""
+    from PIL import ImageDraw
+    S = 2; n = N * SPAN[0]; m = Image.new("L", (n * S, n * S), 0); d = ImageDraw.Draw(m)
+    for x0, y0, x1, y1, w in sorted(_vessels(seed, roots, food, kill=kill, run=run, clear=clear), key=lambda q: q[4]):
+        if w < thin:
+            continue
+        wd = max(least, wide * w) * S; bx, by = (x0 // n) * n, (y0 // n) * n; v = int(255 * min(1, .35 + .9 * w))
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                a, b, c, e = ((x0 - bx + ox) * S, (y0 - by + oy) * S, (x1 - bx + ox) * S, (y1 - by + oy) * S)
+                if max(a, c) > -40 and max(b, e) > -40 and min(a, c) < n * S + 40 and min(b, e) < n * S + 40:
+                    d.line([a, b, c, e], fill=v, width=max(1, round(wd))); q = wd / 2; d.ellipse([c - q, e - q, c + q, e + q], fill=v)
+    a = np.asarray(m.resize((n, n), Image.LANCZOS), float) / 255
+    return np.clip(_blur(_warped(a, seed + 50, sway), .8), 0, 1)
+
+
+def _blur(a, r):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(a, r, mode="wrap")
+
+
+def slopes(a):
+    """Down and across, per pixel, wrapping."""
+    return (np.roll(a, -1, 0) - np.roll(a, 1, 0)) / 2, (np.roll(a, -1, 1) - np.roll(a, 1, 1)) / 2
+
+
+@span(2, 2)
+def _wet():
+    return _noise(290, 2, 9)
+
+
+def wet_spots(n):
+    return _wet()[:n, :n]
+
+
+@functools.lru_cache(None)
+def _glands(seed, nests, small, large):
+    """Little mounds with a pit in the middle, crowded into nests a few centimetres wide, with a few strays: (mound, pit)."""
+    r = np.random.default_rng(seed); n = N * SPAN[0]; thick = _noise(seed + 1, .6, 2.5); mound = np.zeros((n, n)); pit = mound.copy()
+    p = r.integers(0, n, (nests * 4, 2)); p = p[thick[p[:, 0], p[:, 1]] > r.normal(.1, .5, len(p))][:nests]
+    for cy, cx in p:
+        wide = r.uniform(6, 24); had = []
+        for _ in range(int(r.integers(2, 5) + wide ** 2 / 14)):
+            q = r.uniform(small, large); y, x = r.normal(0, wide * .55, 2)
+            if any(np.hypot(y - b, x - a) < .8 * (q + o) for b, a, o in had):
+                continue
+            had.append((y, x, q)); y, x = int(cy + y), int(cx + x); m = int(q * 3); j, i = np.mgrid[-m:m + 1, -m:m + 1]; t = r.random() * 3.14; e = r.uniform(.7, 1)
+            a, b = i * np.cos(t) + j * np.sin(t), (j * np.cos(t) - i * np.sin(t)) / e; d = np.hypot(a, b) / q
+            ix = np.ix_((y + j[:, 0]) % n, (x + i[0]) % n); mound[ix] = np.maximum(mound[ix], np.exp(-d ** 4)); pit[ix] = np.maximum(pit[ix], np.exp(-(d / .38) ** 2))
+    return mound, pit
+
+
+@functools.lru_cache(None)
+def _domes(seed, count, small, large):
+    """Round lumps, each a bent oval, heaped where the noise is thick."""
+    r = np.random.default_rng(seed); n = N * SPAN[0]; thick = _noise(seed + 1, .7, 3); out = np.zeros((n, n)); p = r.integers(0, n, (count * 3, 2))
+    for y, x in p[thick[p[:, 0], p[:, 1]] > r.normal(0, .7, len(p))][:count]:
+        q = r.uniform(small, large); m = int(q * 1.3); j, i = np.mgrid[-m:m + 1, -m:m + 1]; t = r.random() * 3.14; e = r.uniform(.5, 1)
+        d = np.hypot(i * np.cos(t) + j * np.sin(t), (j * np.cos(t) - i * np.sin(t)) / e) / q; ix = np.ix_((y + j[:, 0]) % n, (x + i[0]) % n)
+        out[ix] = np.maximum(out[ix], np.sqrt(np.clip(1 - d ** 2, 0, 1)) * r.uniform(.55, 1))
+    return out
+
+
+@functools.lru_cache(None)
+def _lining():
+    """Mucosa: smooth swollen tissue, with round wrinkles only here and there, nests of glands, vessels under it all."""
+    k = np.clip(.5 + .5 * _noise(203, .7, 2.6), 0, 1); v = _noise(208, .9, 3.4); rough = np.clip((v - np.percentile(v, 28)) / 1.5, 0, 1); rough = rough * rough * (3 - 2 * rough)
+    wide, fine = _warped(_blur(_creases(201, 9, .55, 5), 4), 204, 8), _warped(_blur(_creases(202, 24, .5, 5), 1.8), 206, 4)
+    pillow = lambda u, n: 1 - (.5 - .5 * np.clip(u / (2.2 * u.std()), -1, 1)) ** n          # round on top, and no sharp edge
+    fold = _blur(.62 * pillow(wide, 1.7) + .38 * pillow(fine, 1.8) * (1 - .6 * k), 1.6)
+    return dict(k=k, rough=rough, fold=rough * fold + (1 - rough) * .78, swell=np.tanh(_noise(217, 3, 8) * .8), glands=_glands(210, 190, 2.4, 6.5),
+                deep=_plumbing(212, 9, 1700, 9, 1.4, .05, 14, run=190, clear=90) * np.clip(.55 + .32 * _noise(219, 1.5, 5), .1, 1), skin=_plumbing(214, 16, 4600, 5.5, 1.5, .0, 8, run=160))
+
+
+@span(2, 2)
+def gut_lining():
+    g = _lining(); mound, pit = g["glands"]
+    return np.clip(.34 + .24 * g["fold"] + .10 * g["swell"] + .15 * _blur(mound, 1.8) - .20 * _blur(pit, .9) + .12 * _blur(g["deep"], 2.5) + .05 * _blur(g["skin"], 1), 0, 1)
+
+
+@functools.lru_cache(None)
+def _sheet():
+    """A stretched membrane: many slim trunks, their branches, a hair net between, and the fine pleats it is pulled into."""
+    net = np.exp(-(_warped(_cells(231, 420), 232, 5) / .12) ** 2) * np.clip(.55 + .45 * _noise(234, 1, 4), 0, 1)
+    big = _plumbing(305, 9, 1500, 11, 2.0, .07, 17, 6, run=300, clear=90)
+    return dict(big=big, dark=np.clip(.66 + .30 * _noise(237, 1.5, 6), .2, 1), mid=_plumbing(223, 14, 4600, 7.5, 1.2, .0, 9, run=170), net=_blur(net, .7),
+                pleat=_warped(.6 * _noise(226, 5, 16) + .4 * _noise(228, 14, 40), 227, 7) * .55 * np.clip(.5 + .4 * _noise(229, .8, 3), 0, 1))
+
+
+@span(2, 2)
+def gut_membrane():
+    g = _sheet()
+    return np.clip(.30 + .26 * _blur(g["big"], 1.6) + .17 * _blur(g["mid"], 1) + .06 * g["net"] + .13 * g["pleat"] + .05 * np.tanh(_noise(236, 2, 7)), 0, 1)
+
+
+@functools.lru_cache(None)
+def _mire():
+    """Slime: clots and lumps of every size sunk in it, and a wet film that has run together wherever it lies low."""
+    bed = .16 * _noise(241, 1, 3.5); lumps = np.zeros(bed.shape)
+    for seed, count, small, large, tall in ((246, 34, 20, 46, .8), (248, 260, 7, 22, .6), (249, 700, 3, 8, .3)):
+        lumps = np.maximum(lumps, tall * _warped(_warped(_domes(seed, count, small, large), seed + 3, 7), seed + 5, 3))
+    curd = _warped(.6 * _noise(257, 1.2, 6) + .42 * _noise(258, 5, 18) + .12 * _noise(259, 14, 40), 254, 7)          # matter that has clotted together, with ragged edges
+    mass = _blur(_blur(lumps, 2.5) + .26 * curd, 2); lo, hi = np.percentile(mass, (48, 88)); clot = np.clip((mass - lo) / (hi - lo), 0, 1); clot = clot * clot * (3 - 2 * clot)
+    h = bed + .17 * _blur(clot, 2.5) + .20 * _blur(clot, 9) * (.7 + .3 * np.tanh(_noise(256, 3, 12))) + .26 * _blur(lumps, 4) + .05 * _blur(curd, 2.5) + .035 * _warped(_blur(_creases(255, 13, .5, 5), 3), 256, 12) + .010 * _noise(242, 12, 50)
+    wet = _blur(bed + .30 * clot, 6) + .035 * _warped(_noise(243, 4, 14), 244, 10); a, b = np.percentile(wet, (9, 36)); pool = np.clip((b - wet) / (b - a), 0, 1); pool = pool * pool * (3 - 2 * pool); clot = clot * (1 - .9 * pool)
+    rest = np.percentile(h[pool > .5], 50); h = h * (1 - .8 * pool) + rest * .8 * pool
+    return dict(pool=pool, clot=clot, h=(h - h.min()) / np.ptp(h), strings=np.exp(-(_warped(_noise(250, 2, 6), 251, 10) / .07) ** 2) * np.clip(_noise(253, 1, 4), 0, 1))
+
+
+@span(2, 2)
+def gut_silt():
+    g = _mire()
+    return np.clip(.10 + .82 * g["h"] + .05 * g["strings"], 0, 1)
+
+
+@span(2, 2)
+def gut_lining_tint():
+    g = _lining(); mound, pit = g["glands"]; lo = np.clip(1 - 1.3 * g["fold"], 0, 1)
+    c = _mix((.275, .068, .044), (.165, .036, .028), np.clip(.5 + .5 * _noise(260, 1, 4), 0, 1))
+    c = _mix(c, (.120, .036, .058), np.clip(.55 * _noise(261, .6, 2.4) + .08 * _noise(262, 4, 12) - .18, 0, .8))
+    c = _mix(c, (.33, .175, .105), np.clip(.26 * _noise(263, .5, 1.9) + .10 * _noise(264, 2, 7) - .17, 0, .36))      # fat, seen through the skin: no edge to it
+    c = c * (1 - .20 * lo)[..., None]; c = _mix(c, (.33, .12, .08), .35 * mound); c = _mix(c, (.08, .014, .014), .6 * pit)
+    c = _mix(c, (.095, .028, .055), .46 * _halo(g["deep"], 4)); return _mix(c, (.17, .012, .016), .85 * np.clip(1.25 * g["skin"], 0, 1) * np.clip(.68 + .3 * _noise(218, 1.5, 6), .25, 1))
+
+
+@span(2, 2)
+def gut_membrane_tint():
+    g = _sheet(); k = np.clip(.5 + .42 * _noise(265, .7, 2.6) + .1 * _noise(266, 4, 14), 0, 1)
+    c = _mix((.60, .30, .135), (.52, .175, .145), k); c = _mix(c, (.66, .38, .20), np.clip(.30 * _noise(267, .5, 2) - .1, 0, .45)) * (1 + .13 * g["pleat"])[..., None]
+    c = _mix(c, (.34, .075, .055), .50 * g["net"]); c = _mix(c, (.24, .030, .032), .85 * g["mid"]); return _mix(c, (.14, .025, .035), .80 * np.clip(_halo(g["big"], 2), 0, 1) * g["dark"])
+
+
+@span(2, 2)
+def gut_silt_tint():
+    g = _mire(); c = _mix((.080, .036, .023), (.046, .020, .014), np.clip(.5 + .5 * _noise(270, 1.5, 7), 0, 1)); c = _mix(c, (.098, .032, .022), np.clip(.5 * _noise(271, 1, 5) - .1, 0, .6))
+    c = c * (.8 + .4 * g["h"])[..., None]; c = _mix(c, (.066, .016, .012), np.clip(2.6 * g["clot"] * (1 - g["clot"]), 0, .7)); c = _mix(c, (.018, .0075, .0075), .95 * np.clip(1.35 * g["clot"] - .2, 0, 1) * np.clip(.82 + .25 * _noise(276, 2, 9), .3, 1))
+    return _mix(_mix(c, (.068, .032, .009), g["pool"] * np.clip(.66 + .2 * _noise(273, 1, 4), .2, .85)), (.10, .060, .034), .25 * g["strings"])
+
+
 # What colour each of those is before the model paints it (linear, a cell like the relief). The colour of the named things
 # (mint tile, a brown run, a purple vein) has to be drawn: a relief alone comes back as one colour all over.
 CREAM, MINT, JADE, LIVER, BROWN = (.66, .58, .40), (.36, .56, .44), (.12, .215, .165), (.20, .05, .04), (.20, .10, .035)
@@ -756,7 +951,7 @@ def vault_tint():
 
 TINTS = {ward_tile: tile_tint, ward_plaster: plaster_tint, ward_cabinet: cabinet_tint, ward_curtain: curtain_tint, ward_door: door_tint,
          ward_hex: hex_tint, ward_panels: panels_tint, womb_wall: membrane_tint, womb_cord: cord_tint, womb_floor: placenta_tint,
-         womb_ceiling: vault_tint}
+         womb_ceiling: vault_tint, gut_lining: gut_lining_tint, gut_membrane: gut_membrane_tint, gut_silt: gut_silt_tint}
 
 
 # What the model washes out however it is asked: it paints a clean room. So these are laid on the finished colour once more, as
@@ -913,6 +1108,50 @@ def vault_plan():
 
 PLANS = {ward_tile: tile_plan, ward_plaster: plaster_plan, ward_hex: hex_plan, ward_panels: panels_plan, womb_wall: membrane_plan,
          womb_cord: cord_plan, womb_ceiling: vault_plan}
+
+
+@span(2, 2)
+def gut_lining_rough():
+    g = _lining(); return .36 + .10 * np.tanh(_noise(280, 1, 5)) + .12 * (g["fold"] - g["fold"].mean()) + .08 * g["glands"][0]
+
+
+@span(2, 2)
+def gut_membrane_rough():
+    return .34 + .09 * np.tanh(_noise(281, 1, 5)) - .05 * _sheet()["big"]
+
+
+@span(2, 2)
+def gut_silt_rough():
+    g = _mire(); return (.42 + .05 * np.tanh(_noise(282, 2, 8)) + .14 * g["clot"]) * (1 - g["pool"]) + (.15 + .02 * np.tanh(_noise(283, 1, 5))) * g["pool"]
+
+
+@span(2, 2)
+def gut_silt_still():
+    return _mire()["pool"]
+
+
+STILL = {gut_silt: gut_silt_still}     # where a skin is a liquid lying level
+
+
+@span(2, 2)
+def gut_lining_marks():
+    g = _lining(); return [(.40 * _halo(g["deep"], 4), BRUISE), (.85 * np.clip(1.3 * g["skin"], 0, 1), (.42, .12, .14)), (.5 * g["glands"][1], RAW)]
+
+
+@span(2, 2)
+def gut_membrane_marks():
+    g = _sheet(); return [(.45 * g["big"] * g["dark"], (.42, .18, .22)), (.45 * g["mid"], (.42, .16, .18)), (.28 * g["net"], RAW)]
+
+
+ROUGH = {gut_lining: gut_lining_rough, gut_membrane: gut_membrane_rough, gut_silt: gut_silt_rough}     # a skin's roughness, drawn
+
+
+@span(2, 2)
+def gut_silt_marks():
+    g = _mire(); return [(.55 * g["clot"], (.45, .34, .36))]
+
+
+MARKS |= {gut_lining: gut_lining_marks, gut_membrane: gut_membrane_marks, gut_silt: gut_silt_marks}
 
 
 TEXTURES = {

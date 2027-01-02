@@ -18,6 +18,7 @@ import {
 import { DOOR_SPEED_M_S, DOOR_WAIT_S } from './sector-doors';
 import { LIFT_SPEED_M_S, LIFT_WAIT_S } from './sector-lifts';
 import { CLOSET_SPEED_M_S } from './sector-closets';
+import { parseBurrow } from './burrow';
 
 type Json = Record<string, unknown>;
 
@@ -25,7 +26,7 @@ type Json = Record<string, unknown>;
  *  metre, scripts/levels/doom_map.py). The game does not read it; tools that place things by Doom
  *  position (the doom gate's route) do. */
 const TOP = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette', 'geometry', 'unitsPerM',
-  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels', 'teleports', 'kills', 'arrivals', 'dome', 'fog', 'guide', 'art', 'wear'];
+  'vertices', 'sectors', 'lines', 'doors', 'switches', 'lifts', 'closets', 'burrow', 'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'barrels', 'teleports', 'kills', 'arrivals', 'dome', 'fog', 'guide', 'art', 'wear'];
 /** Handed on to parseLevelJson unchanged. */
 const SHARED = ['version', 'id', 'name', 'ammo', 'loadout', 'completeOn', 'next', 'arena', 'palette',
   'solids', 'lights', 'start', 'spawns', 'pickups', 'triggers', 'cues', 'art'];
@@ -337,8 +338,11 @@ export function parseSectorLevel(raw: unknown, opts: ParseOptions = {}): LevelDe
     });
   }
 
+  // --- burrow (burrow.ts: a round skin drawn over a run of slice sectors) ---
+  const burrow = j.burrow === undefined ? null : parseBurrow(j.burrow, sectors.length, errors);
+
   // --- closure and winding: each sector's directed lines form closed loops, sector on the left ---
-  const map: SectorMap = { vertices, sectors, lines, ...(doors.length ? { doors } : {}), ...(switches.length ? { switches } : {}), ...(lifts.length ? { lifts } : {}), ...(closets.length ? { closets } : {}) };
+  const map: SectorMap = { vertices, sectors, lines, ...(doors.length ? { doors } : {}), ...(switches.length ? { switches } : {}), ...(lifts.length ? { lifts } : {}), ...(closets.length ? { closets } : {}), ...(burrow ? { burrow } : {}) };
   if (errors.length === 0) sectors.forEach((_, s) => {
     const idx = sectorEdgeIndices(map, s);
     const bal = new Map<number, number>();
