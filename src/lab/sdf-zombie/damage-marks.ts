@@ -16,6 +16,9 @@ export type MarkKind = 'pellet' | 'slug' | 'round' | 'scorch';
 /** Sizes and limits. Half-sizes in metres: the whole decal, chips and dust included (the hole is about a third). */
 export const MARKS = {
   pellet: 0.075, round: 0.06, slug: 0.24,
+  /** The bite a slab leaves where it broke out of the wall (wall-debris.ts VOLLEY): a slug's hole, this big, for every so many
+   *  rounds that land in one step. */
+  bite: 0.3, biteEvery: 6,
   /** A mark's size varies by up to this share either way. */
   vary: 0.22,
   /** A round at a shallow angle leaves a longer mark, up to this many times its width. */
@@ -58,17 +61,20 @@ function grainAt(n: Vec3): Vec3 {
   return normalize(sub(up, scale(n, dot(up, n))));
 }
 
+/** Whether the `nth` round of a step takes a bite out of what it hits. Steel and flesh only hole. */
+export const bites = (nth: number, wall: WallClass): boolean => nth % MARKS.biteEvery === 0 && (wall === 'stone' || wall === 'wood');
+
 /** The mark round number `n` leaves at `hit`, flying along `dir`. */
-export function shotMark(surfaces: readonly MarkSurface[], hit: MarkHit, dir: Vec3, kind: Exclude<MarkKind, 'scorch'>, n: number, wall: WallClass = 'stone'): Mark {
+export function shotMark(surfaces: readonly MarkSurface[], hit: MarkHit, dir: Vec3, kind: Exclude<MarkKind, 'scorch'>, n: number, wall: WallClass = 'stone', bite = false): Mark {
   const d = normalize(dir), into = Math.abs(dot(d, hit.normal));
   // Wood splits along its grain whichever way the round came.
   const stretch = wall === 'wood' ? 1 : Math.min(MARKS.maxStretch, 1 / Math.max(into, 1e-3));
   const slide = sub(d, scale(hit.normal, dot(d, hit.normal)));
-  const half = MARKS[kind] * (1 + (markHash(n, 1) * 2 - 1) * MARKS.vary);
+  const half = (bite ? MARKS.bite : MARKS[kind]) * (1 + (markHash(n, 1) * 2 - 1) * MARKS.vary);
   // Head on, the hole is turned at random; at an angle it is gouged along the round's path.
   const tangent = wall === 'wood' ? grainAt(hit.normal) : stretch > 1.15 ? normalize(slide) : tangentAt(hit.normal, markHash(n, 2));
   return { kind, surface: hit.surface, pos: sub(hit.pos, offsetOf(surfaces[hit.surface]!)), normal: hit.normal, tangent,
-    width: half * stretch, height: half, seed: markHash(n, 3), strength: 1, tile: markTile(wall, kind === 'slug', markHash(n, 4)) };
+    width: half * stretch, height: half, seed: markHash(n, 3), strength: 1, tile: markTile(wall, bite || kind === 'slug', markHash(n, 4)) };
 }
 
 const ROUND = 12;

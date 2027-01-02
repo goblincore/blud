@@ -52,6 +52,33 @@ Measured the same day on a quiet machine (load 3 to 5), after merging main. This
 Looked at and left: merging the dust and trail passes (each costs 0.2 to 0.7 ms with nothing in it on a busy machine, within the
 noise), and the light feed's small allocations.
 
+## Towards F.E.A.R. (owner, after playing it)
+
+"Make my own air trails stronger", "in F.E.A.R. the chunks are quite large", then "as much like F.E.A.R. as you can, and then we tweak".
+Judged with the VHS filter on (`VHS=1`), which hides small and faint things.
+
+| What | Before | Now | Knob |
+| --- | --- | --- | --- |
+| Own trails | bend 0.35 of an enemy's, as wide | bend 0.3, a fifth as wide: thin streaks of vapour | `setBulletTrails({ ownMul, ownSize })` |
+| All trails | bent air only, 0.6 s | a pale vapour core, 0.45 s (3 real seconds); bend 0.12 m, shade 0.5 | `haze`, `lifeSec`, `bendM`, `shade` |
+| World speed in bullet time | 0.2x | 0.15x | `bulletTime({ worldScale })` |
+| Big pieces of a 20-pellet volley | 5 stones of 7 to 11 cm | 6 slabs of 24 to 46 cm, 7 lumps of 9 to 17 cm | `setWallDebris({ big })` |
+| Slug; enemy round | 3 of 10 to 14 cm; none | 6 of 16 to 40 cm; 1 of 8 to 14 cm | `big` |
+| Volley on stone or wood | small holes | 3 of them are 30 cm bites | `MARKS.bite`, `biteEvery` |
+| Dust | 1.2 s, 34 cm a pellet | 1.3 s (8.5 real seconds), 42 cm | `dustLifeSec`, `dustSize` |
+| Sparks off stone, a pellet | 1 | 2 | `sparks` |
+
+- Tried for the own trails and dropped: more strength alone (end on, the ripples are finer than the picture can hold), then wide
+  trails with wide ripples (the owner: "too big", "more opaque"), then wide ones with vapour (20 pellets merge into one blob).
+- Each trail used to paint its own bent copy of the frame over the last, so crossing trails looked like stacked scales. A trail is
+  now blended by how thick it is, 0 at its outline, so crossing ones build up like smoke.
+- F.E.A.R.'s slow motion: its SDK reads the scale from a database record that is not in the source. PC Gamer puts it at
+  [about five times](https://www.pcgamer.com/great-moments-in-pc-gaming-slow-motion-in-fear), which is what 0.2x was; 0.15x is by feel.
+- A slab is drawn with the stone's own 20 triangles set out as a broken plate. It starts flat in the wall, old face out, and its
+  one turn is chosen so that it also comes to rest flat.
+- Cost of all effects on against off: 0.3 ms (volley), 0.3 (close), 0.5 (caps full). Worst frame of a volley 18.7 on, 17.9 ms off.
+  The machine was busier than for the table above, so compare on with off only.
+
 ## Captures
 
 `bash scripts/bullet-time-volley-capture.sh`, `ONLY=volley,close,normal,enemy,body,own,bays,cost,parts,spikes,first,profile,boot` (PNGs stay local). `boot` takes minutes on a busy machine.

@@ -50,7 +50,7 @@ describe('scalesAt', () => {
     expect(BULLET_TIME_DEFAULTS.fireScale).toBe(0.35);
     expect(BULLET_TIME_DEFAULTS.airScale).toBe(0.2);
     expect(BULLET_TIME_DEFAULTS.shotScale).toBe(0.5);
-    expect(BULLET_TIME_DEFAULTS.worldScale).toBe(0.2);
+    expect(BULLET_TIME_DEFAULTS.worldScale).toBe(0.15);
   });
 });
 

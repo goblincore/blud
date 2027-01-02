@@ -1,7 +1,7 @@
 // src/lab/sdf-zombie/webgpu/game-actor-bullet-time-hit.test.ts
 //
 // A standing body shot in bullet time keeps its shape (rig.ts KEEP-OUTS ADD NO SPEED). Owner clip 2026-11-12: a
-// zombie under shotgun fire at 0.2x whipped its head and arms about and stretched out of shape. One 10-pellet volley
+// zombie under shotgun fire at 0.15x whipped its head and arms about and stretched out of shape. One 10-pellet volley
 // left its bones 3% out of length at a 1/60 s step and 29-42% out at a 1/300 s step, with joints at 116-170 m/s:
 // about a quarter second after the volley the arm keep-outs' speed doubled every step.
 import { describe, expect, it } from 'vitest';
@@ -60,11 +60,11 @@ function worstStretch(dt: number, where: 'torso' | 'head', pellets: number, over
 
 describe('a standing zombie shot in bullet time keeps its shape', () => {
   for (const where of ['torso', 'head'] as const) {
-    it(`a volley into the ${where}: bones stay within 15% of their length at 0.2x, as at full speed`, () => {
+    it(`a volley into the ${where}: bones stay within 15% of their length at 0.15x, as at full speed`, () => {
       expect(worstStretch(1 / 60, where, 10, 1)).toBeLessThan(0.15);
-      expect(worstStretch(1 / 300, where, 10, 1)).toBeLessThan(0.15);
+      expect(worstStretch(1 / 400, where, 10, 1)).toBeLessThan(0.15);
       // The pellets fly at half speed in bullet time and land over several frames.
-      expect(worstStretch(1 / 300, where, 10, 8)).toBeLessThan(0.15);
+      expect(worstStretch(1 / 400, where, 10, 8)).toBeLessThan(0.15);
     });
   }
 });

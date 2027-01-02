@@ -9,7 +9,7 @@ import { createLateWorldPass, type LateWorldPass } from './late-world-pass';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, instanceIndex, int, linearDepth, positionView, screenUV, texture,
   uniform, varying, viewportDepthTexture, viewportSharedTexture, wgslFn } from 'three/tsl';
 import { BULLET_TRAILS, TRAIL_CAP, TRAIL_TEXELS, type BulletTrails } from '../bullet-trails';
-import { BT_BEND_WGSL, BT_HASH_WGSL, BT_KEEP_WGSL, BT_NOISE_WGSL, BT_SHADE_WGSL, BT_UV_WGSL, BT_VERTEX_WGSL } from './bullet-trails.wgsl';
+import { BT_BEND_WGSL, BT_HASH_WGSL, BT_HAZE_WGSL, BT_KEEP_WGSL, BT_NOISE_WGSL, BT_SHADE_WGSL, BT_UV_WGSL, BT_VERTEX_WGSL } from './bullet-trails.wgsl';
 
 const SIDES = 16, RINGS = 24;
 
@@ -42,9 +42,9 @@ export function createBulletTrailsView(): BulletTrailsView {
   const data = new Float32Array(TRAIL_CAP * TRAIL_TEXELS * 4);
   const table = new THREE.DataTexture(data, TRAIL_TEXELS, TRAIL_CAP, THREE.RGBAFormat, THREE.FloatType);
   table.needsUpdate = true;
-  const radii = uniform(new THREE.Vector2()), look = uniform(new THREE.Vector4()), sheen = uniform(0);
+  const radii = uniform(new THREE.Vector2()), look = uniform(new THREE.Vector4()), sheen = uniform(0), haze = uniform(0);
   const hash = wgslFn(BT_HASH_WGSL), noise = wgslFn(BT_NOISE_WGSL, [hash] as never);
-  const vertex = wgslFn(BT_VERTEX_WGSL), bendFn = wgslFn(BT_BEND_WGSL, [noise] as never), uvFn = wgslFn(BT_UV_WGSL), keepFn = wgslFn(BT_KEEP_WGSL), shadeFn = wgslFn(BT_SHADE_WGSL);
+  const vertex = wgslFn(BT_VERTEX_WGSL), bendFn = wgslFn(BT_BEND_WGSL, [noise] as never), uvFn = wgslFn(BT_UV_WGSL), keepFn = wgslFn(BT_KEEP_WGSL), shadeFn = wgslFn(BT_SHADE_WGSL), hazeFn = wgslFn(BT_HAZE_WGSL, [noise] as never);
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const at = attribute('trailAt', 'vec2') as any, row = int(instanceIndex as any);
   const part = (n: number) => vertex({ table: texture(table), row, turn: at.x, along: at.y, cfg: radii, part: int(n) } as never) as any;
@@ -58,7 +58,8 @@ export function createBulletTrailsView(): BulletTrailsView {
   const material = new MeshBasicNodeMaterial();
   material.name = 'bullet-trails';
   material.positionNode = place.xyz;
-  material.colorNode = shadeFn({ behind: (viewportSharedTexture(from) as any).rgb, bend } as never) as never;
+  const vapour = hazeFn({ world, nIn: side.xyz, tIn: flight.xyz, eye: cameraPosition, age, dist: side.w, strength: flight.w, seed, haze } as never);
+  material.colorNode = shadeFn({ behind: (viewportSharedTexture(from) as any).rgb, bend, haze: vapour } as never) as never;
   /* eslint-enable @typescript-eslint/no-explicit-any */
   material.transparent = true; material.depthWrite = false; material.depthTest = true;
   material.fog = false; material.toneMapped = false;
@@ -77,7 +78,7 @@ export function createBulletTrailsView(): BulletTrailsView {
       geometry.instanceCount = rows; table.needsUpdate = true;
       radii.value.set(BULLET_TRAILS.headRadiusM, BULLET_TRAILS.tailRadiusM);
       look.value.set(BULLET_TRAILS.bendM, BULLET_TRAILS.rippleM, BULLET_TRAILS.shade, intensity);
-      sheen.value = BULLET_TRAILS.sheen;
+      sheen.value = BULLET_TRAILS.sheen; haze.value = BULLET_TRAILS.haze * intensity;
     },
     hide() { mesh.visible = false; },
     dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); table.dispose(); },
