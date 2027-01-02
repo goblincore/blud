@@ -15,7 +15,7 @@ import { soldierPace } from '../../soldier-pace';
 import { type ActorMelt, MELT_MOTION_UNTIL } from './melt';
 
 export function createActorDecision(
-  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'flight' | 'ground'>,
+  opts: Pick<ActorOptions, 'profile' | 'mind' | 'seed' | 'room' | 'navigation' | 'bounds' | 'furniture' | 'flight' | 'ground' | 'crawl'>,
   rangedSight: (state: MotionState, player: BrainPlayer) => boolean,
   disarmedNow: () => boolean,
   missingLimbs: () => MissingLimbs,
@@ -69,6 +69,7 @@ export function createActorDecision(
       ...(opts.flight ? {
         flight: opts.flight, goal: encounterOrder?.moveTarget ? routeGoal(state.wander.pos, encounterOrder.moveTarget, sdt) : null,
       } : {}),
+      ...(opts.crawl ? { crawl: opts.crawl } : {}),
       roll: swingRng(),
       rollDrift: swingRng(),
       missing: missingLimbs(),

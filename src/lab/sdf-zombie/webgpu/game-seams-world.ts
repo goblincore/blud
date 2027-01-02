@@ -574,6 +574,8 @@ export function createWorldSeams(ctx: GameContext) {
         id: a.id, kind: a.kind, room: a.room,
         pos: [p.pos[0], p.pos[1], p.pos[2]] as Vec3, yaw: p.yaw,
         phase: d.phase, meter: d.meter,
+        // His middle while he is on a wall or a ceiling (wall-crawl.ts).
+        off: a.offFloor?.() ?? null,
       };
     }),
     brains: () => ctx.world.actors.map(a => {

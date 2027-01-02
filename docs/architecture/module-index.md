@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 130 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 131 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 46 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 47 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -1311,6 +1311,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/corpse-mesh-state.ts` — Which dead bodies a mesh stands in for this frame, and the hooks the forward draw calls for them.
 - `webgpu/corpse-mesh.ts` — Draw dead bodies as triangle meshes made on the GPU, instead of marching them, once they lie still.
 - `webgpu/corpse-mesh.wgsl.ts` — The two shaders of a dead body's mesh: bake the march's surface shading once per vertex, then only light it.
+- `webgpu/crawl-world.ts` — What a wall crawler (wall-crawl.ts) feels round him in this level: the sector map's lines, floors and ceilings or the room level's planes, and the…
 - `webgpu/crown-rule.ts` — WHETHER A SPLASH ROUND THROWS A CROWN (crown spike, march/crown-flag.ts; owner 2026-12-03: "sometimes the round causes the splash/crown but other…
 - `webgpu/curl-volume-node.ts` — THE SHARED CURL VOLUME, TSL SIDE (extracted from flame-cards.ts for the explosion-curl task).
 - `webgpu/curl-volume.ts` — CURL-NOISE VOLUME (flame-polish plan task 2, 2026-09-18): a small seeded 64^3 RGBA8 3D texture whose RGB is a divergence-free vector field and whose…
@@ -1618,6 +1619,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `bullet-time.ts` — BULLET TIME (owner 2026-10-25: "like the matrix — you move normal speed but everything else slows down").
 - `cloth-sway.ts` — CLOTH SWAY (2026-10-26; eased 2026-10-27).
 - `corpse-contact.ts` — A CORPSE MEETS THE WORLD (owner playtest 2026-11-05: "when the thrown blow back death happens it clips through walls and other enemies").
+- `crawl-brain.ts` — THE WALL CRAWLER'S DECISIONS (the thin imp, off the floor): climb, lurk over you, gather himself, drop on you.
 - `curl-sample.ts` — CPU SIDE OF THE SHARED CURL VOLUME (2026-09-18 blood-curl-spike): a pure, THREE-FREE trilinear sampler over the packed `Uint8Array` from…
 - `death-fall.ts` — AUTHORED DEATH FALLS (owner playtest 2026-11-02: the free ragdoll "still demonstrates unnatural body ragdolling"; "ideally some kind of blended…
 - `debris-ground.ts` — WHAT LOOSE DEBRIS LANDS ON (plan 2026-10-25-sector-levels-3b): the floor under a piece at its CURRENT x/z and the walls it must not pass.

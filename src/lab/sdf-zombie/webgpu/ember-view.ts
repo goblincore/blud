@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, float, linearDepth, select, uniform, vec4, wgslFn } from 'three/tsl';
-import { EMBER_KIND, chargeOf, emberLights, emberSprites, makeEmbers, stepEmbers, type EmberBall, type EmberCharge, type EmberSprite, type EmberState } from '../ember-ball';
+import { EMBER_KIND, chargeOf, climberEmbers, emberLights, emberSprites, makeEmbers, stepEmbers, type EmberBall, type EmberCharge, type EmberClimber, type EmberSprite, type EmberState } from '../ember-ball';
 import { IMP_TUNING } from '../fireball';
 import { characterEntry } from '../character-registry';
 import { boneFrames } from '../rig-frames';
@@ -35,6 +35,22 @@ export function embersOf(ctx: GameContext): Live {
 
 const ballsOf = (ctx: GameContext): EmberBall[] => ctx.weapon.fireballs.filter(b => b.look !== 'rocket');
 
+/** Where a climber's hand-fire burns from his wrist (m): out of the surface, and ahead of him, clear of his own forearm. */
+const POISE_AT = { out: 0.05, ahead: 0.14 };
+
+/** The climbers' claws this frame (climberEmbers). */
+function climbersNow(ctx: GameContext): EmberClimber[] {
+  const out: EmberClimber[] = [];
+  for (const a of ctx.world.actors) {
+    const tilt = a.boundRig().rig.tilt, palm = characterEntry(a.characterName()).profile.palm, doing = a.debug().state;
+    if (!palm || !tilt || (doing !== 'climb' && doing !== 'lurk' && doing !== 'poise')) continue;
+    const frames = boneFrames(a.body, a.boundRig(), a.pose().yaw), claws: Vec3[] = [];
+    for (const bone of [palm.bone, palm.bone.replace(/r$/, 'l')]) { const f = frames.get(bone); if (f) claws.push([...f.pos]); }
+    out.push({ claws, out: qRotate(tilt, [0, 1, 0]), doing });
+  }
+  return out;
+}
+
 /** The fire building in each thrower's palm this frame. */
 function chargesNow(ctx: GameContext): Map<number, EmberCharge> {
   const out = new Map<number, EmberCharge>();
@@ -42,6 +58,17 @@ function chargesNow(ctx: GameContext): Map<number, EmberCharge> {
     const profile = characterEntry(a.characterName()).profile, palm = profile.palm;
     if (!palm) continue;
     const mind = a.debug();
+    // Gathering himself over the player's head: fire in both hands, ahead of them so it shows past his arms.
+    const tilt = a.boundRig().rig.tilt;
+    if (mind.state === 'poise' && tilt) {
+      const yaw = a.pose().yaw, frames = boneFrames(a.body, a.boundRig(), yaw);
+      const out3 = qRotate(tilt, [Math.sin(yaw) * POISE_AT.ahead, POISE_AT.out, Math.cos(yaw) * POISE_AT.ahead]);
+      for (const [i, bone] of [palm.bone, palm.bone.replace(/r$/, 'l')].entries()) {
+        const hand = frames.get(bone);
+        if (hand) out.set(a.id + i / 2, { at: [hand.pos[0] + out3[0], hand.pos[1] + out3[1], hand.pos[2] + out3[2]], k: 0.25 + 0.75 * mind.swingT, size: palm.size });
+      }
+      continue;
+    }
     if (mind.state !== 'throw') continue;
     const k = chargeOf(mind.swingT, palm.from, profile.stalkTuning?.throw.fireAt ?? IMP_TUNING.fireAt);
     if (k <= 0) continue;
@@ -160,6 +187,7 @@ export function setupEmbers(ctx: GameContext): void {
 export function syncEmbers(ctx: GameContext, dt: number): void {
   const live = embersOf(ctx), balls = ballsOf(ctx);
   live.charges = chargesNow(ctx);
+  climberEmbers(live.state, dt, climbersNow(ctx));
   stepEmbers(live.state, dt, balls, live.charges);
   live.view?.sync(emberSprites(live.state, balls, live.charges.values()), live.state.t, ctx.boot.handle.camera);
 }

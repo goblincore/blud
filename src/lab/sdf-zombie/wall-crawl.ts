@@ -41,13 +41,13 @@ export const CRAWL = {
   /** His body's middle over the surface he is on (m). */
   belly: 0.5,
   /** Rooms lower than this have no climb in them; ceilings higher than that he does not go up to (m). */
-  room: { least: 2.2, most: 5.6 },
+  room: { least: 2.2, most: 7.5 },
   /** How far off he looks for a wall (m), and how near you its foot may be. */
   walls: { reach: 7, clearOf: 1.8 },
   /** Where he stops on the ceiling, across the floor from you (m). */
   perch: { near: 1.3, best: 2.3, far: 3.6 },
   /** How high he stops on a wall, and how far from you (m). */
-  hold: { least: 1.5, best: 2.2, near: 2, far: 6 },
+  hold: { least: 1.5, best: 2.2, near: 1.8, far: 4.4 },
   /** Free width he wants round a place he stops at (m): less is a doorway. */
   open: 1.1,
   gravity: 15,
@@ -86,6 +86,8 @@ export interface Cling {
   turn: number;
   /** What his limbs may hold; none while he falls. */
   holds: readonly Surface[];
+  /** Everything close round him, held or not: no part of a limb goes through it. */
+  near: readonly Surface[];
   /** How fast he goes along it, and how fast he comes down, falling (m/s). */
   speed: number;
   drop: number;
@@ -100,7 +102,7 @@ export interface Crawl {
   tilt: Quat;
   yaw: number;
   turn: number;
-  /** How far he started from the route's foot: closed in the first moments. */
+  /** How far he started from the route's foot: closed as he starts up. */
   slip: Vec3;
   /** On the ceiling: where he is going. */
   goal: Vec3 | null;
@@ -181,7 +183,7 @@ export function openAt(w: CrawlWorld, p: Vec3): boolean {
   const near: boolean[] = [];
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4, h = w.cast(p, add(p, [Math.sin(a) * CRAWL.open, 0, Math.cos(a) * CRAWL.open]));
-    if (h && len(sub(h.at, p)) < 0.5) return false;
+    if (h && len(sub(h.at, p)) < 0.42) return false;
     near.push(!!h);
   }
   return !near.some((n, i) => i < 4 && n && near[i + 4]!);
@@ -235,7 +237,7 @@ export function planCrawl(w: CrawlWorld, from: { x: number; z: number }, prey: C
     const top = ceil ?? floor + CRAWL.room.most;
     if (ceil !== null && faceClear(w, wall, normal, ceil)) {
       const perch = ceilingPerch(w, foot, ceil, prey, roll, normal);
-      const s = perch ? perch.score + 0.4 - 0.15 * d : -Infinity;
+      const s = perch ? perch.score + 0.4 - 0.15 * d - 0.06 * (ceil - floor - CRAWL.room.least) : -Infinity;
       if (perch && s > score) { score = s; best = { wall, normal, floor, ceil, hold: ceil, perch: perch.at }; }
     }
     // Or he stops on the wall itself.
@@ -254,7 +256,7 @@ export function planCrawl(w: CrawlWorld, from: { x: number; z: number }, prey: C
 /** He leaves the floor: from where he stands, facing `yaw`. */
 export function mountCrawl(route: CrawlRoute, self: { x: number; z: number; yaw: number }): Crawl {
   const foot = routeFoot(route);
-  return { on: 'route', route, s: 0, at: foot, tilt: [0, 0, 0, 1], yaw: self.yaw, turn: 0, slip: [self.x - foot[0], 0, self.z - foot[2]],
+  return { on: 'route', route, s: 0, at: [self.x, route.floor, self.z], tilt: [0, 0, 0, 1], yaw: self.yaw, turn: 0, slip: [self.x - foot[0], 0, self.z - foot[2]],
     goal: null, mid: foot, vel: [0, 0, 0], spin: null };
 }
 
@@ -268,7 +270,7 @@ const facing = (c: Crawl, d: Vec3): number | null => { const v = qRotate(conj(c.
 
 /** One step along the surfaces at `speed`. Stopped, he turns to face `look`. `there`: he is where he was going. */
 export function stepCrawl(c: Crawl, dt: number, speed: number, look: Vec3 | null): { crawl: Crawl; there: boolean } {
-  let n: Crawl = { ...c, slip: scale(c.slip, Math.exp(-dt / 0.09)) }, there = false;
+  let n: Crawl = { ...c, slip: scale(c.slip, Math.max(0, 1 - 1.6 * dt / Math.max(1e-6, len(c.slip)))) }, there = false;
   if (c.on === 'route') {
     const end = routeLength(c.route), s = Math.min(end, c.s + speed * dt), p = routeAt(c.route, s);
     n = { ...n, s, at: add(p.at, n.slip), tilt: p.tilt };
@@ -315,7 +317,7 @@ export function stepFree(c: Crawl, dt: number, w: CrawlWorld): { crawl: Crawl; l
 }
 
 /** The push that carries him from where he hangs onto `to` (a place on the floor), or null where something is in the
- *  way or the jump is too long. `down` starts him off (m/s, + = up). */
+ *  way or the jump is too long. `start` is how fast he leaves, upward (m/s). */
 export function aimPlunge(c: Crawl, w: CrawlWorld, to: { x: number; z: number }, fastest: number, start: number): { vel: Vec3; sec: number } | null {
   const mid = crawlMid(c), floor = w.floorAt(to.x, to.z);
   if (!Number.isFinite(floor) || mid[1] - floor - CRAWL.belly < 0.3) return null;
@@ -332,6 +334,16 @@ export function aimPlunge(c: Crawl, w: CrawlWorld, to: { x: number; z: number },
 
 // --- what the body needs --------------------------------------------------------------------------------------------
 
+/** The surfaces within a limb's reach of him, all round in his own plane, after those he already knows. */
+function closeBy(c: Crawl, w: CrawlWorld, known: readonly Surface[]): Surface[] {
+  const mid = crawlMid(c), out = [...known];
+  for (let i = 0; i < 8; i++) {
+    const a = c.yaw + i * Math.PI / 4, h = w.cast(mid, add(mid, scale(qRotate(c.tilt, [Math.sin(a), 0, Math.cos(a)]), 1.15)));
+    if (h && !out.some(o => dot(o.normal, h.normal) > 0.98)) out.push({ at: h.at, normal: h.normal });
+  }
+  return out;
+}
+
 /** His lie for motion/stalker.ts. */
 export function clingOf(c: Crawl, w: CrawlWorld | null, speed = 0): Cling {
   const r = c.route, mid = crawlMid(c), onWall = c.on === 'route';
@@ -341,7 +353,7 @@ export function clingOf(c: Crawl, w: CrawlWorld | null, speed = 0): Cling {
   if (onWall || Math.abs(dot(sub(c.at, r.wall), r.normal)) < 1.4) holds.push({ at: r.wall, normal: r.normal });
   if (r.ceil !== null && (!onWall || c.s > routeLength(r) - ARC - 0.9)) holds.push({ at: [c.at[0], r.ceil, c.at[2]], normal: [0, -1, 0] });
   return { at: c.at, ground: [under[0], Number.isFinite(f) ? f : r.floor, under[2]], tilt: c.tilt, yaw: c.yaw, turn: c.turn, speed,
-    holds: c.on === 'free' ? [] : holds, drop: c.on === 'free' ? Math.max(0, -c.vel[1]) : 0 };
+    holds: c.on === 'free' ? [] : holds, near: w ? closeBy(c, w, holds) : holds, drop: c.on === 'free' ? Math.max(0, -c.vel[1]) : 0 };
 }
 
 /** The nearest hold met going from `from` through `to` and a little on, or `to` itself where there is none. */

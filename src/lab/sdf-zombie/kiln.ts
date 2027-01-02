@@ -40,6 +40,8 @@ export const KILN_FORM: StalkerForm = {
 
 export const KILN_STALK: StalkTuning = {
   ...STALK,
+  // He keeps to the floor: the walls are the thin one's.
+  crawl: undefined,
   walk: 1.1, run: 5.2,
   // He comes closer than the imp and waits less: he leans on you.
   range: { near: 2.6, far: 5 },

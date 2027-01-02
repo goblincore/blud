@@ -4,7 +4,7 @@
 
 import type { Vec3 } from './types';
 import type { MorphWeights } from './morph';
-import { add, cross, dot, len, lerp, normalize, qFromAxisAngle, qFromTo, qRotate, scale, sub } from './vec';
+import { add, cross, dot, len, lerp, normalize, qFromAxisAngle, qMul, qFromTo, qRotate, scale, sub } from './vec';
 
 export interface RigPoint { pos: Vec3; prev: Vec3; pinned: boolean }
 export interface RigConstraint { a: number; b: number; rest: number; stiffness: number }
@@ -162,7 +162,9 @@ export function constrainRigBends(
     // The stop belongs to the authored arm, never to that transient target.
     // Carry its pole through body yaw and then the upper arm's residual swing.
     const pole = livePole(points, bend, upper, state.collapsed) ?? (() => {
-      const yaw = qFromAxisAngle([0, 1, 0], state.bodyYaw ?? 0);
+      const turn = qFromAxisAngle([0, 1, 0], state.bodyYaw ?? 0);
+      // On a wall or a ceiling his elbows and knees fold his way, not the floor's.
+      const yaw = state.tilt ? qMul(state.tilt, turn) : turn;
       return normalize(qRotate(qFromTo(qRotate(yaw, bend.restUpper), normalize(upper)), qRotate(yaw, bend.restPole)));
     })();
     const normals = [pole];

@@ -13,6 +13,8 @@
 //   a wall       the slag SPLATS: a bright spatter on the surface itself, sparks thrown off it, and a char that cools
 //                through red to black over a few seconds
 //   the player   fire bursts PAST them, open in the middle, so they can still see who threw it
+//   overhead     the climber's cue (crawl-brain.ts; the game has no sound): his claws strike sparks and grit off the wall,
+//                he drips embers where he hangs, and before he drops both hands fill with fire and the drip pours
 import type { Vec3 } from './types';
 import { FIREBALL } from './fireball';
 
@@ -161,6 +163,28 @@ export function playerBurst(s: EmberState, eye: Vec3, vel: Vec3, size: number): 
   for (let i = 0; i < 20; i++) {
     const a = rnd(s) * 2 * Math.PI, ring = add(add([0, 0, 0], u, Math.cos(a)), v, Math.sin(a));
     spark(s, add(add(eye, d, -0.75), ring, 0.22), add(add(ring, d, -0.4 + 0.9 * rnd(s)), ring, 1.5 + 2 * rnd(s)), 0.7 * size, 0.3 + 0.4 * rnd(s));
+  }
+}
+
+/** A climber off the floor: where his claws are, out of the surface he holds, and what he is at. */
+export interface EmberClimber { claws: readonly Vec3[]; out: Vec3; doing: 'climb' | 'lurk' | 'poise' }
+/** Claws a second that strike, and embers a second that fall, doing each. */
+const CLIMBER = { climb: { strike: 16, drip: 6 }, lurk: { strike: 0, drip: 14 }, poise: { strike: 5, drip: 55 } } as const;
+
+/** One step of what falls from the climbers. */
+export function climberEmbers(s: EmberState, dt: number, climbers: readonly EmberClimber[]): void {
+  for (const c of climbers) {
+    const rate = CLIMBER[c.doing], n = c.claws.length;
+    if (!n) continue;
+    const claw = () => c.claws[Math.min(n - 1, Math.floor(rnd(s) * n))]!;
+    if (rnd(s) < rate.strike * dt) {
+      const at = claw();
+      for (let i = 0; i < 4; i++) spark(s, add(at, c.out, 0.03), add(add(spread(s), c.out, 1.1), [0, 0.5, 0]), 0.7 + 0.5 * rnd(s), 0.25 + 0.35 * rnd(s));
+      push(s, { kind: EMBER_KIND.smoke, pos: add(at, c.out, 0.06), vel: add([0, -0.35, 0], spread(s), 0.15), life: 0.7 + 0.4 * rnd(s), w0: 0.04, w1: 0.17, heat: 0, alpha: 0.3, fall: 0.5, drag: 1.2 });
+    }
+    // Slow to start, so each is seen to fall.
+    if (rnd(s) < rate.drip * dt) push(s, { kind: EMBER_KIND.spark, pos: add(add(claw(), c.out, 0.06), spread(s), 0.05), vel: add([0, -0.2, 0], spread(s), 0.12), life: 1.1 + 0.5 * rnd(s),
+      w0: 0.024, w1: 0.012, heat: 1, alpha: 1, fall: 5, drag: 0.5 });
   }
 }
 

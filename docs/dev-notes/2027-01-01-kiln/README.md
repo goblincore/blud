@@ -42,3 +42,22 @@ The thin imp's new hands, mid-throw:
 
 ![Arm off, then a blast](arm-off-and-gib.jpg)
 ![Dead](dead.jpg)
+
+## The thin imp on walls and ceilings (2027-01-02)
+
+Filmed on toxic-gestation, in a room 2.5 m high, from where the player stands.
+
+![On the wall](crawl-wall.jpg)
+![Across the ceiling](crawl-ceiling.jpg)
+![The tell before the drop](crawl-tell.jpg)
+![Knocked loose by one barrel](crawl-knocked-loose.jpg)
+![Killed up there](crawl-killed.jpg)
+
+Found by running his whole body against the real level (`webgpu/crawl-world.test.ts`), none of it visible from the path
+alone:
+
+- **The elbow and knee stops read "forward" from the body's yaw.** On a wall that is the wrong way, and they stretched his
+  wrists to three times their length. The stops in `rig.ts` now take `RigState.tilt` too.
+- **Limbs went up to 31 cm into a second wall**, one he was beside but not holding. `Cling.near` lists everything close and no
+  limb goes through it.
+- **A foot stepping up beside his hip folded the leg to 10 cm**, and a leg that short has no steady knee. It swings wide instead.

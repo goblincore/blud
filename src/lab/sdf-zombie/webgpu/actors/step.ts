@@ -102,6 +102,8 @@ export function stepActors(ctx: GameContext, dt: number): void {
 
     const agents: CrowdAgent[] = ctx.world.actors.map(a => {
       const p = a.pose().pos;
+      // Overhead, he crowds nobody.
+      if (a.offFloor?.()) return { x: p[0], z: p[2], r: -9, mobile: false };
       return {
         x: p[0], z: p[2],
         r: ctx.world.level.keyAt(p[0],p[2]).startsWith('tunnel') ? .34 : a.flies ? FLYER_CROWD_RADIUS : a.engagedForCrowd() ? ENGAGED_RADIUS : .45,

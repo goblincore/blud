@@ -79,8 +79,11 @@ export function stepEnemyProjectiles(ctx: GameContext, dt: number): void {
         : to[1] <= 0.02 || to[1] >= ceilingAt(ctx, to[0], to[2]))
         || ctx.world.colliders.some(box => segmentHitsBox(from, to, box)),
       hitsPlayer: (from, to) => segmentHitsCapsule(from, to, pp, PLAYER.radius, PLAYER.height),
-      hitsActor: (from, to, owner, armed) => ctx.world.actors.some(a =>
-        (armed || a.id !== owner) && segmentHitsCapsule(from, to, a.pose().pos, 0.45, 2.0)),
+      hitsActor: (from, to, owner, armed) => ctx.world.actors.some(a => {
+        const up = a.offFloor?.();
+        return (armed || a.id !== owner) && (up ? segmentHitsCapsule(from, to, [up[0], up[1] - 0.45, up[2]], 0.45, 0.9)
+          : segmentHitsCapsule(from, to, a.pose().pos, 0.45, 2.0));
+      }),
     });
     ctx.weapon.rockets = stepped.live;
     for (const d of stepped.detonations) {

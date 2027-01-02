@@ -172,6 +172,9 @@ export function stalkerVelocity(vel: Vec3, pos: Vec3, target: Vec3 | null, cruis
   return e <= most ? want : [vel[0] + ex / e * most, 0, vel[2] + ez / e * most];
 }
 
+/** Climbing, the least from hip to hock (m). */
+const FOLD_M = 0.36;
+
 /** A folded leg's knee, kept from rising over his back: where it would stand above the hip it swings down on the side
  *  it is already on, about the line from hip to hock, so neither bone changes length. */
 export function kneeUnder(hip: Vec3, hock: Vec3, knee: Vec3): Vec3 {
@@ -371,6 +374,13 @@ export function stepStalker(prev: StalkerState, input: StalkerStep): { state: St
   // --- limbs: contacts, steps ---
   // Half the distance between the pair: `base` stands at his spawn point, so a coordinate of it is not a width.
   const shoulderX = Math.abs(base[idx.shoulderL]![0] - base[idx.shoulderR]![0]) / 2, hipX = Math.abs(base[idx.hipL]![0] - base[idx.hipR]![0]) / 2;
+  /** Clinging or falling: a point of a limb (his frame) brought back out of whatever is close round him. */
+  const keep = (v: Vec3, off: number): Vec3 => {
+    if (!cling) return v;
+    let at = world(v);
+    for (const h of cling.near) { const d = dot(sub(at, h.at), h.normal); if (d < off) at = add(at, scale(h.normal, off - d)); }
+    return back(sub(at, root));
+  };
   const floor = (v: Vec3): Vec3 => {
     // Out from under his middle through where the limb wants to be, to the first thing there is to hold: on the flat the
     // place itself, in a corner the wall ahead and the floor behind.
@@ -457,7 +467,10 @@ export function stepStalker(prev: StalkerState, input: StalkerStep): { state: St
         + 0.7 * reel.belly * down;
       const hock = add(toe, [0, Math.cos(back) * metatarsal, -Math.sin(back) * metatarsal]);
       const [thigh, shin] = joints.leg[S2];
-      const r = solveElbow(hip, hock, thigh, shin, [s * (0.05 + 0.28 * u), 0, 1]);
+      // Stepping from floor to wall a foot comes up beside his hip: a leg folded that small has no steady knee, and it flicked
+      // about. The foot swings wide and low of the hip instead.
+      const near = cling ? Math.max(0, FOLD_M - len(sub(hock, hip))) : 0;
+      const r = solveElbow(hip, near ? add(hock, [s * 0.5 * near, -0.9 * near, 0]) : hock, thigh, shin, [s * (0.05 + 0.28 * u), 0, 1]);
       put(`hip${S2}`, hip); put(`knee${S2}`, kneeUnder(hip, r.hand, r.elbow)); put(`foot${S2}`, r.hand);
       const ball = add(r.hand, sub(toe, hock));
       put(`toe${S2}`, ball);
@@ -487,17 +500,27 @@ export function stepStalker(prev: StalkerState, input: StalkerStep): { state: St
     const flown = add(chest, lerp([s * 0.24, -0.02, 0.62], [s * 0.2, -0.46, 0.42], smooth01((flight - 0.55) / 0.4)));
     tip = lerp(tip, flown, a);
     if (gone(n)) tip = add(chest, [s * 0.3, -0.3, 0.05]);
-    if (!cling && tip[1] < -y) tip = [tip[0], -y, tip[2]];
+    if (cling) tip = keep(tip, 0.005);
+    else if (tip[1] < -y) tip = [tip[0], -y, tip[2]];
     // On the ground the palm is laid back from the knuckles; free, it carries on the line of the arm.
     const palm = len(sub(base[idx.handTipL]!, base[idx.handL]!));
     const reachDir = sub(tip, shoulder), rl = len(reachDir) || 1;
     const flat: Vec3 = scale([s * 0.1, -0.72, 0.6 - (swing >= 0 ? 0.9 * Math.sin(Math.PI * swing) : 0)], 1);
     const loose = smooth01((u - 0.1) / 0.5) + a > 1 ? 1 : smooth01((u - 0.1) / 0.5) + a;
     const handDir = lerp(scale(flat, 1 / len(flat)), scale(reachDir, 1 / rl), loose);
-    const handBy = scale(handDir, palm / (len(handDir) || 1));
+    let handBy = scale(handDir, palm / (len(handDir) || 1));
+    if (cling) for (let i = 0; i < 2; i++) { const d = sub(keep(tip, 0.005), keep(sub(tip, handBy), 0.03)); handBy = scale(d, palm / (len(d) || 1)); }
     const [upper, fore] = joints.arm[S2];
-    const r = solveElbow(shoulder, sub(tip, handBy), upper, fore, [s * (1 - 0.45 * u + 0.4 * lw), 0.15 - 0.4 * u, -0.8]);
+    const pole: Vec3 = [s * (1 - 0.45 * u + 0.4 * lw), 0.15 - 0.4 * u, -0.8];
+    let r = solveElbow(shoulder, sub(tip, handBy), upper, fore, pole);
+    if (cling) {
+      // An elbow that would go into a wall folds the other way, out of it.
+      const clear = keep(r.elbow, 0.03);
+      const into = len(sub(clear, r.elbow)), away = sub(clear, lerp(shoulder, r.hand, 0.5));
+      if (into > 1e-4) r = solveElbow(shoulder, sub(tip, handBy), upper, fore, lerp(pole, scale(away, len(pole) / (len(away) || 1)), smooth01(into / 0.08)));
+    }
     put(`clavicle${S2}`, chest); put(`shoulder${S2}`, shoulder); put(`elbow${S2}`, r.elbow); put(`hand${S2}`, r.hand);
+    if (cling) { const d = sub(keep(add(r.hand, handBy), 0), r.hand); handBy = scale(d, palm / (len(d) || 1)); }
     put(`handTip${S2}`, add(r.hand, handBy));
   }
 

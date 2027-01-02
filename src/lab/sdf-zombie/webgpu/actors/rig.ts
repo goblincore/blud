@@ -99,7 +99,7 @@ export function createActorRig(
     if (f.collapsed && corpse.asleep(bound, damageRevision)) return finish(flesh.step(bound, f, sdt), f, propReleaseRequested);
     const rigBefore = bound.rig;
     let points = stepRig(
-      { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, posePins: f.posePins,
+      { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, tilt, posePins: f.posePins,
         bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed,
         ...(f.restRelease ? { restScale: releasedRestScale(bound.rig, f.restRelease) } : {}),
         // The arm guards sit where an UPRIGHT torso would be: a corpse with self-collision drops them (collapse.ts THE CORPSE IS SOLID).

@@ -218,21 +218,23 @@ bigger/fleshier"; the attack is "not very fun to look at". Stills and the before
 - [ ] Owner look. Open: SD textures for both imps; his own exposed skull (he wears the shared one); frame cost of the
   ball is not measured; no sound of his own.
 
-### The thin imp as a wall crawler: paused, not switched on (2027-01-01)
+### The thin imp as a wall crawler (2027-01-02)
 
-Owner: the imp lacks "the wall crawler aspect". Wanted: he climbs walls and crosses ceilings on all fours and drops or
-leaps from there; works on sector levels and the arena; never through walls or in doorways; noticeable, with a clear tell
-before the drop; falls when hit hard or killed; damage unchanged. The kiln stays on the ground.
+Owner: the imp lacks "the wall crawler aspect". He now climbs a wall, crosses the ceiling on all fours and drops on the
+player from there, in the arena and on sector levels. The kiln stays on the ground. His damage is unchanged: a drop that
+lands counts as his pounce.
 
-- [~] **Path** `wall-crawl.ts` (pure): finds a wall, feels out the strip of wall and ceiling, rounds both corners, lets
-  go, aims the drop. Written, no tests.
-- [~] **Body** `StalkCommand.cling` in `motion/stalker.ts`, `motion/locomotion.ts` and `motion/step.ts`; `RigState.tilt`
-  (`rig-bind/tilt.ts`) turns flesh, kit, head and wounds onto the surface. Written, never run on a wall.
-- [ ] `webgpu/crawl-world.ts`: `CrawlWorld.cast` over `sectorSegmentHit` and the collider boxes, with normals; door lines are not fixed.
-- [ ] Brain states in `stalk-brain.ts` (mount, climb, lurk, tell, plunge, tumble) behind an optional tuning only the imp has.
-- [ ] Callers that take him for a body on the floor: separation, the player's collision boxes, rocket capsules, burning, melting, the crowd mesh.
-- [ ] Cue: the game has no sound, so embers falling from his claws and fire in both hands before the drop.
-- [ ] Tests, a run in the arena and on a sector level, stills on a wall and on a ceiling.
+- [x] **Where he goes** `wall-crawl.ts` (pure): a fixed stretch of wall near him with room for his body, over the top onto
+  the ceiling where there is one. Doors, lifts, gates, closets and doorways do not count as walls. `webgpu/crawl-world.ts`
+  answers from the level's own lines, heights and boxes. On toxic-gestation (rooms 2.3 to 4.8 m high) he finds a way up
+  from about nine places in ten.
+- [x] **When** `crawl-brain.ts`: climb, lurk, gather himself, drop. `STALK.crawl` holds the tuning.
+- [x] **Fair:** the game has no sound, so the cue is fire. His claws strike sparks as he climbs and drip embers while he
+  waits. Before every drop he stops for 0.65 s (1 s when the player is not looking) with fire in both hands that
+  lights the ceiling. The drop is aimed once, when he lets go.
+- [x] **Falls** when hit hard, set alight or killed. A light hit does not shake him off.
+- [x] **Body** `StalkCommand.cling` and `RigState.tilt` (`rig-bind/tilt.ts`) keep him on the surface through both corners.
+- [ ] Owner look. He is ray marched while off the floor, even with body meshes on: that cost is not measured.
 
 ## Homunculus (the burning skull) — built 2027-01-01
 
