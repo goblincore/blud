@@ -58,9 +58,13 @@ export function zombieJaw(phase: number, blend: number, swing: number | null) {
   };
 }
 
-interface DreamWound { center: Vec3; halfAxis?: Vec3; radius: number; crater?: number }
+interface DreamWound { center: Vec3; halfAxis?: Vec3; radius: number; crater?: number; plain?: boolean }
 
-export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: number): DreamWound[] {
+/** `flapped`: wounds whose torn flesh stands outside the hole (crowns, flail tears, stumps and ripped wounds). The paint keeps
+ *  clear of those. Round any other hole the surface is whole skin, and the paint must run to its edge: the body under
+ *  it is pale, and a wide clearing showed as a white ring round every pellet hole. */
+export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: number,
+  flapped: (w: Wound, part: string | undefined) => boolean = () => false): DreamWound[] {
   const masks: DreamWound[] = [];
   for (const wound of wounds.slice(-MAX_WOUNDS)) {
     if (!prims[wound.primIdx] || wound.radius <= 0) continue;
@@ -71,8 +75,9 @@ export function poseWounds(prims: Primitive[], wounds: readonly Wound[], yaw: nu
       const halfAxis = scale(woundDirToWorld(prims, wound, wound.cutDir, yaw), wound.radius);
       masks.push({ center, halfAxis, radius: (wound.kerf ?? 0) + 0.012 });
     } else {
+      const plain = !wound.crown && !wound.tear && !wound.injuryIgnored && !flapped(wound, prims[wound.primIdx]?.limb);
       // Leave room for the splash round's flared lip and the wet edge.
-      masks.push({ center, crater: wound.radius, radius: wound.radius * (wound.crown ? 1.4 : 1.08) + 0.005 });
+      masks.push({ center, plain, crater: wound.radius, radius: wound.radius * (wound.crown ? 1.4 : 1.08) + 0.005 });
     }
   }
   return masks;
@@ -183,7 +188,8 @@ export function packMotion(out: Float32Array, current: DreamActor[], captured: D
       out.set(wound.halfAxis ?? [0, 0, 0], base + 4);
       // The wide splash edge can reach intact portrait pixels above a chest hit.
       // Keep the actual crater radius separate. Zero preserves the blade mask.
-      out[base + 7] = wound.crater ?? 0;
+      // Negative marks a plain hole, which the paint meets at the edge.
+      out[base + 7] = (wound.crater ?? 0) * (wound.plain ? -1 : 1);
     }
     const slot = captured.findIndex(a => a.id === actor.id);
     const previous = captured[slot];

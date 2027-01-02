@@ -44,8 +44,6 @@ Zombie, 1280x720, `scripts/wound-look-cost.mjs`, ripped looks against `today` on
 ## Known problems
 
 - Close pellets still touch. Their holes now read apart; `calm` keeps them lower.
-- Pale rings round `today`'s pellet holes: the wound mask takes the skin paint off to 1.6 radii, past the hole, and
-  leaves pale base colour there. The flesh network stains that ring red itself. Read from the code, not yet changed.
 - Small red specks on an arm hanging beside a torso wound.
 - White streaks below wounds on the skinned zombie. Today's wounds have them too; the unskinned body does not.
 - The soldier's plate hides most of a torso splash.
@@ -62,6 +60,19 @@ Pale patches appeared as limbs moved or the player stepped back, and not under a
   ring is now found by place (`gRipRing`).
 
 `scripts/wound-look-moving.mjs` and the `far` set of `wound-look-capture.mjs` check these. Costs above predate them.
+
+## White rings round plain holes
+
+The SD skin is laid over the body after the march (`skinCoverage`, `dream.wgsl.ts`). Round a wound it was cleared to
+1.08 radii plus 5 mm and faded back in by 1.5. That leaves room for a crown's flaps, but a plain hole has whole skin
+there, so the pale original body showed as a ring. With `?enemySkins=original` the whole body is that colour.
+
+- A plain hole's paint now returns by 1.1 radii, as a face's did already. Crowns, flail tears, stumps and ripped
+  wounds keep the wide clearing (`poseWounds`, `dream-motion.ts`).
+- The hair of bare body left at the edge is stained with blood (`holeRim`), only where the pixel is pale.
+- Tried and dropped: painting further in by distance (the hole's wall is one radius from the centre too, so paint ran
+  into the hole), and by captured depth (the live body differs from the capture by over 1 cm on whole skin).
+- A broken skin shader fails silently in the captures: the enemy simply loses its skin.
 
 ## Retake the pictures
 

@@ -14,7 +14,8 @@ Built to choose from, **off by default**, not merged. `/sdf-game.html?level=aren
   `?woundlook=mixed,pellet:today` or `__sdfGame.setWoundLook('today', 'pellet')` (pellet, slug, splash, flail, blast).
   `mixed` leaves about one splash in four as the shipped crown; `calm` is `mixed` with lower pellets. More playtests to come.
 - Fixed after the first playtest: pale patches that came and went as a limb moved or the player stepped back.
-- Open: the pale rings round today's pellet holes (skin paint removed wider than the hole; the flesh shaders stain it red).
+- Fixed for every look, defaults included (2027-01-02): white rings round plain bullet holes on SD-skinned enemies.
+- Open: from about 2 m the shipped crown goes pale between its flaps (`today`, and the crowns `mixed` keeps).
 - Open: cost in ms on a quiet machine, red specks on an arm beside a torso wound.
 - [Findings, cost and how to retake the pictures](../dev-notes/2027-01-02-organic-wounds/README.md)
 

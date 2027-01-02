@@ -9,6 +9,8 @@ import { headQuatOf, kitFrames } from '../rig-bind';
 import { add, qRotate } from '../vec';
 import { simTimeMs } from './sim-clock';
 import { rebuildCast } from './game-spawn';
+import { ripLookFor, ripShape } from '../wound-rip';
+import { ripLooks } from './march/rip-walls';
 import { zombieJaw, poseWounds, poseDreamLimbs, snapshotActor, MAX_ACTORS } from './dream-motion';
 import { releasePointerForTuning } from './game-menu-dom';
 import { levelSkinLayers, levelSoldiers, levelZombies, skinBatches } from './level-skins';
@@ -690,7 +692,8 @@ export function createDreamDraw(ctx: GameContext, relighting?: LevelRelighting) 
           actor.staples = staples;
         }
         const wounds = a.visualWounds();
-        if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw);
+        if (wounds.length) actor.wounds = poseWounds(a.posed().prims, wounds, yaw,
+          (w, part) => !!ripShape(w, ripLookFor(w, ripLooks()), part));
         if ((actor.zombie || actor.soldier || actor.mauler) && (layer === undefined ? articulated : articulatedLayers[layer])) {
           const joints = a.rigJoints();
           if (neck) actor.ironNeck = true;

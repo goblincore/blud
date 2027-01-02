@@ -498,10 +498,14 @@ ${lookup('older', 'frame', 'olderSource', 'olderPaint')}
   return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1);
 }
 
+// How near the edge of a plain hole the last skinCoverage point lies, 0..1.
+var<private> holeRim: f32 = 0.0;
+
 // Depth rejection misses shallow craters and the roots of raised lips.
 // Reveal the live material there, feathering into paint on intact skin.
 // Return coverage and how strongly to enforce the captured skin depth.
 fn skinCoverage(point: vec3f, region: i32) -> vec2f {
+  holeRim = 0.0;
   if (region < 0) { return vec2f(1,0); }
   let span = vec2u(frame.woundRanges[region].xy);
   var weight = 1.0;
@@ -511,8 +515,11 @@ fn skinCoverage(point: vec3f, region: i32) -> vec2f {
     let axis = wound.halfAxis.xyz;
     let delta = point - wound.centerRadius.xyz;
     let d = delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), 1e-8), -1.0, 1.0);
-    let portrait = frame.regions[region].axis.w == 3.0 && wound.halfAxis.w > 0.0;
-    let r = select(wound.centerRadius.w, wound.halfAxis.w + .002, portrait);
+    // A plain hole (negative, dream-motion.ts packMotion) has whole skin up to its edge. So has a face. Clearing the
+    // paint wider shows the pale body below as a white ring.
+    let plain = wound.halfAxis.w < 0.0;
+    let portrait = frame.regions[region].axis.w == 3.0 && wound.halfAxis.w != 0.0;
+    let r = select(wound.centerRadius.w, abs(wound.halfAxis.w) + .002, plain || portrait);
     let d2 = dot(d, d);
     // A slug's bounding sphere reaches past the carved bowl, often across
     // the whole mouth on a neck hit. Recover only the shallow outer annulus.
@@ -521,8 +528,9 @@ fn skinCoverage(point: vec3f, region: i32) -> vec2f {
       weight = min(weight, smoothstep(.36*r*r, .70*r*r, d2));
       continue;
     }
-    if (d2 <= r*r) { return vec2f(0); }
-    weight = min(weight, smoothstep(r*r, select(1.96, 1.21, portrait)*r*r, d2));
+    if (plain) { holeRim = max(holeRim, smoothstep(.64*r*r, .81*r*r, d2) * (1.0 - smoothstep(1.1*r*r, 1.44*r*r, d2))); }
+    if (d2 <= r*r) { weight = 0.0; guard = 0.0; break; }
+    weight = min(weight, smoothstep(r*r, select(1.96, 1.21, plain || portrait)*r*r, d2));
   }
   return vec2f(weight, guard);
 }
@@ -884,6 +892,7 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
   selectPortrait(region);
   let arm = armField(point, region);
   let mask = skinCoverage(hit.point, region);
+  let rim = holeRim;
   let lip = splitLip(hit);
   let projected = splitPaint(hit, surfacePaint(hit.point, region, arm, mask), lip);
   let layers = coverMauler(projected, hit, mask, uv, z, at);
@@ -895,6 +904,12 @@ fn sourceRay(point: vec3f, region: i32) -> vec3f {
     let direct = frame.spotColor * min(1.55,beam) * select(1.0,frame.trim.x,frame.contrast > .5);
     fallback = hide.rgb * (fill + direct);
     paint.a = 1.0-hide.a;
+  }
+  // The hair of bare body between a hole and the paint is raw, not pale: blood takes its green and blue. The hole's own
+  // wall is red or dark already, so go by how pale the pixel is.
+  if (rim > 0.0) {
+    let pale = smoothstep(.30, .62, fallback.b / max(fallback.r, 1e-4));
+    fallback = mix(fallback, fallback * vec3f(.50,.045,.04), rim * pale);
   }
   let forward = vec4f(-hit.inverse.xyz,hit.inverse.w);
   // The native beam can clip a thin strip of the open section to
