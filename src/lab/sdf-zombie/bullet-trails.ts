@@ -15,13 +15,14 @@ export const BULLET_TRAILS_DEFAULTS = {
   /** Radius (m) at the round, and where the trail has fully aged. */
   headRadiusM: 0.025, tailRadiusM: 0.11,
   /** How far (m, at the trail) the air shifts what is behind it, at its strongest. */
-  bendM: 0.1,
-  /** The player's own trails, as a share of an enemy's (the owner found the old wake too strong in first person). */
-  ownMul: 0.35,
+  bendM: 0.12,
+  /** The player's own trails: strength against an enemy's, and how much wider they and their ripples are. They are seen
+   *  end on, where a narrow trail's ripples crowd finer than the picture can hold, so strength alone hardly shows. */
+  ownMul: 2, ownSize: 2.6,
   /** Metres between ripples. */
   rippleM: 0.1,
   /** How much the ripples lighten and darken what is behind them. */
-  shade: 0.35,
+  shade: 0.5,
   /** Light the ripples catch (scene light units), so a trail still reads where there is nothing behind it to bend. */
   sheen: 0.06,
 };
@@ -30,7 +31,7 @@ export type BulletTrailTuning = typeof BULLET_TRAILS_DEFAULTS;
 export const BULLET_TRAILS: BulletTrailTuning = { ...BULLET_TRAILS_DEFAULTS };
 /** [min, max] inclusive. */
 export const BULLET_TRAILS_RANGES: Readonly<Record<keyof BulletTrailTuning, readonly [number, number]>> = {
-  lifeSec: [0.05, 3], headRadiusM: [0.005, 0.3], tailRadiusM: [0.005, 0.6], bendM: [0, 0.3], ownMul: [0, 1],
+  lifeSec: [0.05, 3], headRadiusM: [0.005, 0.3], tailRadiusM: [0.005, 0.6], bendM: [0, 0.3], ownMul: [0, 3], ownSize: [1, 5],
   rippleM: [0.02, 1], shade: [0, 1], sheen: [0, 1],
 };
 
@@ -43,7 +44,7 @@ export const TRAIL_CAP = 48, TRAIL_NODES = 16;
 export const NODE_M = 1;
 /** The player's trails start this far (m) from the eye. */
 export const OWN_START_M = 1.2;
-/** One row per trail: TRAIL_NODES texels (xyz, age 0..1), then (node count, strength, seed, 0), then (origin xyz, 0). */
+/** One row per trail: TRAIL_NODES texels (xyz, age 0..1), then (node count, strength, seed, width), then (origin xyz, 0). */
 export const TRAIL_TEXELS = TRAIL_NODES + 2;
 
 /** What a round must offer. The object itself is the key, so it must be the same one from step to step. */
@@ -143,7 +144,7 @@ export function createBulletTrails(T: BulletTrailTuning = BULLET_TRAILS, cap = T
         out.fill(0, row, row + TRAIL_TEXELS * 4);
         if (!t || t.nodes.length < 2) continue;
         t.nodes.forEach((n, k) => { out.set(n.pos, row + k * 4); out[row + k * 4 + 3] = Math.min(1, Math.max(0, (now - n.at) / T.lifeSec)); });
-        out[meta] = t.nodes.length; out[meta + 1] = t.own ? T.ownMul : 1; out[meta + 2] = (t.born * 0.61803398875) % 1;
+        out[meta] = t.nodes.length; out[meta + 1] = t.own ? T.ownMul : 1; out[meta + 2] = (t.born * 0.61803398875) % 1; out[meta + 3] = t.own ? T.ownSize : 1;
         out.set(t.origin, meta + 4);
         any ||= !t.own || T.ownMul > 0;
         rows = i + 1;

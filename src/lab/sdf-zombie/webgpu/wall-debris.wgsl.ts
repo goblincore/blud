@@ -24,7 +24,15 @@ export const WD_LIGHT_WGSL = /* wgsl */ `fn wdLight(p: vec3<f32>, n: vec3<f32>, 
   return b.xyz * k;
 }`;
 
-/** part 0: a chunk vertex in the world. 1: its normal. p, n: the unit stone's. */
+/** part 0: a chunk's own shape at this vertex. 1: its normal. A stone, or a slab's plate (style + SLAB), no two cut alike. */
+export const WD_SHAPE_WGSL = /* wgsl */ `fn wdShape(stone: vec3<f32>, stoneN: vec3<f32>, plate: vec3<f32>, plateN: vec3<f32>, seed: f32, style: f32, part: i32) -> vec3<f32> {
+  if (fract(style) < 0.1) { return select(stoneN, stone, part == 0); }
+  if (part == 1) { return plateN; }
+  let cut = vec2<f32>(sin(seed * 77.0), cos(seed * 131.0)) * 0.45;
+  return vec3<f32>(plate.x * (1.0 + cut.x * plate.z), plate.y, plate.z * (1.0 + cut.y * plate.x));
+}`;
+
+/** part 0: a chunk vertex in the world. 1: its normal. p, n: the unit shape's. */
 export const WD_CHUNK_WGSL = /* wgsl */ `fn wdChunk(p: vec3<f32>, n: vec3<f32>, a: vec4<f32>, b: vec4<f32>, c: vec4<f32>, d: vec4<f32>, e: vec4<f32>, now: f32, part: i32) -> vec3<f32> {
   let t = max(now - a.w, 0.0);
   let t1 = min(t, b.w);
@@ -64,6 +72,16 @@ export const WD_STONE_WGSL = /* wgsl */ `fn wdStone(local: vec3<f32>, face: f32,
   let q = local * 9.0 + vec3<f32>(seed * 50.0);
   let grain = wdNoise(q.xy + q.zz * 0.7) * 0.6 + wdNoise(q.yz * 2.7 + q.xx) * 0.4;
   var look = (select(0.95, 0.55, tone > 0.72) + 0.25 * tone) * (0.72 + 0.5 * grain);
+  let slab = fract(tint.w) > 0.1;
+  // A slab: the wall's old face on one side, the rest pale, rough and pitted where it tore.
+  if (slab && tint.w < 0.5) {
+    let pits = smoothstep(0.25, 0.5, wdNoise(q.xz * 1.9 + q.yy * 3.0));
+    let torn = (0.5 + 0.7 * pits) * (0.9 + 0.9 * grain);
+    // The old face has flaked off round the rim and in patches, with a dark lip where it ends.
+    let flake = length(local.xz) * 1.5 + wdNoise(local.xz * 7.0 + seed * 70.0) * 0.75 + wdNoise(local.xz * 21.0 + seed * 30.0) * 0.25;
+    let old = (0.42 + 0.3 * grain) * (1.0 - 0.5 * smoothstep(0.82, 0.95, flake));
+    look = select(torn, mix(old, torn * 0.72, smoothstep(0.93, 1.02, flake)), face < 3.5);
+  }
   if (tint.w > 2.5) { look = 0.75 + 0.5 * tone; }
   else if (tint.w > 1.5) { look = (0.55 + 0.9 * wdNoise(vec2<f32>(local.x * 2.5 + seed * 40.0, (local.y + local.z) * 26.0 + seed * 90.0))) * (0.8 + 0.5 * tone); }
   else if (tint.w > 0.5) { look = select(0.55, 2.4, tone > 0.6) * (0.9 + 0.2 * grain); }

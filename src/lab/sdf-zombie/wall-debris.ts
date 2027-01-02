@@ -16,40 +16,44 @@ export type DebrisKind = 'pellet' | 'round' | 'slug';
 export const WALL_DEBRIS_DEFAULTS = {
   /** Multipliers on the numbers below. */
   count: 1, size: 1, speed: 1, sparks: 1,
-  /** World seconds a dust puff lasts (6 real seconds at bullet time's 0.2x), its peak opacity and a size multiplier. */
-  dustLifeSec: 1.2, dustOpacity: 0.7, dustSize: 1,
+  /** Size of the slabs and lumps alone, on top of `size`. */
+  big: 1,
+  /** World seconds a dust puff lasts (8.5 real seconds at bullet time's 0.2x), its peak opacity and a size multiplier. */
+  dustLifeSec: 1.7, dustOpacity: 0.7, dustSize: 1,
 };
 export type WallDebrisTuning = typeof WALL_DEBRIS_DEFAULTS;
 /** The LIVE tuning: change it through applyWallDebrisTuning. */
 export const WALL_DEBRIS: WallDebrisTuning = { ...WALL_DEBRIS_DEFAULTS };
 export const WALL_DEBRIS_RANGES: Readonly<Record<keyof WallDebrisTuning, readonly [number, number]>> = {
-  count: [0, 4], size: [0.2, 4], speed: [0.1, 4], sparks: [0, 4], dustLifeSec: [0.1, 6], dustOpacity: [0, 1], dustSize: [0.1, 4],
+  count: [0, 4], size: [0.2, 4], speed: [0.1, 4], sparks: [0, 4], big: [0.2, 3], dustLifeSec: [0.1, 6], dustOpacity: [0, 1], dustSize: [0.1, 4],
 };
 export const applyWallDebrisTuning = (partial: Record<string, unknown>, T: WallDebrisTuning = WALL_DEBRIS) =>
   applyTuning(partial, T, WALL_DEBRIS_DEFAULTS, WALL_DEBRIS_RANGES);
 
-/** What one hit throws. Sizes are chunk lengths in metres; `big` is how many of the chunks are `bigSize`. */
+/** What one hit throws. Sizes are chunk lengths in metres; `big` is how many of the chunks are slabs, `bigSize` long. */
 export const DEBRIS_HITS: Record<DebrisKind, { chunks: number; size: readonly [number, number]; big: number; bigSize: readonly [number, number]; spread: number; puffs: number; puff: number }> = {
-  pellet: { chunks: 5, size: [0.015, 0.05], big: 0, bigSize: [0, 0], spread: 0.03, puffs: 1, puff: 0.34 },
-  round: { chunks: 6, size: [0.02, 0.06], big: 0, bigSize: [0, 0], spread: 0.04, puffs: 1, puff: 0.45 },
-  slug: { chunks: 18, size: [0.02, 0.07], big: 3, bigSize: [0.1, 0.14], spread: 0.1, puffs: 4, puff: 0.55 },
+  pellet: { chunks: 5, size: [0.015, 0.05], big: 0, bigSize: [0, 0], spread: 0.03, puffs: 1, puff: 0.42 },
+  round: { chunks: 6, size: [0.02, 0.06], big: 1, bigSize: [0.08, 0.14], spread: 0.04, puffs: 1, puff: 0.55 },
+  slug: { chunks: 18, size: [0.02, 0.07], big: 6, bigSize: [0.16, 0.4], spread: 0.1, puffs: 4, puff: 0.65 },
 };
 /** How each class differs from stone: shares of the chunk count, size, speed and dust opacity, the piece's width and
- *  thickness as shares of its length [least, most], and sparks a hit. */
-export const WALL_BREAKS: Record<WallClass, { count: number; size: number; speed: number; dust: number; wide: readonly [number, number]; thick: readonly [number, number]; sparks: Record<DebrisKind, number>; style: number }> = {
-  stone: { count: 1, size: 1, speed: 1, dust: 1, wide: [0.55, 0.95], thick: [0.35, 0.7], sparks: { pellet: 1, round: 1, slug: 3 }, style: 0 },
-  metal: { count: 0.34, size: 0.8, speed: 1.2, dust: 0.33, wide: [0.45, 0.9], thick: [0.06, 0.13], sparks: { pellet: 8, round: 7, slug: 26 }, style: 1 },
-  wood: { count: 1, size: 1.9, speed: 1, dust: 0.5, wide: [0.1, 0.22], thick: [0.07, 0.15], sparks: { pellet: 0, round: 0, slug: 0 }, style: 2 },
-  soft: { count: 0.5, size: 1.1, speed: 0.6, dust: 0.3, wide: [0.6, 1], thick: [0.05, 0.1], sparks: { pellet: 0, round: 0, slug: 0 }, style: 3 },
+ *  thickness as shares of its length [least, most], a slab's size and thickness, and sparks a hit. */
+export const WALL_BREAKS: Record<WallClass, { count: number; size: number; speed: number; dust: number; wide: readonly [number, number]; thick: readonly [number, number]; big: number; slab: readonly [number, number]; sparks: Record<DebrisKind, number>; style: number }> = {
+  stone: { count: 1, size: 1, speed: 1, dust: 1, wide: [0.55, 0.95], thick: [0.35, 0.7], big: 1, slab: [0.2, 0.38], sparks: { pellet: 2, round: 3, slug: 8 }, style: 0 },
+  metal: { count: 0.34, size: 0.8, speed: 1.2, dust: 0.33, wide: [0.45, 0.9], thick: [0.06, 0.13], big: 0.5, slab: [0.03, 0.06], sparks: { pellet: 8, round: 7, slug: 26 }, style: 1 },
+  wood: { count: 1, size: 1.9, speed: 1, dust: 0.5, wide: [0.1, 0.22], thick: [0.07, 0.15], big: 1.5, slab: [0.05, 0.1], sparks: { pellet: 0, round: 0, slug: 0 }, style: 2 },
+  soft: { count: 0.5, size: 1.1, speed: 0.6, dust: 0.3, wide: [0.6, 1], thick: [0.05, 0.1], big: 0.7, slab: [0.05, 0.1], sparks: { pellet: 0, round: 0, slug: 0 }, style: 3 },
 };
-/** Pellets that land in the same step break the wall as one blow: every so many throw one fist-sized piece (m), and each dust
- *  puff after the first is this much wider, and comes further out. */
-export const VOLLEY = { everyHit: 4, bigSize: [0.07, 0.11] as const, puffGrowth: 0.11, puffOut: 1.1 };
+/** Pellets that land in the same step break the wall as one blow: every so many throw a lump (m), every so many a slab
+ *  of the wall, and each dust puff after the first is this much wider, and comes further out. */
+export const VOLLEY = { lumpEvery: 2, lumpSize: [0.09, 0.17] as const, slabEvery: 3, slabSize: [0.24, 0.46] as const, puffGrowth: 0.11, puffOut: 1.1 };
+/** What the `nth` hit of a step throws besides its small pieces. */
+export const volleyPiece = (nth: number): 'slab' | 'lump' | null => (nth % VOLLEY.slabEvery === 0 ? 'slab' : nth % VOLLEY.lumpEvery === 0 ? 'lump' : null);
 export const CHUNK_CAP = 1024, DUST_CAP = 128, SPARK_CAP = 512;
 /** Dust puffs a step starts at most; later hits in it swell the nearest instead. */
 export const PUFFS_A_STEP = 8;
 /** Chunks this long (m) or longer look for walls in their way, so many line tests a step at most. */
-export const CHECK_FROM_M = 0.04, CHECKS_A_STEP = 24;
+export const CHECK_FROM_M = 0.04, CHECKS_A_STEP = 64;
 export const GRAVITY = 9.8;
 /** How fast dust loses its speed (1/s). */
 export const DUST_DRAG = 3.2;
@@ -59,6 +63,8 @@ export const SPARK_DRAG = 2.5, STREAK_SEC = 0.022;
 export const DUST_START = 0.28;
 /** A chunk rests with its middle this share of its height over the floor. */
 const REST = 0.36;
+/** Added to a slab's style: it is drawn as a broken plate with the wall's old face on top, not as a stone. */
+export const SLAB = 0.25;
 
 /** Floats per chunk: start xyz, birth | velocity xyz, landing time | velocity after the bounce xyz, bounce time |
  *  spin axis xyz, spin (rad/s) | size xyz, seed | colour rgb, style (WALL_BREAKS). Times after the birth are seconds since it. */
@@ -112,20 +118,20 @@ export function createWallDebris(caps = { chunks: CHUNK_CAP, dust: DUST_CAP, spa
   let chunkAtSlot = 0, chunkHigh = 0, dustSlot = 0, dustHigh = 0, hits = 0, replaced = 0, lastPuff = -Infinity, checks = 0, together = 0;
   const puffs: { slot: number; grown: number; pos: Vec3 }[] = [];
 
-  function chunk(h: DebrisHit, now: number, level: DebrisLevel, size: number, roll: (salt: number) => number, spread: number, wall: Wall): void {
+  function chunk(h: DebrisHit, now: number, level: DebrisLevel, size: number, roll: (salt: number) => number, spread: number, wall: Wall, slab: boolean): void {
     const how = WALL_BREAKS[wall.kind], between = ([lo, hi]: readonly [number, number], r: number) => lo + (hi - lo) * r;
     const n = h.normal, d = normalize(h.dir), out = normalize(sub(d, scale(n, 2 * dot(d, n))));
-    const wide = size * between(how.wide, roll(1)), thick = size * between(how.thick, roll(2)), f = basisFromAxis(n);
+    const wide = size * between(how.wide, roll(1)), thick = size * between(slab ? how.slab : how.thick, roll(2)), f = basisFromAxis(n);
     const a = roll(3) * Math.PI * 2, off = Math.sqrt(roll(4)) * spread;
-    const from = add(add(h.pos, scale(n, size * 0.5 + 0.005)), add(scale(f.u, Math.cos(a) * off), scale(f.v, Math.sin(a) * off)));
+    const from = add(add(h.pos, scale(n, (slab ? thick : size) * 0.5 + 0.005)), add(scale(f.u, Math.cos(a) * off), scale(f.v, Math.sin(a) * off)));
     // Away from the wall, towards where the round would have bounced, in a wide fan from where it broke off.
     const fan = add(scale(f.u, Math.cos(a) * (0.25 + 0.8 * roll(5))), scale(f.v, Math.sin(a) * (0.25 + 0.8 * roll(5))));
     const aim = normalize(add(add(scale(n, 1), scale(out, 0.45)), fan));
     // Small ones fly fastest.
-    const speed = (1.6 + 3.6 * roll(6) ** 1.5) * (size > CHECK_FROM_M ? 0.7 : 1) * how.speed * WALL_DEBRIS.speed;
+    const speed = (1.6 + 3.6 * roll(6) ** 1.5) * (slab ? 0.9 : size > CHECK_FROM_M ? 0.7 : 1) * how.speed * WALL_DEBRIS.speed;
     let v: Vec3 = scale(aim, speed);
     if (n[1] > -0.5) v = add(v, [0, 0.7 * roll(7), 0]);
-    const over = thick * REST, here = level.floorAt(from[0], from[2]);
+    const over = thick * (slab ? 0.5 : REST), here = level.floorAt(from[0], from[2]);
     const home = Number.isFinite(here) ? here : from[1] - 6;
     let t = landing(from, v, over, level.floorAt);
     if (t !== null && size >= CHECK_FROM_M) {
@@ -143,9 +149,16 @@ export function createWallDebris(caps = { chunks: CHUNK_CAP, dust: DUST_CAP, spa
     let w: Vec3 = [v[0] * 0.55, up, v[2] * 0.55];
     const end = level.floorAt(land[0] + w[0] * t2 / 2, land[2] + w[2] * t2 / 2);
     if (!(Math.abs(end + over - land[1]) < 0.02)) w = [0, up, 0];
-    const axis = normalize([roll(9) - 0.5, roll(10) * 0.5 - 0.25, roll(11) - 0.5 + 1e-4]), spin = (6 + 22 * roll(12)) * Math.min(1, 0.02 / size + 0.4);
+    let axis = normalize([roll(9) - 0.5, roll(10) * 0.5 - 0.25, roll(11) - 0.5 + 1e-4]), spin = (6 + 22 * roll(12)) * Math.min(1, 0.02 / size + 0.4);
+    if (slab) {
+      // It leaves lying flat in the wall, old face out, and comes to rest flat on the floor: one turn about a level axis
+      // from the one to the other, and as many whole ones as its tumbling has time for.
+      const lean = Math.acos(Math.min(1, Math.max(-1, n[1]))), all = t + t2 / 2;
+      axis = Math.hypot(n[0], n[2]) > 1e-3 ? normalize([n[2], 0, -n[0]]) : normalize([roll(9) - 0.5, 0, roll(11) - 0.5 + 1e-4]);
+      spin = (lean + Math.PI * 2 * Math.round(((roll(12) * 2 - 0.7) * 8 * all - lean) / (Math.PI * 2))) / Math.max(all, 1e-3);
+    }
     if (chunkHigh === caps.chunks) replaced++;
-    chunks.set([...from, now, ...v, t, ...w, t2, ...axis, spin, size, thick, wide, roll(13), ...wall.chunk, how.style], chunkAtSlot * CHUNK_STRIDE);
+    chunks.set([...from, now, ...v, t, ...w, t2, ...axis, spin, size, thick, wide, roll(13), ...wall.chunk, how.style + (slab ? SLAB : 0)], chunkAtSlot * CHUNK_STRIDE);
     dirtyChunks.push([chunkAtSlot, 1]);
     chunkHigh = Math.max(chunkHigh, chunkAtSlot + 1);
     chunkAtSlot = (chunkAtSlot + 1) % caps.chunks;
@@ -187,10 +200,11 @@ export function createWallDebris(caps = { chunks: CHUNK_CAP, dust: DUST_CAP, spa
       const spec = DEBRIS_HITS[h.kind], id = hits++, wall = h.wall ?? wallOf(undefined, ''), how = WALL_BREAKS[wall.kind];
       const roll = (piece: number) => (salt: number) => markHash(id * 31 + piece, salt + 40);
       const count = Math.round(spec.chunks * how.count * WALL_DEBRIS.count);
-      const joins = h.kind !== 'slug' && ++together % VOLLEY.everyHit === 0, big = joins ? 1 : spec.big, bigSize = joins ? VOLLEY.bigSize : spec.bigSize;
+      const joins = h.kind === 'slug' ? null : volleyPiece(++together), joined = joins && (joins === 'slab' ? VOLLEY.slabSize : VOLLEY.lumpSize);
+      const big = joined ? 1 : spec.big, bigSize = joined ?? spec.bigSize;
       for (let k = 0; k < count; k++) {
-        const r = roll(k), [lo, hi] = k < big ? bigSize : spec.size;
-        chunk(h, now, level, (lo + (hi - lo) * r(0) ** (k < big ? 1 : 1.6)) * how.size * WALL_DEBRIS.size, r, spec.spread, wall);
+        const r = roll(k), slab = k < big, [lo, hi] = slab ? bigSize : spec.size;
+        chunk(h, now, level, (lo + (hi - lo) * r(0) ** (slab ? 1 : 1.6)) * (slab ? how.big * WALL_DEBRIS.big : how.size) * WALL_DEBRIS.size, r, spec.spread, wall, slab);
       }
       for (let k = 0; k < spec.puffs; k++) puff(h, now, spec.puff, k, roll(24 + k), wall);
       for (let k = 0, all = Math.round(how.sparks[h.kind] * WALL_DEBRIS.sparks); k < all; k++) spark(h, now, s => markHash(id * 131 + k, s + 80));

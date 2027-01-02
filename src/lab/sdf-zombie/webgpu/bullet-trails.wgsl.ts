@@ -2,7 +2,7 @@
 //
 // Bullet trail drawing: a tube laid along each trail's nodes (vertex), and the bend it puts in what stands behind it
 // (fragment). The table's layout is bullet-trails.ts pack(): one row a trail, 16 nodes of (xyz, age), then
-// (node count, strength, seed, 0), then (origin, 0).
+// (node count, strength, seed, width), then (origin, 0).
 
 export const BT_HASH_WGSL = /* wgsl */ `fn btHash(x: f32) -> f32 { return fract(sin(x * 91.3458 + 3.17) * 47453.5453); }`;
 
@@ -15,7 +15,7 @@ export const BT_NOISE_WGSL = /* wgsl */ `fn btNoise(x: f32, seed: f32) -> f32 {
 }`;
 
 /** One property of a tube vertex. turn, along: 0..1 round and along the tube. cfg: radius at the head, at the tail.
- *  part 0: world position, age. 1: outward normal, metres from the origin. 2: direction of flight, strength. */
+ *  part 0: world position, age. 1: outward normal, metres from the origin (shrunk by the trail's width, which spreads its ripples). 2: direction of flight, strength. */
 export const BT_VERTEX_WGSL = /* wgsl */ `fn btVertex(table: texture_2d<f32>, row: i32, turn: f32, along: f32, cfg: vec2<f32>, part: i32) -> vec4<f32> {
   let info = textureLoad(table, vec2<i32>(16, row), 0);
   let n = i32(info.x + 0.5);
@@ -37,8 +37,8 @@ export const BT_VERTEX_WGSL = /* wgsl */ `fn btVertex(table: texture_2d<f32>, ro
   let v = cross(t, u);
   let angle = turn * 6.2831853;
   let out = u * cos(angle) + v * sin(angle);
-  if (part == 1) { return vec4<f32>(out, distance(p.xyz, origin)); }
-  return vec4<f32>(p.xyz + out * mix(cfg.x, cfg.y, sqrt(clamp(p.w, 0.0, 1.0))), p.w);
+  if (part == 1) { return vec4<f32>(out, distance(p.xyz, origin) / info.w + (info.w - 1.0) * 0.5); }
+  return vec4<f32>(p.xyz + out * mix(cfg.x, cfg.y, sqrt(clamp(p.w, 0.0, 1.0))) * info.w, p.w);
 }`;
 
 /** xy: how far (m, in view space) the air shifts what is behind this point. z: how much it lightens it. w: light it adds.

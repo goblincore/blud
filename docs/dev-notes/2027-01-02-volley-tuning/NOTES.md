@@ -52,6 +52,27 @@ Measured the same day on a quiet machine (load 3 to 5), after merging main. This
 Looked at and left: merging the dust and trail passes (each costs 0.2 to 0.7 ms with nothing in it on a busy machine, within the
 noise), and the light feed's small allocations.
 
+## Towards F.E.A.R. (owner, after playing it)
+
+"Make my own air trails stronger", "in F.E.A.R. the chunks are quite large", then "as much like F.E.A.R. as you can, and then we tweak".
+Judged with the VHS filter on (`VHS=1`), which hides small and faint things.
+
+| What | Before | Now | Knob |
+| --- | --- | --- | --- |
+| Own trails | strength 0.35, as thin as an enemy's | strength 2, 2.6 times as wide, ripples spread as far | `setBulletTrails({ ownMul, ownSize })` |
+| All trails | bend 0.1 m, shade 0.35 | 0.12 m, 0.5 | `bendM`, `shade` |
+| Big pieces of a 20-pellet volley | 5 stones of 7 to 11 cm | 6 slabs of 24 to 46 cm, 7 lumps of 9 to 17 cm | `setWallDebris({ big })` |
+| Slug; enemy round | 3 of 10 to 14 cm; none | 6 of 16 to 40 cm; 1 of 8 to 14 cm | `big` |
+| Volley on stone or wood | small holes | 3 of them are 30 cm bites | `MARKS.bite`, `biteEvery` |
+| Dust | 1.2 s, 34 cm a pellet | 1.7 s, 42 cm | `dustLifeSec`, `dustSize` |
+| Sparks off stone, a pellet | 1 | 2 | `sparks` |
+
+- Strength alone did not help the own trails: seen end on, a thin trail's ripples are finer than the picture can hold.
+- A slab is drawn with the stone's own 20 triangles set out as a broken plate. It starts flat in the wall, old face out, and its
+  one turn is chosen so that it also comes to rest flat.
+- Cost of all effects on against off: 0.3 ms (volley), 0.3 (close), 0.5 (caps full). Worst frame of a volley 18.7 on, 17.9 ms off.
+  The machine was busier than for the table above, so compare on with off only.
+
 ## Captures
 
 `bash scripts/bullet-time-volley-capture.sh`, `ONLY=volley,close,normal,enemy,body,own,bays,cost,parts,spikes,first,profile,boot` (PNGs stay local). `boot` takes minutes on a busy machine.
