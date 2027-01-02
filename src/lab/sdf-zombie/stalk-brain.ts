@@ -8,7 +8,7 @@
 import type { StalkCommand } from './motion/stalker';
 import type { SwingVariant } from './attack';
 import { isCrawlState, knockLoose, stepClimb, type Climb, type CrawlState, type CrawlTuning } from './crawl-brain';
-import { clingOf, mountCrawl, planCrawl, routeFoot, type CrawlRoute, type CrawlWorld } from './wall-crawl';
+import { clingOf, hangCrawl, mountCrawl, planCrawl, routeFoot, type CrawlRoute, type CrawlWorld } from './wall-crawl';
 import type { Vec3 } from './types';
 import { IMP_TUNING } from './fireball';
 import { wrapPi } from './wander';
@@ -77,6 +77,8 @@ export interface StalkBrain {
   way: CrawlRoute | null;
   climb: Climb | null;
   climbIn: number;
+  /** He is to start on the ceiling, facing this way (world bearing): undefined once he has. */
+  hang?: number | undefined;
 }
 
 export interface StalkPrey {
@@ -102,6 +104,8 @@ export interface StalkInput {
   /** The walls and ceilings round him, and whether he has both arms to climb with. */
   crawl?: CrawlWorld;
   hands?: boolean;
+  /** One who hangs waiting lets the player by (crawl-brain.ts). */
+  held?: boolean;
 }
 
 export interface StalkOutput {
@@ -118,10 +122,10 @@ export interface StalkOutput {
 /** Does a body of this profile take to the walls? */
 export const crawls = (p: { stalker?: boolean; stalkTuning?: StalkTuning }): boolean => !!p.stalker && !!(p.stalkTuning ?? STALK).crawl;
 
-export const makeStalkBrain = (K: StalkTuning = STALK): StalkBrain => ({
+export const makeStalkBrain = (K: StalkTuning = STALK, hang?: number): StalkBrain => ({
   state: 'idle', t: 0, sec: 0, goal: null, side: 1, leapIn: K.leap.first, throwIn: K.throw.first, clawIn: 0,
   leap: null, skid: null, seen: null, lostFor: 0, fours: false, burstIn: K.upright ? K.upright.burst.cooldown / 2 : 0,
-  way: null, climb: null, climbIn: K.crawl?.first ?? 0,
+  way: null, climb: null, climbIn: K.crawl?.first ?? 0, ...(hang !== undefined && K.crawl ? { hang } : {}),
 });
 
 /** How far the player's gaze is off him (0 = looking straight at him .. pi). */
@@ -159,10 +163,15 @@ export function stepStalkBrain(prev: StalkBrain, input: StalkInput, K: StalkTuni
   const done = b.t >= b.sec;
   const out: StalkOutput = { brain: b, target: null, speed: K.walk, halt: false, command: null, advance: null, fire: false, contact: null };
 
+  if (b.hang !== undefined && input.crawl) {
+    const body = hangCrawl(input.crawl, self, b.hang);
+    b.hang = undefined;
+    if (body) { b.climb = { body, hung: 0, speed: 0, armed: false, ground: clingOf(body, input.crawl).ground }; go('hang'); }
+  }
   // Off the floor: crawl-brain.ts has him until he is down again.
   if (b.climb && K.crawl && input.crawl && isCrawlState(b.state)) {
     const c = stepClimb(b.state, b.t, b.sec, b.climb, { dt, world: input.crawl, self, prey: p && b.seen ? { ...p, vx: b.seen.vx, vz: b.seen.vz } : null,
-      lostFor: b.lostFor, hands: input.hands !== false, roll: input.roll, roll2: input.roll2 }, K.crawl);
+      lostFor: b.lostFor, hands: input.hands !== false, held: input.held === true, roll: input.roll, roll2: input.roll2 }, K.crawl);
     b.climb = c.climb; b.sec = c.sec;
     if (c.state === 'land' || c.state === 'down' || c.state === 'lost') {
       b.climb = null; b.climbIn = K.crawl.cooldown; b.leapIn = Math.max(b.leapIn, 0.8);
@@ -312,6 +321,7 @@ export function hurtStalkBrain(b: StalkBrain, heavy: boolean, K: StalkTuning = S
   if (b.climb && isCrawlState(b.state)) {
     // Off the wall: a hard hit throws him down, and so does any while he falls. A light one hurries him.
     if (heavy || b.state === 'plunge') return { ...b, state: 'tumble', t: 0, sec: 0, climb: knockLoose(b.climb) };
+    if (b.state === 'hang') return { ...b, state: 'lurk', t: 0, sec: K.flinchSec };
     return b.state === 'lurk' ? { ...b, sec: Math.min(b.sec, b.t + K.flinchSec) } : b;
   }
   if (heavy || b.state === 'air') return { ...b, state: 'down', t: 0, sec: K.downSec, goal: null, leap: null,

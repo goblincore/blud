@@ -29,7 +29,7 @@ export function missingCapabilities(def: LevelDef, supported: ReadonlySet<Capabi
   return def.requires.filter(c => !supported.has(c));
 }
 
-export interface LevelSpawn { id: string; kind: SpawnKind; room: RoomDef; pos: Vec3 }
+export interface LevelSpawn { id: string; kind: SpawnKind; room: RoomDef; pos: Vec3; face?: number | undefined; perch?: true | string | undefined }
 
 export interface ActiveLevel {
   /** 'ring' for the testbed, else the authored level id. */
@@ -96,7 +96,7 @@ export function authoredLevel(def: LevelDef): ActiveLevel {
     ground: FLAT_GROUND,
     spawnList: () => def.spawns.flatMap(s => {
       const room = roomAtPoint(def, s.pos[0], s.pos[2]);
-      return room ? [{ id: s.id, kind: s.kind, room, pos: s.pos }] : [];
+      return room ? [{ id: s.id, kind: s.kind, room, pos: s.pos, face: s.face, perch: s.perch }] : [];
     }),
   };
 }
@@ -122,7 +122,7 @@ export function sectorActiveLevel(def: LevelDef): ActiveLevel {
       if (si < 0) return [];
       const name = zoneName(map.sectors[si]!.zone);
       const room = def.rooms.find(r => r.name === name);
-      return room ? [{ id: sp.id, kind: sp.kind, room, pos: sp.pos }] : [];
+      return room ? [{ id: sp.id, kind: sp.kind, room, pos: sp.pos, face: sp.face, perch: sp.perch }] : [];
     }),
   };
 }

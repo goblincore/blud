@@ -29,7 +29,7 @@ export function createActorBody(opts: ActorOptions) {
   const joints: MotionJoints = mj;
   let state: MotionState = makeMotionState(opts.seed, opts.start);
   // Starting-phase variety: seed the initial heading so spawns don't parade.
-  state = { ...state, wander: { ...state.wander, heading: (opts.seed % 8) * (Math.PI / 4) } };
+  state = { ...state, wander: { ...state.wander, heading: opts.heading ?? (opts.seed % 8) * (Math.PI / 4) } };
 
   const live = {
     state, joints, bound,

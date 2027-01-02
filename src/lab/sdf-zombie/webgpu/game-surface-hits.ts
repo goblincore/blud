@@ -81,7 +81,7 @@ export function createSurfaceHits(ctx: GameContext): SurfaceHits {
   function follow(mesh: THREE.Mesh, ids: number[]): void {
     const w = ctx.world, field = w.doors?.field;
     const d = field && mesh.geometry.getAttribute('leafSlide') ? field.defs.findIndex(def => def.id === mesh.userData.door) : -1;
-    const lift = w.lifts?.meshes.indexOf(mesh) ?? -1, closet = w.closets?.meshes.indexOf(mesh) ?? -1;
+    const lift = w.lifts?.meshes.indexOf(mesh) ?? -1, closet = (w.closets && mesh.userData.closet as number | undefined) ?? -1;
     const gate = [...w.gateMeshes.values()].includes(mesh);
     if (d < 0 && lift < 0 && closet < 0 && !gate) return;
     for (const id of ids) {

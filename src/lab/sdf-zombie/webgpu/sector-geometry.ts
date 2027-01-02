@@ -16,7 +16,9 @@ export type WallPart = 'mid' | 'lower' | 'upper';
 /** `mat`: the wall family this quad wears — its line side's own (`SectorLine.walls`), else its sector's.
  *  `along`: where the quad's a and b ends sit along its whole line (the original one when the line was
  *  cut into pieces, `SectorLine.origin`), measured in the quad's own direction, and that line's length. */
-export interface WallQuad { a: XZ; b: XZ; y0: number; y1: number; sector: number; part: WallPart; mat: string; along: [number, number, number] }
+export interface WallQuad { a: XZ; b: XZ; y0: number; y1: number; sector: number; part: WallPart; mat: string; along: readonly [number, number, number];
+  /** A lip over (or a riser under) a closet: the height of the whole wall it is part of while the closet is shut. */
+  whole?: [number, number] }
 
 const loopEdges = (loop: readonly XZ[]): [XZ, XZ][] => loop.map((p, i) => [p, loop[(i + 1) % loop.length]!]);
 
@@ -104,6 +106,7 @@ export function sectorPolygons(map: SectorMap): SectorPolygon[] {
  *  the line's direction, one seen from the back sector swaps it. */
 export function wallQuads(map: SectorMap): WallQuad[] {
   const out: WallQuad[] = [];
+  const closets = new Set(map.closets?.map(c => c.sector));
   for (const l of map.lines) {
     const va = map.vertices[l.v[0]]!, vb = map.vertices[l.v[1]]!;
     const o = l.origin?.a ?? va, len = l.origin?.len ?? Math.hypot(vb[0] - va[0], vb[1] - va[1]);
@@ -112,8 +115,9 @@ export function wallQuads(map: SectorMap): WallQuad[] {
       if (y1 - y0 < 1e-4) return;
       const front = sector === l.front;
       const mat = (front ? l.walls?.front : l.walls?.back)?.[part] ?? map.sectors[sector]!.materials.wall;
-      out.push(front ? { a: va, b: vb, y0, y1, sector, part, mat, along: [ta, tb, len] }
-        : { a: vb, b: va, y0, y1, sector, part, mat, along: [len - tb, len - ta, len] });
+      const s = map.sectors[sector]!, whole: [number, number] | undefined = l.back >= 0 && closets.has(front ? l.back : l.front) ? [s.floor, s.ceil] : undefined;
+      out.push({ ...(front ? { a: va, b: vb, along: [ta, tb, len] as const } : { a: vb, b: va, along: [len - tb, len - ta, len] as const }),
+        y0, y1, sector, part, mat, ...(whole ? { whole } : {}) });
     };
     const f = map.sectors[l.front]!;
     if (l.back < 0) { push(f.floor, f.ceil, l.front, 'mid'); continue; }

@@ -125,3 +125,71 @@ def test_a_renamed_room_keeps_its_door(two_rooms):
     face = two_rooms["lines"][two_rooms["doors"][0]["faces"][0]]
     assert {face["front"], face["back"]} == {2, 1}
     balanced(two_rooms)
+
+
+def test_a_trigger_that_waits_is_not_given_early(two_rooms):
+    """The pockets in the ring open on the way back, though the player walks that floor on the way in."""
+    box = lambda e, x, **k: {"id": e, "event": e, "once": True, "min": [x, 0, 4], "max": [x + 1, 2, 5], **k}  # noqa: E731
+    two_rooms |= {"start": {"pos": [1, 0, 5], "yaw": 0}, "pickups": [], "spawns": [], "triggers": [box("back", 2, needs="far"), box("far", 15)]}
+    order = lambda: [o.split()[0] for o in t.doom_route.flood(two_rooms)["unlocked"]]  # noqa: E731
+    assert order() == ["far", "back"]
+    t.carve(two_rooms, [(9, -1), (10, -1), (10, 11), (9, 11)], [0], None)
+    assert order() == []
+
+
+def test_a_kill_has_to_be_reached(two_rooms):
+    two_rooms |= {"start": {"pos": [1, 0, 5], "yaw": 0}, "pickups": [], "triggers": [], "spawns": [{"id": "m0", "kind": "kiln", "pos": [15, 0, 5]}],
+                  "kills": [{"event": "dead", "spawns": ["m0"]}]}
+    given = lambda: t.doom_route.flood(t.fought(two_rooms))["unlocked"]  # noqa: E731
+    assert [o.split()[0] for o in given()] == ["dead#m0", "dead"]
+    t.carve(two_rooms, [(9, -1), (10, -1), (10, 11), (9, 11)], [0], None)
+    assert given() == []
+
+
+def test_walking_does_not_squeeze_through_a_crack(two_rooms):
+    two_rooms["start"] = {"pos": [1, 0, 5]}
+    far = lambda: any(x > 15 for x, _ in t.walk(two_rooms))  # noqa: E731
+    t.carve(two_rooms, [(5, -1), (6, -1), (6, 9), (5, 9)], [0], None)
+    assert far()                                    # a metre is a way through
+    t.carve(two_rooms, [(4.9, 8), (6.1, 8), (6.1, 9.8), (4.9, 9.8)], [0], None)
+    assert not far()                                # 20 cm is not
+
+
+def test_walking_out_of_an_open_outline_is_an_error(two_rooms):
+    two_rooms["start"] = {"pos": [1, 0, 5]}
+    del two_rooms["lines"][1]
+    with pytest.raises(ValueError, match="outline"):
+        t.walk(two_rooms)
+
+
+def test_a_crack_between_two_ledges_is_no_way_through(two_rooms):
+    two_rooms["start"] = {"pos": [1, 0, 5]}
+    for z0, z1 in ((-1, 4.87), (5.13, 11)):
+        t.carve(two_rooms, [(5, max(z0, 0)), (6, max(z0, 0)), (6, min(z1, 10)), (5, min(z1, 10))], [0], {"floor": 1.5})
+    assert not any(x > 8 for x, _ in t.walk(two_rooms))
+
+
+def locked_level(two_rooms, **more):
+    """Room 0 with a wall across it (x 5..6), which lifts on `go`."""
+    t.carve(two_rooms, [(5, 0), (6, 0), (6, 10), (5, 10)], [0], {})
+    wall = len(two_rooms["sectors"]) - 1
+    return {**two_rooms, "start": {"pos": [1, 0, 5]}, "closets": [{"id": "wall", "sector": wall, "opensOn": "go"}], "pickups": [], "triggers": [], "spawns": [], **more}
+
+
+def test_walking_with_the_locks_sees_a_wall_across_one_room(two_rooms):
+    line = lambda x: {"id": "go", "event": "go", "min": [x, 0, 4], "max": [x + 1, 2, 6]}  # noqa: E731
+    far = lambda level: any(x > 8 for x, _ in t.walk_through(level))  # noqa: E731
+    level = locked_level(two_rooms, triggers=[line(2)])
+    assert far(level)
+    assert not far({**level, "triggers": [line(8)]})
+    assert not far({**level, "triggers": [{**line(2), "needs": "pickup.key-blue"}]})
+    assert far({**level, "triggers": [{**line(2), "needs": "pickup.key-blue"}], "pickups": [{"item": "key-blue", "pos": [3, 0, 8]}]})
+
+
+def test_everyone_who_must_die_has_to_be_reached(two_rooms):
+    level = locked_level(two_rooms, spawns=[{"id": "m1", "pos": [3, 0, 5]}, {"id": "m2", "pos": [8, 0, 5]}])
+    far = lambda who: any(x > 9 for x, _ in t.walk_through(t.fought({**level, "kills": [{"event": "go", "spawns": who}]})))  # noqa: E731
+    assert far(["m1"])
+    assert not far(["m1", "m2"])                    # one of them stands behind the wall his own death opens
+    with pytest.raises(ValueError, match="nobody"):
+        far([])
