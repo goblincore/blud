@@ -46,6 +46,8 @@ export interface Rocket {
   travelled: number;
   /** Actor id of the firer. */
   owner: number;
+  /** 'fire': a floater's spat ball, drawn as one (webgpu/spit-fire.ts). Absent: the warbull's warhead. */
+  look?: 'fire';
 }
 
 export type DetonationCause = 'world' | 'player' | 'actor' | 'range';
@@ -62,10 +64,10 @@ export interface RocketWorld {
   hitsActor(from: Vec3, to: Vec3, owner: number, armed: boolean): boolean;
 }
 
-export function spawnRocket(origin: Vec3, dir: Vec3, owner: number): Rocket {
+export function spawnRocket(origin: Vec3, dir: Vec3, owner: number, look?: 'fire'): Rocket {
   const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
   const s = ROCKET.speed / l;
-  return { pos: [...origin] as Vec3, vel: [dir[0] * s, dir[1] * s, dir[2] * s], ageSec: 0, travelled: 0, owner };
+  return { pos: [...origin] as Vec3, vel: [dir[0] * s, dir[1] * s, dir[2] * s], ageSec: 0, travelled: 0, owner, ...(look ? { look } : {}) };
 }
 
 /** Advance every rocket one step. Returns the survivors and this step's

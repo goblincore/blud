@@ -657,10 +657,11 @@ export const TERATOMA_PROFILE: MotionProfile = {
   name: 'teratoma',
   gait: { walk: HOVER, run: HOVER },
   runBand: { from: Infinity, to: Infinity },
-  // A slow drift: slower than the zombie's 1.15 and the twinhead's 0.95, so its fireballs are the threat, not its
-  // approach.
-  cruise: 0.8,
-  turnRate: 1.6,
+  // A slow drift up close, where its fireballs are the threat; from farther off it comes on (owner, 2027-01-01: "they
+  // take forever to start attacking"). It fires from wherever it first sees the player (webgpu/floater-attack.ts).
+  cruise: 1.1,
+  hunt: { speed: 2.4, accel: 4, beyond: 5.5 },
+  turnRate: 2.2,
   armStyle: 'swing',
   gunner: { weapon: 'rocket' },
   // The maw's centre: pelvis is the ball's centre (teratoma.blob `root pelvis at 1.45`), the gullet sits 0.19 below it,
