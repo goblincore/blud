@@ -34,6 +34,8 @@ interface EyeState {
 export interface KitEyeLeaf {
   /** A gun hit on `a` at `point`, travelling `dir`: pops the eye if the shot goes through it, snaps a dangling one. */
   hit(a: ZombieActor, point: Vec3, dir: Vec3): void;
+  /** The front of `a`'s kit eye while it is still in its socket (world), else null. */
+  front(a: ZombieActor): Vec3 | null;
   /** Swing the dangling eyes; snap the dead bodies' ones; forget removed bodies. */
   step(dt: number): void;
   /** Stage a bounded set of eye, cord and meat materials for the loader draw. */
@@ -310,6 +312,11 @@ export function createKitEye(ctx: GameContext, deps: KitEyeDeps): KitEyeLeaf {
   return {
     warmStart,
     get prewarmPending() { return pending; },
+    front(a) {
+      const spec = eyes.has(a) ? null : specOf(a);
+      const centre = spec && kitEyeCentre(a.posed().prims, spec, a.pose().yaw);
+      return centre ? kitEyeSocket(centre, kitEyeForward(a.posed().prims, a.pose().yaw), spec!) : null;
+    },
     hit(a, point, dir) {
       const spec = specOf(a);
       if (!spec) return;

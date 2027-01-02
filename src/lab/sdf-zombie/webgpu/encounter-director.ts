@@ -7,6 +7,7 @@ import type { FiringSpots } from '../soldier-temperament';
 import type { BrainPlayer } from '../brain';
 import type { Aabb } from './game-level';
 import type { EncounterNavigation } from './encounter-navigation';
+import type { RoomReach } from './room-reach';
 export interface EncounterAgent {
     id: number;
     pos: Vec3;
@@ -19,7 +20,20 @@ export interface EncounterAgent {
     disabled: boolean;
     /** Where he waits for a firing lane, by temperament; absent = FIRING_SPOTS. */
     spots?: FiringSpots;
+    /** It opens up from this far (m) and keeps its own turn instead of waiting for the one lane other gunners share: a
+     *  floater, whose every shot is announced. */
+    fireRange?: number;
+    /** How it gets about, when not the level's way (a floater's own grid). */
+    nav?: EncounterNavigation;
+    /** Hit since the last update: it knows who did it, wherever they are. */
+    hurt?: boolean;
+    /** It hears gunfire through walls: a sealed group that a level script sends in once it notices the player. */
+    hearsThroughWalls?: boolean;
 }
+/** WHO LEARNS WHERE THE PLAYER IS. By sight (`sight` m, in front of it; `close` m, whichever way it faces), by being
+ *  hurt, by gunfire within `noise` m, or from an ally near by who sees them; the last two only in the player's room or
+ *  one joined to it by an open door (room-reach.ts). Everyone else stays asleep where they stand. */
+const WAKE = { sight: 10, close: 3, noise: 12, rooms: 1, reachEvery: .25 } as const;
 /** THE SOLDIER'S ORDERS STICK (agents with `spots`). Everything here is decided afresh each frame, and two equally good
  *  answers used to alternate frame by frame; he turns to where he runs, so he flipped back and forth on the spot. */
 const COMMIT = {
@@ -49,7 +63,9 @@ const DOOR = { hold: 1.6, sample: .2, claim: 1.5, burst: .8, waiting: 1 } as con
  *  men in view and four of them standing about. `lease` is how long a lane is kept before the first
  *  shot and `after` how long after each one (s): a man between bursts hands it on. `apart`: the next
  *  soldier joins in this long after the last one did (s), so they do not all fire on one beat. */
-const LANES = { most: 3, range: 7, lease: 1.4, after: .5, apart: .35, otherRange: 6, otherLease: 3.5, otherAfter: .8 } as const;
+const LANES = { most: 3, range: 7, lease: 1.4, after: .5, apart: .35, otherRange: 6, otherLease: 3.5, otherAfter: .8, announcedLease: 2.4 } as const;
+/** A gunner with a turn of its own keeps farther off: its shot needs room to be dodged. */
+const FAR_SPOTS: FiringSpots = { range: 5, stay: 6, angles: [-.45, .45, -.9, .9, 0] };
 const FIRING_SPOTS: FiringSpots = { range: 3.8, stay: 4.5, angles: [-.65, .65, -1.1, 1.1, 0] };
 export interface EncounterOrder {
     mode: 'idle' | 'combat' | 'pursue' | 'search' | 'return' | 'yield';
@@ -61,6 +77,8 @@ export interface EncounterOrder {
     /** Where the whole route ends (moveTarget is only its next corner). */
     goal?: Vec3 | null;
 }
+/** A gunner who waits for the one lane all such gunners share. */
+const shares = (a: EncounterAgent) => !a.spots && a.fireRange === undefined;
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 export function clearSight(a: Vec3, b: Vec3, boxes: readonly Aabb[]): boolean {
     for (const box of boxes) {
@@ -102,7 +120,7 @@ const EYE_M = 1.4;
  *  when the segment is blocked. Absent on room levels, where sight is furniture boxes only, at a
  *  flat 1.4 m. */
 export type SectorSightBlocked = (a: Vec3, b: Vec3) => boolean;
-export function createEncounterDirector(nav: EncounterNavigation, boxes: readonly Aabb[], sectorBlocked?: SectorSightBlocked) {
+export function createEncounterDirector(nav: EncounterNavigation, boxes: readonly Aabb[], sectorBlocked?: SectorSightBlocked, reach?: RoomReach) {
     // Sight from a body's eye to the player's. Room levels: y 1.4 at both ends, boxes only (as
     // before). Sector levels: each end 1.4 m over its own floor (a soldier on a ledge sees the player
     // below), and the sector geometry blocks too.
@@ -152,14 +170,16 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
     const lanes = new Map<number, { since: number; lease: number; lost: number; after: number }>();
     let handedAt = -Infinity;
     const observed = new Map<number, boolean>();
+    /** Rooms from the player, as of `reachAt`. */
+    let roomsFrom: ((to: Vec3) => number) | null = null, reachAt = -Infinity;
     const nextPoint = (a: EncounterAgent, goal: Vec3, dt: number) => {
         let route = routes.get(a.id);
         if (!route || distance(route.goal, goal) > .6 || route.age > .65) {
-            route = { goal: [...goal] as Vec3, path: nav.route(a.pos, goal), age: 0, corner: -1, clear: 0 };
+            route = { goal: [...goal] as Vec3, path: (a.nav ?? nav).route(a.pos, goal), age: 0, corner: -1, clear: 0 };
             routes.set(a.id, route);
         }
         route.age += dt;
-        const next = nav.follow(a.pos, route.path);
+        const next = (a.nav ?? nav).follow(a.pos, route.path);
         if (!a.spots || !next) return next;
         // Beside a wall's edge the furthest corner in reach comes and goes every frame: back at once, on only when sure.
         const at = route.path.indexOf(next), held = route.path[route.corner];
@@ -177,7 +197,7 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
         },
         /** He knows the player is at `at` (a monster that teleported in: Doom's arrive awake). His old route is dropped. */
         tell(id: number, at: Vec3) { memory.set(id, { at: [...at] as Vec3, age: 0, search: 0 }); routes.delete(id); },
-        clear() { memory.clear(); seenAt.clear(); sinceSeen.clear(); chasing.clear(); claims.clear(); waited.clear(); posts.clear(); restUntil.clear(); yields.clear(); routes.clear(); lastShot.clear(); lanes.clear(); handedAt = -Infinity; },
+        clear() { memory.clear(); seenAt.clear(); sinceSeen.clear(); chasing.clear(); claims.clear(); waited.clear(); posts.clear(); restUntil.clear(); yields.clear(); routes.clear(); lastShot.clear(); lanes.clear(); handedAt = -Infinity; roomsFrom = null; },
         debug: () => ({ shooters: [...lanes.keys()], orders: [...lastOrders].map(([id, o]) => ({ id, mode: o.mode, visible: o.visible, fireAllowed: o.fireAllowed, halt: o.halt, goal: o.goal ?? null, moveTarget: o.moveTarget })), memories: [...memory].map(([id, m]) => ({ id, at: m.at, age: m.age })) }),
         /** On sector levels the target keeps the player's real feet height (`player.y`); room levels
          *  target y 0 as before. */
@@ -194,6 +214,12 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
                     lastShot.delete(id);
                 }
             const target: Vec3 | null = player ? [player.x, sectorBlocked ? player.y ?? 0 : 0, player.z] : null;
+            const near = (a: EncounterAgent): boolean => {
+                if (!reach || !target) return true;
+                if (!roomsFrom || clock - reachAt > WAKE.reachEvery) { roomsFrom = reach(target); reachAt = clock; }
+                return roomsFrom(a.pos) <= WAKE.rooms;
+            };
+            if (gunshot) roomsFrom = null;
             for (const a of agents) {
                 if (a.disabled) {
                     memory.delete(a.id);
@@ -202,11 +228,11 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
                 const prior = memory.get(a.id);
                 const dx = target ? target[0] - a.pos[0] : 0, dz = target ? target[2] - a.pos[2] : 0;
                 const bearing = Math.atan2(dx, dz), angle = Math.atan2(Math.sin(bearing - a.yaw), Math.cos(bearing - a.yaw));
-                const visible = !!target && distance(a.pos, target) < 10 && (!!prior || Math.abs(angle) < Math.PI * .39)
+                const visible = !!target && distance(a.pos, target) < WAKE.sight && (!!prior || Math.abs(angle) < Math.PI * .39 || distance(a.pos, target) < WAKE.close)
                     && sees(a.pos, target);
                 observed.set(a.id, visible);
                 if (visible) seenAt.set(a.id, clock);
-                if (visible || (gunshot && target && distance(a.pos, target) < 12))
+                if (visible || (target && (a.hurt || (gunshot && distance(a.pos, target) < WAKE.noise && (a.hearsThroughWalls || near(a))))))
                     memory.set(a.id, { at: [...target!] as Vec3, age: 0, search: 0 });
                 else if (prior) {
                     prior.age += dt;
@@ -219,11 +245,11 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
             for (const a of agents)
                 if (!a.disabled && !observed.get(a.id)) {
                     const ally = agents.find(b => observed.get(b.id) && b.room === a.room && distance(a.pos, b.pos) < 6);
-                    if (ally && target)
+                    if (ally && target && near(a))
                         memory.set(a.id, { at: [...target] as Vec3, age: 0, search: 0 });
                 }
             const candidates = agents.filter(a => a.soldier && a.ranged !== false && !a.disabled && observed.get(a.id) && target
-                && distance(a.pos, target) <= (a.spots ? LANES.range : LANES.otherRange) && clearFireLane(a, target, agents));
+                && distance(a.pos, target) <= (a.spots ? LANES.range : a.fireRange ?? LANES.otherRange) && clearFireLane(a, target, agents));
             // A comrade crossing the lane, or a corner, does not cost a soldier his turn at once.
             for (const [id, lane] of lanes) {
                 const holder = agents.find(a => a.id === id);
@@ -236,9 +262,9 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
             candidates.sort((a, b) => (lastShot.get(a.id) ?? -100) - (lastShot.get(b.id) ?? -100) || a.id - b.id);
             for (const a of candidates) {
                 if (lanes.size >= LANES.most) break;
-                if (lanes.has(a.id) || (a.spots && clock - handedAt < LANES.apart) || (!a.spots && agents.some(b => !b.spots && lanes.has(b.id)))) continue;
-                if (a.spots) handedAt = clock;
-                lanes.set(a.id, { since: clock, lease: a.spots ? LANES.lease : LANES.otherLease, lost: 0, after: a.spots ? LANES.after : LANES.otherAfter });
+                if (lanes.has(a.id) || (!shares(a) && clock - handedAt < LANES.apart) || (shares(a) && agents.some(b => shares(b) && lanes.has(b.id)))) continue;
+                if (!shares(a)) handedAt = clock;
+                lanes.set(a.id, { since: clock, lease: a.spots ? LANES.lease : a.fireRange ? LANES.announcedLease : LANES.otherLease, lost: 0, after: a.spots || a.fireRange ? LANES.after : LANES.otherAfter });
                 lastShot.set(a.id, clock); // stalled leases rotate too
             }
             const orders = new Map<number, EncounterOrder>();
@@ -260,10 +286,10 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
                     const inWay = door >= 0 && clock - (waited.get(door) ?? -Infinity) < DOOR.waiting && clock - (lastShot.get(a.id) ?? -Infinity) > DOOR.burst;
                     if (a.spots && fireAllowed && !inWay && clock - lane!.since >= COMMIT.stop) { posts.delete(a.id); restUntil.set(a.id, clock + COMMIT.rest); }
                     if (a.soldier && a.ranged !== false && (!fireAllowed || inWay || posts.has(a.id))) {
-                        const spots = a.spots ?? FIRING_SPOTS, hand = spots.wide && a.id % 2 === 0 ? -1 : 1;
+                        const ways = a.nav ?? nav, spots = a.spots ?? (shares(a) ? FIRING_SPOTS : FAR_SPOTS), hand = spots.wide && a.id % 2 === 0 ? -1 : 1;
                         const post = posts.get(a.id), taken = (p: Vec3) => agents.some(b => b.id !== a.id && !b.disabled && distance(p, b.pos) < .9);
                         if (post && (distance(a.pos, post.goal) < .4 || clock - post.since > COMMIT.post
-                            || (clock - post.since > COMMIT.least && (!nav.canStand(post.goal) || taken(post.goal))))) {
+                            || (clock - post.since > COMMIT.least && (!ways.canStand(post.goal) || taken(post.goal))))) {
                             posts.delete(a.id);
                             restUntil.set(a.id, clock + COMMIT.rest);
                         }
@@ -275,8 +301,8 @@ export function createEncounterDirector(nav: EncounterNavigation, boxes: readonl
                             const bearing = Math.atan2(a.pos[0] - target[0], a.pos[2] - target[2]);
                             const choices = spots.angles.map(offset => [target[0] + Math.sin(bearing + offset * hand) * spots.range, 0, target[2] + Math.cos(bearing + offset * hand) * spots.range] as Vec3)
                                 // Sector levels: a firing spot stands on the floor under it (NaN off the map; canStand rejects it).
-                                .map(p => sectorBlocked ? [p[0], nav.floorAt(p), p[2]] as Vec3 : p)
-                                .filter(p => nav.canStand(p) && (!a.spots || (passageAt(p) < 0 && wayClear(a, nav.follow(a.pos, nav.route(a.pos, p)) ?? p, agents))) && agents.every(b => b.id === a.id || b.disabled || distance(p, b.pos) > 1.05)
+                                .map(p => sectorBlocked ? [p[0], ways.floorAt(p), p[2]] as Vec3 : p)
+                                .filter(p => ways.canStand(p) && (!a.spots || (passageAt(p) < 0 && wayClear(a, nav.follow(a.pos, nav.route(a.pos, p)) ?? p, agents))) && agents.every(b => b.id === a.id || b.disabled || distance(p, b.pos) > 1.05)
                                 && clearFireLane({ ...a, pos: p }, target, agents) && sees(p, target));
                             if (!spots.wide)
                                 choices.sort((p, q) => distance(a.pos, p) - distance(a.pos, q));
