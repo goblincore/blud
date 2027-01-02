@@ -8,7 +8,7 @@ import { parseLevel } from './sector-json';
 const DIR = 'public/assets/levels/';
 
 describe('small, tight levels', () => {
-  it.each(['toxic-gestation', 'lying-in-ward'])('%s is a level the game can start', (id: string) => {
+  it.each(['toxic-gestation', 'lying-in-ward', 'gullet-test'])('%s is a level the game can start', (id: string) => {
     const raw = JSON.parse(readFileSync(`${DIR}${id}.level.json`, 'utf8')) as { id: string; art?: string };
     expect(raw.id).toBe(id);
     expect(() => parseLevel(raw)).not.toThrow();
