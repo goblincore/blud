@@ -18,6 +18,8 @@ export const PAINTED_SURFACES = [
   'base-panel', 'base-rib', 'base-console', 'base-door', 'base-floor', 'base-ceiling',
   'keep-rubble', 'keep-block', 'keep-door', 'keep-floor', 'keep-ceiling',
   'hive-sinew', 'hive-rib', 'hive-floor', 'hive-ceiling',
+  'ward-tile', 'ward-plaster', 'ward-cabinet', 'ward-curtain', 'ward-door', 'ward-floor', 'ward-ceiling',
+  'womb-wall', 'womb-cord', 'womb-floor', 'womb-ceiling',
 ] as const;
 export type PaintedSurface = typeof PAINTED_SURFACES[number];
 export type PaintedKind = `paint-${PaintedSurface}`;

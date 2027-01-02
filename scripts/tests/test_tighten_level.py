@@ -103,3 +103,25 @@ def test_bays_cut_a_wall_and_take_turns(two_rooms):
     assert len(cut) == 12 and len(two_rooms["lines"]) == 12 + 1 + 3
     assert [ln["walls"]["front"]["mid"] for ln in cut].count("rust") == 6
     assert all(t.BAY / 2 - .01 <= math.dist(*(two_rooms["vertices"][v] for v in ln["v"])) <= t.BAY * 1.5 + .01 for ln in cut)
+
+
+def test_digging_joins_two_rooms_through_solid(two_rooms):
+    two_rooms["vertices"] += [[22, 0], [30, 0], [30, 10], [22, 10]]
+    two_rooms["sectors"].append(copy.deepcopy(two_rooms["sectors"][0]))
+    two_rooms["lines"] += [{"v": [7, 6], "front": 2}, {"v": [6, 9], "front": 2}, {"v": [9, 8], "front": 2}, {"v": [8, 7], "front": 2}]
+    two_rooms["start"] = {"pos": [1, 0, 5]}
+    far = lambda: any(x > 25 for x, _ in t.walk(two_rooms))  # noqa: E731
+    assert not far()
+    new = t.dig(two_rooms, [(20, 4), (22.01, 4), (22.01, 6), (20, 6)], 0, {"floor": 0.1})     # a hair out: it snaps to the wall
+    assert [size(two_rooms, s) for s in range(4)] == [100, 100, 80, 4] and two_rooms["sectors"][new]["floor"] == 0.1
+    balanced(two_rooms)
+    assert sum(new in (ln["front"], ln.get("back")) and "back" in ln for ln in two_rooms["lines"]) == 2
+    assert far()
+
+
+def test_a_renamed_room_keeps_its_door(two_rooms):
+    two_rooms["doors"] = [{"faces": [3]}]
+    t.carve(two_rooms, [(9, -1), (12, -1), (12, 11), (9, 11)], [0], {"floor": 0.0})
+    face = two_rooms["lines"][two_rooms["doors"][0]["faces"][0]]
+    assert {face["front"], face["back"]} == {2, 1}
+    balanced(two_rooms)

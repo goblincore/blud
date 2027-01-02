@@ -26,6 +26,8 @@ describe('painted surfaces', () => {
   it('picks the door of the wall\'s theme', () => {
     expect(paintedDoor('paint-base-console')).toBe('paint-base-door');
     expect(paintedDoor('paint-hive-rib')).toBe('paint-hive-rib');
+    expect(paintedDoor('paint-ward-tile')).toBe('paint-ward-door');
+    expect(paintedDoor('paint-womb-cord')).toBe('paint-womb-cord');
     expect(paintedDoor('tech')).toBeNull();
     expect(isPainted('paint-base-door')).toBe(true);
   });

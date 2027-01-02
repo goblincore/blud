@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { SectorMap } from './sector-def';
-import { bakeWear, borderOf, isPool, SHORE_M, signedDistance, type WearMap } from './sector-wear';
+import { bakeWear, borderOf, isGrowth, isGrowthSurface, isPool, RUST_RUNS, SHORE_M, signedDistance, type WearMap } from './sector-wear';
 
 /** Three 10 m squares in a row: sludge, plain floor, growth. */
 const sector = (glow: string | null, wall: string) => ({ floor: 0, ceil: 3, glow, materials: { floor: 'a', ceil: 'a', wall } });
@@ -31,6 +31,15 @@ describe('sector-wear', () => {
     expect(at(m, 15, 5, 0)).toBe(0);
     expect([at(m, 25, 5, 1), at(m, 5, 5, 1)]).toEqual([0, 255]);
     expect(at(m, 17, 5, 1)).toBeCloseTo(127, -1);
+  });
+  it('the womb grows as the hive does; the ward only rusts', () => {
+    expect([sector(null, 'paint-womb-cord'), sector(null, 'paint-hive-rib'), sector(null, 'paint-ward-tile')].map(s => isGrowth(s as never))).toEqual([true, true, false]);
+    expect(isGrowthSurface('paint-womb-floor')).toBe(true);
+    const womb = { ...map, sectors: [map.sectors[0]!, map.sectors[1]!, sector(null, 'paint-womb-wall')] } as unknown as SectorMap;
+    expect(at(bakeWear(womb)!, 25, 5, 1)).toBe(0);
+    expect(RUST_RUNS['paint-ward-tile']).toBeGreaterThan(0.4);
+    expect(RUST_RUNS['paint-ward-curtain'] ?? 0).toBe(0);
+    expect(RUST_RUNS['paint-womb-wall'] ?? 0).toBe(0);
   });
   it('a level with neither has no map', () => {
     expect(bakeWear({ ...map, sectors: map.sectors.map(() => map.sectors[1]!) })).toBeNull();
