@@ -43,11 +43,25 @@ Zombie, 1280x720, `scripts/wound-look-cost.mjs`, ripped looks against `today` on
 
 ## Known problems
 
-- Five close pellets merge into one ruined chest. Tone pellets down before this becomes a default.
+- Close pellets still touch. Their holes now read apart; `calm` keeps them lower.
+- Pale rings round `today`'s pellet holes: the wound mask takes the skin paint off to 1.6 radii, past the hole, and
+  leaves pale base colour there. The flesh network stains that ring red itself. Read from the code, not yet changed.
 - Small red specks on an arm hanging beside a torso wound.
 - White streaks below wounds on the skinned zombie. Today's wounds have them too; the unskinned body does not.
 - The soldier's plate hides most of a torso splash.
 - A corpse keeps the look it was baked in.
+
+## After the first playtest
+
+Pale patches appeared as limbs moved or the player stepped back, and not under a flesh shader. Three causes:
+
+- What lies beside a wound (`ripSide`) was read off the pose, so a passing arm cut the flaps off. Now read at rest.
+- The rule that stops the torch bleaching skin between flaps (`light/compose.wgsl.ts`) knew only the crown's flaps.
+  `crwAtC` now holds the ripped ones too. Flesh shaders light flesh their own way, which hid it.
+- A pellet's flaps were told from skin by how far off the skin the ray stopped, which grows with distance. The torn
+  ring is now found by place (`gRipRing`).
+
+`scripts/wound-look-moving.mjs` and the `far` set of `wound-look-capture.mjs` check these. Costs above predate them.
 
 ## Retake the pictures
 

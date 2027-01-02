@@ -39,9 +39,11 @@ export function ripGlobals(on = RIP_ON): string {
   return /* wgsl */ `
 // How far into a ripped wound the hit is (woundMask), 0..1.
 var<private> gRipIn: f32 = 0.0;
-// How near the hit is to a flap for the loose test (saw-walls.ts wallHitCapture): a small wound's reach is well short of a
-// big one's, or five pellets redden the whole chest between them.
+// The loose test for a flap's flesh (saw-walls.ts wallHitCapture). gRipNear: the nearest big wound's flap. gRipRing: on
+// the torn ring round a hole, by place alone. How far off the skin a ray stops grows with distance, so a small wound's
+// low flaps, told apart by that, went from red to pale and back as you stepped away (owner, 2027-01-02).
 var<private> gRipNear: f32 = 1e9;
+var<private> gRipRing: bool = false;
 // RIPPED WOUNDS (rip-walls.ts). The wound's frame: x across the long axis's own unit, y across, z up, w the 3-D radius.
 fn ripPlace(rel: vec3<f32>, wCap: vec4<f32>, wRip: vec4<f32>) -> vec4<f32> {
   let o = -normalize(wCap.xyz);
@@ -133,6 +135,7 @@ fn ripWall(at: vec4<f32>, line: vec3<f32>, dir: vec2<f32>, dIn: f32, depth: f32,
 fn ripAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f32> {
   var best = vec3<f32>(1e9, 0.0, 1e9);
   gRipNear = 1e9;
+  gRipRing = false;
   for (var i = 0; i < ${MAX_WOUNDS}; i = i + 1) {
     if (i >= i32(gInstWoundCount)) { break; }
     ${row('wFlags', ROW_WOUND_FLAGS, 'gBand')}
@@ -144,9 +147,12 @@ fn ripAtHit(p: vec3<f32>, dIn: f32, data: texture_2d<f32>, prim: i32) -> vec3<f3
     let at = ripPlace(p - w.xyz, wCap, wRip);
     if (at.w > w.w * 4.0) { continue; }
     let dir = at.xy / max(length(at.xy), 1e-6);
-    let wall = ripWall(at, ripOutline(dir, wRip.w, w.w), dir, dIn, w.w, wMeta, wRip, ${f(CROWN_STAIN)});
+    let line = ripOutline(dir, wRip.w, w.w);
+    let wall = ripWall(at, line, dir, dIn, w.w, wMeta, wRip, ${f(CROWN_STAIN)});
     if (wall.x < best.x) { best = vec3<f32>(wall.xy, best.z); }
-    gRipNear = min(gRipNear, wall.x * select(1.7, 1.0, w.w > 0.07));
+    let big = w.w > 0.07;
+    if (big) { gRipNear = min(gRipNear, wall.x); }
+    if (length(at.xy) < w.w * line.x * select(1.35, 1.15, big) && abs(at.z) < w.w) { gRipRing = true; }
     if (wFlags.y < 0.5 || (f32(prim) >= wFlags.z && f32(prim) < wFlags.w)) { best.z = min(best.z, wall.x * select(${f(c.stain)}, 1.4, w.w > 0.07)); }
   }
   return best;

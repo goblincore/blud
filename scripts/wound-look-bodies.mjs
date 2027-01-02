@@ -8,7 +8,7 @@ const game = await openGame(process.env.LAB_VITE_PORT, process.env.LAB_CDP_PORT,
 await game.boot(`level=arena&spawn=${who}&vhs=off&seed=7&smear=0&woundlook=${look}&crownage=1.5&${state === 'dead' ? 'meshcorpse=1' : 'livemesh=1&frozen=1'}`);
 for (let i = 0; i < 80 && !(await game.ev('!!window.__dream?.crowdLooks?.length && __sdfGame.actorList().length')); i++) await game.sleep(250);
 // The mesh shaders are only built once the crowd's have been, and the first build after a shader edit is slow.
-let warm; for (let i = 0; i < 480; i++) { warm = await game.ev('__sdfGame.warmBackground().crowd'); if (warm === 'ready' || warm === 'failed') break; await game.sleep(250); }
+let warm; for (let i = 0; i < 1000; i++) { warm = await game.ev('__sdfGame.warmBackground().crowd'); if (warm === 'ready' || warm === 'failed') break; await game.sleep(250); }
 console.log('crowd shaders', warm);
 const out = await game.ev(`(async () => { const g = __sdfGame, nap = ms => new Promise(r => setTimeout(r, ms)); g.freeze(true); g.setViewModelVisible(false); g.setReticleVisible?.(false); g.setBleed?.(false);
   document.querySelectorAll("body > *:not(canvas):not(script)").forEach(e => { if (!e.querySelector("canvas")) e.style.display = "none"; });

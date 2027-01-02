@@ -5,13 +5,17 @@ Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part o
 ## Organic wounds: gun wounds torn like the saw's — 2027-01-02
 
 Built to choose from, **off by default**, not merged. `/sdf-game.html?level=arena&spawn=zombie&woundlook=mixed`
-(or `torn`, `burst`, `gash`, `today`); `;` cycles them on the wounds already there, `__sdfGame.setWoundLook(name)` from a script.
+(or `torn`, `burst`, `gash`, `calm`, `today`); `;` cycles them on the wounds already there, `__sdfGame.setWoundLook(name)` from a script.
 
 - Why today's look the same: the crown and hole noise is seeded by the radius, so wounds of one size are one shape.
 - Each ripped wound has a seed, a long axis, splits, strands and fine flaps of fixed size. Shape in `wound-rip.ts`,
   WGSL in `march/rip-walls.ts` (empty without the switch), derived at upload from the same wound record.
-- Recommended: `mixed`, after toning it down for crowded pellets. Waiting on the owner's pick.
-- Open: cost in ms on a quiet machine, crowded pellets, red specks on an arm beside a torso wound.
+- Owner (2027-01-02) likes `mixed` and wants the old looks kept for weapons with a defined pattern:
+  `?woundlook=mixed,pellet:today` or `__sdfGame.setWoundLook('today', 'pellet')` (pellet, slug, splash, flail, blast).
+  `mixed` leaves about one splash in four as the shipped crown; `calm` is `mixed` with lower pellets. More playtests to come.
+- Fixed after the first playtest: pale patches that came and went as a limb moved or the player stepped back.
+- Open: the pale rings round today's pellet holes (skin paint removed wider than the hole; the flesh shaders stain it red).
+- Open: cost in ms on a quiet machine, red specks on an arm beside a torso wound.
 - [Findings, cost and how to retake the pictures](../dev-notes/2027-01-02-organic-wounds/README.md)
 
 ## Bullet-time environment: air trails, wall debris, deeper holes — 2027-01-01

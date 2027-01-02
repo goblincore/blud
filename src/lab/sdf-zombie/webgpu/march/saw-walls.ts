@@ -324,5 +324,5 @@ export function wallHitCapture(crown: CrownMode = CROWN_MODE, saw: boolean = SAW
   return `${at.replace('let crwAtC =', 'let crwAtK =')}
   let crwAtR = ripAtHit(p, hitField.w, data, hitBest);
   let crwAtC = vec3<f32>(select(crwAtK.xy, crwAtR.xy, crwAtR.x < crwAtK.x), min(crwAtK.z, crwAtR.z));
-  let crwAt = ${both}${hit.replace(/;$/, ' || (gRipNear < 0.02 && hitField.w > 0.0015)')};`;
+  let crwAt = ${both}${hit.replace(/;$/, ' || (gRipNear < 0.02 && hitField.w > 0.0015) || (gRipRing && hitField.w > -0.002)')};`;
 }
