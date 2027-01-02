@@ -29,6 +29,7 @@ export function debugControls(ctx: GameContext) {
     ['Bullet time', p.bulletTimePanel],
     ['Light layers', p.lightLayersPanel?.shell],
     ['VHS', p.vhsPanel],
+    ['Old camera', p.cameraPanel],
   ];
   return {
     weapons: weaponControls(ctx),

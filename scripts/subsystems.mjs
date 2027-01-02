@@ -337,9 +337,10 @@ export const subsystems = [
         tests: ['webgpu/shutter-game-layer', 'webgpu/post-glow', 'webgpu/post-sscs.wgsl', 'webgpu/lab-renderer'].map(test),
       },
       'post-temporal': {
-        modules: ['antialias', 'antialias.wgsl', 'vhs', 'tuning', 'targets'],
-        note: 'VHS reads the previous input and replaces smear while enabled. Changing FXAA invalidates tape history because the input color space changes.',
-        tests: ['webgpu/post-vhs', 'webgpu/post-vhs.wgsl', 'webgpu/vhs-panel', 'webgpu/shutter-game-layer'].map(test),
+        modules: ['antialias', 'antialias.wgsl', 'camera', 'vhs', 'tuning', 'targets'],
+        note: 'The old camera (off by default) takes the picture before VHS records it; its looks and curves are in camera-look.ts. VHS reads the previous input and replaces smear while enabled. Changing FXAA invalidates tape history because the input color space changes.',
+        tests: ['webgpu/post-vhs', 'webgpu/post-vhs.wgsl', 'webgpu/vhs-panel', 'camera-look', 'webgpu/post-camera.wgsl', 'webgpu/camera-panel',
+          'webgpu/shutter-game-layer'].map(test),
       },
       'post-fire': {
         modules: ['tongues', 'fire-volume', 'targets', 'antialias.wgsl'],

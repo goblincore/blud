@@ -660,8 +660,9 @@ With all effects off, the scene draws straight to the canvas.
    registered by [game-render-goo.ts](../../src/lab/sdf-zombie/webgpu/game-render-goo.ts)
    can then supply a new color target for glow. Optional contact shadows
    (`?sscs=on`) always sample the original capture color and depth.
-3. `post-temporal` applies FXAA and then VHS or smear. The game selects the
-   `blud` VHS preset. Use `?vhs=off` to see smear. VHS compares successive
+3. `post-temporal` applies FXAA, the old camera (`?camera=`, off by default,
+   [camera-look.ts](../../src/lab/sdf-zombie/camera-look.ts)) and then VHS or
+   smear. The game selects the `blud` VHS preset. Use `?vhs=off` to see smear. VHS compares successive
    inputs, so freezing its clock alone does not reset history.
 4. `post-output` applies lens warping, refraction and grading at the canvas.
    Check that intermediate passes keep the image upright and display color

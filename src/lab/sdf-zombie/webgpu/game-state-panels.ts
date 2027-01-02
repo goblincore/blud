@@ -13,6 +13,7 @@
 import type { GooPanel } from './goo-panel';
 import type { WoundPanel } from './wound-panel';
 import type { DynamitePanel } from './dynamite-panel';
+import type { CameraPanel } from './camera-panel';
 import type { VhsPanel } from './vhs-panel';
 import type { LightLayersPanel } from './light-layers-panel';
 import type { ImpactSplashLayer } from './impact-splash';
@@ -31,6 +32,8 @@ export interface PanelsState {
   dynamitePanel: DynamitePanel | null;
   /** The VHS tuning panel (vhs-panel.ts). */
   vhsPanel: VhsPanel | null;
+  /** The OLD CAMERA panel (camera-panel.ts). Created during init. */
+  cameraPanel: CameraPanel | null;
   /** LIGHT LAYERS (light-layers-panel.ts): the body-lighting switches since the melee branch. */
   lightLayersPanel: LightLayersPanel | null;
   /** The floating tuning layout is hidden until H is pressed. */
@@ -66,6 +69,7 @@ export function makePanelsState(): PanelsState {
     woundPanel: null,
     dynamitePanel: null,
     vhsPanel: null,
+    cameraPanel: null,
     lightLayersPanel: null,
     hidden: true,
     impactSplashEnabled: false,

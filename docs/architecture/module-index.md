@@ -46,7 +46,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/skeleton-spike/renderer/](#webgpuskeleton-spikerenderer) | 16 | The default forward renderer for actor bones, skulls, eyes and exposed organs. |
 | [webgpu/explosion/](#webgpuexplosion) | 13 | Procedural fire, smoke, embers and shockwaves for dynamite bursts. |
 | [webgpu/splash/](#webgpusplash) | 14 | Impact blood bursts, procedural crowns, spray, mist and baked sheets. |
-| [webgpu/post-processing/](#webgpupost-processing) | 18 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
+| [webgpu/post-processing/](#webgpupost-processing) | 19 | Scene capture, post-processing effects, temporal history and final output to the canvas. |
 | [webgpu/goo/](#webgpugoo) | 18 | Screen-space blood droplets, density fields and surface reconstruction. |
 | [collapse/](#collapse) | 12 | Deterministic collapse triggers, ragdoll joint limits, self-collision and floor contact. |
 | [webgpu/spawn/](#webgpuspawn) | 9 | Build the enemy cast, place actors and bind their views, minds and damage callbacks. |
@@ -67,7 +67,7 @@ Each line is the first sentence of the module's header comment.
 | [shared-wounds/](#shared-wounds) | 4 | Shared wound-field probe page. |
 | [gait-curves/](#gait-curves) | 2 | Baked gait curve data. |
 | [Entrypoints and labs](#entrypoints-and-labs) | 20 | One module per HTML page; see the entrypoint table above. |
-| [Dev panels](#dev-panels) | 14 | Tuning panels for the labs and the game. |
+| [Dev panels](#dev-panels) | 15 | Tuning panels for the labs and the game. |
 | [Game: context and state](#game-context-and-state) | 22 | The GameContext and its state slices (ECS resources to be). All game state lives here. |
 | [Game: debug seams](#game-debug-seams) | 34 | `window.__sdfGame` members, read by the gate and capture scripts. |
 | [Game: loop and player](#game-loop-and-player) | 15 | Tick order, input, movement, bullet time, health and HUD. |
@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 11 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 12 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 12 | Blood views, the goo layer, impact splashes. |
@@ -86,7 +86,7 @@ Each line is the first sentence of the module's header comment.
 | [Lighting and probes (render)](#lighting-and-probes-render) | 20 | Light lists, profiles, layers, probe grids, outdoor light. |
 | [Levels and world](#levels-and-world) | 67 | Level definitions, kits, the train, the disco, the egg, sky, encounters. |
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
-| [Post-processing](#post-processing) | 13 | AA, glow, VHS, shutter blur, fisheye. |
+| [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
 | [SDF march renderer](#sdf-march-renderer) | 131 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 47 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 48 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -281,6 +281,7 @@ Scene capture, post-processing effects, temporal history and final output to the
 - `webgpu/post-processing/antialias.ts` — Apply FXAA and manage the separate display-space smear history.
 - `webgpu/post-processing/antialias.wgsl.ts` — Detect edges with FXAA, blend display-space history and copy raw inputs without color conversion.
 - `webgpu/post-processing/blit.wgsl.ts` — Sample the final frame with lens warping, heat, refraction, sharp upscaling and display encoding.
+- `webgpu/post-processing/camera.ts` — Draw the old-camera filter between anti-aliasing and the tape, and keep the frames it remembers.
 - `webgpu/post-processing/contact-shadows.ts` — Bind scene color, depth and the flesh mask for screen-space contact shadows before FXAA.
 - `webgpu/post-processing/contract.ts` — Describe the post-processing controls, output sinks and optional shutter capture stage.
 - `webgpu/post-processing/distortion.ts` — Project blast and burn refraction into four bounded uniform slots for the final blit.
@@ -747,6 +748,7 @@ Tuning panels for the labs and the game.
 
 - `panel.ts` — Dev panel helpers for the lab: per-character override storage and slider, select and button widgets.
 - `webgpu/bullet-time-panel.ts` — The BULLET TIME tuning panel: one slider per bullet-time.ts knob, live.
+- `webgpu/camera-panel.ts` — The OLD CAMERA panel: the looks, one switch and slider per artefact, and whether the tape (VHS) runs behind it.
 - `webgpu/dream-lit-panel.ts` — Live Solo studio controls for the Lit preview, stored independently of captured looks.
 - `webgpu/dynamite-panel.ts` — The DYNAMITE / GIB tuning panel.
 - `webgpu/flame-panel.ts` — The flame lab's tuning panel.
@@ -1020,6 +1022,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 
 Other gameplay features wired into the game loop.
 
+- `webgpu/game-camera-look.ts` — The game's side of the old-camera filter: `?camera=`, the panel, and the two keys that flip looks while playing.
 - `webgpu/game-closets.ts` — MONSTER CLOSETS IN PLAY (2026-11-08): the level's `closets` on ctx.world.closets.
 - `webgpu/game-damage-marks.ts` — DAMAGE MARKS IN PLAY: bullet holes, slug craters and blast soot on walls, floors, ceilings and doors.
 - `webgpu/game-dream.ts` — Run opt-in local diffusion between the forward world and a live weapon draw.
@@ -1265,6 +1268,7 @@ AA, glow, VHS, shutter blur, fisheye.
 - `webgpu/fisheye.ts` — THE LENS. A radial magnifying warp applied at the canvas blit: the middle of the screen samples a small patch of the rendered frame (magnified,…
 - `webgpu/post-adrenaline-border.wgsl.ts` — THE LOW-HEALTH RED BORDER (owner 2026-10-27: "once you're below a certain health and the time scale is affecting you, there should be a red border…
 - `webgpu/post-adrenaline-edge.wgsl.ts` — THE ADRENALINE EDGE (owner 2026-10-27: "there needs to be a visual indicator of this state — maybe distortion around the border/edges of the…
+- `webgpu/post-camera.wgsl.ts` — The old-camera filter's shaders.
 - `webgpu/post-contrast.wgsl.ts` — THE FINAL S-CURVE (owner 2026-09-27: "the overall scene lacks a little contrast - everything a bit medium grey"; softened after a replay: "still…
 - `webgpu/post-flash-grade.wgsl.ts` — THE LIGHTNING GRADE (owner, 2026-09-26), hand-written WGSL, applied at the final blit.
 - `webgpu/post-glow.ts` — THE GLOW PASS, as pure numbers plus the two WGSL sources post-aa.ts wires into quad scenes.
@@ -1617,6 +1621,7 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `blast-fx.ts` — THE EXPLOSION PASS SWITCH (owner 2026-10-29: the blast's distortion "is just applied with no regard to depth", and with dynamite that lands off the…
 - `blow-away.ts` — BLOWN AWAY (owner playtest 2026-11-02): "the general deaths from like a shotgun mostly cause enemies to collapse straight down but there should also…
 - `bullet-time.ts` — BULLET TIME (owner 2026-10-25: "like the matrix — you move normal speed but everything else slows down").
+- `camera-look.ts` — The old-camera filter's decisions: the named looks, the artefact switches and every curve behind them.
 - `cloth-sway.ts` — CLOTH SWAY (2026-10-26; eased 2026-10-27).
 - `corpse-contact.ts` — A CORPSE MEETS THE WORLD (owner playtest 2026-11-05: "when the thrown blow back death happens it clips through walls and other enemies").
 - `crawl-brain.ts` — THE WALL CRAWLER'S DECISIONS (the thin imp, off the floor): climb, lurk over you, gather himself, drop on you.
