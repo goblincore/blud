@@ -4,7 +4,7 @@
 // On by default; `?walldebris=0` or `__sdfGame.setWallDebris(false)` turns it off. The rules are
 // ../wall-debris.ts, where rounds land game-surface-hits.ts, the drawing wall-debris-view.ts.
 import * as THREE from 'three/webgpu';
-import { applyWallDebrisTuning, CHUNK_CAP, createWallDebris, DUST_CAP, SPARK_CAP, WALL_DEBRIS, type DebrisLevel, type WallDebrisTuning } from '../wall-debris';
+import { applyWallDebrisTuning, CHUNK_CAP, createWallDebris, DUST_CAP, SPARK_CAP, WALL_DEBRIS, warmWallDebris, type DebrisLevel, type WallDebrisTuning } from '../wall-debris';
 import type { GameContext } from './game-context';
 import { debrisGround } from './game-hit-trace';
 import type { SurfaceHits } from './game-surface-hits';
@@ -61,7 +61,7 @@ export function createGameWallDebris(ctx: GameContext, hits: SurfaceHits, light:
       const rejected = typeof to === 'boolean' ? [] : applyWallDebrisTuning(to).rejected;
       if (typeof to === 'boolean') {
         enabled = to; view.chunks.visible = to;
-        if (to) { hits.build(); view.latePass.prepare(handle.renderer, handle.camera, ctx.render.postAa.captureTarget); } else debris.clear();
+        if (to) { hits.build(); warmWallDebris(level, ctx.player.player.pos); view.latePass.prepare(handle.renderer, handle.camera, ctx.render.postAa.captureTarget); } else debris.clear();
       }
       if (enabled) sync();
       return { ...stats(), rejected };

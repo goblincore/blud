@@ -8,6 +8,7 @@ import type { Projectile } from './game-weapon';
 import { createDamageMarks } from './game-damage-marks';
 import { createSurfaceHits } from './game-surface-hits';
 import { createHitLight } from './hit-light';
+import { BAKE_ROWS, MARK_TILE } from '../mark-atlas';
 import { createDamageMarksView } from './damage-marks-view';
 
 const quad = (w: number, h: number, pos: Vec3, rotX = 0, rotY = 0): THREE.Mesh => {
@@ -115,7 +116,7 @@ describe('the marks view', () => {
     const v = createDamageMarksView(createHitLight());
     v.sync(null); expect(v.reliefDrawn()).toBe(false);
     v.setRelief(true); v.sync(null); expect(v.reliefDrawn()).toBe(false);
-    for (let i = 0; i < 24; i++) v.sync(null);
+    for (let i = 0; i < 24 * (MARK_TILE / BAKE_ROWS + 1); i++) v.sync(null);
     expect(v.reliefDrawn()).toBe(true);
     v.setRelief(false); v.sync(null); expect(v.reliefDrawn()).toBe(false); v.dispose();
   });

@@ -26,6 +26,8 @@ const GLASS = own('metal', [0.22, 0.26, 0.27]), BRASS = own('metal', [0.24, 0.16
 const DARK_WOOD = own('wood', [0.085, 0.048, 0.026]), FLESH = own('soft', [0.2, 0.05, 0.045]), EARTH = own('soft', [0.07, 0.048, 0.03]);
 const PALE_CLOTH = own('soft', [0.28, 0.26, 0.22]), RED_CLOTH = own('soft', [0.16, 0.02, 0.03]), RUBBER = own('soft', [0.03, 0.03, 0.032]), LEAF = own('soft', [0.04, 0.09, 0.035]);
 
+const PAINTED_STEEL = own('metal', [0.1, 0.13, 0.12]), MOSSY = own('stone', [0.13, 0.145, 0.1]), OLD_WOOD = own('wood', [0.13, 0.12, 0.075]), HIVE = own('soft', [0.17, 0.065, 0.05]);
+
 /** By sector surface kind. */
 export const SECTOR_WALLS: Readonly<Record<string, Wall>> = {
   stoneWall: stone, stoneFloor: stone, stoneCeil: stone, concreteSlab: stone, floorTile: stone, flagstone: stone,
@@ -34,6 +36,14 @@ export const SECTOR_WALLS: Readonly<Record<string, Wall>> = {
   techPanel: metal, metalSheet: metal, door: metal, slideDoor: metal, metalPlate: metal, lightPanel: metal,
   screenBank: GLASS, viewscreen: GLASS, fluorescent: GLASS, exitSign: metal,
   woodPlank: wood, fleshWall: FLESH,
+  // painted rooms (webgpu/painted-surfaces.ts), by what each picture shows
+  'paint-base-panel': PAINTED_STEEL, 'paint-base-rib': PAINTED_STEEL, 'paint-base-console': PAINTED_STEEL, 'paint-base-door': PAINTED_STEEL,
+  'paint-base-floor': PAINTED_STEEL, 'paint-base-ceiling': PAINTED_STEEL,
+  'paint-keep-rubble': MOSSY, 'paint-keep-block': MOSSY, 'paint-keep-floor': MOSSY, 'paint-keep-door': OLD_WOOD, 'paint-keep-ceiling': OLD_WOOD,
+  'paint-hive-sinew': HIVE, 'paint-hive-rib': HIVE, 'paint-hive-floor': HIVE, 'paint-hive-ceiling': HIVE,
+  'paint-ward-tile': PALE, 'paint-ward-plaster': PALE, 'paint-ward-floor': PALE, 'paint-ward-ceiling': PALE,
+  'paint-ward-door': ENAMEL, 'paint-ward-cabinet': OLD_WOOD, 'paint-ward-curtain': PALE_CLOTH,
+  'paint-womb-wall': FLESH, 'paint-womb-cord': FLESH, 'paint-womb-floor': FLESH, 'paint-womb-ceiling': FLESH,
 };
 /** By art material name. */
 export const ART_WALLS: Readonly<Record<string, Wall>> = {

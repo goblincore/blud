@@ -31,6 +31,27 @@ what the tuning itself costs. The separate targets add up to 2.5 ms.
 - Worst frame of a volley, median of six: 26.6 ms on, 25.7 ms off.
 - First frame (`drawOnce`), alternated boots, another job running: on 1.7, 1.9, 2.6 s; off 2.2, 2.4, 3.9 s. No sign of a cost.
 
+## Performance pass
+
+Measured the same day on a quiet machine (load 3 to 5), after merging main. This is the table to trust; the one above is rough.
+
+| All three on against off | Result |
+| --- | --- |
+| Extra a frame: volley, close, caps full (1024 chunks, 128 puffs, 512 sparks, 48 trails) | 0.4, 0.5, 0.4 ms, unchanged by this pass |
+| Worst frame of a volley, median of six | 11.0 on, 10.3 ms off |
+| First frame (`drawOnce`), three boots each | 547 to 549 on, 541 to 555 ms off |
+| Idle, all three on, by sampling profile | about 0.02 ms a step |
+
+| Changed | Before | After |
+| --- | --- | --- |
+| Hole tiles are baked 16 rows a frame, not a whole tile. Same bytes | 4.3 ms a frame typical, 17 worst, for 24 frames | 0.45 typical, 3.4 worst, for 216 frames |
+| The launch code runs on throwaway pieces at boot | first volley's hits 0.6 to 0.8 ms of CPU | 0.2 to 0.5 ms |
+| Dust and trail passes draw once, empty, as soon as they can | their GPU resources were made on the first shot | no difference seen in the worst frame |
+| Empty dust pixels return early | | too small to measure |
+
+Looked at and left: merging the dust and trail passes (each costs 0.2 to 0.7 ms with nothing in it on a busy machine, within the
+noise), and the light feed's small allocations.
+
 ## Captures
 
-`bash scripts/bullet-time-volley-capture.sh`, `ONLY=volley,close,normal,enemy,body,own,bays,cost,spikes,boot` (PNGs stay local). `boot` takes minutes on a busy machine.
+`bash scripts/bullet-time-volley-capture.sh`, `ONLY=volley,close,normal,enemy,body,own,bays,cost,parts,spikes,first,profile,boot` (PNGs stay local). `boot` takes minutes on a busy machine.

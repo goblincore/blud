@@ -213,6 +213,12 @@ export function createWallDebris(caps = { chunks: CHUNK_CAP, dust: DUST_CAP, spa
   };
 }
 
+/** Runs the launch code on throwaway pieces, so it is compiled before the first shot: cold, a volley took 3 ms or more. */
+export function warmWallDebris(level: DebrisLevel, at: Vec3): void {
+  const d = createWallDebris({ chunks: 64, dust: 8, sparks: 32 });
+  for (let i = 0; i < 24; i++) { d.step(); d.hit({ pos: add(at, [0, 1, 0]), normal: [0, 0, 1], dir: [0.3, 0.1 * (i % 3), -1], kind: i % 3 ? 'pellet' : 'slug', wall: i % 2 ? wallOf('metal', '') : undefined }, 0, level); }
+}
+
 /** Where chunk `i` is at world time `now`, and how far (rad) it still has to turn before it lies flat. */
 export function chunkAt(c: Float32Array, i: number, now: number): { pos: Vec3; turn: number } {
   const o = i * CHUNK_STRIDE, g = (k: number) => c[o + k]!, t = Math.max(0, now - g(3)), first = Math.min(t, g(7));

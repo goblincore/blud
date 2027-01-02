@@ -20,7 +20,7 @@ async function section(name, query, run) {
   await game.sleep(2000);   // the loading screen fades
   await ev(`g.freeze(true); g.setAdaptive?.(false); g.setVhs?.(null); g.setSmear?.(0); g.setInfiniteAmmo?.(true); g.setViewModelVisible(false); g.setLightClockFrozen(true);
     globalThis.torch = () => { for (const type of ['keydown', 'keyup']) { dispatchEvent(new KeyboardEvent(type, { code: 'KeyF' })); g.step(1); } };
-    g.selectSlot('shotgun'); g.step(60); g.setMarkRelief(true); g.step(30);`);
+    g.selectSlot('shotgun'); g.step(60); g.setMarkRelief(true); for (let i = 0; i < 300 && !g.damageMarks().relief; i++) g.step(1);`);
   if (!(await ev('return g.damageMarks().relief'))) throw new Error('relief never became ready');
   await run();
   const bad = game.events().filter(e => e.type === 'exception' || (/error|warning/.test(e.type) && GPU.test(e.text)));

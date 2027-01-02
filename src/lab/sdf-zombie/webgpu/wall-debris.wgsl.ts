@@ -83,6 +83,8 @@ export const WD_PUFF_WGSL = /* wgsl */ `fn wdPuff(a: vec4<f32>, b: vec4<f32>, no
 /** A puff's pixel: colour, coverage. at: -1..1 across it. */
 export const WD_DUST_WGSL = /* wgsl */ `fn wdDust(at: vec2<f32>, seed: f32, share: f32, u: f32, light: vec3<f32>, dust: vec3<f32>, opacity: f32, eyeM: f32, fog: vec4<f32>) -> vec4<f32> {
   let r = length(at);
+  // The quad's corners, a fifth of it, and dust at the eye: nothing to work out.
+  if (r >= 1.0 || eyeM <= 0.4) { return vec4<f32>(0.0); }
   // Lumps that roll outwards as it swells, and eat it away from the rim as it thins.
   let q = at * mix(2.6, 1.9, u) + vec2<f32>(seed * 91.0, seed * 37.0);
   let roll = vec2<f32>(wdNoise(q * 1.1 + vec2<f32>(0.0, u * 1.2)), wdNoise(q * 1.1 + vec2<f32>(17.0, -u * 1.2)));

@@ -22,7 +22,7 @@ export interface DamageMarksView {
   /** Once a frame: upload what changed and follow the scene's fog. */
   sync(fog: THREE.Fog | null): void;
   vertices(): number;
-  /** Deep, lit holes instead of flat ones, once the tiles are baked (a tile a sync). */
+  /** Deep, lit holes instead of flat ones, once the tiles are baked (a few rows a sync, about 200 syncs). */
   setRelief(on: boolean): void;
   reliefDrawn(): boolean;
   dispose(): void;
@@ -69,7 +69,7 @@ export function damageMarksMaterial(fogRange: { near: FloatUniform; far: FloatUn
   return m;
 }
 
-/** The hole tiles' texture, filled a tile a frame. */
+/** The hole tiles' texture, filled a few rows a frame. */
 function atlasTexture() {
   const bake = createMarkAtlasBake(), { width, height, data } = bake.atlas;
   const t = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, width, height, THREE.RGBAFormat);

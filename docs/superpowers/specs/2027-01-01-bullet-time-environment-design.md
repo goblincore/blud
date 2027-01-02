@@ -152,7 +152,8 @@ fog still apply.
   clamped to 0.35 to 2. This replaces the fixed lamp direction used now.
 - Parallax: 8 steps through the height map, faded out between 3 and 5 m. What is seen through the hole's mouth is darkened:
   without that, a hole turned into a pale smudge from a steep angle.
-- The tiles are baked one a frame, about 5 ms each, so boot does not wait for them.
+- The tiles are baked 16 rows a frame, about half a millisecond's work, and are ready some 3.5 s after the level starts. Holes are
+  flat until then.
 - Stone breaks pale and ragged, metal dents with a bright rim, wood splits along one axis, soft materials tear dark.
 
 Limit: the wall is not cut, so a hole seen edge-on is flat.

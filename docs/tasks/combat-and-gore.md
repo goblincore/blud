@@ -16,7 +16,7 @@ All on by default since 2027-01-02, by the owner's word. Not yet merged.
   [x] 3 Sparks, metal, wood, soft, under the same switch ·
   [x] 4 Deeper holes (`?markrelief=0` off); 0.3 to 0.4 ms over the flat holes, cheaper
   close up. [Notes](../dev-notes/2027-01-02-mark-relief/NOTES.md) ·
-  [x] 5 Full-volley tuning; about 1 ms for all together.
+  [x] 5 Full-volley tuning; 0.4 to 0.5 ms a frame for all together.
   [Notes](../dev-notes/2027-01-02-volley-tuning/NOTES.md)
 
 ## Damage marks: bullet holes, slug craters, blast soot — 2027-01-01

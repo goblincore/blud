@@ -121,25 +121,33 @@ const soft: Shape = (x, y, slug, seed, out) => {
 const SHAPES: Record<WallClass, Shape> = { stone, metal, wood, soft };
 
 export interface MarkAtlas { width: number; height: number; /** RGBA bytes: depth; slope along x and y (128 flat); tint (TINT_ONE is 1). */ data: Uint8Array }
-/** Bakes a tile a call (about 5 ms), so a boot can spread it over frames; true while there is more to do. */
+/** Rows of a tile drawn in one call: about a millisecond's work. */
+export const BAKE_ROWS = 16;
+/** Bakes BAKE_ROWS rows a call, so the first frames of a level never wait for it; true while there is more to do. */
 export function createMarkAtlasBake(): { atlas: MarkAtlas; step(): boolean } {
   const N = MARK_TILE, width = N * TILE_COLS, data = new Uint8Array(width * N * TILE_ROWS.length * 4);
   const high = new Float32Array(N * N), tint = new Float32Array(N * N), p: Point = { depth: 0, tint: 1 };
   const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-  let next = 0;
+  let next = 0, row = 0;
   return {
     atlas: { width, height: N * TILE_ROWS.length, data },
     step() {
       if (next >= TILE_ROWS.length * TILE_COLS) return false;
-      const rowOf = Math.floor(next / TILE_COLS), col = next++ % TILE_COLS, wall = TILE_ROWS[rowOf]!;
+      const rowOf = Math.floor(next / TILE_COLS), col = next % TILE_COLS, wall = TILE_ROWS[rowOf]!;
       const slug = col >= SMALL, seed = 100 * (rowOf * TILE_COLS + col + 1);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, r = Math.hypot(x, y), at = j * N + i;
-        if (r >= 0.96) { high[at] = 0; tint[at] = 1; continue; }
-        SHAPES[wall](x, y, slug, seed, p);
-        const keep = 1 - smooth(0.8, 0.96, r);
-        high[at] = p.depth * keep; tint[at] = 1 + (p.tint - 1) * keep;
+      const end = Math.min(N, row + BAKE_ROWS);
+      if (row < N) {
+        for (let j = row; j < end; j++) for (let i = 0; i < N; i++) {
+          const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, r = Math.hypot(x, y), at = j * N + i;
+          if (r >= 0.96) { high[at] = 0; tint[at] = 1; continue; }
+          SHAPES[wall](x, y, slug, seed, p);
+          const keep = 1 - smooth(0.8, 0.96, r);
+          high[at] = p.depth * keep; tint[at] = 1 + (p.tint - 1) * keep;
+        }
+        row = end; return true;
       }
+      // Every row is there: the slopes, which need their neighbours.
+      row = 0; next++;
       const lean = (slug ? TILE_DEPTH.slug : TILE_DEPTH.small) * RELIEF * N / 4;   // a step of two texels is 4 / N across
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const at = j * N + i, l = high[j * N + Math.max(0, i - 1)]!, r = high[j * N + Math.min(N - 1, i + 1)]!;

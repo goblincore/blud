@@ -11,8 +11,8 @@ default: `?markrelief=0` or `__sdfGame.setMarkRelief(false)` turns it off. Off i
 | Wood | splits along the grain, pale inside. The grain is taken as upright on a wall: planks' direction is not known |
 | Soft | a torn hole with slits, drawn in, nothing pale |
 
-- `mark-atlas.ts` draws 24 tiles (four small, two slug per class): depth, slope, freshness. One tile a frame after the switch,
-  about 5 ms each; until they are done holes look as before.
+- `mark-atlas.ts` draws 24 tiles (four small, two slug per class): depth, slope, freshness. A few rows a frame (see the
+  [performance pass](../2027-01-02-volley-tuning/NOTES.md)); until they are done, about 3.5 s, holes look as before.
 - The shader steps the view ray 8 times into the depth, fading out from 3 to 5 m. What is seen through the mouth of a hole is
   darkened: without that, holes turned into pale smudges from a steep angle.
 - `webgpu/hit-light.ts` is the debris' light feed, shared now. Each light is worked out at the mark's corners, so a pixel

@@ -17,7 +17,7 @@ export interface LateWorldPass {
 export function createLateWorldPass(meshes: readonly THREE.Mesh[], label: string): LateWorldPass {
   const scene = new THREE.Scene();
   scene.add(...meshes);
-  let state: 'idle' | 'compiling' | 'ready' | 'failed' = 'idle';
+  let state: 'idle' | 'compiling' | 'ready' | 'failed' = 'idle', drawn = false;
   return {
     get ready() { return state === 'ready'; },
     prepare(renderer, camera, target) {
@@ -31,11 +31,16 @@ export function createLateWorldPass(meshes: readonly THREE.Mesh[], label: string
       } finally { renderer.setRenderTarget(previous); }
     },
     render(renderer, camera) {
-      if (!meshes.some(m => m.visible) || state !== 'ready') return;
+      if (state !== 'ready' || (drawn && !meshes.some(m => m.visible))) return;
+      // The first draw makes the buffers, bindings and frame copies. Done at once with everything shown (an empty record
+      // draws nothing), it falls in the level's opening frames and not on the first shot.
+      const hidden = drawn ? [] : meshes.filter(m => !m.visible);
+      for (const m of hidden) m.visible = true;
+      drawn = true;
       const autoClear = renderer.autoClear;
       renderer.autoClear = false;
       setPassLabel(label);
-      try { void renderer.render(scene, camera); } finally { renderer.autoClear = autoClear; setPassLabel(`${label}:tail`); }
+      try { void renderer.render(scene, camera); } finally { for (const m of hidden) m.visible = false; renderer.autoClear = autoClear; setPassLabel(`${label}:tail`); }
     },
   };
 }
