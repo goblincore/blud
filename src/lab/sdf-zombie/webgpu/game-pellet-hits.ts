@@ -221,7 +221,7 @@ export function stepPelletHits(ctx: GameContext, shotDt: number): void {
       ctx.world.barrels!.hit(barrelHit.id, p.kind === 'slug' ? 'slug' : 'pellet', barrelHit.point);
       dead = true;
     }
-    if (!dead) ctx.vfx.damageMarks?.round(p, from, p.pos, wallHit, p.kind);
+    if (!dead) ctx.vfx.surfaceHits?.round(p, from, p.pos, wallHit, p.kind);
     if (wallHit || p.hitscan) dead = true;
     if (dead) ctx.weapon.pellets.splice(i, 1);
   }

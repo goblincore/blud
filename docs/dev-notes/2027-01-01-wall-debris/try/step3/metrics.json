@@ -1,0 +1,48 @@
+{
+ "cost": {
+  "volleyCpuMs": [
+   1.5,
+   0.5,
+   0.7,
+   0.8,
+   0.5
+  ],
+  "volleyChunks": 100,
+  "full": {
+   "chunks": 512,
+   "dust": 128,
+   "sparks": 0,
+   "onMs": 7.4,
+   "offMs": 6.8,
+   "pairedMs": 0.7,
+   "quartiles": [
+    0.2,
+    1.5
+   ]
+  },
+  "sparks": {
+   "chunks": 512,
+   "dust": 128,
+   "sparks": 512,
+   "onMs": 7.9,
+   "offMs": 7.5,
+   "pairedMs": 0.5,
+   "quartiles": [
+    -0.4,
+    1.1
+   ]
+  },
+  "close": {
+   "chunks": 132,
+   "dust": 16,
+   "sparks": 0,
+   "onMs": 9,
+   "offMs": 7.6,
+   "pairedMs": 1.6,
+   "quartiles": [
+    0.8,
+    2.2
+   ]
+  }
+ }
+}

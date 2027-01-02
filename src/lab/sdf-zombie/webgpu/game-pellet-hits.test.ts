@@ -26,7 +26,7 @@ function fixture() {
   const slug = setProjectileSpeed(spawnSlug([.2, 1.3, -.5], [0, -.05, -1], undefined, true), 'hitscan');
   const round = vi.fn();
   const ctx = {
-    vfx: { damageMarks: { round } },
+    vfx: { surfaceHits: { round } },
     player: { player: { pos: [0, 0, 0] }, adrenaline: makeAdrenaline() },
     world: { level: {}, actors: [far, near], colliders: [] },
     weapon: { pellets: [slug] }, bake: { chunks: [] }, render: {}, boot: {},

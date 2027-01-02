@@ -1,0 +1,59 @@
+{
+ "cost": {
+  "volley": {
+   "chunks": 100,
+   "dust": 8,
+   "sparks": 12,
+   "trails": 28,
+   "offMs": 10.6,
+   "onMs": 12.3,
+   "pairedMs": 1.2,
+   "middleHalf": [
+    0.6,
+    2.1
+   ]
+  },
+  "close": {
+   "chunks": 100,
+   "dust": 8,
+   "sparks": 10,
+   "trails": 28,
+   "offMs": 11.1,
+   "onMs": 12.2,
+   "pairedMs": 0.7,
+   "middleHalf": [
+    0.3,
+    1.8
+   ]
+  },
+  "caps": {
+   "chunks": 640,
+   "dust": 128,
+   "sparks": 512,
+   "trails": 48,
+   "offMs": 11.3,
+   "onMs": 11.1,
+   "pairedMs": 0.7,
+   "middleHalf": [
+    0.2,
+    1.4
+   ]
+  }
+ },
+ "spikes": {
+  "on": {
+   "cpuWorst": 7.9,
+   "cpuMed": 6.6,
+   "worst": 26.6,
+   "med": 17.4,
+   "hitsMs": 0.5
+  },
+  "off": {
+   "cpuWorst": 11.6,
+   "cpuMed": 6.7,
+   "worst": 25.7,
+   "med": 17.1,
+   "hitsMs": 0.5
+  }
+ }
+}

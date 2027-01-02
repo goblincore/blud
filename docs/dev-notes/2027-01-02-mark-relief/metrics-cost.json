@@ -1,0 +1,40 @@
+{
+ "cost": {
+  "full": {
+   "holes": 384,
+   "offMs": 12.2,
+   "deepOverFlat": {
+    "median": 0.3,
+    "middleHalf": [
+     -2.6,
+     2.5
+    ]
+   },
+   "deepOverOff": {
+    "median": 1.3,
+    "middleHalf": [
+     -1.4,
+     4.4
+    ]
+   }
+  },
+  "closeStack": {
+   "holes": 384,
+   "offMs": 38.4,
+   "deepOverFlat": {
+    "median": -7.7,
+    "middleHalf": [
+     -20.2,
+     1.4
+    ]
+   },
+   "deepOverOff": {
+    "median": 2.4,
+    "middleHalf": [
+     -0.9,
+     23.5
+    ]
+   }
+  }
+ }
+}

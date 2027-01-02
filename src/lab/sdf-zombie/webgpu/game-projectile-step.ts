@@ -50,7 +50,7 @@ export function stepEnemyProjectiles(ctx: GameContext, dt: number): void {
     if (drum) end = drum.point;
     const boxed = !spent && ctx.world.colliders.some(box => !drumBoxes?.has(box) && segmentHitsBox(start, end, box));
     if (spent || boxed) {
-      if (boxed) ctx.vfx.damageMarks?.round(p, start, end, true, 'round');
+      if (boxed) ctx.vfx.surfaceHits?.round(p, start, end, true, 'round');
       ctx.weapon.soldierPellets.splice(i, 1);
     } else if (segmentHitsCapsule(start, end, ctx.player.player.pos, PLAYER.radius, PLAYER.height)) {
       // The game loop: soldier pellets and cultist rounds hit the player (never actors).
@@ -60,9 +60,9 @@ export function stepEnemyProjectiles(ctx: GameContext, dt: number): void {
       ctx.world.barrels!.hit(drum.id, 'round', drum.point);
       ctx.weapon.soldierPellets.splice(i, 1);
     } else if (wall) {
-      ctx.vfx.damageMarks?.round(p, start, end, true, 'round');
+      ctx.vfx.surfaceHits?.round(p, start, end, true, 'round');
       ctx.weapon.soldierPellets.splice(i, 1);
-    } else ctx.vfx.damageMarks?.round(p, start, end, false, 'round');
+    } else ctx.vfx.surfaceHits?.round(p, start, end, false, 'round');
   }
   // ROCKETS (the warbull, rockets.ts): slow warheads that detonate on the
   // first thing they touch through the DYNAMITE path (detonateAt), so an

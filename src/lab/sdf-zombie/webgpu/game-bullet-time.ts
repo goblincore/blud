@@ -45,8 +45,11 @@ function stepWakeAndVignette(ctx: GameContext): void {
   if (bt.intensity > 0) {
     const w = ctx.weapon;
     const sources: WakeSource[] = [];
-    for (const p of w.pellets) sources.push({ pos: p.pos, heavy: false, own: true });
-    for (const p of w.soldierPellets) sources.push({ pos: p.pos, heavy: false });
+    // Rounds leave real trails instead while those are on (game-bullet-trails.ts).
+    if (!ctx.vfx.bulletTrails?.enabled) {
+      for (const p of w.pellets) sources.push({ pos: p.pos, heavy: false, own: true });
+      for (const p of w.soldierPellets) sources.push({ pos: p.pos, heavy: false });
+    }
     for (const r of w.rockets) sources.push({ pos: r.pos, heavy: true });
     for (const b of w.bile) sources.push({ pos: b.pos, heavy: true });
     for (const k of pickWakes(sources, eyeOf(ctx.player.player), bt.intensity)) {

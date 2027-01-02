@@ -1,0 +1,43 @@
+{
+ "cost": {
+  "volley": {
+   "chunks": 100,
+   "dust": 8,
+   "sparks": 12,
+   "trails": 28,
+   "offMs": 8.7,
+   "onMs": 10.3,
+   "pairedMs": 0.9,
+   "middleHalf": [
+    0.4,
+    1.7
+   ]
+  },
+  "close": {
+   "chunks": 100,
+   "dust": 8,
+   "sparks": 10,
+   "trails": 28,
+   "offMs": 9.6,
+   "onMs": 10.4,
+   "pairedMs": 1,
+   "middleHalf": [
+    0.1,
+    1.4
+   ]
+  },
+  "caps": {
+   "chunks": 1024,
+   "dust": 128,
+   "sparks": 512,
+   "trails": 48,
+   "offMs": 10,
+   "onMs": 10.5,
+   "pairedMs": 0.7,
+   "middleHalf": [
+    0.3,
+    1.5
+   ]
+  }
+ }
+}
