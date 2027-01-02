@@ -5,6 +5,8 @@
 import { type GaitJointName, stepGait, type ArmStyle } from '../gait';
 import type { AgileState } from './agile';
 import type { StalkCommand, StalkerState } from './stalker';
+import type { FlyerBody } from './flyer';
+import type { FlyCommand } from '../flyer-brain';
 import type { FirePose } from '../soldier-poses';
 import type { Vec3, LimbId } from '../types';
 import type { MotionJoints } from './joints';
@@ -85,6 +87,8 @@ export interface MotionState {
   agile?: AgileState;
   /** The all-fours body (MotionProfile.stalker); absent on every other profile. */
   stalker?: StalkerState;
+  /** The flying skull's body (MotionProfile.flyer); absent on every other profile. */
+  flyer?: FlyerBody;
   /** While the arms and trunk are held to their targets: what is left of the gap they were in when the hold began. */
   upperEase?: (Vec3 | null)[];
   aim: AimState;
@@ -155,6 +159,8 @@ export interface MotionConfig {
   firePose?: FirePose;
   /** What a stalker is doing (stalk-brain.ts); absent = he wanders on all fours. */
   stalk?: StalkCommand;
+  /** What a flyer is doing and how high (flyer-brain.ts). */
+  fly?: FlyCommand;
   /** Heading-follow gain override 0..1 — defaults to MOTION_TUNING
    *  .headingFollow. 0 reproduces the strafe-walker (body never turns). */
   headingFollow?: number;

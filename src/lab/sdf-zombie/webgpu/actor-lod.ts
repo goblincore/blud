@@ -10,6 +10,7 @@
 //            `period`, staggered by id, with the frames' time accumulated, so it walks the same route at the
 //            same speed (motion.ts planSubSteps splits the catch-up into 1/30 s sub-steps; only the per-step
 //            pose, view upload and thinking-on-stale-input are saved).
+//            (Room levels have no flood: there, in the player's room or one joined to it, and never the quarter rate.)
 //   sleep    an IDLE body (the director's 'idle' order holds it still) out of sight and not near: not stepped,
 //            its time dropped. It wakes the frame any full-tier fact turns true (heard a shot, seen, near).
 //

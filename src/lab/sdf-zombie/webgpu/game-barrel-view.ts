@@ -391,7 +391,10 @@ function scorchTexture(): THREE.DataTexture {
  *  while red at alpha drew red and the old 0.02 soot drew a pale ring LIGHTER than the dark floor (headless E1M1,
  *  b37). So the scorch is drawn the way the floor is: OPAQUE, unlit black, alpha-tested against scorchMask (soot
  *  density from scorchAlpha's amount — a solid core, gritty body, flecked ragged edge). It needs no light, takes
- *  the level's fog like the floor (MeshBasic fog), and darkens whatever lights the floor, flashlight included. */
+ *  the level's fog like the floor (MeshBasic fog), and darkens whatever lights the floor, flashlight included.
+ *
+ *  Hidden while damage marks are on (the default): a barrel's soot is then theirs (damage-marks-view.ts), which
+ *  multiplies the lit floor. That blend works on three r188; what stopped it in 2026-10 was never found. */
 export function createScorchPool(ctx: GameContext, n = 12): ScorchPool {
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.rotateX(-Math.PI / 2);

@@ -15,7 +15,8 @@ import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { flamePixels, smokePixels } from './flash-sprite';
 import { PISTOL_IGNITION } from './pistol-cycle';
-import { flashEnvelope } from './game-viewmodel';
+import { flashLightLevel } from './game-viewmodel';
+import { reducedFlashes } from './lamp-moods';
 import {
   MUZZLE_FLASH, bloomAlpha, bloomScale, coreAlpha, coreScale, jetFlameSides, sparkAlpha, sparkOffset,
   tongueAlpha, tongueLength, tongueWidth,
@@ -23,8 +24,11 @@ import {
 import { rngStreams } from './rng';
 
 const FLAME_VARIANTS = 3;
-/** The point light's peak at the shot. It was 55 for the single-star flash, 95 for the first jets. */
-const FLASH_LIGHT_PEAK = 14;
+/** The room's light at the shot. At 90 with three's usual falloff (1.7) a wall a metre off lit up and the one across the
+ *  room gained a tenth (measured 2027-01-01), so it falls off by 1 / distance: it is the far walls that tell you a gun went
+ *  off. The automatic fires nine a second and the pistol is small: theirs is dimmer. */
+export const FLASH_LIGHT = { peak: 190, decay: 1, range: 26, small: 0.55, reduced: 0.3 } as const;
+const CALM = typeof location !== 'undefined' && reducedFlashes(new URLSearchParams(location.search)) ? FLASH_LIGHT.reduced : 1;
 
 interface Jet {
   on: boolean;
@@ -178,7 +182,10 @@ const NEG_Z = new THREE.Vector3(0, 0, -1);
 
 /** The light's brightness: call every frame with the flash clock. */
 export function stepFlashLight(ctx: GameContext): void {
-  if (ctx.weapon.flashLight) ctx.weapon.flashLight.intensity = FLASH_LIGHT_PEAK * flashEnvelope(ctx.weapon.flashAge);
+  const l = ctx.weapon.flashLight;
+  if (!l) return;
+  const slot = ctx.weapon.slotState.live;
+  l.intensity = FLASH_LIGHT.peak * CALM * (slot === 'machinegun' || slot === 'pistol' ? FLASH_LIGHT.small : 1) * flashLightLevel(ctx.weapon.flashAge);
 }
 
 /** Pose and fade the jets for this frame. Call AFTER the view-model pose is

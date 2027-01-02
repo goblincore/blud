@@ -36,7 +36,7 @@ import { seatBurstSpawn } from './game-hit-trace';
 import { aimDir } from './game-weapon-rig';
 import { FORE_HAND_DORSAL, aimArms } from './game-weapon-rig';
 import { MUZZLE_VIEW, MUZZLE_VIEW_SIDES } from './game-weapon-rig';
-import { buildMuzzleFlash } from './game-muzzle-flash';
+import { buildMuzzleFlash, FLASH_LIGHT } from './game-muzzle-flash';
 import { refreshLevelLights } from './game-level-lights';
 import { FORE_HAND_REST, GRIP_HAND_REST, GUN_REST } from './game-shotgun-rest';
 
@@ -500,7 +500,7 @@ export async function setupWeapons(ctx: GameContext, mark: (name: string) => voi
     // recompile, which would hitch on every trigger pull. Range and power are
     // both up from the first pass, which the owner reported as barely lighting
     // its surroundings.
-    ctx.weapon.flashLight = new THREE.PointLight(0xffe7bb, 0, 16, 1.7);
+    ctx.weapon.flashLight = new THREE.PointLight(0xffe7bb, 0, FLASH_LIGHT.range, FLASH_LIGHT.decay);
     // The deferred coordinator's muzzle candidate reads this (live closure) —
     // its own light entry, never a replay into the body flashlight uniforms.
     ctx.weapon.muzzleLight = ctx.weapon.flashLight;

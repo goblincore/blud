@@ -2,6 +2,24 @@
 
 SDF characters: authoring, prims, the roster, blends. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Floater attack and who wakes — built 2027-01-01, to playtest
+
+Owner: floaters "take forever to start attacking", "its unclear when it will happen"; soldiers "a couple rooms over will rush in".
+Measure both with [floater-wake-check.mjs](../../scripts/floater-wake-check.mjs) (`floater`, `rooms`).
+
+- [x] **The teratoma fires at once** (`webgpu/floater-attack.ts`). First sight to first shot, player standing still: 9.5 m 6.0 → 0.9 s,
+  8 m 4.7 → 0.9, 6 m 1.5 → 0.9, 4 m 2.1 → 0.9. It had to drift inside the shared 6 m firing lane first. One shot at a time now, about
+  every 3 s at 6 m, on its own staggered turn.
+- [x] **Every shot is announced** for 0.9 s: the body swells (`morph=swell:` in `teratoma.blob`) and a fire grows in the mouth and eye and
+  lights the room (`webgpu/spit-fire.ts`). Six pellets of one shell, a slug or a blast in the wind-up stop the shot.
+- [x] The fireball flickers, smears a vertical line and leaves a burn-in trail, like an old camera (`webgpu/ccd-glow.ts`; owner's idea).
+- [x] **Enemies sleep until it concerns them** (`WAKE` in `webgpu/encounter-director.ts`, rooms walked in `webgpu/room-reach.ts`). Gunfire and
+  other enemies' alerts reach the same room and the one joined to it by an open way; sight and being hurt wake at any time. In the ring,
+  3 bodies two rooms away used to wake to gunfire; now none do. Woken ones still chase. An opening closet wakes those inside.
+- [x] Idle bodies out of sight and more than a room away are not stepped on room levels either (`webgpu/game-zone-cull.ts`; `?cull=0` off).
+- [ ] Playtest: is 0.9 s enough to dodge at 4 m, is the pace right with several floaters, does the swell read in a dark room.
+- [ ] See a sealed teleport group wake to gunfire in a level that has one (tested in the director only).
+
 ## Windlass · Iris
 
 - [x] Archive [four Iris takes](../../assets-source/windlass-kit/README.md#iris-captures) on the playable base. Hub and Rib keep both rear cameras. The head follows the gait so the slit faces forward.
@@ -215,6 +233,30 @@ before the drop; falls when hit hard or killed; damage unchanged. The kiln stays
 - [ ] Callers that take him for a body on the floor: separation, the player's collision boxes, rocket capsules, burning, melting, the crowd mesh.
 - [ ] Cue: the game has no sound, so embers falling from his claws and fire in both hands before the drop.
 - [ ] Tests, a run in the arena and on a sector level, stills on a wall and on a ceiling.
+
+## Homunculus (the burning skull) — built 2027-01-01
+
+A small, fast, fragile flyer for tight dark rooms, met in groups of 2 to 4. Owner's pick of the look: a burning skull. Ours is
+the house demon skull with the crown broken open, one horn snapped and a stub of torn spine. Kind and character `homunculus`.
+
+- [x] **Behaviour** (`flyer-brain.ts`, pure): drift 2.6 m/s, flare and rear back 0.7 s (the line locks 0.14 s before it goes),
+  charge 10.5 m/s in a straight line to 3.2 m past where the player stood, then recover: 1.0 s after a hit, 0.85 s after a
+  miss, 1.35 s stunned by a wall. 12 damage a hit (`PLAYER_DAMAGE.homunculusRam`). There is no game audio, so the tell is glow and motion.
+- [x] **Body**: three marched embers inside a Blender bone kit (`assets-source/homunculus-kit/build.py`), posed whole by
+  `motion/flyer.ts`. The fire is one instanced draw for every skull (`skull-fire.ts`, `webgpu/skull-fire-view.ts`).
+- [x] **Hits**: rounds do not see kit, so the trace counts 7 cm of bone over the embers (`skinnedTraceField`). Three pellets, a slug
+  or a blast end it. Arena, aimed at the skull, one barrel: 10/10 at 2.5 and 4 m, 9/10 at 6 m, 2/10 at 9 m. It dies into bone
+  shards and a fire burst, no flesh (`webgpu/game-flyer.ts`).
+- [x] **Checked**: a player sidestepping at 6.5 m/s was never hit in 17 charges; standing still is hit nearly every time. Four at once
+  keep at least 0.48 m apart. In E1M1 under a 2.06 m ceiling three stayed inside floor and ceiling.
+- [x] **Frame rate**, headless Chrome, arena, the 30 fps cap lifted (`__sdfGame.setFrameCap(0)`): one homunculus 161 frames a second,
+  four 100 to 130; four zombies 84 to 99. One noisy run each, CPU side; not measured in a headed browser or a full level.
+- [ ] **Redesign, owner's idea (2027-01-01), parked: not to be started yet.** The burning skull is a stand-in. The homunculus would be
+  a foetus with one central eye (cyclopia) and skin split into hard plates with deep red cracks (harlequin ichthyosis), a torn
+  spine for a tail, and maybe little bat wings. Probably not on fire, so its tell needs something other than the flare (the eye,
+  the cracks or the wings). Open: whether the burning skull is replaced or stays as an enemy of its own.
+- [ ] Owner play: the length of the tell, charge speed, damage, and how three or four feel together.
+- [ ] Place it in levels (the level session). A sound for the flare once the game has audio.
 
 ## Imp (gaunt fireball-throwing demon: burning socket fists, a forge-heart feeding them) — first pass 2026-10-24
 

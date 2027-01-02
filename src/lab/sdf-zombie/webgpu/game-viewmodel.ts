@@ -382,6 +382,13 @@ export function flashEnvelope(t: number): number {
   return Math.exp(-FLASH.decay * t);
 }
 
+/** The flash as a LIGHT on the room and the bodies in it, 0..1: a 0.14 s burst. The sprite's own envelope is gone within
+ *  two frames, too short for a wall to be seen by (owner, 2027-01-01: the flash lit the enemies and not the room). */
+export const FLASH_LIGHT_SEC = 0.14;
+export function flashLightLevel(t: number): number {
+  return t >= 0 && t < FLASH_LIGHT_SEC ? (1 - t / FLASH_LIGHT_SEC) ** 2 : 0;
+}
+
 /** Shells left after pulling `barrels` triggers on a gun holding `shells`.
  *  Both barrels on one shell spends the one shell, not minus one. */
 export function magazineAfterFire(shells: number, barrels: 1 | 2): number {

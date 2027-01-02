@@ -272,6 +272,9 @@ const LOOK: Record<string, {
   // (GLOW_FROM_ATTRIBUTE below). Same looks as skullmetal and horn.
   impmetal: { metalness: 0.62, roughness: 0.34, envIntensity: 0.55 },
   impclaw: { metalness: 0.0, roughness: 0.42, envIntensity: 0.45 },
+  // The homunculus's skull (assets-source/homunculus-kit/): scorched bone with the demon skull's metal still in it. Duller than
+  // skullmetal, so the heat in its cracks and sockets (GLOW_FROM_ATTRIBUTE) is the brightest thing on it.
+  cinderbone: { metalness: 0.2, roughness: 0.5, envIntensity: 0.35 },
   // The tallow's (assets-source/tallow-kit/): torn, clotted meat and blood where the metal goes into him (round the
   // cannon breeches, the boiler, the ports and the mask). Its albedo is the vertex colours (dark clot to fresh red);
   // wet, so a tight highlight and a little env, and no metal.
@@ -296,6 +299,7 @@ const GLOW_FROM_ATTRIBUTE: Record<string, { color: [number, number, number]; gai
   // metal and talons round them a fire orange, a touch redder than ventglow's core so the source stays the hottest.
   impmetal: { color: [1.0, 0.32, 0.03], gain: 2.4 },
   impclaw: { color: [1.0, 0.32, 0.03], gain: 2.0 },
+  cinderbone: { color: [1.0, 0.27, 0.025], gain: 3.2 },
 };
 
 /** Materials glow() drives, by WAM material name. The juggernaut's `lens`

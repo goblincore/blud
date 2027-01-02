@@ -11,6 +11,7 @@ import { soldierStaggerDuration, type SoldierStaggerLevel } from '../../soldier-
 import { offBalance } from '../../motion/stumble';
 import type { ActorBlastEffect, ActorOptions } from './contract';
 import { BODY_KNOCK } from './corpse';
+import { SPIT_BREAK, breaksSpit } from '../floater-attack';
 import type { createActorFlesh } from './flesh';
 import type { EnemyMind } from '../enemy-mind';
 import type { ActorBody } from './body';
@@ -32,6 +33,8 @@ const BLAST_KNOCK_DECAY = 7;
 const AGILE_HOLD_SEC = 0.1;
 /** Pellets of one shell that knock a stalker off his feet. */
 const STALKER_PELLETS = 5;
+/** ...and a flyer out of its charge: fewer, since five kill it. */
+const FLYER_PELLETS = 3;
 /** How hard a knock-down throws him back (m/s; it dies away as BLAST_KNOCK_DECAY). */
 const STALKER_KNOCK_MPS = 7.5;
 
@@ -41,7 +44,10 @@ export function createActorReactions(
 ) {
   const soldierDamage = isSoldierFamily(opts.profile);
   const softTarget = !!opts.profile?.soft;
-  const stalker = !!opts.profile?.stalker;
+  /** A floater: a hard hit breaks the shot it is winding up (floater-attack.ts). */
+  const spits = !!opts.profile?.spit && !!opts.profile.gunner;
+  // A flyer is as light on a shot as a stalker on his toes: it is thrown, never just rocked.
+  const flyer = !!opts.profile?.flyer, stalker = !!opts.profile?.stalker || flyer;
   /** The Mauler: a blast or an axe blow breaks his charge, as a slug does. Only that: swung steadily, a melee weapon
    *  would otherwise hold him helpless until he died. */
   const rake = opts.profile?.melee?.kind === 'rake';
@@ -131,9 +137,13 @@ export function createActorReactions(
     knockDir = [dirWorld[0] / l, 0, dirWorld[2] / l];
   };
   function finishPellets() {
+    if (spits && breaksSpit(mind.debug().state, { pellets: pendingPelletHits })) {
+      mind.stagger(SPIT_BREAK.holdSec);
+      if (pendingPelletShot) selectPendingShot({ ...pendingPelletShot, type: 'blast' });
+    }
     // Most of a shell at once puts a stalker over as a slug does; less only makes him move.
     if (stalker && pendingPelletHits > 0) {
-      if (pendingPelletHits >= STALKER_PELLETS && pendingPelletShot) {
+      if (pendingPelletHits >= (flyer ? FLYER_PELLETS : STALKER_PELLETS) && pendingPelletShot) {
         mind.stagger();
         selectPendingShot({ ...pendingPelletShot, type: 'blast' });
         shove(pendingPelletShot.dirWorld);
@@ -211,6 +221,7 @@ export function createActorReactions(
       if (soldierDamage || stalker) {
         mind.stagger(holdFor('medium'));
       } else if (rake && ['windup', 'charge'].includes(mind.debug().state)) mind.stagger();
+      else if (spits && breaksSpit(mind.debug().state, 'blast')) mind.stagger(SPIT_BREAK.holdSec);
       if (!soldierDamage || effect.forceKnock) {
         const l = Math.hypot(dirWorld[0], dirWorld[2]);
         if (l > 1e-6) {

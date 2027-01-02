@@ -1027,3 +1027,12 @@ grown into cannons. Three owner looks in one day; what they taught:
 - **An effect in `characterEffects.scene` must be drawn once during boot.** The warm-up walks the main scene only. Left to
   its first use, `ember-view.ts`'s pipeline met another compile and never appeared. It now shows one quad of no size
   until it has been drawn.
+
+### The homunculus: a character that is nearly all kit
+
+- **Rounds do not see kit.** They trace the marched field, so a skull of mesh over small embers is a tiny target. Push the surface
+  out with `skinnedTraceField` (body-field.ts). Never subtract from `traceField` yourself: its far answer is a flat `eps * 2`, and
+  taking 5 cm off it made every round within 1.35 m a hit. Always test shots aimed BESIDE the body, not only at it.
+- **Embers inside bone read red where they poke through.** Fit them with rays from the inside before choosing colours.
+- **Stepping the game many times in one script leaves the kit behind the body** (three skins once per animation frame). Wait for one
+  `requestAnimationFrame` before a screenshot.

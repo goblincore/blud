@@ -10,9 +10,10 @@ import { GUNNER_TUNING } from '../../soldier-brain';
 import { TEMPERAMENT_TUNING, temperamentOf } from '../../soldier-temperament';
 import type { Vec3 } from '../../types';
 import {
-  makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
+  makeFlyerMind, makeGibbetMind, makeHoundMind, makeImpMind, makeMaulerMind, makeMaulerRehearsal, makeSoldierMind, makeStalkerMind, makeSwordMind, makeTallowMind, makeWarbullMind,
 } from '../enemy-mind';
 import { KILN_BALL } from '../../kiln';
+import { makeFloaterMind } from '../floater-attack';
 import { spawnBile } from '../../bile';
 import { TALLOW_VOLLEY, spawnFireball } from '../../fireball';
 import type { ActorOptions, ZombieActor } from '../game-actor';
@@ -34,6 +35,8 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
   const params = import.meta.env?.DEV && profile.melee?.kind === 'rake'
     ? new URLSearchParams(globalThis.location?.search) : undefined;
   return {
+    // A FLYER (the homunculus): flyer-brain.ts, which rams and has nothing to fire.
+    ...(profile.flyer ? { mind: makeFlyerMind() } : {}),
     ...(profile.melee?.kind === 'rake' ? {
       mind: maulerStudio(params) && params?.get('dreamRake') === '1' ? makeMaulerRehearsal() : makeMaulerMind(),
     } : {}),
@@ -101,6 +104,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
       mind: profile.charger
         ? makeWarbullMind(GUNNER_TUNING[profile.gunner.weapon])
         : profile.agile ? makeSoldierMind(() => TEMPERAMENT_TUNING[temperamentOf(zombieId)], zombieId % 2 ? 1 : -1)
+        : profile.spit ? makeFloaterMind()
         : makeSoldierMind(GUNNER_TUNING[profile.gunner.weapon]),
       onFire: ({ origin: muz, direction: dir }) => {
         // A spitter (profile.spit) fires from its body and has no prop to lose.
@@ -139,7 +143,7 @@ export function spawnMind(ctx: GameContext, name: string, zombieId: number, char
         if (weapon === 'rocket') {
           const centre = sectorGround ? actorSpawnCentre(ctx, getActor()) : null;
           const origin = centre ? clampSpawnInside(ctx, centre, muz, ROCKET.radius) : muz;
-          ctx.weapon.rockets.push(spawnRocket(origin, shotDir, zombieId));
+          ctx.weapon.rockets.push(spawnRocket(origin, shotDir, zombieId, profile.spit ? 'fire' : undefined));
         }
         // The pistol, like the chaingun, fires ONE aimed round per trigger event.
         else {
