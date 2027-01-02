@@ -74,6 +74,17 @@ there, so the pale original body showed as a ring. With `?enemySkins=original` t
   into the hole), and by captured depth (the live body differs from the capture by over 1 cm on whole skin).
 - A broken skin shader fails silently in the captures: the enemy simply loses its skin.
 
+## The crown bleaching with distance
+
+`?crowndebug` shows it. Up close only the flaps count as crown (green) and the soaked skin between them as stain
+(blue). The test widens with the march's footprint, so from about 2 m the whole ring is green. A crown hit takes wet
+highlights and none of the stain's shelter from the torch (`light/compose.wgsl.ts`), so the ring went white.
+
+- Crown hits now redden over 0.8 to 1.8 m (`CROWN_FAR`). The wet white glints stay up close. Ripped flaps share this.
+- Tried and dropped: a fixed 4 mm test. It flattened the crown from 1 m and was patchy again from 3 m.
+
+The `far`, `farhead` and `farsaw` sets of `wound-look-capture.mjs` check it.
+
 ## Retake the pictures
 
 With `LAB_VITE_PORT` and `LAB_CDP_PORT` set to a running vite and Chrome (`scripts/lab-servers.sh`), one tab at a time:

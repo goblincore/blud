@@ -17,6 +17,9 @@ import { ROW_PRIM_A, ROW_PRIM_CLIP, ROW_PRIM_QUAT, ROW_PRIM_SCALE, ROW_PRIM_SHEL
 /** A WGSL f32 literal (always a decimal point). */
 const f = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
+/** Over what view distance (m) a crown's highlights turn from white wet glints to blood. */
+const CROWN_FAR = [0.8, 1.8] as const;
+
 // The torch can bleach the skin between flaps even after the albedo stain.
 // Filter the full light sum under a crown, before highlight compression.
 // Only the hit part takes blood (z). A neighbouring surface can fall in the
@@ -28,6 +31,10 @@ const crownContact = CROWN_MODE === 'off' || (!LIVE_FLESH && (FLESH_NET || FLESH
     let soaked = 1.0 - smoothstep(0.006, ${f(CROWN_STAIN)}, crownDist.y);
     let throughBlood = mix(vec3<f32>(1.0), vec3<f32>(0.85, 0.10, 0.08), soaked);
     fleshLit = fleshLit * throughBlood * (1.0 - 0.65 * contact);
+  } else if (${LIVE_FLESH ? 'fleshMode < 0.5 && ' : ''}crwHit && crownDist.x < ${f(CROWN_STAIN)}) {
+    // From a step back the march stops short of the flaps, and the soaked skin between them counts as flap too
+    // (?crowndebug). Its wet highlights then cover the ring and bleach it, so they redden with distance.
+    fleshLit = fleshLit * mix(vec3<f32>(1.0), vec3<f32>(0.82, 0.19, 0.17), smoothstep(${f(CROWN_FAR[0])}, ${f(CROWN_FAR[1])}, t));
   }`;
 
 export const COMPOSE_BLOCK = /* wgsl */ `  // HIGHLIGHT SHOULDER (spotCfg2.y). A body standing in the beam used to run

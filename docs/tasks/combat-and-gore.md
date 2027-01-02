@@ -15,7 +15,7 @@ Built to choose from, **off by default**, not merged. `/sdf-game.html?level=aren
   `mixed` leaves about one splash in four as the shipped crown; `calm` is `mixed` with lower pellets. More playtests to come.
 - Fixed after the first playtest: pale patches that came and went as a limb moved or the player stepped back.
 - Fixed for every look, defaults included (2027-01-02): white rings round plain bullet holes on SD-skinned enemies.
-- Open: from about 2 m the shipped crown goes pale between its flaps (`today`, and the crowns `mixed` keeps).
+- Fixed for every look, defaults included (2027-01-02): the crown bleaching white between its flaps from about 2 m.
 - Open: cost in ms on a quiet machine, red specks on an arm beside a torso wound.
 - [Findings, cost and how to retake the pictures](../dev-notes/2027-01-02-organic-wounds/README.md)
 

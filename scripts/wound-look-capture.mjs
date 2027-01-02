@@ -29,6 +29,8 @@ const SETS = {
   saw: { part: 'torso', saw: true, shots: [], views: [[0.6, 0, 'front'], [0.6, 50, 'side']] },
   // One set of wounds from further and further back: a wound must not change as you step away.
   far: { part: 'torso', shots: [[-0.04, 0.12, 'splash'], [0.1, -0.08, 'pellet']], views: [0.6, 1, 1.5, 2, 2.3, 3, 4].map(d => [d, 0, `${d}m`]) },
+  farhead: { part: 'head', shots: [[0.0, 0.0, 'splash']], views: [0.6, 1.5, 3].map(d => [d, 20, `${d}m`]) },
+  farsaw: { part: 'torso', saw: true, shots: [], views: [0.6, 1.5, 3].map(d => [d, 0, `${d}m`]) },
   // ONE ray, a fresh body each time: what differs between ten pictures is the wound alone.
   ten: { part: 'torso', repeat: Number(process.env.TIMES ?? 10), shots: [[-0.06, 0.1, 'splash']], views: [[0.5, 15, 'front']] },
   tenpellet: { part: 'torso', repeat: Number(process.env.TIMES ?? 10), shots: [[-0.06, 0.1, 'pellet']], views: [[0.4, 15, 'front']] },
