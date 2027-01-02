@@ -17,6 +17,7 @@ import { createOutput } from './output';
 import { createPostTargets } from './targets';
 import { createTongues } from './tongues';
 import { POST_AA_DEFAULTS } from './tuning';
+import { createCamera } from './camera';
 import { createVhs } from './vhs';
 import { fitCanvas } from './viewport';
 
@@ -27,6 +28,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
   const tongues = createTongues(screen, targets);
   const fire = createFireVolume(screen, targets);
   const aa = createAntialias(screen, targets);
+  const camera = createCamera(screen, targets);
   const tape = createVhs(screen, targets);
   const shadows = createContactShadows(screen, targets);
   const glow = createGlow(screen, targets);
@@ -39,6 +41,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
   let focus: ReturnType<typeof createFocus> | undefined;
   let centered = false;
   let wasCentered = false;
+  let wasWarped = false;
   /**
    * PRE-POST CAPTURE STAGE (shutter game integration, 2026-09-17). Runs after
    * the chain has drawn the clean captured frame and BEFORE SSCS/FXAA/VHS, so
@@ -65,6 +68,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     reusable = false;
     targets.resize(fitCanvas(renderer, sharpOn), fire.resolutionScale);
     aa.resetHistory();
+    camera.resetHistory();
     tape.resetHistory();
     fire.resetHistory();
     output.recomputeLens();
@@ -99,7 +103,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       reusable = false;
       const smear = aa.smear;
       const vhsOn = tape.vhs !== null;
-      const active = aa.fxaa || smear > 0 || sharpOn || output.lens.k > 0 || vhsOn
+      const active = aa.fxaa || smear > 0 || sharpOn || output.lens.k > 0 || vhsOn || camera.on
         || shadows.sscs || glow.enabled || tongues.enabled || fire.enabled
         || distortion.active || captureStage !== null;
       if (!active) {
@@ -128,23 +132,32 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
       }
       // Resolve once in display space. VHS and smear now operate on final
       // pixels, and their previous input must use the same projection.
-      if (centered !== wasCentered) {
+      // The camera applies the lens itself, so the tape then records what the screen shows.
+      const warped = centered || camera.on;
+      if (centered !== wasCentered || warped !== wasWarped) {
         aa.resetHistory();
+        camera.resetHistory();
         tape.resetHistory();
         wasCentered = centered;
+        wasWarped = warped;
       }
       if (centered && focus) src = focus.resolve(output.lens);
+      // The camera takes the picture, then the tape records it.
+      if (camera.on) {
+        src = camera.render(src, srcIsDisplay, output.lens, centered);
+        srcIsDisplay = true;
+      }
       if (vhsOn) {
         src = tape.render(src, srcIsDisplay);
         srcIsDisplay = true;
         aa.resetHistory();
-      } else if (smear > 0) {
+      } else if (smear > 0 && !camera.on) {
         src = aa.blend(src, srcIsDisplay, smear);
         srcIsDisplay = true;
       } else {
         aa.resetHistory();
       }
-      output.render(src, srcIsDisplay, sharpOn, centered);
+      output.render(src, srcIsDisplay, sharpOn, warped);
       reusable = true;
     },
     addSink(s) {
@@ -180,8 +193,17 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     setSmear: aa.setSmear,
     get fxaa() { return aa.fxaa; },
     get smear() { return aa.smear; },
-    get effectiveSmear() { return vhsEffectiveSmear(aa.smear, tape.vhs !== null); },
-    setTimeFrozen: tape.setTimeFrozen,
+    get effectiveSmear() { return vhsEffectiveSmear(aa.smear, tape.vhs !== null || camera.on); },
+    setTimeFrozen(on, atSeconds) {
+      tape.setTimeFrozen(on, atSeconds);
+      camera.setTimeFrozen(on, atSeconds);
+    },
+    setCameraLook: camera.setCameraLook,
+    setCameraTerm: camera.setCameraTerm,
+    setCameraView: camera.setCameraView,
+    setCameraCalm: camera.setCameraCalm,
+    get cameraLook() { return camera.cameraLook; },
+    get cameraTerms() { return camera.cameraTerms; },
     setVhs: tape.setVhs,
     setVhsTerm: tape.setVhsTerm,
     get vhs() { return tape.vhs; },
@@ -230,6 +252,7 @@ export function createPostAa(renderer: THREE.WebGPURenderer): PostAa {
     dispose() {
       window.removeEventListener('resize', refit);
       focus?.dispose();
+      camera.dispose();
       targets.dispose();
       fire.dispose();
       tongues.dispose();

@@ -104,9 +104,9 @@ def flood(level: dict, locks: bool = True) -> dict:
         if d.get("key"):
             waits[d["sector"]] = f"key-{d['key']}"
         elif d.get("sealed"):
-            waits[d["sector"]] = d["opensOn"]
+            waits[d["sector"]] = d["opensOn"].removeprefix("pickup.")     # a key's own pickup event: as good as the key
     for c in level.get("closets", []) if locks else []:
-        waits[c["sector"]] = c["opensOn"]
+        waits[c["sector"]] = c["opensOn"].removeprefix("pickup.")
     gives: dict[int, list[str]] = {}
     where: dict[str, list] = {}                                # what a sector gives -> the points it can be had at, for the guide
     mid = lambda i, y: [round((vs[lines[i]["v"][0]][0] + vs[lines[i]["v"][1]][0]) / 2, 3), y, round((vs[lines[i]["v"][0]][1] + vs[lines[i]["v"][1]][1]) / 2, 3)]  # noqa: E731
@@ -234,9 +234,9 @@ def flood(level: dict, locks: bool = True) -> dict:
         if d.get("key"):
             locked[d["sector"]] = f"key-{d['key']}"
         elif d.get("sealed"):
-            locked[d["sector"]] = d["opensOn"]
+            locked[d["sector"]] = d["opensOn"].removeprefix("pickup.")
     for c in level.get("closets", []) if locks else []:
-        locked[c["sector"]] = c["opensOn"]
+        locked[c["sector"]] = c["opensOn"].removeprefix("pickup.")
     first = (start, frozenset(gives.get(start, [])), start in forced)
     states, order_q = {first}, [first]
     succ: dict = {}

@@ -1,0 +1,207 @@
+# KILN: the imp's big brother (owner, 2027-01-01: the imp "is okay but its abit too thin and spends too much time on all
+# fours ... we should make a vairant that is more upright and abit bigger/fleshier"). Same family, same fire, another
+# animal: a thick-necked, barrel-bodied brute that WALKS at you on its hind legs and only drops to its hands for a
+# short rush or a leap (motion/stalker.ts StalkerForm). The thin imp (imp.blob) stays as it is.
+#
+# WHAT MUST READ AT 8 m IN A DIM ROOM, against the thin imp's pale stick figure low on the floor: a wide upright block
+# (shoulders a metre across, no neck to speak of), ox horns out sideways, a dark liver-red hide, and a tall burning
+# slit down the belly.
+#
+# THE CONVERSION (biomech-style.md): the imp carries a forge-heart; the kiln IS the furnace. Its gut is split and a
+# bone grate is set in the split with the fire behind it. It reaches into its own fire to throw: both hands to the
+# belly, then the ball comes out of the grate in the right palm (motion/stalker.ts KILN_FORM). The forearms are burnt
+# black to the elbow by it.
+#
+# THE SPLIT: flesh is prims, few and fat; muscle, fat rolls and veins are the baked body normal map (kiln.detail); horns,
+# teeth, the grate, the clawed hands, spikes and foot claws are kit (assets-source/kiln-kit/), with flesh cores under them.
+#
+# THE SKELETON is the imp's, bone for bone (the gait, the skull and the kit tools key on those names), stood up.
+model kiln
+  height 2.02
+  stance humanoid
+
+skeleton
+  # The hips at 0.995: 0.13 above the thin imp's best rearing height. Under 2.1 m to the horn tips, so a 2.4 m ceiling
+  # leaves it room to rear up and throw.
+  root pelvis at 0.855
+
+  # Nearly upright (16 deg against the imp's 26): a heavy lean, not a hunch. Shorter than the imp's 0.64, because
+  # here the length would read as thin.
+  bone spine parent=pelvis dir=up pitch=16 len=0.56
+  # A stub of a neck, sunk in the traps.
+  bone neck  parent=spine  dir=up pitch=46 len=0.13
+  bone skull parent=neck   dir=up pitch=28 len=0.20
+
+  mirror
+    # Shoulders 0.54 m joint to joint (the imp's 0.40).
+    bone clavicle parent=spine    dir=side                     len=0.27
+    # Long enough to reach the floor from a level back (0.79 with the hand, the shoulders at 0.74 on all fours).
+    bone upperArm parent=clavicle dir=down tilt=18 pitch=8     len=0.34
+    bone foreArm  parent=upperArm dir=down tilt=4 pitch=26     len=0.32
+    bone hand     parent=foreArm  dir=down pitch=36            len=0.14
+    # The imp's digitigrade angles on longer bones (0.33, 0.40, 0.293).
+    bone thigh    parent=pelvis   dir=down side=0.165 pitch=35 len=0.40
+    bone shin     parent=thigh    dir=down pitch=-38           len=0.44
+    bone foot     parent=shin     dir=down pitch=15            len=0.29
+    bone toes     parent=foot     dir=down pitch=90            len=0.235
+  end
+
+body
+  # Neck: as thick as the skull is wide, so the head grows out of the shoulders.
+  bar head on neck from=0.0 to=1.0 r=0.105 r2=0.088 blend=0.03
+
+  # HEAD: the imp's demon skull under more meat. The skull lines are the imp's own, offset for offset, because the
+  # exposed bone below is his too; what is added is jowl, jaw and brow.
+  # Cranium: long and low, swept back over the neck.
+  # Narrower than the brows and blended wide, so it tapers into the temples:
+  # at wide 0.90 its equator overhung the face like a cap's brim.
+  blob head on skull at=0.30 offset=(0,0.0725,-0.0438) r=0.1063 wide=0.78 tall=0.88 deep=1.28 blend=0.0325
+  # The nape: where the neck swells into the skull's base, the head's CORE (the
+  # validator fuses clusters along the straight line between cores; from the
+  # cranium's centre that line left the hunched neck).
+  blob head on skull at=0.00 offset=(0,0.015,-0.0125) r=0.0575 blend=0.0175 core
+  # Brow ridges: one per side in a V (the skull's scowl), low at the bridge and
+  # rising to the temple, overhanging the sockets. One bar straight across read
+  # as a hat brim.
+  # Kept inside the temples: run out to x 0.058 the pair read as a hat brim.
+  bar  head on skull from=0.30 to=0.30 offset=(0.0075,0.0775,0.12) tip=(0.045,0.0175,-0.0325) bend=(0,0.0025,0.005) r=0.0137 tall=0.80 blend=0.0125 both
+  # Cheekbones: flaring wide below the sockets and sweeping back to the temples.
+  bar  head on skull from=0.30 to=0.30 offset=(0.045,0.0375,0.0975) tip=(0.03,0.0125,-0.0875) r=0.0213 r2=0.015 blend=0.0125 both
+  # The muzzle: a long narrow maxilla thrust forward, the skull's snout.
+  blob head on skull at=0.30 offset=(0,0.01,0.1225) r=0.05 wide=0.86 tall=0.72 deep=1.40 blend=0.015
+  # FLARED NOSTRILS (owner: "flared nostrils or something"): two swollen alae
+  # on top of the muzzle's front, splayed out and back, each with a dark slit
+  # raking up and out (the skull's nasal cavity, under the hide).
+  # Narrow slits raked up the muzzle, not holes facing front: round dark holes
+  # a centimetre across read as a pig's snout (biomech-style.md's warning).
+  blob head on skull at=0.30 offset=(0.0225,0.0325,0.15) r=0.0106 wide=1.10 tall=0.80 deep=1.20 blend=0.0088 both
+  bar  head on skull from=0.30 to=0.30 offset=(0.01,0.0325,0.17) tip=(0.0137,0.01,-0.0175) r=0.0032 deep=0.7 blend=0.0019 both color=1c0707 gloss=0.6
+  # The jaw: two mandible bars from the angle to a hard chin point.
+  bar  head on skull from=0.30 to=0.30 offset=(0.05,-0.0125,0.005) tip=(-0.0475,-0.04,0.1325) r=0.0225 r2=0.0163 blend=0.0125 both
+  # Thrust forward to the mouth slot's front, so the lower teeth stand on it.
+  blob head on skull at=0.30 offset=(0,-0.0575,0.15) r=0.0275 wide=1.10 tall=0.90 deep=1.00 blend=0.0125
+  # Sockets: sunken dark hollows under the brow, slanted (outer end higher),
+  # with a bridge of flesh between them (from 0.016 they met in the middle and
+  # read as one goggle band), each with a small red ember sunk in it (the
+  # skull's burning eyes; owner: red).
+  bar  head on skull from=0.30 to=0.30 offset=(0.0263,0.0625,0.1125) tip=(0.0275,0.0125,-0.0175) r=0.0131 tall=0.80 deep=0.55 blend=0.005 both color=1c0707 gloss=0.3
+  blob head on skull at=0.30 offset=(0.0387,0.0688,0.11) r=0.0069 blend=0.0025 both color=ff2410 glow=0.9
+  # The mouth: a dark slot between muzzle and jaw, the kit teeth set on its edges.
+  # (At wide 1.55 it stood out past the jaw's sides and read as a black collar.)
+  # A gape, not a line: tall enough that the teeth (kit, rooted in the flesh
+  # above and below it) stand against the dark.
+  blob head on skull at=0.30 offset=(0,-0.0225,0.16) r=0.035 wide=1.15 tall=0.80 deep=0.50 blend=0.0037 color=2a0a0c gloss=0.9
+  # THE JAW is the brute's: a slab of a mandible and jowls as wide as the cheekbones, where the imp tapers to a point.
+  blob head on skull at=0.30 offset=(0.056,-0.040,0.050) r=0.046 wide=0.85 tall=0.95 deep=1.45 blend=0.022 both
+  blob head on skull at=0.30 offset=(0,-0.068,0.118) r=0.048 wide=1.25 tall=0.72 deep=1.00 blend=0.018
+
+  # TORSO: a barrel. Chest, ribs and gut overlap by more than their radii and blend wide, so the outline is one
+  # mass and never a stack of balls. As deep as it is (chest 1.00, gut hung out): at 0.86 it was a plank in profile.
+  blob torso on spine  at=0.80 r=0.196 wide=1.36 deep=1.00 blend=0.04
+  blob torso on spine  at=0.47 r=0.176 wide=1.24 tall=1.25 deep=0.96 blend=0.05
+  # The gut: hung forward and low, over the hips.
+  blob torso on spine  at=0.16 offset=(0,-0.005,0.062) r=0.192 wide=1.18 tall=1.08 deep=1.08 blend=0.06
+  # Pectorals: two slabs that overhang the grate.
+  blob torso on spine  at=0.80 offset=(0.098,0.010,0.122) r=0.100 wide=1.20 tall=0.82 deep=0.72 blend=0.022 both
+  # The yoke: traps climbing from the shoulder to the ears. This is what takes the neck away.
+  blob torso on spine  at=0.99 offset=(0.115,0.005,-0.020) r=0.108 wide=1.30 tall=0.86 deep=0.98 blend=0.035 both
+  # The hump between the shoulder blades.
+  blob torso on spine  at=0.86 offset=(0,0.01,-0.105) r=0.150 wide=1.40 tall=1.10 deep=0.88 blend=0.04
+  # Lats: the V from the armpit down the flank.
+  blob torso on spine  at=0.62 offset=(0.150,0,-0.030) r=0.105 wide=0.90 tall=1.55 deep=1.05 blend=0.035 both
+  # Hips and rump, drawn back to a short tailbone as the imp's are.
+  blob torso on pelvis at=0.85 r=0.158 wide=1.22 tall=0.90 deep=0.92 blend=0.045
+  bar  torso on pelvis from=0.75 to=0.08 r=0.110 r2=0.055 blend=0.04
+  # THE SPLIT BELLY: raw lips round a dark slot, tall and narrow. The grate and the fire (kit) fill the slot.
+  blob torso on spine  at=0.34 offset=(0,-0.005,0.196) r=0.082 wide=0.74 tall=1.90 deep=0.52 blend=0.020 color=64231f gloss=0.7
+  blob torso on spine  at=0.34 offset=(0,-0.005,0.226) r=0.050 wide=0.80 tall=2.35 deep=0.50 blend=0.005 color=1c0707 gloss=0.9
+
+  # ARMS: heavy. Deltoid, biceps and forearm are each their own swell, with a pinch at the elbow between them.
+  blob arm on clavicle at=0.97 r=0.118 wide=1.05 tall=1.08 blend=0.03 mirror
+  bar  arm on upperArm from=0.02 to=0.96 r=0.080 r2=0.062 blend=0.016 mirror
+  blob arm on upperArm at=0.46 offset=(0,0,0.022) r=0.082 tall=1.60 blend=0.02 mirror
+  bar  arm on foreArm  from=0.02 to=0.97 r=0.070 r2=0.055 blend=0.016 mirror
+  # Scorched below the elbow and burnt black from the wrist half down (they live in the fire): two steps, because one
+  # hard line at the elbow read as a glove.
+  blob arm on foreArm  at=0.34 offset=(0,0,-0.004) r=0.086 tall=1.75 blend=0.02 mirror color=5e3b33
+  bar  arm on foreArm  from=0.42 to=1.0 r=0.072 r2=0.058 blend=0.012 mirror color=241412 gloss=0.45
+  # Inside the mesh hand's heel.
+  blob arm on hand     at=0.10 r=0.046 blend=0.012 mirror color=241412 gloss=0.45
+
+  # LEGS: pillars on the imp's zigzag.
+  blob leg on thigh at=0.20 r=0.132 tall=1.25 deep=1.05 blend=0.04 mirror
+  bar  leg on thigh from=0.04 to=0.96 r=0.118 r2=0.080 blend=0.018 mirror
+  # The quad, bulging over the knee.
+  blob leg on thigh at=0.62 offset=(0.012,0,0.026) r=0.094 tall=1.55 blend=0.02 mirror
+  bar  leg on shin  from=0.02 to=0.96 r=0.084 r2=0.056 blend=0.014 mirror
+  blob leg on shin  at=0.30 offset=(0,0,-0.030) r=0.086 tall=1.75 blend=0.02 mirror
+  bar  leg on foot  from=0.02 to=0.98 r=0.064 r2=0.056 blend=0.014 mirror
+  # The imp's splayed feet at 1.25x: this much body needs them.
+  blob leg on toes  at=0.00 offset=(0,0.0204,0.037) r=0.0685 wide=1.35 tall=0.62 deep=1.20 blend=0.0147 mirror
+  bar  leg on toes  from=0.00 to=0.00 offset=(0,0.024,0.0555) tip=(0,-0.024,0.185) bend=(0,0.037,0) r=0.0425 r2=0.0278 blend=0.0111 mirror
+  blob leg on toes  at=0.00 offset=(0,0.0416,0.1388) r=0.0407 wide=1.05 tall=0.85 deep=1.20 blend=0.0093 mirror
+  bar  leg on toes  from=0.00 to=0.00 offset=(0.0416,0.0222,0.0416) tip=(0.0971,-0.0222,0.1434) bend=(0,0.0333,0) r=0.0389 r2=0.0259 blend=0.0111 mirror
+  blob leg on toes  at=0.00 offset=(0.0833,0.037,0.111) r=0.037 wide=1.05 tall=0.85 deep=1.20 blend=0.0093 mirror
+  bar  leg on toes  from=0.00 to=0.00 offset=(-0.037,0.0222,0.0416) tip=(-0.037,-0.0222,0.1341) bend=(0,0.0315,0) r=0.0379 r2=0.0259 blend=0.0111 mirror
+  blob leg on toes  at=0.00 offset=(-0.0536,0.0351,0.1036) r=0.0361 wide=1.05 tall=0.85 deep=1.20 blend=0.0093 mirror
+  bar  leg on toes  from=0.00 to=0.00 offset=(0,0.0222,-0.0046) tip=(0,-0.0222,-0.0925) bend=(0,0.0166,0) r=0.0315 r2=0.0222 blend=0.0111 mirror
+
+bones
+  ratio 0.38
+  # THE HEAD'S BONE is the demon skull itself (owner, 2026-11-02: shot open, the head showed "the simplified humanoid
+  # skull", a ball with a face painted on): the flesh head's skull lines above, cranium, nape, V brows, cheekbones,
+  # muzzle, jaw and chin, at 0.85 round the same points so it sits under the hide; the sockets, nostrils and mouth are
+  # flesh colour, not bone. Regenerate from the HEAD lines if they change.
+  blob head on skull at=0.30 offset=(0,0.0648,-0.0323) r=0.0797 wide=0.78 tall=0.88 deep=1.28 blend=0.0244
+  blob head on skull at=0.00 offset=(0,0.0123,-0.0103) r=0.0431 blend=0.0131
+  bar  head on skull from=0.30 to=0.30 offset=(0.0369,0.0362,0.0835) tip=(0.0246,0.0103,-0.0717) r=0.016 r2=0.0112 blend=0.0094 both
+  blob head on skull at=0.30 offset=(0,0.0136,0.104) r=0.0375 wide=0.86 tall=0.72 deep=1.40 blend=0.0112
+  blob head on skull at=0.30 offset=(0.0184,0.0321,0.1266) r=0.008 wide=1.10 tall=0.80 deep=1.20 blend=0.0066 both
+  blob head on skull at=0.30 offset=(0,-0.0417,0.1266) r=0.0165 wide=1.10 tall=0.90 deep=1.00 blend=0.0094
+  # The brows and mandibles, re-cut for the bone (the flesh's own lines breached the hide at the bridge, the temples
+  # and the lip: the hide over them is thin): the brow higher and shorter, the jaw stopping short of the chin.
+  bar  head on skull from=0.30 to=0.30 offset=(0.014,0.078,0.062) tip=(0.022,0.010,-0.030) r=0.012 tall=0.8 blend=0.008 both
+  bar  head on skull from=0.30 to=0.30 offset=(0.040,-0.016,0.020) tip=(-0.026,-0.022,0.072) r=0.013 r2=0.010 blend=0.008 both
+  # The zombie's spinal column is left out: under this hunch and the pinched
+  # starved waist it breached the back at both the kyphosis (y 1.23) and the
+  # lumbar curve (y 1.17). The spine ridge is the normal map's.
+
+# No generated face: the head is prims and kit, as the imp's.
+face
+  headRadius 0.001
+  headWidth  1.0
+  headHeight 1.0
+  headDepth  1.0
+  jawWidth   1.0
+  jawHeight  1.0
+  jawDrop    0
+  jawJut     0
+  noseLength 0
+  noseWidth  1.0
+  noseDrop   0
+  browHeavy  0
+  browRise   0
+  headBlend  0.006
+
+# Cooked liver-red, darker and warmer than the imp's grey-white leather, so the two never read as one creature. Greasy
+# rather than dry: it sweats fat.
+palette
+  # At 0.43 0.20 0.155 (first look in the arena) the torch blew it out to boiled-ham pink.
+  baseColor     0.235 0.098 0.076
+  deepColor     0.46 0.06 0.05
+  charColor     0.06 0.045 0.04
+  specIntensity 0.42
+  specRoughness 0.44
+  fresnelBoost  0.35
+  translucency  0.08
+  wetness       0.22
+  surfaceNoiseAmp    0.030
+  silhouetteNoiseAmp 0.010
+  mottleAmp     0.55
+  mottleScale   2.0
+  mottleColor   0.095 0.040 0.036
+  grain         0.04
+
+sheet
+  # NO FACE SHEET: the face is prims and kit.
+  enabled 0

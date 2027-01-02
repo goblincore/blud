@@ -8,20 +8,20 @@
 #
 # THE CONVERSION (biomech-style.md: "treat every enemy as a strogg
 # conversion"). The fire has a source: a skullmetal forge-heart set in the chest
-# wound, the fire showing through a slit in it, the broken ribs gripping it, and
-# burning fuel lines from it over the ribs and down the arms into the hands. The
-# hands are no hands at all but burning SOCKETS caged by fused talons, and the
-# fireball leaves from one at the throw (MotionProfile.spit from the hand tip).
+# wound, the fire showing through a slit in it, the broken ribs gripping it. The
+# hands are real clawed hands (owner, 2027-01-01: no cables down the arms to
+# "burner" claws, "just give them proper clawed hands"); the fireball builds in the
+# right palm and leaves from it (MotionProfile.spit from the hand tip).
 # The head is flesh over a simplified demon skull, its eyes burning red.
 #
 # THE SPLIT: flesh is prims (few: the silhouette); sinew, veins and the
 # starved ribs are the baked body normal map (imp.detail); the teeth, horns,
-# talons, sockets, the heart, fuel lines, spines and foot claws are kit
-# (assets-source/imp-kit/), with thin cores under them.
+# hands, the heart, spines and foot claws are kit (assets-source/imp-kit/),
+# with thin cores under them.
 #
 # THE SKELETON is the butcher's (butcher.blob explains the reverse-knee legs
 # on the three standard leg bones), hunched deeper, with longer arms and a
-# HAND bone so the socket rides its own frame through a throw.
+# HAND bone so the hand rides its own frame through a throw.
 model imp
   height 2.09
   stance humanoid
@@ -140,7 +140,7 @@ body
 
   # ARMS — long and stringy: thin upper arms, the forearm swelling below the
   # elbow (the sinew is in the normal map), the hand a thin core inside the
-  # kit's talons and socket.
+  # kit's palm.
   # Deltoid: a bony knob of a shoulder, wider than the arm below it.
   blob arm on clavicle at=0.95 r=0.070 wide=1.10 blend=0.012 mirror
   bar  arm on upperArm from=0.02 to=0.96 r=0.046 r2=0.036 blend=0.008 mirror
@@ -148,7 +148,8 @@ body
   # The forearm's belly, just below the elbow: the sinewy swell of the
   # reference, fatter than the upper arm (the tubes read uniform, first look).
   blob arm on foreArm  at=0.30 offset=(0,0,-0.006) r=0.052 tall=2.0 blend=0.012 mirror
-  blob arm on hand     at=0.30 r=0.034 wide=1.15 deep=0.85 blend=0.008 mirror
+  # Inside the mesh palm's heel (clawed_hand.py: 23 mm thick there, 30 mm at the wrist): at r 0.034 it broke the skin.
+  blob arm on hand     at=0.12 r=0.026 blend=0.008 mirror
 
   # LEGS — flesh, digitigrade: a lean haunch, a thin thigh, a ropy shin to the
   # hock and a long bony metatarsal. The claws at the toes are kit.

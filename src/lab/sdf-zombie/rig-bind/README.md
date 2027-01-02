@@ -31,6 +31,7 @@ The [actor solver](../webgpu/actors/rig.ts) advances the points. [applyRig](appl
 - [morphed-rest.ts](morphed-rest.ts) — Move rest anchors for morphed and squashed surfaces so skin noise follows the face.
 - [primitives.ts](primitives.ts) — Assign rigid, rolling and noise frames to flesh and limb primitives.
 - [rotations.ts](rotations.ts) — Compute and cache segment rotations for one pose, including trunk roll during collapse.
+- [tilt.ts](tilt.ts) — A body on a wall or a ceiling (RigState.tilt).
 - [tips.ts](tips.ts) — Find leaf hand and foot points and pin them to the wrist or ankle as the rig moves.
 
 ## Tests

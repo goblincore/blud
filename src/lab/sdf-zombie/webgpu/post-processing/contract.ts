@@ -7,6 +7,7 @@ import type { Vec3 } from '../../types';
 import type { Lens } from '../fisheye';
 import type { SscsTerms } from '../post-sscs';
 import type { VhsPreset, VhsTerms } from '../post-vhs';
+import type { CameraArtefact, CameraLook, CameraTerms } from '../../camera-look';
 import type { TongueFrame } from '../post-tongues';
 import type { FireVolumeFrame } from '../fire-volume.wgsl';
 
@@ -66,6 +67,20 @@ export interface PostAa {
    * preserved, so setVhs(null) restores today's look exactly.
    */
   setVhs(preset: VhsPreset | null): void;
+  /**
+   * THE OLD CAMERA (camera-look.ts), default OFF. Runs after FXAA and before VHS: the camera takes the picture, the tape
+   * records it. It has trails of its own, so smear is 0 while it is on, as under VHS. Takes what `?camera=` takes: a look, a list of artefacts, or null. Allocates nothing until first used.
+   */
+  setCameraLook(value: string | null): void;
+  /** One artefact's strength, 0..1. */
+  setCameraTerm(name: CameraArtefact, value: number): void;
+  /** The camera whose turning leans the picture (skew) and whose jumps clear the trails. Handed over once. */
+  setCameraView(camera: THREE.PerspectiveCamera): void;
+  /** Applied to the terms as they are drawn, not as they are set (`?flashes=reduced`). */
+  setCameraCalm(fn: (t: CameraTerms) => CameraTerms): void;
+  /** The look last chosen by name; its terms may have been changed since. */
+  readonly cameraLook: CameraLook | null;
+  readonly cameraTerms: CameraTerms;
   /** A live term override, clamped to VHS_TERM_RANGES. */
   setVhsTerm(name: keyof VhsTerms, value: number): void;
   /**
@@ -272,7 +287,7 @@ export interface PostAa {
   readonly vhs: VhsPreset | null;
   /** The live term values (the preset's, until setVhsTerm overrides one). */
   readonly vhsTerms: VhsTerms;
-  /** 0 while VHS owns temporal blending, the user's smear setting otherwise. */
+  /** 0 while VHS or the old camera owns temporal blending, the user's smear setting otherwise. */
   readonly effectiveSmear: number;
   /** Whether the last blit read a display-encoded source (diagnostic). */
   readonly blitSrcIsDisplay: boolean;

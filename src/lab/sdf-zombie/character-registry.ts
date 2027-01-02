@@ -73,6 +73,7 @@ import cultistCowledBlobSrc from './characters/cultist-cowled.blob?raw';
 import brideBlobSrc from './characters/bride.blob?raw';
 import venusBlobSrc from './characters/venus.blob?raw';
 import impBlobSrc from './characters/imp.blob?raw';
+import kilnBlobSrc from './characters/kiln.blob?raw';
 import cerebraxBlobSrc from './characters/cerebrax.blob?raw';
 import tallowBlobSrc from './characters/tallow.blob?raw';
 import {
@@ -98,7 +99,7 @@ export interface CharacterEntry {
   /** The kit's `plate` pieces are ARMOUR: hits on them spark, and enough hits
    *  shed the piece (webgpu/kit-damage.ts). Was hard-coded to the soldier. */
   armoured?: boolean;
-  /** The kit comes off with the anatomy under it: a shot-off arm takes its hoses and fist, a head shot that reaches a
+  /** The kit comes off with the anatomy under it: a shot-off arm takes its hoses and hand, a head shot that reaches a
    *  tooth row knocks it out (webgpu/kit-damage.ts). Implied by `armoured`. Absent: the kit stays on the bones, which
    *  characters/kit-sheds.test.ts allows no kit. */
   kitSheds?: boolean;
@@ -488,8 +489,8 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
   },
   // The fireball-throwing demon (imp.blob's header): a gaunt hunched biped on the
   // butcher's digitigrade skeleton, its flesh in the .blob, sinew and veins in the
-  // baked body normal map, and the hard parts (talons and burning hand sockets,
-  // teeth and horns, a forge-heart and its fuel lines, foot claws) Blender kit
+  // baked body normal map, and the kit parts (clawed hands, teeth and horns,
+  // a forge-heart, foot claws) Blender kit
   // (assets-source/imp-kit/). No face sheet: the face is prims and kit.
   imp: {
     name: 'imp', src: impBlobSrc,
@@ -500,6 +501,15 @@ export const CHARACTERS: Readonly<Record<string, CharacterEntry>> = {
     bodyNormal: { url: '/assets/lab/imp-body-n.png', meta: '/assets/lab/imp-body-n.json', strength: 1 },
     face: ZOMBIE_FLAT,
     profile: motionProfileFor('imp'),
+  },
+  // THE IMP'S HEAVY BROTHER (kiln.blob's header): walks upright, thick with flesh, a furnace in its split belly. Flesh in
+  // the .blob; horns, teeth, grate, clawed hands and foot claws Blender kit (assets-source/kiln-kit/).
+  kiln: {
+    name: 'kiln', src: kilnBlobSrc,
+    kit: '/assets/lab/kiln-kit.gltf', kitSheds: true,
+    bodyNormal: { url: '/assets/lab/kiln-body-n.png', meta: '/assets/lab/kiln-body-n.json', strength: 1 },
+    face: ZOMBIE_FLAT,
+    profile: motionProfileFor('kiln'),
   },
   // THE BOSS BRAIN-SPIDER (cerebrax.blob's header): a huge brain in the .blob, its gyri, sulci and veins in the
   // baked body normal map, and the harness, the four spider legs, the cables and the under-barrel chaingun Blender

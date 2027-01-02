@@ -4,7 +4,7 @@
 
 import type { Vec3 } from './types';
 import type { MorphWeights } from './morph';
-import { add, cross, dot, len, lerp, normalize, qFromAxisAngle, qFromTo, qRotate, scale, sub } from './vec';
+import { add, cross, dot, len, lerp, normalize, qFromAxisAngle, qMul, qFromTo, qRotate, scale, sub } from './vec';
 
 export interface RigPoint { pos: Vec3; prev: Vec3; pinned: boolean }
 export interface RigConstraint { a: number; b: number; rest: number; stiffness: number }
@@ -93,6 +93,9 @@ export interface RigState {
   /** A LIVING body whose trunk leaves the upright (MotionProfile.stalker, on all fours): its trunk flesh turns with the
    *  spine and pelvis bones as a corpse's does, while its head keeps its look cone. */
   trunkFollows?: boolean;
+  /** THE SURFACE a living body is on, when it is not a floor (the imp on a wall or a ceiling, wall-crawl.ts): the turn from
+   *  standing to lying along it, over `bodyYaw`. rig-bind/tilt.ts poses him standing and turns the result. Absent = a floor. */
+  tilt?: [number, number, number, number];
   /** THE JAW's gape (rad, jaw.ts), from MotionFrame.jawGape: rig-bind opens
    *  the `on jaw` prims by it. Absent = shut. An explicit scalar rather than
    *  a read of the jaw point: the pivot moves ~2.5 cm a step at a walk, and
@@ -159,7 +162,9 @@ export function constrainRigBends(
     // The stop belongs to the authored arm, never to that transient target.
     // Carry its pole through body yaw and then the upper arm's residual swing.
     const pole = livePole(points, bend, upper, state.collapsed) ?? (() => {
-      const yaw = qFromAxisAngle([0, 1, 0], state.bodyYaw ?? 0);
+      const turn = qFromAxisAngle([0, 1, 0], state.bodyYaw ?? 0);
+      // On a wall or a ceiling his elbows and knees fold his way, not the floor's.
+      const yaw = state.tilt ? qMul(state.tilt, turn) : turn;
       return normalize(qRotate(qFromTo(qRotate(yaw, bend.restUpper), normalize(upper)), qRotate(yaw, bend.restPole)));
     })();
     const normals = [pole];

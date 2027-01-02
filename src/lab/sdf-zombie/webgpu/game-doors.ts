@@ -32,13 +32,15 @@
 // SOUND: the game loads no audio. `onPhase` is the hook: it is called with each phase change (opening,
 // open, closing, closed) and the door's centre, for a door sound to plug into later.
 
+import { PAINT_CELL_U, PAINT_LEAF_RELIEF, paintedDoor } from './painted-surfaces';
 import * as THREE from 'three/webgpu';
 import { attribute, float, positionLocal, uniform, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Vec3 } from '../types';
 import type { GameContext } from './game-context';
 import { PLAYER } from './game-player';
-import { panelSurfaceMaterial } from './game-sector-mesh';
+import { paintedMaterial, panelSurfaceMaterial } from './game-sector-mesh';
+import { sectorMaterialsOn } from './sector-materials';
 import { doorFaceSigns, doorLeafMesh, LEAF_INSET_M } from './door-leaf-geometry';
 import { doorCues, doorFrameMesh, LAMP_RGB, leafInset, lockRgb, type DoorCues } from './door-frame-geometry';
 import { SECTOR_BODY_RADIUS_M, type SectorDoorDef } from './sector-def';
@@ -179,7 +181,10 @@ export function createGameDoors(ctx: GameContext): GameDoors | null {
       bakeAttributes(geo, g.count, def.sector);
       geo.computeBoundingSphere();
       geo.boundingSphere!.radius += def.width / 2;           // the leaves' whole travel
-      const mat = cues.tone || def.key
+      // A painted level's leaf is half a picture cell (the picture is two doors wide); a lock tints it.
+      const paint = sectorMaterialsOn(new URLSearchParams(location.search)) ? paintedDoor(map.sectors[def.sector]!.materials.wall) : null;
+      const mat = paint ? paintedMaterial(paint, fx, null, PAINT_LEAF_RELIEF, { u0: PAINT_CELL_U, du: 0.25 }, def.key ? keyLeafRgb(def.key).map(c => 0.35 + 1.5 * c) as [number, number, number] : undefined)
+        : cues.tone || def.key
         ? panelSurfaceMaterial('slideDoor', def.key ? keyLeafRgb(def.key) : TONE_LEAF_RGB, fx, { grime: TONE_LEAF_GRIME, metalness: 0.4 })
         : panelSurfaceMaterial('slideDoor', P.wall, fx);
       mat.positionNode = positionLocal.add(attribute('leafSlide', 'vec3').mul(opens[d]!));

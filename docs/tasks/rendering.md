@@ -6,6 +6,14 @@ The march, temporal work, the upscaler, post, perf sessions. Part of the task wi
 (`legacy` in switches). Deferred rendering was an experiment. Its notes and
 open ideas below are historical, and the opt-in path remains available.
 
+## Old camera: motion and light artefacts as a filter — 2027-01-01 (off by default, a menu option)
+
+- [~] **`?camera=tube|ccd|field|mix|broken`**, or single artefacts (`?camera=comb,lag:0.3`). In play `.` steps through the looks and
+  `,` switches the VHS tape on or off, so camera only, tape only and both can be compared. Esc → Debug → **Old camera** has a switch
+  and slider for each: lag, comet tails, ghost, interlace comb, lean on quick turns, column smear, bloom, slow iris.
+  [Notes, pictures, cost](../dev-notes/2027-01-01-old-camera/README.md)
+- [x] Owner, 2027-01-02, after trying it: fine as a menu option for now. VHS stays as it is.
+
 ## Idle buffers are no longer re-uploaded — 2027-01-01
 
 - [x] three uploads a buffer with the `DynamicDrawUsage` hint at every draw, changed or not. The hint is off all game buffers but the

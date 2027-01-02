@@ -10,7 +10,7 @@ Run `npm run context -- post-processing` for game wiring and visual checks.
 `npm run context -- post-modules` shows exported functions, direct dependencies and related tests.
 
 - `npm run context -- post-capture` — [targets.ts](targets.ts), [viewport.ts](viewport.ts), [contact-shadows.ts](contact-shadows.ts), [glow.ts](glow.ts). Keep the capture target stable across resizes. Shutter runs before glow and FXAA. Contact shadows read the original capture color and depth.
-- `npm run context -- post-temporal` — [antialias.ts](antialias.ts), [antialias.wgsl.ts](antialias.wgsl.ts), [vhs.ts](vhs.ts), [tuning.ts](tuning.ts), [targets.ts](targets.ts). VHS reads the previous input and replaces smear while enabled. Changing FXAA invalidates tape history because the input color space changes.
+- `npm run context -- post-temporal` — [antialias.ts](antialias.ts), [antialias.wgsl.ts](antialias.wgsl.ts), [camera.ts](camera.ts), [vhs.ts](vhs.ts), [tuning.ts](tuning.ts), [targets.ts](targets.ts). The old camera (off by default) takes the picture before VHS records it; its looks and curves are in camera-look.ts. VHS reads the previous input and replaces smear while enabled. Changing FXAA invalidates tape history because the input color space changes.
 - `npm run context -- post-fire` — [tongues.ts](tongues.ts), [fire-volume.ts](fire-volume.ts), [targets.ts](targets.ts), [antialias.wgsl.ts](antialias.wgsl.ts). Flame tongues and volumetric fire composite before shutter capture. Fire resolves at the march resolution and feeds heat to the blit.
 - `npm run context -- post-output` — [output.ts](output.ts), [blit.wgsl.ts](blit.wgsl.ts), [distortion.ts](distortion.ts), [viewport.ts](viewport.ts). The blit decodes display color before the canvas encodes it again. Rotation reprojection can reuse a completed frame once at the same size.
 
@@ -19,6 +19,7 @@ Run `npm run context -- post-processing` for game wiring and visual checks.
 - [antialias.ts](antialias.ts) — Apply FXAA and manage the separate display-space smear history.
 - [antialias.wgsl.ts](antialias.wgsl.ts) — Detect edges with FXAA, blend display-space history and copy raw inputs without color conversion.
 - [blit.wgsl.ts](blit.wgsl.ts) — Sample the final frame with lens warping, heat, refraction, sharp upscaling and display encoding.
+- [camera.ts](camera.ts) — Draw the old-camera filter between anti-aliasing and the tape, and keep the frames it remembers.
 - [contact-shadows.ts](contact-shadows.ts) — Bind scene color, depth and the flesh mask for screen-space contact shadows before FXAA.
 - [contract.ts](contract.ts) — Describe the post-processing controls, output sinks and optional shutter capture stage.
 - [distortion.ts](distortion.ts) — Project blast and burn refraction into four bounded uniform slots for the final blit.
@@ -39,7 +40,7 @@ Run `npm run context -- post-processing` for game wiring and visual checks.
 `npm run test:changed` runs shared checks and matching topics. Entrypoint and unlisted modules run all groups.
 
 - post-capture — [shutter-game-layer.test.ts](../shutter-game-layer.test.ts), [post-glow.test.ts](../post-glow.test.ts), [post-sscs.wgsl.test.ts](../post-sscs.wgsl.test.ts), [lab-renderer.test.ts](../lab-renderer.test.ts)
-- post-temporal — [post-vhs.test.ts](../post-vhs.test.ts), [post-vhs.wgsl.test.ts](../post-vhs.wgsl.test.ts), [vhs-panel.test.ts](../vhs-panel.test.ts), [shutter-game-layer.test.ts](../shutter-game-layer.test.ts)
+- post-temporal — [post-vhs.test.ts](../post-vhs.test.ts), [post-vhs.wgsl.test.ts](../post-vhs.wgsl.test.ts), [vhs-panel.test.ts](../vhs-panel.test.ts), [camera-look.test.ts](../../camera-look.test.ts), [post-camera.wgsl.test.ts](../post-camera.wgsl.test.ts), [camera-panel.test.ts](../camera-panel.test.ts), [shutter-game-layer.test.ts](../shutter-game-layer.test.ts)
 - post-fire — [post-tongues.test.ts](../post-tongues.test.ts), [fire-volume-pack.test.ts](../fire-volume-pack.test.ts), [fire-volume-tuning.test.ts](../fire-volume-tuning.test.ts), [fire-volume.wgsl.test.ts](../fire-volume.wgsl.test.ts)
 - post-output — [blast-refraction.test.ts](../../blast-refraction.test.ts), [dynamite-panel.test.ts](../dynamite-panel.test.ts), [fisheye.test.ts](../fisheye.test.ts), [post-contrast.test.ts](../post-contrast.test.ts), [post-flash-grade.wgsl.test.ts](../post-flash-grade.wgsl.test.ts), [reprojection.test.ts](../reprojection.test.ts), [lab-renderer.test.ts](../lab-renderer.test.ts)
 - Pipeline integration — [post-aa.test.ts](../post-aa.test.ts)

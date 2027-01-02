@@ -7,6 +7,7 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import { spawnFireball } from '../fireball';
 import { currentRound } from './game-weapon-slots';
 import { rocketLightPoolView } from './rocket-light';
 import { muzzleSmokeLive } from './muzzle-smoke';
@@ -182,6 +183,8 @@ export function createWeaponPlayerSeams(ctx: GameContext) {
     /** The tallow's muzzle smoke in the air (muzzle-smoke.ts). */
     rocketLights: () => rocketLightPoolView(ctx),
     muzzleSmoke: () => muzzleSmokeLive(ctx),
+    /** Throw an imp's fireball from one point at another, for captures that need it on cue. */
+    throwFireball: (from: Vec3, at: Vec3) => { ctx.weapon.fireballs.push(spawnFireball(from, at, -1)); },
     fireballs: () => ctx.weapon.fireballs.map(b => ({ pos: [...b.pos] as Vec3, vel: [...b.vel] as Vec3, ageSec: b.ageSec, owner: b.owner })),
     /** Enemy rounds in flight (soldier pellets, cultist/pistol/chaingun rounds), the LIVE objects so an
      *  in-page sampler can follow each round by identity frame to frame (sdf-game-doom-gate's

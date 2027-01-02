@@ -42,6 +42,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   const agileBefore = profile.agile && !collapsed ? state.agile ?? makeAgile() : undefined;
   const stumble = agileBefore && stepStumble(agileBefore.stumble, { dt, yaw: state.bodyYaw, hit: stumbleHit(input) });
   const stalkerBefore = profile.stalker && !collapsed ? state.stalker ?? makeStalker(state.bodyYaw) : undefined;
+  const cling = stalkerBefore && cfg.stalk?.cling;
   /** Reeling, the brain gives no facing: he keeps the one he has instead of standing easy. */
   const facing = cfg.faceHeading ?? (stumble && stumble.balance !== 'steady' ? state.bodyYaw : undefined);
 
@@ -75,11 +76,15 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     const moved = travel({ ...agileBefore, vel, stumble });
     wander = { ...wander, pos: drive(wander.pos, moved, bounds, dt), heading: wrapPi(facing),
       speed: Math.hypot(moved[0], moved[2]), idle: 0 };
+  } else if (cling) {
+    // On a wall or a ceiling, or falling off it: his mind carries him (wall-crawl.ts). Here he is over the floor below.
+    vel = rotateYaw([0, 0, cling.speed], cling.yaw);
+    wander = { ...wander, pos: [...cling.ground], heading: cling.yaw, speed: cling.speed, idle: 0 };
   } else if (stalkerBefore && cfg.stalk) {
     // Four legs run the way they point: he turns toward where he is going, and is slow until he has.
     const to = cfg.wander ? wander.target : null;
     const lame = sig.missing.legL || sig.missing.legR || sig.missing.armL || sig.missing.armR ? 0.6 : 1;
-    vel = stalkerVelocity(stalkerBefore.vel, wander.pos, to, travelCruise * lame, state.bodyYaw, dt);
+    vel = stalkerVelocity(stalkerBefore.vel, wander.pos, to, travelCruise * lame, state.bodyYaw, dt, profile.stalkerForm);
     const ahead = to && Math.hypot(to[0] - wander.pos[0], to[2] - wander.pos[2]) > 0.3
       ? Math.atan2(to[0] - wander.pos[0], to[2] - wander.pos[2]) : wander.heading;
     wander = { ...wander, pos: drive(wander.pos, vel, bounds, dt), heading: wrapPi(cfg.stalk.face ?? ahead),
@@ -99,7 +104,8 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
   // floor (0 on room levels) and nothing below changes by a bit.
   let feetY = state.floorY;
   let floorVel = state.floorVel ?? 0;
-  if (cfg.floorAt) {
+  if (cling) { feetY = cling.ground[1]; floorVel = 0; }
+  else if (cfg.floorAt) {
     let want = cfg.floorAt(wander.pos[0], wander.pos[2]);
     // Mid-fall, a disc floor the body cannot step onto (a lip it is beside) is not a landing: it
     // keeps falling toward the floor under its centre.
@@ -144,6 +150,7 @@ export function stepLocomotion(input: MotionInput, reaction: Reaction) {
     else if (stalkerBefore && dt > 0) turn = stepTurn(stalkerBefore.turn, dYaw, maxTurn / dt, dt);
     const applied = agileBefore || stalkerBefore ? turn * dt : Math.abs(dYaw) <= maxTurn ? dYaw : Math.sign(dYaw) * maxTurn;
     bodyYaw = wrapPi(bodyYaw + applied);
+    if (cling) { bodyYaw = cling.yaw; turn = cling.turn; }
     const yawRate = dt > 1e-9 ? applied / dt : 0;
     lean = clamp(yawRate * MOTION_TUNING.turnLean, -MOTION_TUNING.turnLeanMax, MOTION_TUNING.turnLeanMax);
   }

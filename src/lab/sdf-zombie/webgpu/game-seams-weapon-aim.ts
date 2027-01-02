@@ -7,6 +7,7 @@
 //
 // Plan: docs/superpowers/plans/2026-09-17-game-main-decomposition.md
 
+import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import { updateHud } from './game-hud';
 import { MAGAZINE_CAPACITY, RELOAD } from './game-viewmodel';
@@ -47,6 +48,13 @@ export function createWeaponAimSeams(ctx: GameContext) {
      *  with no shot, no ammo and no weapon ownership (Night Train's player has no shotgun at the
      *  coat check). Hand-step at dt 0 to hold it. */
     muzzleFlash: () => { ctx.weapon.flashAge = 0; return !!ctx.weapon.flashLight; },
+    /** The flash's light now: how bright, where, and the rooms whose walls list it. */
+    flashLight: () => {
+      const l = ctx.weapon.flashLight;
+      if (!l) return null;
+      return { intensity: l.intensity, pos: l.getWorldPosition(new THREE.Vector3()).toArray(), distance: l.distance, decay: l.decay,
+        rooms: [...ctx.world.levelLightLists].filter(([, n]) => n.getLights().includes(l)).map(([r]) => r), of: ctx.world.levelLightLists.size };
+    },
     /** Free aim on/off for EVERY weapon, or null to hand it back to each weapon's own
      *  style. Re-centres the reticle. Returns the result. */
     setFreeAim(on: boolean | null) { setFreeAimOverride(ctx, on); ctx.weapon.aim = { x: 0, y: 0 }; return ctx.player.freeAimOn; },

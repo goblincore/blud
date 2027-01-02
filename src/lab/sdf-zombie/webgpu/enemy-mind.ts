@@ -32,7 +32,8 @@ import type { Vec3 } from '../types';
 import type { WanderBounds } from '../wander';
 import type { FirePose } from '../soldier-poses';
 import type { StalkCommand } from '../motion/stalker';
-import { hurtStalkBrain, makeStalkBrain, stepStalkBrain } from '../stalk-brain';
+import type { CrawlWorld } from '../wall-crawl';
+import { STALK, hurtStalkBrain, makeStalkBrain, stepStalkBrain, type StalkTuning } from '../stalk-brain';
 
 export interface MindInput {
   dt: number;
@@ -63,6 +64,8 @@ export interface MindInput {
   /** The stalker's and the Mauler's: can he cross to there in a straight line, and stand there? */
   canReach?: (point: Vec3) => boolean;
   canMoveTo?: (point: Vec3) => boolean;
+  /** The stalker's: the walls and ceilings he may climb (wall-crawl.ts). */
+  crawl?: CrawlWorld;
   /** The flyer's: what it can fly through, and where its orders send it while it sees nobody. */
   flight?: FlyerWorld;
   goal?: Vec3 | null;
@@ -675,8 +678,8 @@ export function makeImpMind(): EnemyMind {
 }
 
 /** The STALKER's mind (stalk-brain.ts): he circles, throws, leaps and claws. He takes no melee token; he is met alone. */
-export function makeStalkerMind(): EnemyMind {
-  let brain = makeStalkBrain();
+export function makeStalkerMind(tuning: StalkTuning = STALK): EnemyMind {
+  let brain = makeStalkBrain(tuning);
   return {
     kind: 'zombie',
     meleeCapable: false,
@@ -685,7 +688,8 @@ export function makeStalkerMind(): EnemyMind {
         dt: input.dt, self: input.self, player: input.player, alerted: input.alerted,
         sight: input.lineOfSight !== false, roll: input.roll, roll2: input.rollDrift,
         clear: input.canReach ?? (() => true), arm: !input.missing?.armR,
-      });
+        ...(input.crawl ? { crawl: input.crawl, hands: !input.missing?.armL && !input.missing?.armR } : {}),
+      }, tuning);
       brain = out.brain;
       const phase = out.command?.phase ?? 0;
       const attack = out.contact ? { phase, side: 'R' as const, variant: out.contact }
@@ -694,10 +698,12 @@ export function makeStalkerMind(): EnemyMind {
         target: out.target, halt: out.halt, attack, fire: out.fire, weaponUp: false, faceHeading: null,
         engaged: false, committed: out.halt, contact: out.contact !== null, aimError: 0, advance: out.advance,
         runSpeed: out.speed, ...(out.command ? { stalk: out.command } : {}),
+        // On a wall no encounter order moves him.
+        ...(out.command?.cling ? { charging: true } : {}),
       };
     },
-    stagger() { brain = hurtStalkBrain(brain, true); },
-    flinch() { brain = hurtStalkBrain(brain, false); },
+    stagger() { brain = hurtStalkBrain(brain, true, tuning); },
+    flinch() { brain = hurtStalkBrain(brain, false, tuning); },
     debug: () => ({
       state: brain.state, alert: brain.state !== 'idle', side: 'R', variant: brain.state, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
       holdSecs: 0, hasToken: false, aimT: 0, cooldown: brain.throwIn,

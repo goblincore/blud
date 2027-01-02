@@ -4,6 +4,7 @@
 
 import { createPostAa } from './post-aa';
 import { createCharacterEffects } from './character-effects';
+import { bootCameraLook } from './game-camera-look';
 import { createGameBurning } from './game-burning';
 import type { GameContext } from './game-context';
 
@@ -26,6 +27,7 @@ export function setupPostProcessing(ctx: GameContext): void {
   } else if (ctx.boot.vhsParam !== 'off' && ctx.boot.vhsParam !== 'null') {
     ctx.render.postAa.setVhs('blud');
   }
+  bootCameraLook(ctx);
   ctx.vfx.characterEffects = createCharacterEffects(ctx.boot.handle.renderer);
   // Lazy: allocates nothing until the first ignite (game-burning.ts).
   ctx.vfx.burning = createGameBurning(ctx);
