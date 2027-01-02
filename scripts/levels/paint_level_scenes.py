@@ -8,7 +8,7 @@ The character skins came out well because SD 1.5 painted a whole lit view with i
 the model paints that view as one film still, and the known camera takes the wall, floor or ceiling back out square-on.
 paint_level_textures.py holds the reliefs.
 
---publish evens the painted light out of the colour and writes a second map with the normal and the roughness
+--publish <theme or theme/surface ...> evens the painted light out of the colour and writes a second map with the normal and the roughness
 (surface_maps): the game's own lamps and torch light the result.
 
 Every cut is TWO maze cells wide (4.8 m). A wall is floor to ceiling and repeats sideways; a floor or ceiling repeats both
@@ -34,6 +34,8 @@ OUT_W = 512
 FILM = "underexposed 1990s horror film still, grainy 35mm photograph, single hard lamp, deep black shadows, damp"
 NEG = ("text, watermark, logo, person, people, face, monster, cartoon, anime, 3d render, video game, bright daylight, "
        "clean, blurry, frame, border, window, sky")
+
+WARD_NEG = "text, watermark, logo, person, people, face, hands, body, doll, cartoon, anime, 3d render, video game, clean, new, blurry, frame, sky, plants"
 
 # theme: the room (one sentence shared by every view), its lamp colour and its surfaces.
 # surface: kind, relief, base colour, accent (colour where the relief stands high), what this view looks at
@@ -65,15 +67,44 @@ THEMES = {
         "floor": ("floor", flat.rubble, (.12, .04, .04), (.38, .14, .10), "looking down at a wet organic floor, scales and slime"),
         "ceiling": ("ceiling", flat.sinew, (.10, .04, .04), (.40, .14, .10), "looking up at a ribbed membrane ceiling, hanging strands"),
     },
+    # The Lying-In Ward (owner, 2027-01-02): a maternity hospital that has itself become pregnant. Wording and palette from
+    # paint_ward_frames.py; the colours are drawn (flat.TINTS), so the two below are only for a surface without one.
+    "ward": {
+        "room": "abandoned 1930s hospital, mint green and cream",
+        "film": "1980s horror film still, grainy 35mm photograph, hard lamp from above, grime, damp, rust",
+        "neg": WARD_NEG,
+        "lamp": (1.0, .98, .88),
+        "tile": ("wall", flat.ward_tile, (.3, .4, .3), (.6, .6, .5), "old glazed mint green tile wall, chipped and crazed, dark red dado rail, stained cream plaster above, brown runs"),
+        "plaster": ("wall", flat.ward_plaster, (.3, .3, .2), (.6, .6, .5), "peeling paint and crumbling plaster wall, cream above and mint below, curled flakes, bare tile bed, brown water stains"),
+        "cabinet": ("wall", flat.ward_cabinet, (.1, .1, .1), (.6, .5, .3), "built-in yellowed enamel medicine cabinets, dusty glass doors with brown bottles, small drawers with steel pulls, chipped, rust"),
+        "curtain": ("wall", flat.ward_curtain, (.2, .3, .2), (.6, .6, .5), "heavy pale green cloth hospital curtain hanging in deep folds from a steel rail, old brown stains, dirty wet hem"),
+        "door": ("wall", flat.ward_door, (.1, .1, .1), (.6, .5, .4), "pair of old cream enamel steel swing doors, round porthole windows with steel rims, scuffed steel kick plates, rust, chipped paint"),
+        "floor": ("floor", flat.ward_hex, (.1, .2, .1), (.6, .5, .4), "looking down at a worn small hexagon tile floor, cream and dark green checker, black grout, iron drain, brown grime, cracked"),
+        "ceiling": ("ceiling", flat.ward_panels, (.5, .5, .4), (.7, .7, .6), "looking up at stained cream ceiling boards, brown water damage rings, mould, dead fluorescent tube fittings"),
+    },
+    "womb": {
+        "room": "inside of a giant creature",
+        "film": "1980s body horror film still, practical effects, wet latex and gelatin, glistening highlights, grainy 35mm photograph",
+        "neg": WARD_NEG,
+        "lamp": (1.0, .90, .84),
+        "wall": ("wall", flat.womb_wall, (.3, .1, .1), (.7, .4, .4), "wet pink latex membrane stretched tight like a tent over something huge, bulging, taut folds, purple veins under the skin, liver red patches, slime"),
+        "cord": ("wall", flat.womb_cord, (.2, .03, .03), (.7, .5, .5), "many wet twisted umbilical cords hanging like cables floor to ceiling, grey pink jelly with dark purple veins wound round, dark liver membrane behind, slime"),
+        "floor": ("floor", flat.womb_floor, (.1, .02, .03), (.4, .1, .1), "looking down at glossy wet dark liver red lobes of raw meat, purple blood vessels, slime, clots"),
+        "ceiling": ("ceiling", flat.womb_ceiling, (.3, .1, .1), (.7, .4, .4), "wet pink latex membrane stretched over thick tendons, glossy, purple veins, liver red patches, close texture"),
+    },
 }
-PICKS: dict[str, int] = {"keep-ceiling": 3, "hive-ceiling": 4}     # the seed that --publish takes, where it is not 1
+PICKS: dict[str, int] = {"keep-ceiling": 3, "hive-ceiling": 4,     # the seed that --publish takes, where it is not 1
+                         # painted at --strength .62, but curtain .78, the womb's floor .76, the ward's ceiling .55, the womb's .5
+                         "ward-tile": 2, "ward-plaster": 2, "ward-cabinet": 2, "ward-door": 2, "ward-floor": 2, "ward-ceiling": 2,
+                         "womb-wall": 1, "womb-cord": 3, "womb-floor": 2, "womb-ceiling": 3}
 RELIEF_M = .16                # how far a relief stands out
 MAP_W = 1024                  # the normal map's width: the reliefs are sharper than the painting
 RELIEF_DEPTH, GRAIN_DEPTH = .07, .008    # metres, for the normals
-CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86)}    # cold walls, so flesh is the warm thing in the room
+CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86), "ward": (1, 1, 1), "womb": (1, 1, 1)}    # cold walls, so flesh is the warm thing in the room
 LOOSE, LOOSE_DEPTH = {"hive-sinew", "hive-ceiling", "base-rib"}, .035    # paintings that left their relief: their own light and dark is the shape
-ALBEDO = {"base": .075, "keep": .08, "hive": .12}    # mean linear colour of every surface: the torch is strong up close
+ALBEDO = {"base": .075, "keep": .08, "hive": .12, "ward": .115, "womb": .12, "womb-wall": .095, "womb-ceiling": .10, "womb-cord": .068, "womb-floor": .085}    # mean linear colour of every surface: the torch is strong up close
 SATURATION = .6               # how much of the painted hue it keeps
+HOLD = {"ward": .5, "womb": .55, "womb-cord": .8}    # how far the hue is pulled back to the drawn one, on a surface that has one (flat.TINTS)
 
 
 def camera(kind: str):
@@ -123,6 +154,8 @@ def draw(theme: dict, surface: str):
     best = np.full((H, W), 1e9); rgb = np.zeros((H, W, 3)); t_out = np.full((H, W), 1e9)
     walls = [s for s, v in theme.items() if isinstance(v, tuple) and len(v) == 5 and v[0] == "wall" and s not in ("door", "console")]
     lamp = np.array([0, CEIL - .35, -1.5])
+    if kind != "wall" and "film" in theme:      # out in the room: close to a ceiling it leaves most of it black, and the model fills the black with things
+        lamp = np.array([0, .7 if kind == "ceiling" else 2.2, -2.6])
     for axis, at, what in planes:
         with np.errstate(divide="ignore", invalid="ignore"):
             t = (at - p[axis]) / d[..., axis]
@@ -131,18 +164,21 @@ def draw(theme: dict, surface: str):
         name = surface if (what == kind) else walls[0] if what in ("wall", "side") else what
         _, relief, lo, hi, _ = theme[name]
         rel = relief()
+        down, across = (k // flat.N for k in rel.shape)
         if what in ("wall", "side"):
             a = q[..., 0] if what == "wall" else q[..., 2]
-            uu, vv = (a / CELL) % 1, 1 - np.clip(q[..., 1] / CEIL, 0, 1)
+            uu, vv = (a / CELL) % across / across, 1 - np.clip(q[..., 1] / CEIL, 0, 1)
             n = np.array([0, 0, -1.0]) if what == "wall" else np.array([-np.sign(at), 0, 0])
         else:
-            uu, vv = (q[..., 0] / CELL) % 1, (q[..., 2] / CELL) % 1
+            uu, vv = (q[..., 0] / CELL) % across / across, (q[..., 2] / CELL) % down / down
             n = np.array([0, 1.0 if what == "floor" else -1.0, 0])
-        h = sample(rel, uu * (flat.N - 1), vv * (flat.N - 1))
+        h = sample(rel, uu * (rel.shape[1] - 1), vv * (rel.shape[0] - 1))
         gy, gx = np.gradient(rel)
-        slope = sample(gy, uu * (flat.N - 1), vv * (flat.N - 1)) * flat.N * .22
+        slope = sample(gy, uu * (rel.shape[1] - 1), vv * (rel.shape[0] - 1)) * flat.N * .22
         k = np.clip((h - .25) / .5, 0, 1)[..., None]
         col = np.array(lo) * (1 - k) + np.array(hi) * k
+        if relief in flat.TINTS:
+            col = sample(flat.TINTS[relief](), uu * (rel.shape[1] - 1), vv * (rel.shape[0] - 1))
         to = lamp - q; dist = np.linalg.norm(to, axis=-1)
         lit = np.clip((to @ n) / dist, .12, 1) / (.5 + .42 * dist ** 2) * 1.75
         lit = lit * np.clip(1 + slope, .35, 1.7) * (.45 + .75 * h)          # the lamp is above: upper faces catch it
@@ -202,13 +238,38 @@ def soft(a: np.ndarray, r: float, wrap_y: bool) -> np.ndarray:
 def relief_cut(name: str, kind: str) -> np.ndarray:
     """The relief the picture was painted over, laid out as cut() lays the picture: two cells across."""
     t, s = name.split("-")
-    rel = THEMES[t][s][1](); n = MAP_W // CELLS
-    im = np.asarray(Image.fromarray((rel * 65535).astype(np.int32)).convert("F").resize((n, n if kind != "wall" else MAP_W // 2), Image.LANCZOS)) / 65535
+    return laid(THEMES[t][s][1](), kind)
+
+
+def laid(rel: np.ndarray, kind: str) -> np.ndarray:
+    n = MAP_W // CELLS; down, across = (k // flat.N for k in rel.shape)
+    im = np.asarray(Image.fromarray((rel * 65535).astype(np.int32)).convert("F").resize((n * across, n * down if kind != "wall" else MAP_W // 2), Image.LANCZOS)) / 65535
     over = CELLS * CELL * (1 + LAP)
-    im = np.roll(im, round(over / 2 / CELL * n) % n, axis=1)
+    im = np.roll(im, round(over / 2 / CELL * n), axis=1)
     if kind != "wall":
-        im = np.roll(im, round((over + .15) / CELL * n) % n, axis=0)
-    return np.tile(im, (1, CELLS) if kind == "wall" else (CELLS, CELLS))
+        im = np.roll(im, round((over + .15) / CELL * n), axis=0)
+    return np.tile(im, (1 if kind == "wall" else CELLS // down, CELLS // across))
+
+
+def fit(a: np.ndarray, like: np.ndarray) -> np.ndarray:
+    """A picture at the normal map's size brought to `like`'s."""
+    n = a.shape[1] // like.shape[1]
+    return a if n == 1 else a.reshape(a.shape[0] // n, n, a.shape[1] // n, n).mean((1, 3))
+
+
+def replan(even: np.ndarray, grain: np.ndarray, detail: np.ndarray, plan: dict, kind: str) -> tuple[np.ndarray, np.ndarray]:
+    """The drawing under the painting's own light and dark (flat.PLANS), at the normal map's size, so that what is drawn in
+    the colour lies exactly where the relief has it. Also the grain the stains follow: none of it where the painting went."""
+    flat_ = kind != "wall"; up = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((MAP_W, MAP_W if flat_ else MAP_W // 2), Image.BICUBIC), float)
+    drawn = np.stack([laid(np.clip(plan["colour"][..., c], 0, 1), kind) for c in range(3)], -1) + 1e-4; lum = np.array([.2126, .7152, .0722])
+    own = fit(np.log(drawn @ lum), even); own = own - own.mean()
+    if plan["blur"]:
+        detail, own = soft(detail, plan["blur"], flat_), soft(own, plan["blur"], flat_)
+    detail = detail - detail.mean(); detail = detail - own * max(0, (detail * own).mean() / (own ** 2).mean())     # not the drawing twice over
+    keep, where = (laid(np.broadcast_to(np.asarray(plan[k], float), plan["colour"].shape[:2]), kind) for k in ("keep", "where"))
+    new = drawn * np.exp(keep * np.tanh(up(detail) / 1.2) * 1.2)[..., None]; old = np.stack([np.maximum(up(even[..., c]), 0) for c in range(3)], -1)
+    old = old * ((new @ lum).mean() / (old @ lum).mean())
+    return old * (1 - where[..., None]) + new * where[..., None], 1 + (up(grain) - 1) * laid(plan["grain"], kind)
 
 
 def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]:
@@ -224,8 +285,21 @@ def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]
     even = a * np.exp(-.9 * (broad - broad.mean()))[..., None]
     l2 = even @ [.2126, .7152, .0722]
     even = l2[..., None] + (even - l2[..., None]) * SATURATION          # the lamps bring the colour
-    even *= np.array(CAST[name.split("-")[0]]); mean = ALBEDO[name.split("-")[0]]; even *= mean / even.mean()
-    knee = mean * (.9 if name == "keep-ceiling" else 1.3 if name in LOOSE else 2.0)                                                 # painted highlights are light, not paint
+    relief = THEMES[name.split("-")[0]][name.split("-")[1]][1]; drawn = flat.TINTS.get(relief)
+    plan = flat.PLANS[relief]() if relief in flat.PLANS else None
+    if drawn:
+        tint = drawn(); tint = np.stack([laid(np.clip(tint[..., c], 0, 1), kind) for c in range(3)], -1)
+        tint = tint.reshape(tint.shape[0] // 2, 2, OUT_W, 2, 3).mean((1, 3)) + 1e-4; l2 = np.maximum(even @ [.2126, .7152, .0722], 1e-5)
+        k = HOLD.get(name, HOLD[name.split("-")[0]]); hue = even / l2[..., None] * (1 - k) + tint / (tint @ [.2126, .7152, .0722])[..., None] * k
+        even = hue * l2[..., None]
+        grain = np.clip(1 - 1.2 * (lg - soft(lg, 5, flat_)), .5, 1.5)                 # a stain sits in the cracks, not over them
+        if plan:
+            even, grain = replan(even, grain, lg - broad, plan, kind)
+        for place, glaze in flat.MARKS[relief]():
+            k = np.clip(fit(laid(np.clip(place, 0, 1), kind), even) * grain, 0, 1)
+            even *= 1 - k[..., None] * (1 - np.array(glaze))
+    even *= np.array(CAST[name.split("-")[0]]); mean = ALBEDO.get(name, ALBEDO[name.split("-")[0]]); even *= mean / even.mean()
+    knee = mean * (.9 if name == "keep-ceiling" else 1.3 if name in LOOSE else plan.get("knee", 2.0) if plan else 2.0)                                                 # painted highlights are light, not paint
     l3 = even @ [.2126, .7152, .0722]
     even *= (np.where(l3 > knee, knee + (1 - np.exp(-(l3 - knee) / knee)) * knee * .5, l3) / np.maximum(l3, 1e-5))[..., None]
     colour = Image.fromarray((np.clip(even, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
@@ -234,10 +308,14 @@ def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]
     size = (MAP_W, MAP_W if flat_ else MAP_W // 2)
     fine = np.asarray(Image.fromarray(np.tanh(fine * .9).astype(np.float32)).resize(size, Image.BICUBIC), float)
     rel = relief_cut(name, kind)
+    if plan:
+        fine = fine * laid(plan["grain"], kind)
     h = soft(rel, 1.2, flat_) * RELIEF_DEPTH * (.3 if name in LOOSE else 1) + soft(fine, 1.0, flat_) * GRAIN_DEPTH
     if name in LOOSE:
         mid = np.tanh((soft(lg, 2.5, flat_) - soft(lg, 26, flat_)) * 1.1).astype(np.float32)
         h = h + np.asarray(Image.fromarray(mid).resize(size, Image.BICUBIC), float) * LOOSE_DEPTH
+    if plan and "swell" in plan:
+        h = h + soft(laid(plan["swell"], kind), 3, flat_)
     px = CELLS * CELL / MAP_W
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px)
     gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * px)
@@ -251,9 +329,22 @@ def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]
     r = np.random.default_rng(sum(map(ord, name)))
     patch = soft(r.standard_normal(h.shape), MAP_W * .035, flat_); patch /= patch.std()
     rough = .54 + .20 * np.tanh(patch * 1.3) + .22 * (rel - rel.mean()) - .10 * fine
-    rough -= {"hive": .16, "keep": .04, "base": .08}[name.split("-")[0]] + (.06 if kind == "floor" else 0)
+    rough -= {"hive": .16, "keep": .04, "base": .08, "ward": .12, "womb": .24}[name.split("-")[0]] + (.06 if kind == "floor" else 0)
+    if plan:
+        rough += laid(plan["rough"], kind)
     m = np.stack([nx * z * .5 + .5, ny * z * .5 + .5, np.clip(rough, .18, 1)], -1)
     return colour, Image.fromarray((m * 255).round().astype(np.uint8))
+
+
+def save_maps(maps: Image.Image, to: Path, most: int | None) -> None:
+    """Lossless; over `most` bytes the values are rounded a little coarser, then the map is made smaller."""
+    for size, step in ((1, 1), (1, 2), (1, 3), (.75, 2), (.75, 3), (.625, 3)):
+        m = maps if size == 1 else maps.resize((round(maps.width * size), round(maps.height * size)), Image.LANCZOS)
+        if step > 1:
+            m = Image.fromarray(np.clip(np.round((np.asarray(m, float) - 128) / step) * step + 128, 0, 255).astype(np.uint8))
+        m.save(to, quality=90, lossless=True, method=6)
+        if not most or to.stat().st_size <= most:
+            return
 
 
 def load():
@@ -271,17 +362,20 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=24)
     ap.add_argument("--out", default=".lab-tmp/c7/scenes")
     ap.add_argument("--rough", action="store_true", help="write only the rough room and its depth (no model)")
-    ap.add_argument("--publish", action="store_true", help="write the picked pictures to public/assets/lab/painted (no model)")
+    ap.add_argument("--publish", action="store_true", help="write the picked pictures of the named surfaces to public/assets/lab/painted (no model)")
+    ap.add_argument("--to", default="public/assets/lab/painted", help="where --publish writes")
     a = ap.parse_args()
+    if a.publish and not a.what:
+        ap.error("--publish needs the themes or surfaces to write: the ones already in the game are not to be redone by the way")
     if a.publish:
-        to = Path("public/assets/lab/painted"); to.mkdir(parents=True, exist_ok=True)
+        to = Path(a.to); to.mkdir(parents=True, exist_ok=True)
         for t, th in THEMES.items():
-            for s in (s for s, v in th.items() if isinstance(v, tuple) and len(v) == 5):
+            for s in (s for s, v in th.items() if isinstance(v, tuple) and len(v) == 5 and (t in a.what or f"{t}/{s}" in a.what)):
                 src = Path(a.out) / f"{t}-{s}.{PICKS.get(f'{t}-{s}', 1)}.png"
                 if src.exists():
                     colour, maps = surface_maps(Image.open(src).convert("RGB"), f"{t}-{s}")
                     colour.save(to / f"{t}-{s}.webp", quality=92, method=6)
-                    maps.save(to / f"{t}-{s}.n.webp", quality=90, lossless=True, method=6)
+                    save_maps(maps, to / f"{t}-{s}.n.webp", 880_000 if "film" in th else None)
                 else:
                     print("missing", src)
         return
@@ -295,11 +389,11 @@ def main() -> None:
         name = f"{t}-{s}"
         if a.rough:
             rgb.save(out / f"{name}.rough.png"); dep.save(out / f"{name}.depth.png"); cut(rgb, cam, kind).save(out / f"{name}.roughcut.png"); continue
-        prompt = f"{THEMES[t][s][4]}, {THEMES[t]['room']}, {FILM}"
+        prompt = f"{THEMES[t][s][4]}, {THEMES[t]['room']}, {THEMES[t].get('film', FILM)}"
         for seed in a.seeds:
             src = torch.from_numpy(np.asarray(rgb, np.float32) / 127.5 - 1).permute(2, 0, 1)[None].to("mps")
             src = (pipe.vae.encode(src).latent_dist.mean * pipe.vae.config.scaling_factor).to(torch.float16)
-            lat = pipe(prompt, image=src, control_image=dep, negative_prompt=NEG, strength=a.strength, guidance_scale=7.0,
+            lat = pipe(prompt, image=src, control_image=dep, negative_prompt=THEMES[t].get("neg", NEG), strength=a.strength, guidance_scale=7.0,
                        controlnet_conditioning_scale=a.control, num_inference_steps=a.steps,
                        generator=torch.Generator("cpu").manual_seed(seed), output_type="latent").images
             px = pipe.vae.decode(lat.to(torch.float32) / pipe.vae.config.scaling_factor).sample[0]

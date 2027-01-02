@@ -19,7 +19,9 @@ export const WEAR_MAX = 1024;
 export interface WearMap { data: Uint8Array; w: number; h: number; x0: number; z0: number; cell: number }
 
 export const isPool = (s: SectorDef): boolean => s.glow === 'acid' || s.glow === 'nukage';
-export const isGrowth = (s: SectorDef): boolean => s.materials.wall.startsWith('paint-hive-');
+/** A surface that is growth itself: it takes rooms over, and is never stained or overgrown. */
+export const isGrowthSurface = (kind: string): boolean => kind.startsWith('paint-hive-') || kind.startsWith('paint-womb-');
+export const isGrowth = (s: SectorDef): boolean => isGrowthSurface(s.materials.wall);
 
 /** The border of the sectors `is` picks: the lines with one of them on exactly one side. */
 export function borderOf(map: SectorMap, is: (s: SectorDef) => boolean): [XZ, XZ][] {
@@ -74,5 +76,6 @@ export function bakeWear(map: SectorMap): WearMap | null {
 
 /** How readily each wall rusts (0..1); a surface not named here does not run, and a screen or lit panel is never worn. */
 export const RUST_RUNS: Readonly<Record<string, number>> = {
-  'paint-base-rib': 0.9, 'paint-base-panel': 0.5, 'paint-base-console': 0.4, metalSheet: 1, concreteSlab: 0.8, techPanel: 0.6, rustBrick: 0.5,
+  'paint-base-rib': 0.9, 'paint-base-panel': 0.5, 'paint-base-console': 0.4,
+  'paint-ward-tile': 0.6, 'paint-ward-plaster': 0.7, 'paint-ward-cabinet': 0.5, 'paint-ward-door': 0.5, metalSheet: 1, concreteSlab: 0.8, techPanel: 0.6, rustBrick: 0.5,
 };

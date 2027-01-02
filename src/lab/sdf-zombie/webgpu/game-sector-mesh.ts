@@ -57,7 +57,7 @@ import { BOUNCE_CUTOFF_M, createGlowBounce, glowSources, nearAny, refineFaces, r
 import { sectorPolygons, wallQuads } from './sector-geometry';
 import { FLESH_BREATH, FLESH_VEINS, breatheOn, FLESH_ROW_M, fleshPin } from './sector-flesh.wgsl';
 import { GLOW_KIND_INDEX, LAVA_BOUNCE, lavaOn, SECTOR_GLOW, SECTOR_GLOW_HASH, SECTOR_GLOW_NOISE, SECTOR_LAVA, SECTOR_LAVA_CELLS, SECTOR_SLUDGE_FLOW, SECTOR_SLUDGE_LIFE, SLUDGE_PULSE, sludgeOn } from './sector-glow.wgsl';
-import { bakeWear, RUST_RUNS, SHORE_M } from './sector-wear';
+import { bakeWear, isGrowthSurface, RUST_RUNS, SHORE_M } from './sector-wear';
 import { SECTOR_WEAR } from './sector-wear.wgsl';
 
 /** Flats get interior vertices (refineFaces) this close to an emitter's box, at most this far apart:
@@ -273,7 +273,7 @@ const nearAt = (wear: NonNullable<SectorFxRuntime['wear']>) =>
   texture(wear.map, positionWorld.xz.add(normalWorldGeometry.xz.mul(0.1)).sub(vec2(wear.x0, wear.z0)).mul(vec2(wear.sx, wear.sz)));
 /** A surface's colour worn by where it stands (sector-wear.wgsl.ts), and the sludge glow left in it; null where nothing wears. */
 function worn(fx: SectorFxRuntime, kind: string, role: Role01, albedo: Vec3Node, tile: number, floors: ReturnType<typeof uniformArray<'float'>> | null): { albedo: Vec3Node; glow: Vec3Node } | null {
-  if (!fx.wear?.grime || kind.startsWith('paint-hive-')) return null;
+  if (!fx.wear?.grime || isGrowthSurface(kind)) return null;
   const h = floors ? positionWorld.y.sub(floors.element(attribute('sectorIndex', 'float').add(0.5).toInt())) : float(0);
   const w = glowFns().wear({ albedo, p: attribute('mottleUv', 'vec2').mul(tile), h, role: float(role === 'floor' ? 0 : role === 'wall' ? 1 : 2),
     rust: float(RUST_RUNS[kind] ?? 0), near: nearAt(fx.wear) }) as unknown as ReturnType<typeof vec4>;

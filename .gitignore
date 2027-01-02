@@ -23,6 +23,7 @@ public/assets/blood-tiles/
 public/assets/levels/doom-*.level.json
 # 20 MB that build.py makes again
 assets-source/refinery-kit/refinery-kit.blend
+assets-source/ward-kit/ward-kit.blend
 public/assets/levels/freedoom*-*.level.json
 # Corridor 7 floors converted by scripts/levels/c7_map.py: same rule
 public/assets/levels/c7-*.level.json
