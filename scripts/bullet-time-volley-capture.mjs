@@ -48,7 +48,7 @@ if (ONLY.has('body')) {
   await ev(`fresh(${z[0]}, ${z[2]} + 3.2, 0, -0.1)`); await shot('body-before');
   await ev(`g.setPose(${z[0]}, ${z[2]} + 3.2, 0, -0.62)`);
   await through('body', `g.fire(2); g.step(8); g.setPose(${z[0]}, ${z[2]} + 3.2, 0, -0.1);`, [20, 60, 140]); }
-if (ONLY.has('own')) for (const own of (process.env.OWN ?? '1.3').split(',')) {   // the player's own trails, against a lit wall 6 m away
+if (ONLY.has('own')) for (const own of (process.env.OWN ?? '0.3').split(',')) {   // the player's own trails, against a lit wall 6 m away
   await ev(`g.setBulletTrails({ ownMul: ${own} }); fresh(6, -14, ${E})`); await through(`own-${own}`, 'g.fire(2)', [18, 26, 36, 60]); }
 if (ONLY.has('cost')) {
   metrics.cost = {};

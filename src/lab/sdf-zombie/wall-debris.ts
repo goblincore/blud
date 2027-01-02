@@ -18,8 +18,8 @@ export const WALL_DEBRIS_DEFAULTS = {
   count: 1, size: 1, speed: 1, sparks: 1,
   /** Size of the slabs and lumps alone, on top of `size`. */
   big: 1,
-  /** World seconds a dust puff lasts (8.5 real seconds at bullet time's 0.2x), its peak opacity and a size multiplier. */
-  dustLifeSec: 1.7, dustOpacity: 0.7, dustSize: 1,
+  /** World seconds a dust puff lasts (8.5 real seconds at bullet time's 0.15x), its peak opacity and a size multiplier. */
+  dustLifeSec: 1.3, dustOpacity: 0.7, dustSize: 1,
 };
 export type WallDebrisTuning = typeof WALL_DEBRIS_DEFAULTS;
 /** The LIVE tuning: change it through applyWallDebrisTuning. */
