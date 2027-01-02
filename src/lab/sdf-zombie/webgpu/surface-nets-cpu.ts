@@ -153,6 +153,7 @@ export function extractHullSoup(
   const cellPositions = new Float32Array(maxCellVerts * 3);
   let cellVerts = 0;
   let overflow = false;
+  let crossings = 0;
 
   // Corner cache: corners are shared by 8 cells; evaluate each once.
   const cx = nx + 1, cy = ny + 1;
@@ -190,6 +191,7 @@ export function extractHullSoup(
       if (((neg >> 0) & 1) !== ((neg >> 2) & 1)) bits |= EDGE_Y_CROSS | (v[0]! < 0 ? EDGE_Y_IN2OUT : 0);
       if (((neg >> 0) & 1) !== ((neg >> 4) & 1)) bits |= EDGE_Z_CROSS | (v[0]! < 0 ? EDGE_Z_IN2OUT : 0);
       cellEdge[ci] = bits;
+      crossings += (bits & 1) + ((bits >> 2) & 1) + ((bits >> 4) & 1);
       if (neg === 0 || neg === 0xff) {
         cellVert[ci] = NO_VERT; kind[ci] = neg === 0 ? 1 : 2; continue;
       }
@@ -244,7 +246,8 @@ export function extractHullSoup(
   // Around the +x edge of cell (i,j,k) sit cells (i,j,k) (i,j-1,k) (i,j-1,k-1)
   // (i,j,k-1); that cyclic order has normal +x (right-hand, y toward z).
   // Cyclic symmetry gives y: (k,i) and z: (i,j) orderings.
-  const positions = new Float32Array(maxCellVerts * 3 * 6 * 3);
+  // One quad (six vertices) at most per crossing edge. A buffer for maxCellVerts was 14 MB per extraction.
+  const positions = new Float32Array(crossings * 6 * 3);
   let vertCount = 0;
   let droppedQuads = 0;
   const pushV = (id: number) => {

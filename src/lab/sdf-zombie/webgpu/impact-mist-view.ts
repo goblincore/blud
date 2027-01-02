@@ -13,6 +13,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, cameraPosition, linearDepth, positionWorld, uniform, uv, vec3, vec4, wgslFn } from 'three/tsl';
 import { buildImpactMist, IMPACT_MIST, IMPACT_MIST_MAX_PUFFS, type ImpactMistEventIn } from '../impact-mist';
 import { IMPACT_MIST_SHADE_WGSL } from './impact-mist.wgsl';
+import { markLive } from './mark-live';
 import { softParticleFade } from './soft-fade';
 import type { ImpactSplashLightRig } from './impact-splash';
 
@@ -49,12 +50,10 @@ export function createImpactMistView(rig: ImpactSplashLightRig): ImpactMistView 
     const geometry = new THREE.PlaneGeometry(1, 1);
     const center = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);
     const look = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2);
-    center.setUsage(THREE.DynamicDrawUsage); look.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('mistCenter', center);
     geometry.setAttribute('mistLook', look);
     const mesh = new THREE.InstancedMesh(geometry, material, N);
     mesh.name = name; mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = order;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     return { geometry, center, look, mesh, n: 0 };
   };
   const back = make('impact-mist-back', IMPACT_MIST_ORDER.back);
@@ -84,8 +83,7 @@ export function createImpactMistView(rig: ImpactSplashLightRig): ImpactMistView 
       }
       for (const part of [back, front]) {
         part.mesh.count = part.n;
-        part.mesh.instanceMatrix.needsUpdate = true;
-        part.center.needsUpdate = true; part.look.needsUpdate = true;
+        if (part.n > 0) for (const a of [part.mesh.instanceMatrix, part.center, part.look]) markLive(a, part.n);
       }
       count = back.n + front.n;
     },

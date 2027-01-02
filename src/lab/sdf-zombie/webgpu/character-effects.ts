@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../types';
 import { flashPixels } from './flash-sprite';
 import { setPassLabel } from './gpu-pass-timing';
+import { markLive } from './mark-live';
 import { ARC_POINTS, strikeArcs, type ArcDrive } from '../brain-arcs';
 
 /** Translucent character effects must follow the SDF composite: drawing
@@ -111,8 +112,8 @@ export function createBrainArcs(maxArcs = 14) {
   const layer = (width: number, color: [number, number, number]) => {
     const pos = new Float32Array(cap * 3), col = new Float32Array(cap * 3);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setDrawRange(0, 0);
     // depthTest OFF, like the muzzle flash: the arcs ride a few cm over the brain and the SDF's depth swallowed them
     // (arena look, 2026-11-09). The ones behind the brain then glow through it, an aura; the Doom-era read.
@@ -152,8 +153,8 @@ export function createBrainArcs(maxArcs = 14) {
         }
       }
     });
-    (L.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (L.geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    markLive(L.geo.attributes.position as THREE.BufferAttribute, v);
+    markLive(L.geo.attributes.color as THREE.BufferAttribute, v);
     L.geo.setDrawRange(0, v);
   };
   return {

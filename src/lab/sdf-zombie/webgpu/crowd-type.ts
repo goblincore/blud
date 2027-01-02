@@ -287,7 +287,6 @@ export function createCrowdType(
   const ib = new THREE.InstancedInterleavedBuffer(
     new Float32Array(capacity * INST_FLOATS), INST_FLOATS,
   );
-  ib.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('iCentre', new THREE.InterleavedBufferAttribute(ib, 3, 0));
   geo.setAttribute('iHalf', new THREE.InterleavedBufferAttribute(ib, 3, 3));
   geo.setAttribute('iSlot', new THREE.InterleavedBufferAttribute(ib, 1, 6));
@@ -303,7 +302,6 @@ export function createCrowdType(
     const fib = new THREE.InstancedInterleavedBuffer(
       new Float32Array(capacity * INST_FLOATS), INST_FLOATS,
     );
-    fib.setUsage(THREE.DynamicDrawUsage);
     fgeo.setAttribute('iCentre', new THREE.InterleavedBufferAttribute(fib, 3, 0));
     fgeo.setAttribute('iHalf', new THREE.InterleavedBufferAttribute(fib, 3, 3));
     fgeo.setAttribute('iSlot', new THREE.InterleavedBufferAttribute(fib, 1, 6));

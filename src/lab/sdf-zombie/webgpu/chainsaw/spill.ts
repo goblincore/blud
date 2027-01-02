@@ -30,8 +30,8 @@ export function attachSawSpill(
   const last = 3 * (count - 2) + 2; // three samples of each quadratic bend, plus endpoints
   const rings = last + 4;
   const vertices = tubes.length * rings * SIDES;
-  const positions = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const normals = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const positions = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+  const normals = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
   const colors = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
   const radii = new Float32Array(vertices);
   const indices: number[] = [];

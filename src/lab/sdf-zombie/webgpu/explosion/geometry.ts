@@ -4,6 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { markLive } from '../mark-live';
 import { createExplosionLookMaterial, makeExplosionLookUniforms } from './materials';
 import { EXPLOSION_VFX_LIMITS } from './tuning';
 
@@ -42,9 +43,6 @@ function makeLayer(
   const posAttr = new THREE.BufferAttribute(pos, 3);
   const uvAttr = new THREE.BufferAttribute(uv, 2);
   const burstAttr = new THREE.BufferAttribute(burst, 4);
-  posAttr.setUsage(THREE.DynamicDrawUsage);
-  uvAttr.setUsage(THREE.DynamicDrawUsage);
-  burstAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', posAttr);
   geo.setAttribute('aUv', uvAttr);
   geo.setAttribute('aBurst', burstAttr);
@@ -193,9 +191,9 @@ export function createExplosionGeometry() {
       layer.geo.setDrawRange(0, layer.count * INDICES_PER_QUAD);
       layer.mesh.visible = layer.count > 0;
       if (layer.count > 0) {
-        (layer.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-        (layer.geo.getAttribute('aUv') as THREE.BufferAttribute).needsUpdate = true;
-        (layer.geo.getAttribute('aBurst') as THREE.BufferAttribute).needsUpdate = true;
+        for (const name of ['position', 'aUv', 'aBurst']) {
+          markLive(layer.geo.getAttribute(name) as THREE.BufferAttribute, layer.count * VERTS_PER_QUAD);
+        }
       }
     }
   }

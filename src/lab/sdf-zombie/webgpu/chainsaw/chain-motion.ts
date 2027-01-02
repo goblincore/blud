@@ -2,7 +2,7 @@
 //
 // Moves the chainsaw's exaggerated tooth silhouette with its scrolling link texture.
 // Each link is rigid, including the sharpened face normals. All links share a draw.
-import { DynamicDrawUsage, type Mesh, type Object3D } from 'three/webgpu';
+import type { Mesh, Object3D } from 'three/webgpu';
 
 export interface SawChainMotion {
   pitch: number;
@@ -61,8 +61,6 @@ export function makeSawChainMotion(root: Object3D): SawChainMotion | null {
     rest[4*i+2] = c * ny - s * nz;
     rest[4*i+3] = s * ny + c * nz;
   }
-  if ('setUsage' in position) position.setUsage(DynamicDrawUsage);
-  if ('setUsage' in normal) normal.setUsage(DynamicDrawUsage);
   let previous = 0;
   return {
     pitch,

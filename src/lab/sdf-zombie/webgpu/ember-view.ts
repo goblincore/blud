@@ -18,6 +18,7 @@ import { qRotate } from '../vec';
 import type { Vec3 } from '../types';
 import { EMBER_HEAT_WGSL, EMBER_NOISE_WGSL, EMBER_SHADE_WGSL } from './ember.wgsl';
 import { softParticleFade } from './soft-fade';
+import { markLive } from './mark-live';
 import type { GameContext } from './game-context';
 
 /** Quads in the mesh: every loose piece, twelve splats, and a dozen balls and hands at once. */
@@ -84,7 +85,7 @@ export interface EmberView { object: THREE.Mesh; sync(sprites: readonly EmberSpr
 
 export function createEmberView(): EmberView {
   const geometry = new THREE.BufferGeometry();
-  const buffer = (n: number) => { const a = new THREE.BufferAttribute(new Float32Array(CAPACITY * 4 * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
+  const buffer = (n: number) => new THREE.BufferAttribute(new Float32Array(CAPACITY * 4 * n), n);
   const position = buffer(3), corner = buffer(2), look = buffer(4);
   const index = new Uint16Array(CAPACITY * 6);
   for (let i = 0; i < CAPACITY; i++) index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
@@ -123,7 +124,7 @@ export function createEmberView(): EmberView {
     sync(sprites, t, camera) {
       time.value = t;
       mesh.visible = sprites.length > 0 || !drawn;
-      if (!sprites.length) { if (drawn) return; (position.array as Float32Array).fill(0, 0, 12); position.needsUpdate = true; geometry.setDrawRange(0, 6); return; }
+      if (!sprites.length) { if (drawn) return; (position.array as Float32Array).fill(0, 0, 12); markLive(position, 4); geometry.setDrawRange(0, 6); return; }
       camera.updateMatrixWorld();
       camera.matrixWorld.extractBasis(R, U, B); E.setFromMatrixPosition(camera.matrixWorld);
       // Far to near in half-metre shelves, and within a shelf as listed (char, loose pieces, then each ball back to front).
@@ -171,7 +172,7 @@ export function createEmberView(): EmberView {
         n++;
       }
       geometry.setDrawRange(0, n * 6);
-      for (const a of [position, corner, look]) a.needsUpdate = true;
+      for (const a of [position, corner, look]) markLive(a, n * 4);
     },
   };
 }
