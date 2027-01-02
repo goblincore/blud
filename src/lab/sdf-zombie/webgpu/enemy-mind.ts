@@ -678,8 +678,8 @@ export function makeImpMind(): EnemyMind {
 }
 
 /** The STALKER's mind (stalk-brain.ts): he circles, throws, leaps and claws. He takes no melee token; he is met alone. */
-export function makeStalkerMind(tuning: StalkTuning = STALK): EnemyMind {
-  let brain = makeStalkBrain(tuning);
+export function makeStalkerMind(tuning: StalkTuning = STALK, perch?: { heading: number; held(): boolean }): EnemyMind {
+  let brain = makeStalkBrain(tuning, perch?.heading);
   return {
     kind: 'zombie',
     meleeCapable: false,
@@ -689,6 +689,7 @@ export function makeStalkerMind(tuning: StalkTuning = STALK): EnemyMind {
         sight: input.lineOfSight !== false, roll: input.roll, roll2: input.rollDrift,
         clear: input.canReach ?? (() => true), arm: !input.missing?.armR,
         ...(input.crawl ? { crawl: input.crawl, hands: !input.missing?.armL && !input.missing?.armR } : {}),
+        ...(brain.state === 'hang' && perch ? { held: perch.held() } : {}),
       }, tuning);
       brain = out.brain;
       const phase = out.command?.phase ?? 0;
@@ -705,7 +706,7 @@ export function makeStalkerMind(tuning: StalkTuning = STALK): EnemyMind {
     stagger() { brain = hurtStalkBrain(brain, true, tuning); },
     flinch() { brain = hurtStalkBrain(brain, false, tuning); },
     debug: () => ({
-      state: brain.state, alert: brain.state !== 'idle', side: 'R', variant: brain.state, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
+      state: brain.state, alert: brain.state !== 'idle' && brain.state !== 'hang', side: 'R', variant: brain.state, swingT: brain.sec > 0 ? brain.t / brain.sec : 0,
       holdSecs: 0, hasToken: false, aimT: 0, cooldown: brain.throwIn,
     }),
   };

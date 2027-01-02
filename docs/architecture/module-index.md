@@ -78,7 +78,7 @@ Each line is the first sentence of the module's header comment.
 | [Game: rendering and lighting](#game-rendering-and-lighting) | 28 | Active forward renderer, graphics settings, lights, probes and culling. |
 | [Deferred renderer (inactive experiment)](#deferred-renderer-inactive-experiment) | 10 | Opt-in experiment. Both paths still use resolveGameBootMode in game-deferred-renderer.ts. |
 | [Game: replay and measurement](#game-replay-and-measurement) | 12 | Demo recording, replay, state snapshots, benchmarks and telemetry. |
-| [Game: feature modules](#game-feature-modules) | 16 | Other gameplay features wired into the game loop. |
+| [Game: feature modules](#game-feature-modules) | 17 | Other gameplay features wired into the game loop. |
 | [Weapons and viewmodel (render)](#weapons-and-viewmodel-render) | 36 | Weapon strikes, muzzle flash, held props, first-person view. |
 | [Gibs and chunks (render)](#gibs-and-chunks-render) | 21 | Gib assets, baked chunks, gib sprites. |
 | [Blood, goo and splashes (render)](#blood-goo-and-splashes-render) | 13 | Blood views, the goo layer, impact splashes. |
@@ -88,7 +88,7 @@ Each line is the first sentence of the module's header comment.
 | [Actors and crowd (render)](#actors-and-crowd-render) | 20 | Per-actor GPU records, crowd atlas, character views, wounds on screen. |
 | [Post-processing](#post-processing) | 14 | AA, glow, VHS, shutter blur, fisheye. |
 | [Bench, demo and telemetry](#bench-demo-and-telemetry) | 11 | Benchmarks, demo record/replay, frame hashes, GPU timing. |
-| [SDF march renderer](#sdf-march-renderer) | 141 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
+| [SDF march renderer](#sdf-march-renderer) | 142 | The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulation. |
 | [Character authoring](#character-authoring) | 38 | The `.blob` language, body building, validation, silhouette fitting. |
 | [Rig, pose and motion](#rig-pose-and-motion) | 22 | Rigs, poses, IK, gait, motion profiles, hands. |
 | [Damage, wounds and heads](#damage-wounds-and-heads) | 27 | Wound fields, severing, head damage and the head split, death states, melting, burning. |
@@ -1024,6 +1024,7 @@ Demo recording, replay, state snapshots, benchmarks and telemetry.
 
 Other gameplay features wired into the game loop.
 
+- `webgpu/game-breath.ts` — Level art that BREATHES: a mesh tagged `sway: "breath"` swells along its own normals by its `_BREATH` vertex weight (0 = bone, strap or floor: still;…
 - `webgpu/game-bullet-trails.ts` — BULLET TRAILS IN PLAY: bullet time's air trails behind the player's and enemies' rounds.
 - `webgpu/game-burrow.ts` — BURROWS DRAWN (burrow.ts has the shape): the round skin over a tunnel's slices, one mesh a zone, and the muscle valves across it (valve-geometry.ts).
 - `webgpu/game-camera-look.ts` — The game's side of the old-camera filter: `?camera=`, the panel, and the two keys that flip looks while playing.
@@ -1313,6 +1314,7 @@ The SDF layer, hulls and shells, tile culling, surface nets, temporal accumulati
 - `webgpu/arena-cycle.ts` — The TEST ARENA's character cycling (game-arena.ts), pure: which registry characters it steps through, and the next one from the current.
 - `webgpu/body-discs.ts` — WHERE THE BODIES ARE ON SCREEN, AS DISCS (2026-11-30).
 - `webgpu/body-normal-load.ts` — Load a character's BODY NORMAL MAP (character-registry.ts `bodyNormal`; spec docs/superpowers/specs/2026-10-21-body-normal-map-design.md) and turn it…
+- `webgpu/breath-motion.ts` — BREATHING: how far a living piece of level art is swollen, as a pure function of sim time.
 - `webgpu/bullet-trails-view.ts` — Draws the bullet trails (bullet-trails.ts): one instanced tube whose shape comes from a small table, and whose surface shows a copy of the frame,…
 - `webgpu/bullet-trails.wgsl.ts` — Bullet trail drawing: a tube laid along each trail's nodes (vertex), and the bend it puts in what stands behind it (fragment).
 - `webgpu/burrow.ts` — BURROWS (owner, 2027-01-02: levels may be organic, "tubular or uneven cave tubes", as long as they stay claustrophobic): a round, folded tunnel…

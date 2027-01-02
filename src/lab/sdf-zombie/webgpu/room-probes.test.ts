@@ -36,6 +36,11 @@ function bindable(): ProbeBindable {
 const settle = () => new Promise(r => setTimeout(r, 0));
 
 describe('roomProbeRequest', () => {
+  it('leaves out a lamp that waits for an event: its light is not there yet', () => {
+    const r = ROOMS[0]!, lamp = { pos: [0, 2, 0] as [number, number, number], color: [1, 0, 0] as [number, number, number], power: 9 };
+    const points = (accents: object[]) => roomProbeRequest({ ...r, accents } as typeof r, FURNITURE, LIGHT, SMALL).light.points;
+    expect(points([lamp, { ...lamp, on: 'cell.open' }])).toEqual([{ pos: lamp.pos, color: lamp.color }]);
+  });
   it('gathers from the PAINT colours and hands the accents over as point lights, never both', () => {
     const room = ROOMS[0]!;
     const req = roomProbeRequest(room, FURNITURE, LIGHT, SMALL);

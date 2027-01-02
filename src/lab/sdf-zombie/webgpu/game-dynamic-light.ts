@@ -82,6 +82,8 @@ interface Lamp {
   room: number;
   seed: number;
   script: LampScript | null;
+  /** The level event it waits for in the dark. */
+  on?: string;
   level: number;
   /** Level JSON per-light overrides (spec §5 option A), for the shared light list. */
   gain?: number;
@@ -118,6 +120,8 @@ export interface DynamicLightRuntime {
   shadowFrames: number;
   /** Each room's live light, 0..~1: its lamps' and fires' levels weighted by power. */
   roomLight: Map<number, number>;
+  /** Rooms with a lamp that does not wait for an event (their fill ignores the ones that do). */
+  constant?: Set<number>;
   /** Steps since boot, for the tube shadows' half-rate update. */
   shadowTick: number;
   /** The carriage whose window light re-rendered its shadow this step, or null. */
@@ -141,7 +145,7 @@ export function createDynamicLight(ctx: GameContext): DynamicLightRuntime {
   });
   const lamps: Lamp[] = ctx.lighting.flickerLights.map((f, i) => ({
     light: f.light, bowl: f.bowl ?? null, base: f.base, mood: f.mood ?? 'steady', room: f.room ?? -1,
-    seed: f.phase, script: null, level: 1,
+    seed: f.phase, script: f.on ? { mode: 'rise', at: Infinity } : null, level: f.on ? 0 : 1, ...(f.on ? { on: f.on } : {}),
     ...(f.gain !== undefined ? { gain: f.gain } : {}), ...(f.tint ? { tint: f.tint } : {}),
     levelCheap: isLevelCheap({ fixture: f.fixture, mood: f.mood ?? 'steady', shadow: f.shadow }),
     tube: f.fixture === 'tube' && new URLSearchParams(location.search).get('tubes') !== '0' ? makeTube(ctx, f.light, f.bowlMesh ?? null, f.room ?? -1, tubeGroup, f.shadow !== false) : null,
@@ -394,6 +398,15 @@ export function toggleFlashlight(ctx: GameContext): void {
   else switchOnFlashlight(ctx);
 }
 
+/** A lamp still dark, before its event. */
+const waiting = (l: Lamp) => l.script?.mode === 'rise' && l.script.at === Infinity;
+
+/** A level event: the lamps that waited for it come up. */
+export function raiseLamps(ctx: GameContext, event: string): void {
+  const rt = ctx.world.light;
+  for (const l of rt?.lamps ?? []) if (l.on === event && waiting(l)) l.script = { mode: 'rise', at: rt!.time };
+}
+
 /** A scripted lamp event for every lamp in a room (fires are left burning). */
 export function runLightCommand(ctx: GameContext, mode: LightMode, room: number): void {
   const rt = ctx.world.light;
@@ -401,7 +414,7 @@ export function runLightCommand(ctx: GameContext, mode: LightMode, room: number)
   // A beacon is armed by the strobe (it comes on as the strobe ends); other commands apply as usual
   // until then, and once armed it stays on (scriptFor returns null: keep its script).
   for (const l of rt.lamps) {
-    if (l.room !== room || l.mood === 'fire') continue;
+    if (l.room !== room || l.mood === 'fire' || waiting(l)) continue;
     const m = scriptFor(mode, !!l.beacon, l.script?.mode ?? null);
     if (m) l.script = m === 'strobe' && REDUCED_FLASHES ? { mode: m, at: rt.time, reduced: true } : { mode: m, at: rt.time };
   }
@@ -503,10 +516,12 @@ export function stepDynamicLight(ctx: GameContext, dt: number): void {
     s.n++; s.v += l.level;
     sum.set(key, s);
   }
+  // A lamp that waits for an event counts (as out) only where every lamp does, so nothing jumps when it comes up.
+  const constant = (rt.constant ??= new Set(rt.lamps.filter(l => countsForRoomFill(l) && !l.on).map(l => l.room)));
   const acc = new Map<number, { w: number; v: number }>();
   for (const l of rt.lamps) {
     // The room fill tracks its lamps and fires, not the beacons (they light bodies through the list).
-    if (!countsForRoomFill(l)) continue;
+    if (!countsForRoomFill(l) || (l.on && constant.has(l.room))) continue;
     const a = acc.get(l.room) ?? { w: 0, v: 0 };
     a.w += l.base; a.v += l.base * Math.min(1, l.level);
     acc.set(l.room, a);

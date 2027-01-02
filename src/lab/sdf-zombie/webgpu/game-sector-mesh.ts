@@ -268,6 +268,7 @@ function emitterFn(kind: EmitterKind): WgslFnNode {
 }
 
 type Vec3Node = ReturnType<typeof vec3>;
+export type FloatNode = ReturnType<typeof float>;
 type Role01 = 'floor' | 'wall' | 'ceil';
 /** The wear map (sector-wear.ts) where this surface faces: a wall looks a little into its own room. */
 const nearAt = (wear: NonNullable<SectorFxRuntime['wear']>) =>
@@ -406,12 +407,14 @@ export function setPainted(p: Partial<PaintedConfig> = {}): PaintedConfig {
 const PAINT_BOUNCE = 0.1;
 /** A painted surface (painted-surfaces.ts) under the level's real lights: its evened colour, relief and wetness, with the
  *  sector's own level as a faint floor. `part` picks a piece of the picture (a door leaf), `aspect` is
- *  PAINT_WALL_RELIEF or PAINT_LEAF_RELIEF; `floors` darkens a wall's foot. */
+ *  PAINT_WALL_RELIEF or PAINT_LEAF_RELIEF; `floors` darkens a wall's foot; `lift` moves the picture up (a lifting wall). */
 export function paintedMaterial(kind: PaintedKind, fx: SectorFxRuntime, floors: ReturnType<typeof uniformArray<'float'>> | null = null,
-  aspect: readonly [number, number] = [1, 1], part?: { u0: number; du: number }, tone: readonly [number, number, number] = [1, 1, 1], role: Role01 = 'wall'): MeshStandardNodeMaterial {
+  aspect: readonly [number, number] = [1, 1], part?: { u0: number; du: number }, tone: readonly [number, number, number] = [1, 1, 1], role: Role01 = 'wall',
+  lift?: FloatNode): MeshStandardNodeMaterial {
   const nm = new MeshStandardNodeMaterial();
   nm.metalness = 0;
-  const at = part ? vec2(uv().x.mul(part.du).add(part.u0), uv().y) : uv();
+  const whole = part ? vec2(uv().x.mul(part.du).add(part.u0), uv().y) : uv();
+  const at = lift ? vec2(whole.x, whole.y.add(lift)) : whole;
   const t = paintTextures(kind);
   nm.map = t.colour;                       // only the deferred router reads it: colorNode wins in forward
   const maps = texture(t.maps, at).rgb;
@@ -585,7 +588,7 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     const cuts = (p: XZ) => (nearAny(reach, p[0], p[1]) ? wallRows(q.y0, q.y1) : [q.y0, q.y1]);
     const cols = [cuts(q.a), cuts(q.b)] as const;
     const ends = [q.a, q.b] as const, us = [u0, u1] as const, ms = [m0, m1] as const;
-    const wuv = (side: number, y: number): number[] => isPainted(kind) ? [us[side]!, paintedWallV(y, q.y0, q.y1)] : fit
+    const wuv = (side: number, y: number): number[] => isPainted(kind) ? [us[side]!, paintedWallV(y, ...(q.whole ?? [q.y0, q.y1]))] : fit
       ? wallFit(fit, q.along[side]!, q.along[2], y, q.y0, q.y1, seedTiles)
       : [us[side]!, y / tile];
     if (kind === 'fleshWall' && breathing) {

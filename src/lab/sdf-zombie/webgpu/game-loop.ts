@@ -15,7 +15,7 @@ import { PLAYER } from './game-player';
 import { MAGAZINE_CAPACITY } from './game-viewmodel';
 import { requestSlot, type WeaponSlot } from './game-weapon-slots';
 import { startSequence } from './game-sequence';
-import { switchOnFlashlight, runLightCommand } from './game-dynamic-light';
+import { raiseLamps, switchOnFlashlight, runLightCommand } from './game-dynamic-light';
 import type { TeleportDef } from './level-def';
 import { standingFloor } from './level-ground';
 import { arriveAt, commandsFor, expandCues, gatesOpenedBy, killsDue, makeTriggerState, stepTriggers, type LevelCommand, type TriggerState } from './level-events';
@@ -378,6 +378,8 @@ export function stepLoop(ctx: GameContext, dt: number): void {
       if (pad) teleportPlayer(ctx, pad);
       ctx.world.doors?.levelEvent(ev);
       ctx.world.closets?.levelEvent(ev);
+      ctx.world.breath?.levelEvent(ev);
+      raiseLamps(ctx, ev);
       for (const cmd of commandsFor(ev, def.completeOn)) runLevelCommand(ctx, cmd);
     }
   }

@@ -236,7 +236,8 @@ export function refineNear(map: SectorMap, boxes: readonly Reach[], maxLen = REF
       prev = next;
     }
   }
-  return { vertices, sectors: map.sectors, lines };
+  // The closets go by sector, so they still hold; doors, lifts and the rest name lines that have just been split.
+  return { vertices, sectors: map.sectors, lines, ...(map.closets ? { closets: map.closets } : {}) };
 }
 
 /** The heights a wall from y0 to y1 is cut at: y0, every multiple of `step` strictly between, y1. */

@@ -20,7 +20,7 @@ describe('bullet trails', () => {
     expect(t.pack(out, now)).toBe(1);
     const n = nodes(out);
     expect(n[0]![0]).toBe(0); expect(n.at(-1)![0]).toBeCloseTo(5);
-    expect(n.at(-1)![3]).toBe(0); expect(n[0]![3]).toBeCloseTo(0.1 / 0.6);
+    expect(n.at(-1)![3]).toBe(0); expect(n[0]![3]).toBeCloseTo(0.1 / BULLET_TRAILS_DEFAULTS.lifeSec);
     for (let i = 1; i < n.length; i++) expect(n[i]![3]).toBeLessThan(n[i - 1]![3]!);
   });
   it('thins a long path instead of losing either end', () => {
@@ -36,8 +36,8 @@ describe('bullet trails', () => {
     t.pack(out, now + 0.01);
     expect(nodes(out).at(-1)![0]).toBeCloseTo(4.5);
     expect(t.stats()).toMatchObject({ live: 1, flying: 0 });
-    t.end([], [], now + 0.5, FAR); expect(t.stats().live).toBe(1);
-    t.end([], [], now + 0.62, FAR); expect(t.stats().live).toBe(0);
+    t.end([], [], now + BULLET_TRAILS_DEFAULTS.lifeSec * 0.8, FAR); expect(t.stats().live).toBe(1);
+    t.end([], [], now + BULLET_TRAILS_DEFAULTS.lifeSec * 1.04, FAR); expect(t.stats().live).toBe(0);
   });
   it('drops spent air behind a round still flying, and keeps the ripples\' origin', () => {
     const t = createBulletTrails({ ...BULLET_TRAILS_DEFAULTS, lifeSec: 0.1 }), out = table(), now = fly(t, round(), 30, 1);

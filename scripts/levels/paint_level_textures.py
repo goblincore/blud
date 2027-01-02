@@ -1154,6 +1154,558 @@ def gut_silt_marks():
 MARKS |= {gut_lining: gut_lining_marks, gut_membrane: gut_membrane_marks, gut_silt: gut_silt_marks}
 
 
+# The hold (The Confinement, 2027-01-02): a cold, white, well-run holding plant: enamel, thick bolted steel, frost. Everything here is
+# laid out in metres (x along the wall, up from the floor) and drawn whole, relief and colour from one layout, and every surface
+# has a plan: the model adds wear and grain to the drawing and decides nothing else.
+def _metres():
+    x, y = _field()
+    return x * CELL_M, (1 - y) * WALL_M
+
+
+def _round(x, up, cx, cy, hw, hh, r):
+    """Metres to the edge of a round-cornered box, negative inside; it wraps sideways."""
+    dx, dy = np.abs(_wrapped(x - cx, SPAN[1] * CELL_M)) - hw + r, np.abs(up - cy) - hh + r
+    return np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - r
+
+
+def _in(d, soft=.007):
+    return np.clip(.5 - d / soft, 0, 1)
+
+
+def _lip(d, w):
+    """0 at an edge, rolled over like pressed sheet to 1 at w inside it."""
+    return np.sqrt(np.clip(1 - (1 - np.clip(-d / w, 0, 1)) ** 2, 0, 1))
+
+
+def _dots(x, up, places, r):
+    """Distance over radius to the nearest of some places (bolts), and which one it is."""
+    best = np.full(x.shape, 99.0); which = np.zeros(x.shape, int)
+    for k, (cx, cy) in enumerate(places):
+        d = np.hypot(_wrapped(x - cx, SPAN[1] * CELL_M), up - cy) / r; near = d < best; best = np.where(near, d, best); which = np.where(near, k, which)
+    return best, which
+
+
+def _dome(q):
+    return np.sqrt(np.clip(1 - q ** 2, 0, 1))
+
+
+def _relief(z, mid=.3, tall=.2):
+    """Metres of height as a relief; what it cannot hold goes in a plan's swell."""
+    return np.clip(mid + z / tall, 0, 1)
+
+
+def _scratches(seed, count, low, high, long=.3):
+    x, up = _metres(); r = np.random.default_rng(seed); k = np.zeros(x.shape)
+    for _ in range(count):
+        cx, cy, a, ln, w = r.random() * SPAN[1] * CELL_M, r.uniform(low, high), r.normal(0, .35), r.uniform(.2, 1) * long, r.uniform(.0015, .003)
+        u, v = _wrapped(x - cx, SPAN[1] * CELL_M), up - cy; s, t = u * np.cos(a) + v * np.sin(a), -u * np.sin(a) + v * np.cos(a) + .06 * (u * u)
+        k = np.maximum(k, np.clip(1.4 - np.abs(t) / w, 0, 1) * np.clip((ln - np.abs(s)) / .05, 0, 1) * r.uniform(.35, 1))
+    return k
+
+
+def _in_corner(a, b, r):
+    """The distance to a box given to each of its sides, its corners rounded."""
+    a, b = a + r, b + r
+    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - r
+
+
+ENAMEL_WHITE, ICE, RUBBER = (.70, .745, .745), (.70, .775, .81), (.040, .043, .048)
+
+
+@span(1, 2)
+def _enamel():
+    """Three tall pressed panels over three low ones, a round steel buffer rail between, a rubber cove at the floor."""
+    x, up = _metres(); d = np.full(x.shape, 9.0); own = np.zeros(x.shape)
+    for i in range(3):
+        for j, (cy, hh, r) in enumerate(((1.76, .745, .13), (.49, .285, .10))):
+            q = _round(x, up, .8 + 1.6 * i, cy, .772, hh, r); own = np.where(q < 0, i * 2 + j, own); d = np.minimum(d, q)
+    caps = [(.8 + 1.6 * i + sx * .655, cy) for i in range(3) for sx in (-1, 1) for cy in (2.385, 1.76, 1.135, .655, .325)]; cap, _ = _dots(x, up, caps, .024)
+    hatch = _round(x, up, 2.4, 1.78, .36, .44, .08); pull = _round(x, up, 2.66, 1.78, .035, .12, .034)
+    slots = np.minimum.reduce([_round(x, up, 4.0, 2.02 + .075 * k, .34, .016, .016) for k in range(5)])
+    rail = (up - .895) / .058
+    edge = np.clip(1 + d / .05, 0, 1) * (d < 0)
+    chip = _noise(301, 5, 30) + .35 * _noise(302, 30, 90) + 1.5 * edge + .9 * np.clip(1 - up / .8, 0, 1) - .25 * (up > 1.1) - 3.55
+    return dict(x=x, up=up, d=d, own=own, cap=cap, hatch=hatch, pull=pull, slots=slots, rail=rail, chip=np.where(d < -.002, chip, -9), scratch=_scratches(303, 46, .25, .75) * (d < -.01))
+
+
+@span(1, 2)
+def hold_enamel():
+    k = _enamel(); d = k["d"]; z = .040 * _lip(d, .045) * (d < 0) + .014 * np.exp(-((np.abs(d - .012)) / .008) ** 2) * (d > 0)
+    z = z - .012 * np.exp(-(k["hatch"] / .007) ** 2) + .010 * _in(k["hatch"], .02) - .030 * _in(k["pull"], .012) - .030 * _in(k["slots"], .012)
+    z = z + .012 * _dome(k["cap"]) - .003 * np.clip(k["chip"] * 6, 0, 1)
+    z = np.where(np.abs(k["rail"]) < 1, .02 + .060 * _dome(k["rail"]), z); z = np.where(k["up"] < .13, .03 + .04 * np.clip(1 - k["up"] / .13, 0, 1) ** 2, z)
+    return _relief(np.where(k["up"] > 2.53, .05, z))
+
+
+@span(1, 2)
+def enamel_tint():
+    k = _enamel(); d, up = k["d"], k["up"]; t = np.random.default_rng(304).random(8)[k["own"].astype(int)]
+    c = np.array(ENAMEL_WHITE) * (.95 + .07 * t + .018 * _noise(305, 1, 5))[..., None]; c = np.where((k["hatch"] < 0)[..., None], c * .96, c)
+    c = _mix(c, (.42, .46, .47), .35 * np.clip(1 + d / .02, 0, 1)); c = _mix(c, (.40, .33, .22), .16 * np.clip(1 - up / .55, 0, 1) * np.clip(.6 + .5 * _noise(306, 2, 12), 0, 1))
+    c = _mix(c, (.33, .36, .38), .55 * k["scratch"]); c = _mix(c, (.30, .15, .07), np.clip((k["chip"] + .16) / .1, 0, 1) * .8); c = _mix(c, (.045, .050, .065), np.clip(k["chip"] / .05, 0, 1))
+    c = _mix(c, (.10, .11, .12), .8 * np.exp(-(k["hatch"] / .006) ** 2)); c = _mix(c, (.025, .028, .032), _in(k["slots"], .012)); c = _mix(c, (.16, .18, .19), .8 * _in(k["pull"], .012))
+    c = np.where((k["cap"] < 1)[..., None], np.array((.40, .43, .44)), c); c = _mix(c, (.18, .19, .2), .7 * np.exp(-((k["cap"] - 1.1) / .2) ** 2))
+    c = _mix(c, RUBBER, np.clip((d + .003) / .006, 0, 1)); c = np.where((np.abs(k["rail"]) < 1)[..., None], np.array((.30, .43, .51)) * (.8 + .35 * _dome(k["rail"]))[..., None], c)
+    c = np.where((up > 2.53)[..., None], np.array(ENAMEL_WHITE) * .8, c)
+    return np.where((up < .13)[..., None], np.array(RUBBER) * 1.5, c)
+
+
+@span(1, 2)
+def enamel_marks():
+    k = _enamel(); x, y = _field(); under = np.clip(-k["d"] / .03, 0, 1)
+    return [((.10 * _runs(307, .1) + .25 * np.clip(1 - k["up"] / .5, 0, 1) * np.clip(.5 + .5 * _noise(308, 3, 14), 0, 1)) * under, (.62, .55, .42))]
+
+
+def _bead(d, along, w=.016):
+    """A weld: a ripply bead on a line."""
+    return _dome(d / (w * (1 + .16 * np.sin(along * 190) + .1 * np.sin(along * 37)))) * (.75 + .25 * np.sin(along * 190))
+
+
+def _rime(near, seed):
+    """Hoarfrost from 0 to 1 where `near` is high: a ragged, feathered front, thin crystals first."""
+    feather = 1 - np.abs(np.tanh(_noise(seed + 1, 12, 44) * 1.2))
+    return np.clip((near + .24 * _noise(seed, 1.5, 8) + .20 * feather + .10 * _noise(seed + 2, 40, 110) - .5) * 1.9, 0, 1)
+
+
+@span(1, 2)
+def _plate():
+    """Slabs of plate with a bevelled face, straps over every joint, a row of big bolts down each strap, weld along its edges."""
+    x, up = _metres(); sx = np.abs((x + .8) % 1.6 - .8); sy = np.minimum(np.abs(up - 1.36), np.minimum(np.abs(up - .08), np.abs(up - 2.56)))
+    strap = np.minimum(sx - .15, sy - .13); slab = _in_corner(.27 - sx, .25 - sy, .07)
+    bolts = [(1.6 * i, cy) for i in range(3) for cy in (.30, .51, .72, .93, 1.14, 1.58, 1.79, 2.00, 2.21, 2.42)] + [(1.6 * i + .8 + o, cy) for i in range(3) for o in (-.48, -.24, 0, .24, .48) for cy in (.10, 1.36, 2.54)]
+    bolt, which = _dots(x, up, bolts, .046); hub, _ = _dots(x, up, [(1.6 * i, 1.36) for i in range(3)], .105)
+    weld = _bead(strap, np.where(sx - .15 > sy - .13, up, x))
+    near = .74 * np.exp(-np.abs(strap) / np.where(strap > 0, .11, .035)) + 1.05 * np.exp(-up / .30) + .45 * np.exp(-(2.6 - up) / .2)
+    return dict(x=x, up=up, strap=strap, slab=slab, bolt=bolt, which=which, hub=hub, weld=weld, rime=_rime(near, 311))
+
+
+@span(1, 2)
+def hold_plate():
+    k = _plate(); z = .035 * np.clip(k["slab"] / -.03, 0, 1) + .003 * _noise(314, 2, 7); z = np.where(k["strap"] < 0, .055 * _lip(k["strap"], .018), z)
+    z = np.maximum(z, .03 + .02 * k["weld"] * (k["weld"] > .1)) * 1.0; z = np.where(k["hub"] < 1, .07 + .04 * _dome(k["hub"]) ** .7, z)
+    z = np.where(k["bolt"] < 1.35, .062, z); z = np.where(k["bolt"] < 1, .066 + .045 * _dome(k["bolt"]), z)
+    return _relief(z + .016 * k["rime"] * (.8 + .2 * _noise(312, 10, 60)), .2)
+
+
+@span(1, 2)
+def plate_tint():
+    k = _plate(); scale = np.clip(.5 + .28 * _noise(315, 1, 6) + .18 * _noise(316, 8, 40), 0, 1); c = _mix((.060, .072, .088), (.140, .158, .178), scale)
+    c = np.where((k["strap"] < 0)[..., None], c * 1.25, c); c = _mix(c, (.05, .055, .062), .8 * np.exp(-np.abs(k["strap"] - .02) / .014)); c = _mix(c, np.array((.04, .045, .05)), .6 * np.exp(-np.abs(k["slab"]) / .010)); c = _mix(c, (.20, .205, .21), .7 * (k["weld"] > .2) * k["weld"])
+    c = _mix(c, (.045, .05, .055), .8 * np.exp(-((k["bolt"] - 1.38) / .12) ** 2)); t = np.random.default_rng(317).random(200)[k["which"]]
+    c = np.where((k["bolt"] < 1)[..., None], _mix((.13, .14, .15), (.40, .425, .44), _dome(k["bolt"]) * (.55 + .45 * t)), c); c = np.where((k["hub"] < 1)[..., None], _mix((.11, .12, .13), (.34, .36, .375), _dome(k["hub"])), c)
+    return _mix(c, np.array(ICE) * (.92 + .08 * np.tanh(_noise(318, 20, 90)))[..., None], .93 * k["rime"])
+
+
+@span(1, 2)
+def plate_marks():
+    k = _plate(); return [(.5 * _runs(319, .1) * (1 - k["rime"]), (.50, .42, .36))]
+
+
+@span(1, 2)
+def _crate():
+    """Two crates side by side: a frame with cast corners, corrugated doors, four latch bars with their keepers and handles,
+    a pair of lifting eyes, fork pockets, and a blank plate where a label would go. In the crate's own metres, 0 its middle."""
+    x, up = _metres(); u = x % CELL_M - 1.2; second = x >= CELL_M; a = np.abs(u); w = SPAN[1] * CELL_M
+    box = np.maximum(a - 1.165, np.abs(up - 1.275) - 1.245); door = np.maximum(a - 1.02, np.abs(up - 1.33) - 1.04)
+    wave = np.clip((np.abs((u / .204 + .5) % 1 - .5) * 2 - .5) * 2.6 + .5, 0, 1)
+    cast = np.maximum(-np.minimum(1.165 - .21 - a, 9), -9); cast = np.maximum(.955 - a, np.minimum(2.31 - up, up - .24) * 1.0); hole = np.hypot((a - 1.06) / .045, (np.abs(up - 1.275) - 1.14) / .062)
+    fork = np.maximum(np.abs(a - .46) - .19, np.abs(up - .125) - .055); bar = np.minimum(np.abs(a - .25), np.abs(a - .74)); keep = np.maximum(bar - .055, np.minimum.reduce([np.abs(up - h) for h in (.38, .86, 1.72, 2.26)]) - .038)
+    at = np.where(a < .5, .25, .74); arm = np.maximum(np.maximum(.0 - (a - at), (a - at) - .34) * 1.0, np.abs(up - 1.16 - .05 * np.clip((a - at) * 3, 0, 1)) - .021); grip = np.maximum(np.abs(a - at - .30) - .05, np.abs(up - 1.20) - .035)
+    eye = np.hypot(a - .5, up - 2.44); ring = np.abs(eye - .078) - .019; base = np.maximum(np.abs(a - .5) - .12, np.abs(up - 2.52) - .035)
+    label = np.where(second, np.maximum(np.abs(u - .50) - .165, np.abs(up - 1.99) - .17), np.maximum(np.abs(u + .50) - .165, np.abs(up - 1.47) - .21))
+    return dict(x=x, up=up, u=u, box=box, door=door, wave=wave, cast=cast, hole=hole, fork=fork, bar=bar, keep=keep, arm=arm, grip=grip, ring=ring, base=base, label=label, mid=a, second=second)
+
+
+@span(1, 2)
+def _crate_height():
+    k = _crate(); z = np.where(k["box"] < 0, .085 * _lip(k["box"], .02), 0); z = np.where(k["cast"] < 0, np.where(k["box"] < 0, .10, z), z); z = np.where(k["hole"] < 1, .03, z); z = np.where(k["fork"] < 0, .0, z)
+    face = .020 + .050 * k["wave"]; face = np.where(k["mid"] < .035, .062, face); face = np.where(k["mid"] < .008, .03, face); face = np.where(k["label"] < 0, .078, face)
+    z = np.where(k["door"] < 0, face, z); inside = k["door"] < .0
+    z = np.where(inside & (k["bar"] < .024), .085 + .03 * _dome(k["bar"] / .024), z); z = np.where(k["keep"] < 0, .125 * _lip(k["keep"], .012), z); z = np.where((k["arm"] < 0) | (k["grip"] < 0), .135, z)
+    return np.where((k["ring"] < 0) | (k["base"] < 0), .13, z)
+
+
+@span(1, 2)
+def hold_crate():
+    return _relief(_crate_height(), .1)
+
+
+def _crate_colour(seed):
+    k = _crate(); up = k["up"]; c = np.broadcast_to(np.array((.018, .020, .023)), (*up.shape, 3)); in_ = lambda d: (d < 0)[..., None]
+    wear = np.clip(.5 + .3 * _noise(seed, 2, 9) + .2 * _noise(seed + 1, 12, 60), 0, 1)
+    c = np.where(in_(k["box"]), _mix((.085, .105, .120), (.135, .160, .175), wear), c); c = np.where(in_(np.maximum(k["cast"], k["box"])), _mix((.15, .165, .175), (.21, .225, .235), wear), c)
+    paint = np.where(k["second"][..., None], np.array((.330, .385, .395)), np.array((.400, .440, .440))) * (.80 + .20 * k["wave"] + .10 * (wear - .5))[..., None]
+    c = np.where(in_(k["door"]), paint, c); c = _mix(c, (.035, .04, .045), .75 * np.exp(-(np.clip(-k["door"], 0, 9) / .022) ** 2) * (k["door"] < 0)); c = np.where((k["mid"] < .035)[..., None] & in_(k["door"]), np.array((.07, .078, .085)), c)
+    c = np.where(in_(np.maximum(k["label"], k["door"])), np.array((.66, .67, .64)) * (.93 + .1 * wear)[..., None], c); c = _mix(c, (.10, .11, .12), .8 * np.exp(-(k["label"] / .008) ** 2))
+    near = np.minimum.reduce([np.where(k["door"] < 0, k["bar"] - .024, 9), k["keep"], k["arm"], k["grip"], k["ring"], k["base"]]); c = _mix(c, (.03, .035, .04), .72 * np.exp(-np.clip(near, 0, 9) / .016) * (k["box"] < 0))
+    steel = _mix((.34, .36, .37), (.50, .52, .525), wear); c = np.where(((k["door"] < 0) & (k["bar"] < .024))[..., None] | in_(k["arm"]), steel, c); c = np.where(in_(k["keep"]), steel * .5, c)
+    c = np.where(in_(k["grip"]), np.array((.05, .052, .056)), c); c = np.where(in_(k["base"]) | in_(k["ring"]), steel * .9, c)
+    c = np.where((k["hole"] < 1)[..., None] | in_(k["fork"]), np.array((.010, .011, .013)), c)
+    rust = np.clip((_noise(seed + 2, 6, 40) + 1.5 * np.exp(-np.abs(k["door"]) / .03) + .9 * (up < .3) + .9 * np.exp(-np.clip(k["keep"], 0, 9) / .03) - 2.6) * 2, 0, 1) * (k["box"] < 0)
+    return _mix(c, (.16, .075, .035), .75 * rust)
+
+
+@span(1, 2)
+def _crate_rime():
+    k = _crate(); up = k["up"]
+    return _rime(.95 * np.exp(-up / .24) + .55 * np.exp(-np.abs(k["door"]) / .035) + .40 * np.exp(-(2.6 - up) / .14), 331)
+
+
+@span(1, 2)
+def crate_tint():
+    return _mix(_crate_colour(321), ICE, .85 * _crate_rime())
+
+
+@span(1, 2)
+def crate_marks():
+    k = _crate(); return [(.6 * _runs(324, .1) * (k["box"] < 0), (.52, .40, .30))]
+
+
+@span(1, 2)
+def _lean():
+    """Something heavy was dragged along here and wiped as it went: long streaks between hand and shoulder height, each bundle
+    starting thick and running dry, crossing from one crate to the next, and what ran down from them and dried. Only residue."""
+    k = _crate(); x, up = k["x"], k["up"]; w = SPAN[1] * CELL_M; r = np.random.default_rng(341); out = np.zeros(x.shape); M = CELL_M / N
+    for x0, ln, cy, drop, hw in ((.10, 2.9, 1.36, -.22, .24), (1.00, 2.3, 1.06, .10, .16), (2.60, 2.15, 1.44, -.32, .22), (3.0, 1.7, 1.00, -.05, .12)):
+        t = ((x - x0) % w) / ln; mid = cy + drop * t + .035 * np.sin(t * 5 + x0) + .012 * np.sin(t * 17 + x0); v = (up - mid) / (hw * (1 - .35 * np.clip(t, 0, 1)))
+        v = v + .10 * _noise(345, 1.5, 6); row = np.clip((v + 2) * 60, 0, 239); strand = lambda n: np.interp(row, np.arange(240), np.convolve(r.standard_normal(240), np.hanning(n + 2), "same") / np.sqrt(n * .375)); hair, late, soon = .45 * strand(5) + .55 * strand(20), strand(9), strand(12)
+        wet = np.clip(1.25 - 1.15 * np.clip(t, 0, 1) ** .8, 0, 1); body = np.clip((1.05 - np.abs(v) ** 2) * 1.5, 0, 1) * (t < 1) * np.clip((t - .035 - .03 * late - .03 * v ** 2) * 16, 0, 1) * np.clip((.93 - t + .16 * soon) * 4, 0, 1) * np.clip((1 - t) * 9, 0, 1)
+        out = np.maximum(out, body * np.clip(.16 + .58 * wet + .30 * hair + .20 * _noise(343, 1, 5) + .07 * _noise(347, 10, 40), 0, 1))
+        for _ in range(int(ln * 9)):                                                    # most where it was thickest
+            q = .09 + .85 * r.random() ** 1.7; cx, top = x0 + q * ln, cy + drop * q - hw * r.uniform(.1, .75); long, wide = (.10 + .30 * r.exponential()) * (1.15 - .6 * q), r.uniform(.004, .013)
+            long = min(long, top - .12); s_ = (top - up) / long; d = np.abs(_wrapped(x + .010 * np.sin(up * 7 + cx * 9) + .003 * _noise(344, 2, 8) - cx, w)) / (wide * np.clip(1.15 - .55 * s_, .35, 1.2))
+            run = np.clip((1.15 - d) / .4, 0, 1) * np.clip(s_ * long * 12, 0, 1) * np.clip((1 - s_) * 9, 0, 1) * r.uniform(.6, .95); out = np.maximum(out, run * (.75 + .25 * np.clip(d, 0, 1)))
+    return np.clip(out * (.86 + .14 * k["wave"]) * np.where(k["box"] < 0, 1, .15), 0, 1)
+
+
+@span(1, 2)
+def _iced():
+    """How thick the frost lies on the smeared crate: everywhere, but thin over the stain."""
+    lean = _blur_side(_lean(), .8); k = _crate()
+    return np.clip(.93 + .05 * _noise(345, 2, 10) - .30 * lean + .25 * _crate_rime(), 0, 1) * np.clip(.35 + .65 * _in(k["box"], .05) + .3 * (k["up"] < .2), 0, 1), lean
+
+
+def _blur_side(a, r):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(a, r, mode=("nearest", "wrap"))
+
+
+@span(1, 2)
+def hold_smear():
+    ice, lean = _iced(); z = _crate_height(); thick = _blur_side(z, 3.5) * .75 + .022 + .005 * _noise(346, 4, 14) + .0015 * _noise(347, 30, 90)
+    return _relief(z * (1 - ice) + thick * ice, .1)
+
+
+@span(1, 2)
+def smear_tint():
+    ice, lean = _iced(); k = _crate(); z = _crate_height(); c = _crate_colour(321) * .8
+    frost = np.array(ICE) * (.52 + 3.2 * np.clip(_blur_side(z, 2.5) - .015, 0, .12) + .05 * np.tanh(_noise(348, 20, 90)) + .05 * _noise(349, 2, 9))[..., None]
+    c = _mix(c, frost, .90 * ice); return _mix(c, _mix((.150, .125, .100), (.027, .022, .018), lean * 1.15 - .1), np.clip(1.7 * lean, 0, .94))
+
+
+@span(1, 2)
+def smear_marks():
+    return [(.45 * _blur_side(_lean(), 9), (.52, .44, .36))]
+
+
+@span(1, 2)
+def _sheets():
+    """Lengths of milky plastic hung from a rail, each over the edge of the last. Folds run down and wander; the lengths keep the
+    square creases they were packed with. Tape at the rail and down some edges."""
+    x, up = _metres(); r = np.random.default_rng(361); w = SPAN[1] * CELL_M; n = 8; z = np.full(x.shape, -.03); layers = np.zeros(x.shape); edge = np.zeros(x.shape); tape = np.zeros(x.shape); tone = np.zeros(x.shape); ridge = np.zeros(x.shape)
+    drop = 2.6 - up; order = (0, 3, 6, 1, 4, 7, 2, 5)
+    for rank, i in enumerate(order):
+        cx = (i + .5) * w / n + r.uniform(-.06, .06); hw = r.uniform(.35, .43); p = r.random(5) * 6.28; lean = r.normal(0, .035)
+        mid = cx + lean * drop + .022 * np.sin(drop * 2.1 + p[0]); dx = _wrapped(x - mid, w); side = hw * (1 + .04 * np.sin(drop * 3.3 + p[1])) - .025 * np.clip(drop - 1.2, 0, 2)
+        d = np.abs(dx) - side; here = (d < 0) & (up > .035 + .03 * np.sin(x * 9 + p[2])); q = dx / side + .10 * np.sin(drop * 1.7 + p[3]) * np.clip(drop / 1.5, 0, 1)
+        gather = np.clip(.45 + .55 * drop / .8, 0, 1)
+        fold = .5 * np.cos(q * 6.6 + p[0]) + (.22 + .16 * np.sin(p[2])) * np.cos(q * 13 + p[1] + .6 * np.sin(drop * 1.3)) + .10 * np.cos(q * 24 + p[2] + np.sin(drop * 2.2 + p[4]))
+        fold = np.sign(fold) * np.abs(fold) ** .8; pack = np.exp(-(((drop + .1 * p[3]) % .62 - .31) / .007) ** 2)
+        mine = .010 * rank + .030 * fold * gather - .006 * pack + .010 * np.exp(-(d / .012) ** 2)
+        z = np.where(here, np.maximum(mine, z * .35 + mine * .65), z); ridge = np.where(here, fold, ridge); tone = np.where(here, r.uniform(-1, 1), tone); layers = layers + here * np.where(layers > 0, .6, 1)
+        edge = np.where(here, np.exp(-((d + .006) / .006) ** 2), edge)
+        stuck = np.maximum(_round(x, up, cx + .05, 2.43, .17, .045, .004), -9); strip = np.maximum(np.abs(dx - side + .01) - .026, np.abs(up - r.uniform(.9, 1.7)) - r.uniform(.25, .55)) if rank in (2, 5, 7) else np.full(x.shape, 9.0)
+        patch = _round(x, up, cx - .08, r.uniform(.7, 1.5), .13, .028, .003) if rank in (1, 6) else np.full(x.shape, 9.0)
+        tape = np.where(here, 0, tape); tape = np.maximum(tape, _in(np.minimum(np.minimum(stuck, strip), patch), .006))
+    return dict(x=x, up=up, z=z, layers=layers, edge=edge, tape=tape, tone=tone, ridge=ridge, rail=np.abs(up - 2.535) / .032)
+
+
+@span(1, 2)
+def hold_sheet():
+    k = _sheets(); z = k["z"] + .006 * k["tape"]; z = np.where(k["rail"] < 1, .05 + .03 * _dome(k["rail"]), z)
+    return _relief(z, .35)
+
+
+@span(1, 2)
+def _dew():
+    """Condensation: beads, thick in patches, and the clear tracks where some ran."""
+    x, up = _metres(); r = np.random.default_rng(371); bead = np.zeros(x.shape); M = CELL_M / N; wet = np.clip(.5 + .6 * _noise(372, 1, 4), 0, 1); h, w = x.shape
+    for _ in range(5200):
+        i, j, q = int(r.integers(4, w - 4)), int(r.integers(30, h - 8)), r.uniform(.6, 1.9)
+        if r.random() < wet[j, i]:
+            s = np.s_[j - 3:j + 4, i - 3:i + 4]; yy, xx = np.mgrid[-3:4, -3:4]; bead[s] = np.maximum(bead[s], np.clip(1.2 - np.hypot(xx, yy * .8) / q, 0, 1))
+    return bead, _runs(373, .1) * np.clip(.4 + .6 * wet, 0, 1)
+
+
+@span(1, 2)
+def sheet_tint():
+    k = _sheets(); bead, track = _dew(); up = k["up"]; film = np.clip(.22 + .30 * k["layers"] + .16 * k["ridge"] + .08 * k["tone"] + .06 * _noise(374, 1, 5), 0, 1)
+    behind = np.clip(.5 + .5 * _noise(375, .6, 1.8), 0, 1) * np.clip((2.3 - up) * 2, 0, 1)                            # something dark a hand behind it, or nothing
+    c = _mix((.060, .070, .075), (.66, .715, .70), film * (1 - .42 * behind)); c = np.where((k["layers"] == 0)[..., None], np.array((.020, .023, .026)), c)
+    c = _mix(c, (.86, .90, .89), .8 * k["edge"] * (k["layers"] > 0)); c = _mix(c, (.30, .34, .35), .55 * track); c = _mix(c, (.82, .86, .86), .20 * bead)
+    c = _mix(c, (.33, .32, .255), .92 * k["tape"]); return np.where((k["rail"] < 1)[..., None], np.array((.24, .26, .27)), c)
+
+
+@span(1, 2)
+def sheet_marks():
+    k = _sheets(); return [(.45 * np.clip(1 - k["up"] / .5, 0, 1) * np.clip(.5 + .5 * _noise(376, 3, 14), 0, 1), (.55, .47, .36))]
+
+
+PIPE_RUNS = ((2.30, .125), (1.97, .060), (1.52, .190), (1.14, .065), (.83, .065), (.42, .145))      # height and radius in metres
+PIPE_STANDS, PIPE_JOINTS = (.55, 2.95), ((0, 1.75), (2, 3.85), (2, 1.45), (5, 2.2), (0, 4.2), (5, 4.55))      # brackets; flanged joints: which pipe, where
+
+
+@span(1, 2)
+def _pipework():
+    """Six pipes on two steel posts. Bare: each pixel's pipe, how round it stands there (metres), flanges, clamps, and the shade a pipe throws."""
+    x, up = _metres(); z = np.zeros(x.shape); on = np.full(x.shape, -1); q = np.zeros(x.shape); metal = np.zeros(x.shape); shade = np.zeros(x.shape); w = SPAN[1] * CELL_M
+    for sx in PIPE_STANDS:
+        d = np.abs(_wrapped(x - sx, w)); z = np.where(d < .075, .05, z); z = np.where(d < .045, .03, z); metal = np.where(d < .075, 1, metal)
+    for i, (cy, r) in enumerate(PIPE_RUNS):
+        e = (up - cy) / r; here = np.abs(e) < 1; below = np.clip((cy - up) / r, 0, 9); shade = np.where(here, 0, np.maximum(shade, .75 * np.exp(-((below - .8) / 1.0) ** 2) * (up < cy)))
+        z = np.where(here, .05 + r * .35 + r * .85 * _dome(e), z); on = np.where(here, i, on); q = np.where(here, e, q); metal = np.where(here, 0, metal)
+        for sx in PIPE_STANDS:
+            d = np.abs(_wrapped(x - sx, w)); band = (d < .032) & (np.abs(e) < 1 + .022 / r); z = np.where(band, .05 + r * .35 + (r + .018) * .85 * _dome(e / (1 + .022 / r)) + .008, z); metal = np.where(band, 1, metal)
+    flange = np.zeros(x.shape)
+    for i, fx in PIPE_JOINTS:
+        cy, r = PIPE_RUNS[i]; d = _wrapped(x - fx, w); R = r + .050; e = (up - cy) / R; here = (np.abs(d) < .050) & (np.abs(e) < 1); flange = np.where(here, np.where(np.abs(d) < .006, .5, 1), flange)
+        z = np.where(here, .05 + r * .35 + R * .85 * _dome(e) - .02 * (np.abs(d) < .006), z)
+        for a in (-.72, -.25, .25, .72):
+            nut = (np.abs(np.abs(d) - .066) < .018) & (np.abs(up - cy - a * R) < .017); z = np.where(nut, .05 + r * .35 + R * .85 * np.sqrt(1 - a * a) + .004, z); flange = np.where(nut, 2, flange)
+    return dict(x=x, up=up, z=z, on=on, q=q, metal=metal, flange=flange, shade=shade)
+
+
+@span(1, 2)
+def _ice_coat():
+    """The same pipes in their winter: a lumpy sleeve of frost on everything that stands out, and icicles under it."""
+    k = _pipework(); x, up, r, w = k["x"], k["up"], np.random.default_rng(381), SPAN[1] * CELL_M; z = k["z"] * .9; on = np.zeros(x.shape); ice = np.zeros(x.shape); under = np.zeros(x.shape); lump = .5 + .5 * np.tanh(_noise(382, 2.5, 9)); lump2 = _noise(383, 10, 34)
+    for i, (cy, rad) in enumerate(PIPE_RUNS):
+        bump = sum(.045 * np.exp(-(_wrapped(x - fx, w) / .085) ** 2) for j, fx in PIPE_JOINTS if j == i) + sum(.022 * np.exp(-(_wrapped(x - sx, w) / .06) ** 2) for sx in PIPE_STANDS)
+        R = rad + .014 + .030 * lump[int((1 - cy / WALL_M) * N)][None] + .007 * lump2 + bump; e = (up - cy + .008) / R; here = np.abs(e) < 1
+        new = .05 + rad * .35 + R * .9 * _dome(e) ** .85; z = np.where(here, np.maximum(new, z), z); on = np.where(here, 1, on); under = np.where(here, np.clip(-e, 0, 1), under)
+        for _ in range(int(22 + 90 * rad)):
+            cx, ln, wd = r.random() * w, r.uniform(.04, .12) + rad * r.exponential(.55), r.uniform(.013, .028); ln = min(ln, .36); t = (cy - rad - up) / ln; d = np.abs(_wrapped(x - cx - .004 * np.sin(up * 40), w))
+            wide = wd * np.clip(1 - t, 0, 1) ** .7 * np.where(t < .15, 1 + (.15 - np.clip(t, -.3, .15)) * 3, 1); tip = (d < wide) & (t > -.3) & (t < 1); zz = .05 + rad * .5 + 1.1 * wd * _dome(d / np.maximum(wide, 1e-4)); tip &= ~here
+            z = np.where(tip, np.maximum(zz, z), z); ice = np.where(tip, .55 + .45 * _dome(d / np.maximum(wide, 1e-4)), ice)
+    near = .5 * k["metal"] + .55 * np.clip(1 - up / .3, 0, 1) + .36 * np.exp(-np.clip(2.6 - up, 0, 9) / .2) + .25 * k["shade"]; rime = np.where(on > 0, 1, _rime(near, 384))
+    return dict(k, z=z, on=on, ice=ice, rime=rime, under=under)
+
+
+@span(1, 2)
+def hold_pipes():
+    k = _ice_coat(); return _relief(k["z"] + .010 * k["on"] * np.tanh(_noise(385, 12, 50)) + .008 * k["rime"] * (k["on"] < 1), .1, .36)
+
+
+@span(1, 2)
+def pipes_tint():
+    k = _ice_coat(); wall = _mix((.030, .036, .042), (.060, .068, .076), .5 + .3 * _noise(386, 1, 6)) * (1 - .5 * k["shade"])[..., None]; wall = np.where((k["metal"] > 0)[..., None], np.array((.10, .11, .12)), wall)
+    snow = np.array((.74, .80, .83)) * (.90 + .07 * np.tanh(_noise(387, 6, 24)) + .07 * np.tanh(_noise(388, 30, 110)))[..., None]; c = _mix(wall, snow, .95 * k["rime"]); c = _mix(c, (.36, .47, .56), .62 * k["under"] ** 1.6)
+    return _mix(c, (.56, .66, .71), .9 * (k["ice"] > 0) * k["ice"])
+
+
+@span(1, 2)
+def pipes_marks():
+    k = _ice_coat(); return [(.35 * k["on"] * np.clip(.2 + .6 * _noise(389, 2, 8), 0, 1), (.70, .82, .90))]
+
+
+@span(1, 2)
+def _blister():
+    """What is left of the pipes' paint: -1 bare rust .. 1 sound, and the blisters standing up in it."""
+    k = _pipework(); near = sum(np.exp(-(_wrapped(k["x"] - fx, SPAN[1] * CELL_M) / .12) ** 2) * (k["on"] == i) for i, fx in PIPE_JOINTS); left = .9 * _noise(391, 1, 5) + .30 * _noise(392, 14, 60) + .45 - 1.3 * np.clip(-k["q"], 0, 1) ** 2 - .9 * near; pop = np.clip(_noise(393, 9, 26) - .9, 0, 1.2) * (left > .15)
+    return left, pop
+
+
+@span(1, 2)
+def hold_melt():
+    k = _pipework(); left, pop = _blister(); coat = (k["on"] >= 0) * (k["flange"] == 0)
+    return _relief(k["z"] + coat * (.008 * np.clip(left * 6, 0, 1) + .012 * pop + .006 * np.exp(-((left - .08) / .09) ** 2)) + .004 * _noise(394, 20, 70) * (coat > 0), .1, .36)
+
+
+@span(1, 2)
+def melt_plain():
+    k = _pipework(); left, pop = _blister(); rust = _mix((.075, .030, .014), (.25, .105, .038), .5 + .32 * _noise(395, 3, 14) + .22 * _noise(396, 20, 80))
+    paint = _mix((.36, .385, .36), (.27, .27, .22), .5 + .4 * _noise(397, 1, 6)); pipe = _mix(rust, paint, np.clip(left / .05, 0, 1)); pipe = _mix(pipe, (.035, .018, .012), .85 * np.exp(-((left + .03) / .07) ** 2)); pipe = _mix(pipe, (.44, .43, .37), .5 * pop)
+    wall = _mix((.040, .036, .034), (.085, .072, .062), .5 + .3 * _noise(386, 1, 6) + .2 * _noise(398, 10, 50)) * (1 - .6 * k["shade"])[..., None]; c = np.where((k["on"] >= 0)[..., None], pipe * (1 - .30 * np.clip(-k["q"], 0, 1) ** 2)[..., None], wall)
+    c = np.where((k["metal"] > 0)[..., None], _mix(rust * .45, (.05, .045, .04), .5), c); return np.where((k["flange"] > 0)[..., None], rust * np.where(k["flange"] == .5, .25, 1.05)[..., None], c)
+
+
+@span(1, 2)
+def melt_tint():
+    return _mix(melt_plain(), BROWN, .5 * _runs(399))
+
+
+@span(1, 2)
+def melt_marks():
+    wall = _pipework()["on"] < 0
+    return [(.9 * _strong_runs(401, (.28, .80, 1.42, 1.83), .12) * (.55 + .45 * wall), (.30, .12, .05)), (.7 * _runs(402, .1), (.45, .24, .12))]
+
+
+@span(2, 2)
+def _rubber():
+    """Studded rubber mats 1.2 m square with a ribbed walkway beside a steel drain channel, and the water lying on it all."""
+    x, y = _field(); X, Z = x * CELL_M, y * CELL_M; pitch = .08; rib = (X > 2.4 - .6) & (X < 2.4 + .6); d = np.abs(X - 2.4)
+    i, j = np.floor(X / pitch), np.floor(Z / pitch); stud = np.hypot(X / pitch - i - .5, Z / pitch - j - .5) * pitch / .027
+    seam = np.minimum(np.abs((X + .6) % 1.2 - .6), np.abs((Z + .6) % 1.2 - .6)); ribs = np.clip((np.abs((X / .06) % 1 - .5) * 2 - .42) / .25, 0, 1)
+    channel = _in(d - .135, .01); slot = (d < .100) & (np.abs((Z / .05) % 1 - .5) < .26) & (np.abs((Z + .3) % .6 - .3) > .02); frame = np.clip(channel - _in(d - .11, .008), 0, 1)
+    screw = np.hypot(d - .0, (Z + .3) % .6 - .3) / .016
+    pool = np.clip((_noise(411, .7, 2.4) + .15 * _noise(412, 4, 16) + .5 * np.exp(-(np.clip(d - .1, 0, 9) / .3) ** 2) - .75) * 3, 0, 1) * (1 - channel)
+    return dict(x=x, y=y, rib=rib & (channel < .5), stud=stud, seam=seam, ribs=ribs, channel=channel, slot=slot, frame=frame, screw=screw, pool=pool, d=d)
+
+
+@span(2, 2)
+def hold_rubber():
+    k = _rubber(); z = .016 * np.clip(_dome(k["stud"] * .96) * 1.5, 0, 1); z = np.where(k["rib"], .016 * k["ribs"], z); z = z - .014 * np.exp(-(k["seam"] / .008) ** 2)
+    z = z * (1 - .65 * k["pool"]); z = z * (1 - k["channel"]) + k["channel"] * np.where(k["slot"], -.06, .006 + .008 * k["frame"])
+    return _relief(z * 1.7, .5)
+
+
+@span(2, 2)
+def rubber_tint():
+    k = _rubber(); t = np.random.default_rng(413).random((5, 5))[np.floor(k["y"] * 2 + .0).astype(int), np.floor(k["x"] * 2).astype(int)]; base = np.array((.058, .063, .069)) * (.85 + .3 * t + .10 * _noise(414, 2, 12))[..., None]
+    top = np.where(k["rib"], k["ribs"], _dome(k["stud"])); c = _mix(base * .72, base * 1.55 + .012, top); c = _mix(c, (.014, .015, .017), .85 * np.exp(-(k["seam"] / .010) ** 2))
+    c = c * (1 - .42 * k["pool"])[..., None]; c = _mix(c, (.15, .16, .16), .25 * np.exp(-((k["pool"] - .12) / .1) ** 2))
+    steel = _mix((.17, .185, .195), (.28, .30, .31), .5 + .3 * _noise(415, 4, 30)); steel = np.where(k["slot"][..., None], np.array((.006, .006, .007)), steel); steel = np.where((k["screw"] < 1)[..., None], np.array((.10, .11, .115)), steel)
+    return _mix(c, steel, k["channel"])
+
+
+@span(2, 2)
+def rubber_marks():
+    k = _rubber(); return [(.5 * np.exp(-(np.clip(k["d"] - .13, 0, 9) / .05) ** 2) * np.clip(.5 + .5 * _noise(416, 3, 16), 0, 1), (.60, .48, .36))]
+
+
+@span(2, 2)
+def _lid():
+    """Low pressed enamel panels 1.2 m square with round corners, and two round vents."""
+    x, y = _field(); X, Z = x * CELL_M, y * CELL_M; a, b = np.abs(X % 1.2 - .6) - .575 + .11, np.abs(Z % 1.2 - .6) - .575 + .11; d = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - .11
+    vent, which = np.full(x.shape, 9.0), None
+    for cx, cz in ((.6, 1.8), (3.0, 4.2), (4.2, .6)):
+        vent = np.minimum(vent, np.hypot(_wrapped(X - cx, 4.8), _wrapped(Z - cz, 4.8)))
+    i, j = np.floor(X / 1.2).astype(int), np.floor(Z / 1.2).astype(int); own = np.random.default_rng(421).random((4, 4))[j % 4, i % 4]
+    cap = np.hypot(np.abs(X % 1.2 - .6) - .47, np.abs(Z % 1.2 - .6) - .47) / .022
+    return dict(x=x, y=y, d=d, vent=vent, own=own, cap=cap)
+
+
+@span(2, 2)
+def hold_lid():
+    k = _lid(); d, v = k["d"], k["vent"]; z = .035 * _lip(d, .05) * (d < 0) + .010 * np.exp(-((d - .012) / .007) ** 2) * (d > 0) + .009 * _dome(k["cap"])
+    louvre = .012 + .05 * np.clip(1 - np.abs((v / .052) % 1 - .45) * 2.4, 0, 1); louvre = np.where(v < .055, .06 * _dome(v / .06) + .01, louvre)
+    z = np.where(v < .30, .072 * _lip(v - .30, .03), z); return _relief(np.where(v < .245, louvre - .02, z), .3)
+
+
+@span(2, 2)
+def lid_plain():
+    k = _lid(); d, v = k["d"], k["vent"]; c = np.array(ENAMEL_WHITE) * (.93 + .08 * k["own"] + .018 * _noise(422, 1, 6))[..., None]; c = _mix(c, (.42, .46, .47), .4 * np.clip(1 + d / .02, 0, 1)); c = np.where((k["cap"] < 1)[..., None], np.array((.40, .43, .44)), c)
+    c = _mix(c, RUBBER, np.clip((d + .003) / .006, 0, 1)); blade = np.clip(1 - np.abs((v / .052) % 1 - .45) * 2.4, 0, 1); c = np.where((v < .30)[..., None], np.array((.50, .54, .55)), c)
+    c = np.where((v < .245)[..., None], _mix((.012, .013, .015), (.42, .455, .47), blade), c); return np.where((v < .055)[..., None], np.array((.45, .48, .49)), c)
+
+
+@span(2, 2)
+def lid_stain():
+    k = _lid(); near = np.exp(-(np.clip(k["vent"] - .3, 0, 9) / .28) ** 2) * (k["vent"] > .3)
+    return np.clip(.55 * near * np.clip(.4 + .5 * _noise(423, 2, 9), 0, 1) + .55 * _dried(424, (1.75,)) * (k["vent"] > .3) + .30 * np.exp(-np.abs(k["d"]) / .03) * np.clip(_noise(425, 2, 10), 0, 1), 0, 1)
+
+
+@span(2, 2)
+def lid_tint():
+    return _mix(lid_plain(), (.42, .34, .20), .5 * lid_stain())
+
+
+@span(2, 2)
+def lid_marks():
+    return [(lid_stain(), (.66, .56, .40))]
+
+
+@span(1, 2)
+def _cold_door():
+    """Cold-room doors, two to a cell and one to a leaf: a thick slab standing off a black gasket, strap hinges on one side and a
+    long steel lever in a big keeper on the other."""
+    x, up = _metres(); u = x % 1.2 - .6; slab = _round(u, up, 0, 1.30, .535, 1.225, .10); inner = _round(u, up, 0, 1.30, .40, 1.05, .07); gasket = _round(u, up, 0, 1.30, .585, 1.275, .11)
+    hinge = np.minimum.reduce([np.maximum(np.maximum(-.60 - u, u + .16 - .0), np.abs(up - h) - .050 + .022 * np.clip((u + .5) / .34, 0, 1)) for h in (.48, 2.10)]); knuckle = np.minimum.reduce([np.maximum(np.abs(u + .545) - .032, np.abs(up - h) - .105) for h in (.48, 2.10)])
+    plate = _round(u, up, .375, 1.22, .105, .20, .03); pivot = np.hypot(u - .375, up - 1.22); keeper = _round(u, up, .545, 1.22, .055, .095, .015)
+    s, t = _turned(u - .375, up - 1.22, -1.23); lever = np.maximum(np.maximum(-.05 - s, s - .50), np.abs(t) - .036 + .010 * np.clip(s / .5, 0, 1)); knob = np.hypot(s - .50, t) - .046
+    rivets = [(sx * .467, h) for sx in (-1, 1) for h in np.arange(.24, 2.45, .185)] + [(o, h) for o in (-.28, -.093, .093, .28) for h in (.155, 2.445)]; best = np.full(x.shape, 9.0)
+    for cx, cy in rivets:
+        best = np.minimum(best, np.hypot(u - cx, up - cy) / .0165)
+    hb = np.minimum.reduce([np.hypot(u - a, up - h) / .017 for h in (.48, 2.10) for a in (-.44, -.33, -.22)])
+    leaf = (x // 1.2).astype(int); kick = np.maximum(np.abs(u) - .40, np.abs(up - .40) - .15)
+    return dict(x=x, up=up, u=u, slab=slab, inner=inner, gasket=gasket, hinge=hinge, knuckle=knuckle, plate=plate, pivot=pivot, keeper=keeper, lever=lever, knob=knob, rivet=best, hb=hb, leaf=leaf, kick=kick)
+
+
+def _turned(x, y, a):
+    return x * np.cos(a) + y * np.sin(a), -x * np.sin(a) + y * np.cos(a)
+
+
+@span(1, 2)
+def hold_door():
+    k = _cold_door(); z = np.where(k["gasket"] < 0, .018, 0.0); z = np.where(k["slab"] < 0, .025 + .060 * _lip(k["slab"], .05), z); z = z - .016 * _in(k["inner"], .03); z = z + .010 * _dome(k["rivet"]) * (k["slab"] < 0)
+    z = np.where(k["hinge"] < 0, .098, z); z = np.where(k["hb"] < 1, .105 + .012 * _dome(k["hb"]), z); z = np.where(k["knuckle"] < 0, .09 + .03 * _dome((k["u"] + .545) / .033), z)
+    z = np.where(k["plate"] < 0, .088, z); z = np.where(k["keeper"] < 0, .115, z); z = np.where(k["pivot"] < .062, .125, z); return _relief(np.where((k["lever"] < 0) | (k["knob"] < 0), .145, z), .1)
+
+
+@span(1, 2)
+def door_hold_tint():
+    k = _cold_door(); t = np.random.default_rng(431).random(8)[k["leaf"]]; c = np.broadcast_to(np.array((.055, .060, .066)), (*t.shape, 3)); in_ = lambda d: (d < 0)[..., None]; c = np.where(in_(k["gasket"]), np.array(RUBBER) * .6, c)
+    white = np.array((.67, .71, .70)) * (.95 + .06 * t + .018 * _noise(432, 1, 6))[..., None]; white = _mix(white, (.40, .33, .22), .15 * np.clip(1 - k["up"] / .6, 0, 1)); white = np.where(in_(k["inner"]), white * .93, white); white = _mix(white, (.34, .38, .40), .7 * np.exp(-(k["inner"] / .012) ** 2))
+    chip = _noise(433, 6, 34) + .35 * _noise(434, 30, 90) + 1.5 * np.clip(1 + k["slab"] / .04, 0, 1) + .8 * np.exp(-np.clip(k["plate"], 0, 9) / .05) + .5 * np.clip(1 - k["up"] / .7, 0, 1) - 3.2
+    white = _mix(white, (.30, .15, .07), np.clip((chip + .16) / .1, 0, 1) * .8); white = _mix(white, (.045, .050, .065), np.clip(chip / .05, 0, 1)); c = np.where(in_(k["slab"]), white, c)
+    c = _mix(c, (.16, .17, .18), .7 * np.exp(-((k["rivet"] - 1.25) / .25) ** 2) * (k["slab"] < 0)); c = np.where(((k["rivet"] < 1) & (k["slab"] < 0))[..., None], np.array((.45, .48, .49)), c)
+    wear = np.clip(.5 + .3 * _noise(435, 4, 30), 0, 1); steel = _mix((.30, .32, .335), (.40, .425, .44), wear); dark = np.exp(-np.clip(np.minimum.reduce([k["hinge"], k["plate"], k["lever"], k["knob"], k["knuckle"]]), 0, 9) / .010)
+    c = _mix(c, (.05, .055, .06), .7 * dark); c = np.where(in_(k["hinge"]) | in_(k["plate"]), steel * .62, c); c = np.where((k["hb"] < 1)[..., None] | in_(k["knuckle"]) | in_(k["keeper"]), steel, c); c = np.where((k["pivot"] < .062)[..., None], steel * .6, c)
+    return np.where(in_(k["lever"]) | in_(k["knob"]), steel * 1.35, c)
+
+
+@span(1, 2)
+def door_hold_marks():
+    k = _cold_door(); ice = _rime(1.05 * np.exp(-np.abs(k["gasket"]) / .02) * 0 + .9 * np.exp(-k["up"] / .10), 436)
+    return [((.30 * _runs(437, .15) + .2 * np.clip(1 - k["up"] / .5, 0, 1)) * (k["slab"] < 0), (.60, .50, .36))]
+
+
+@span(1, 2)
+def _fitted():
+    """The enamel wall's vent and hatch, where the painting puts others of its own beside them."""
+    k = _enamel(); return np.maximum(_in(_round(k["x"], k["up"], 4.0, 2.14, .50, .34, .1) - .09, .18), _in(np.abs(k["hatch"]) - .03, .03))
+
+
+@span(1, 2)
+def _unlettered():
+    """Where a crate would carry its lettering and the model writes some: the sills and the blank plate keep only the drawing."""
+    k = _crate(); return np.maximum(np.maximum(_in(k["up"] - .30, .04), _in(2.35 - k["up"], .04)), _in(k["label"] - .03, .03))
+
+
+def _hold_plan(tint, where=.85, keep=.5, grain=.5, rough=0.0, swell=None, knee=3.0, blur=0):
+    """Every surface of the hold is mostly its drawing; numbers or whole pictures."""
+    c = tint(); full = lambda v: np.broadcast_to(np.asarray(v, float), c.shape[:2]); plan = dict(colour=c, where=full(where), blur=blur, keep=full(keep), grain=full(grain), rough=full(rough), knee=knee)
+    return plan if swell is None else plan | {"swell": swell}
+
+
+TINTS |= {hold_enamel: enamel_tint, hold_plate: plate_tint, hold_crate: crate_tint, hold_smear: smear_tint, hold_sheet: sheet_tint, hold_pipes: pipes_tint,
+          hold_melt: melt_tint, hold_rubber: rubber_tint, hold_lid: lid_tint, hold_door: door_hold_tint}
+MARKS |= {hold_enamel: enamel_marks, hold_plate: plate_marks, hold_crate: crate_marks, hold_smear: smear_marks, hold_sheet: sheet_marks, hold_pipes: pipes_marks,
+          hold_melt: melt_marks, hold_rubber: rubber_marks, hold_lid: lid_marks, hold_door: door_hold_marks}
+PLANS |= {
+    hold_enamel: lambda: _hold_plan(enamel_tint, .88 + .12 * _fitted(), .45 - .37 * _fitted(), .35 * (1 - _fitted()), .10 * (_enamel()["d"] > 0) - .14 * (_enamel()["d"] < 0), .012 * np.sin(np.pi / 2 * np.clip(-_enamel()["d"] / .5, 0, 1))),
+    hold_plate: lambda: _hold_plan(plate_tint, .85, .55, .5, .30 * _plate()["rime"] - .08, knee=5),
+    hold_crate: lambda: _hold_plan(crate_tint, .85 + .15 * _unlettered(), .5 - .5 * _unlettered(), .4 * (1 - _unlettered()), .25 * _crate_rime() - .04, .5 * _crate_height()),
+    hold_smear: lambda: _hold_plan(smear_tint, .94, .28, .25, .22 * _iced()[0] - .16 * _lean(), .4 * _crate_height()),
+    hold_sheet: lambda: _hold_plan(sheet_tint, .60 + .40 * _sheets()["tape"], .95 - .75 * _sheets()["tape"], .5, .30 * _sheets()["tape"] - .20 - .1 * _dew()[1], .4 * _sheets()["z"]),
+    hold_pipes: lambda: _hold_plan(pipes_tint, .72, .7, .5, .32 * _ice_coat()["rime"] - .30 * (_ice_coat()["ice"] > 0), .65 * _ice_coat()["z"], knee=4),
+    hold_melt: lambda: _hold_plan(melt_plain, .80, .6, .6, -.22 + .15 * (_blister()[0] < 0), .65 * _pipework()["z"], knee=4),
+    hold_rubber: lambda: _hold_plan(rubber_tint, .94, .28, .2, -.02 - .32 * _rubber()["pool"] - .08 * _rubber()["channel"], knee=5),
+    hold_lid: lambda: _hold_plan(lid_plain, .88, .45, .35, -.10),
+    hold_door: lambda: _hold_plan(door_hold_tint, .88, .45, .35, -.12 * (_cold_door()["slab"] < 0) + .15 * (_cold_door()["slab"] > 0)),
+}
+
+
 TEXTURES = {
     # the clean base
     "base-panel": (panels, False, f"white and grey painted steel bulkhead wall panels, spacecraft corridor, scuffed paint, rivets, grime in the seams, lit from above by a fluorescent strip, soft shadow toward the floor, {SHOT}", .9),

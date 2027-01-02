@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Vec3 } from './types';
 import { add, dot, scale, sub } from './vec';
 import { wallOf } from './wall-class';
-import { applyWallDebrisTuning, CHECKS_A_STEP, chunkAt, CHUNK_STRIDE, createWallDebris, DEBRIS_HITS, DUST_STRIDE, dustAt, PUFFS_A_STEP, sparkAt, SPARK_STRIDE, VOLLEY, WALL_BREAKS, WALL_DEBRIS, type DebrisHit, type DebrisKind, type DebrisLevel } from './wall-debris';
+import { applyWallDebrisTuning, CHECKS_A_STEP, chunkAt, CHUNK_STRIDE, createWallDebris, DEBRIS_HITS, DUST_STRIDE, dustAt, PUFFS_A_STEP, SLAB, sparkAt, SPARK_STRIDE, VOLLEY, WALL_BREAKS, WALL_DEBRIS, type DebrisHit, type DebrisKind, type DebrisLevel } from './wall-debris';
 
 const P = DEBRIS_HITS.pellet.chunks;
 const FLAT: DebrisLevel = { floorAt: () => 0, blocked: () => false };
@@ -13,18 +13,29 @@ const size = (d: ReturnType<typeof createWallDebris>, i: number) => d.chunks[i *
 afterEach(() => { applyWallDebrisTuning({ reset: true }); });
 
 describe('chunks', () => {
-  it('throws the counts of the round, with fist-sized pieces from a slug only', () => {
+  it('throws the counts of the round, and the slabs of it', () => {
     for (const kind of ['pellet', 'round', 'slug'] as const) {
       const d = createWallDebris(); d.hit(wall(kind), 1, FLAT);
       expect(d.chunkCount()).toBe(DEBRIS_HITS[kind].chunks);
       expect(each(d).filter(i => size(d, i) >= 0.08)).toHaveLength(DEBRIS_HITS[kind].big);
     }
   });
-  it('breaks out fist-sized pieces when pellets land together, and none when they come one a step', () => {
-    const big = (d: ReturnType<typeof createWallDebris>) => each(d).filter(i => size(d, i) >= VOLLEY.bigSize[0]).length;
+  it('breaks out slabs and lumps when pellets land together, and none when they come one a step', () => {
+    const big = (d: ReturnType<typeof createWallDebris>, [lo, hi]: readonly [number, number]) => each(d).filter(i => size(d, i) >= lo && size(d, i) <= hi).length;
     const one = createWallDebris(), apart = createWallDebris();
     for (let i = 0; i < 20; i++) { one.hit(wall(), 0, FLAT); apart.step(); apart.hit(wall(), i, FLAT); }
-    expect(big(one)).toBe(20 / VOLLEY.everyHit); expect(big(apart)).toBe(0); expect(one.chunkCount()).toBe(20 * P);
+    expect(big(one, VOLLEY.slabSize)).toBe(6); expect(big(one, VOLLEY.lumpSize)).toBe(7); expect(one.chunkCount()).toBe(20 * P);
+    expect(big(apart, [VOLLEY.lumpSize[0], 9])).toBe(0);
+  });
+  it('starts a slab lying flat in the wall, old face out, from any surface', () => {
+    for (const normal of [[0, 0, 1], [0.6, 0, -0.8], [0, 1, 0], [0, -1, 0]] as Vec3[]) {
+      const d = createWallDebris(), dir = scale(normal, -1), o = 0; d.hit({ pos: [0, normal[1] === 1 ? 0 : 2, 0], normal, dir, kind: 'slug' }, 0, FLAT);
+      const axis = [...d.chunks.subarray(o + 12, o + 15)] as unknown as Vec3, a = chunkAt(d.chunks, 0, 0).turn, up: Vec3 = [0, 1, 0], c = Math.cos(a), s = Math.sin(a), k = dot(axis, up) * (1 - c);
+      // The top of the resting slab (up), turned by what is left of its spin.
+      const face = [axis[0] * k - axis[2] * s, up[1] * c + axis[1] * k, axis[2] * k + axis[0] * s] as Vec3;
+      expect(dot(face, normal)).toBeCloseTo(1, 3);
+      expect(d.chunks[23]! % 1).toBeCloseTo(SLAB); expect(Math.abs(d.chunks[15]!)).toBeLessThan(25);
+    }
   });
   it('never goes into the surface it came from, at any angle, wall, floor or ceiling', () => {
     const c: [Vec3, Vec3][] = [[[0, 0, 1], [0, 0, -1]], [[0, 0, 1], [1, 0, -0.05]], [[0, 1, 0], [0.5, -1, 0]], [[0, -1, 0], [0.2, 1, 0]]];
@@ -80,13 +91,13 @@ describe('chunks', () => {
 describe('dust', () => {
   it('drifts out of the wall, swells, slows and fades to nothing', () => {
     const d = createWallDebris(); d.hit(wall(), 2, FLAT);
-    const at = [0.05, 0.4, 0.8, 1.15].map(t => dustAt(d.dust, 0, 2 + t));
+    const at = [0.04, 0.33, 0.67, 0.96].map(u => u * WALL_DEBRIS.dustLifeSec).map(t => dustAt(d.dust, 0, 2 + t));
     for (let k = 1; k < at.length; k++) {
       expect(at[k]!.pos[2]).toBeGreaterThan(at[k - 1]!.pos[2]); expect(at[k]!.radius).toBeGreaterThan(at[k - 1]!.radius);
       expect(at[k]!.opacity).toBeLessThan(at[k - 1]!.opacity);
     }
     expect(at[3]!.opacity).toBeLessThan(0.03); expect(dustAt(d.dust, 0, 1.99).radius).toBe(0);
-    expect(d.dustCount(3.1)).toBe(1); expect(d.dustCount(3.3)).toBe(0);
+    expect(d.dustCount(1.9 + WALL_DEBRIS.dustLifeSec)).toBe(1); expect(d.dustCount(2.1 + WALL_DEBRIS.dustLifeSec)).toBe(0);
   });
   it('billows out of a volley: later puffs are wider and come further out, a lone pellet stays small', () => {
     const d = createWallDebris(); for (let i = 0; i < PUFFS_A_STEP; i++) d.hit(wall(), 0, FLAT);
@@ -124,12 +135,12 @@ describe('what the wall is made of', () => {
   const shape = (d: ReturnType<typeof createWallDebris>, i: number) => [...d.chunks.subarray(i * CHUNK_STRIDE + 16, i * CHUNK_STRIDE + 19)] as [number, number, number];
   it('breaks each class its own way', () => {
     const stone = of(''), metal = of('train.steel'), wood = of('train.wood-worn'), soft = of('train.wool');
-    expect([stone, metal, wood, soft].map(d => d.stats(0).sparks)).toEqual([3, 26, 0, 0]);
+    expect([stone, metal, wood, soft].map(d => d.stats(0).sparks)).toEqual([8, 26, 0, 0]);
     expect(metal.chunkCount()).toBeLessThan(stone.chunkCount() / 2); expect(soft.chunkCount()).toBe(stone.chunkCount() / 2);
     for (const i of each(metal)) { const [l, t] = shape(metal, i); expect(t / l).toBeLessThan(0.14); }
     for (const i of each(wood)) { const [l, t, w] = shape(wood, i); expect(Math.max(t, w) / l).toBeLessThan(0.23); }
     for (const d of [metal, wood, soft]) expect(d.dust[9]).toBeLessThan(0.55);
-    expect([...wood.chunks.subarray(20, 23)]).toEqual(wallOf(undefined, 'train.wood-worn').chunk.map(Math.fround)); expect(wood.chunks[23]).toBe(WALL_BREAKS.wood.style);
+    expect([...wood.chunks.subarray(20, 23)]).toEqual(wallOf(undefined, 'train.wood-worn').chunk.map(Math.fround)); expect(wood.chunks[23]).toBe(WALL_BREAKS.wood.style + SLAB);
   });
   it('sends sparks off the metal, never into it, and fast', () => {
     for (const dir of [[0, 0, -1], [1, 0, -0.05]] as Vec3[]) {

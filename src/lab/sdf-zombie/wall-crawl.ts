@@ -265,6 +265,18 @@ function turnTo(c: Crawl, want: number, dt: number): Crawl {
   const turn = c.turn + (rate - c.turn) * (1 - Math.exp(-dt / 0.07)), by = Math.abs(turn * dt) > Math.abs(off) ? off : turn * dt;
   return { ...c, turn, yaw: wrapPi(c.yaw + by) };
 }
+/** He hangs from the ceiling over a place, head toward `heading` (a world bearing), or null where there is none he would take to. */
+export function hangCrawl(w: CrawlWorld, over: { x: number; z: number }, heading: number): Crawl | null {
+  const floor = w.floorAt(over.x, over.z), h = Number.isFinite(floor) ? w.cast([over.x, floor + 1, over.z], [over.x, floor + CRAWL.room.most, over.z]) : null;
+  if (h?.kind !== 'ceil' || h.at[1] - floor < CRAWL.room.least) return null;
+  const ceil = h.at[1], at: Vec3 = [over.x, ceil, over.z], normal: Vec3 = [0, 0, 1];
+  // The wall he might have come by: none is near.
+  const route: CrawlRoute = { wall: [over.x, floor, over.z - 20], normal, floor, ceil, hold: ceil, perch: at };
+  const c: Crawl = { on: 'ceiling', route, s: routeLength(route), at, tilt: qFromAxisAngle(normalize(cross(UP, normal)), Math.PI), yaw: 0, turn: 0,
+    slip: [0, 0, 0], goal: at, mid: at, vel: [0, 0, 0], spin: null };
+  return { ...c, yaw: facing(c, [Math.sin(heading), 0, Math.cos(heading)]) ?? 0 };
+}
+
 /** The way to turn, in the body's own standing frame, to face along a world direction on the surface he is on. */
 const facing = (c: Crawl, d: Vec3): number | null => { const v = qRotate(conj(c.tilt), d); return Math.hypot(v[0], v[2]) < 0.05 ? null : bearing(v); };
 

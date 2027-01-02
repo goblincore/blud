@@ -11,7 +11,7 @@ import { DEBRIS_LIGHTS } from './debris-lights';
 import type { HitLight } from './hit-light';
 import { createLateWorldPass, type LateWorldPass } from './late-world-pass';
 import { softParticleFade } from './soft-fade';
-import { WD_CHUNK_WGSL, WD_DUST_WGSL, WD_GLOW_WGSL, WD_HASH_WGSL, WD_LIGHT_WGSL, WD_NOISE_WGSL, WD_PUFF_WGSL, WD_SPARK_WGSL, WD_STONE_WGSL } from './wall-debris.wgsl';
+import { WD_CHUNK_WGSL, WD_DUST_WGSL, WD_GLOW_WGSL, WD_HASH_WGSL, WD_LIGHT_WGSL, WD_NOISE_WGSL, WD_PUFF_WGSL, WD_SHAPE_WGSL, WD_SPARK_WGSL, WD_STONE_WGSL } from './wall-debris.wgsl';
 
 /** Light (scene units) at which debris takes half of what falls on it. */
 const KNEE = 30;
@@ -29,7 +29,7 @@ export interface WallDebrisView {
   dispose(): void;
 }
 
-/** A broken stone one unit across: an icosahedron with its corners knocked about, flat faces. `face` numbers them. */
+/** A broken stone one unit across: an icosahedron with its corners knocked about, flat faces. `face` numbers them. `plate` is the slab. */
 function stone(): THREE.InstancedBufferGeometry {
   const round = new THREE.IcosahedronGeometry(0.5, 0), p = round.getAttribute('position');
   const moved = new Map<string, number>(), at: number[] = [], face: number[] = [];
@@ -42,6 +42,15 @@ function stone(): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('face', new THREE.Float32BufferAttribute(face, 1));
   g.computeVertexNormals();
+  // The same twenty triangles as a broken plate, half a unit each way: an uneven six-sided slab, faces 0-3 its top, the underside drawn in.
+  const rim = Array.from({ length: 6 }, (_, i) => { const a = (i + 0.35 * Math.sin(i * 2.7)) / 6 * Math.PI * 2, r = 0.5 * (0.72 + 0.28 * ((i * 0.61803 + 0.4) % 1)); return [Math.cos(a) * r, Math.sin(a) * r] as const; });
+  const top = (i: number) => [rim[i % 6]![0], 0.5, rim[i % 6]![1]], low = (i: number) => { const k = 0.78 + 0.2 * ((i % 6 * 0.381 + 0.1) % 1); return [rim[i % 6]![0] * k, -0.5, rim[i % 6]![1] * k]; };
+  const plate: number[] = [];
+  for (let i = 1; i < 5; i++) plate.push(...top(0), ...top(i + 1), ...top(i));
+  for (let i = 1; i < 5; i++) plate.push(...low(0), ...low(i), ...low(i + 1));
+  for (let i = 0; i < 6; i++) plate.push(...top(i), ...top(i + 1), ...low(i), ...low(i), ...top(i + 1), ...low(i + 1));
+  const slab = new THREE.BufferGeometry(); slab.setAttribute('position', new THREE.Float32BufferAttribute(plate, 3)); slab.computeVertexNormals();
+  g.setAttribute('plate', slab.getAttribute('position')); g.setAttribute('plateN', slab.getAttribute('normal'));
   return g;
 }
 
@@ -73,12 +82,14 @@ export function createWallDebrisView(debris: WallDebris, light: HitLight): WallD
   };
 
   const chunkGeometry = stone(), c = records(chunkGeometry, debris.chunks, CHUNK_STRIDE, debris.dirtyChunks, 'chunk');
-  const chunkPart = (part: number) => chunkFn({ p: positionGeometry, n: attribute('normal', 'vec3'), a: c[0], b: c[1], c: c[2], d: c[3], e: c[4], now, part: int(part) } as never) as any;
+  const shapeFn = wgslFn(WD_SHAPE_WGSL), shape = (part: number) => shapeFn({ stone: positionGeometry, stoneN: attribute('normal', 'vec3'), plate: attribute('plate', 'vec3'), plateN: attribute('plateN', 'vec3'),
+    seed: c[4].w, style: c[5].w, part: int(part) } as never) as any;
+  const chunkPart = (part: number) => chunkFn({ p: shape(0), n: shape(1), a: c[0], b: c[1], c: c[2], d: c[3], e: c[4], now, part: int(part) } as never) as any;
   const chunkPos = chunkPart(0), chunkNormal = chunkPart(1).toVar();
   const chunkMaterial = new MeshBasicNodeMaterial();
   chunkMaterial.name = 'wall-debris-chunks'; chunkMaterial.fog = false; chunkMaterial.toneMapped = false;
   chunkMaterial.positionNode = chunkPos;
-  chunkMaterial.colorNode = stoneFn({ local: varying(positionGeometry), face: varying(attribute('face', 'float')), seed: varying(c[4].w),
+  chunkMaterial.colorNode = stoneFn({ local: varying(shape(0)), face: varying(attribute('face', 'float')), seed: varying(c[4].w),
     light: varying(lit(chunkPos, chunkNormal, 0)), tint: varying(c[5]), fog } as never) as never;
   const chunks = bare(new THREE.Mesh(chunkGeometry, chunkMaterial), 'wall-debris-chunks');
 

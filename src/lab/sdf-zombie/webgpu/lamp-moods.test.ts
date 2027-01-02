@@ -177,3 +177,12 @@ describe('glow (an emitter surface\'s light, item 2g B1)', () => {
     for (let t = 0; t < 30; t += 0.37) expect(moodLevel('glow', t, 4.2)).toBe(1);
   });
 });
+
+describe('a lamp that waits for its event', () => {
+  it('is dark while it waits, comes up over riseS and stays', () => {
+    expect(lampLevel('glow', { mode: 'rise', at: Infinity }, 100, 1)).toBe(0);
+    const up = (age: number) => lampLevel('glow', { mode: 'rise', at: 10 }, 10 + age, 1);
+    expect([up(0), up(LAMP_SCRIPT.riseS / 2), up(LAMP_SCRIPT.riseS), up(60)]).toEqual([0, 0.5, 1, 1]);
+    expect(up(1)).toBeLessThan(up(2));
+  });
+});

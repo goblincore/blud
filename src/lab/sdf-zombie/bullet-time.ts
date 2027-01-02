@@ -28,8 +28,8 @@
 import type { Vec3 } from './types';
 
 export const BULLET_TIME_DEFAULTS = {
-  /** The world's dt multiplier fully in bullet time. */
-  worldScale: 0.2,
+  /** The world's dt multiplier fully in bullet time (0.2 until 2027-01-02; the owner: F.E.A.R.'s is "a bit slower than ours"). */
+  worldScale: 0.15,
   /** The player's MOVEMENT fully in: walking, the jump's pace at takeoff/landing, the walk bob (owner 2026-10-25:
    *  0.5, then "a bit slower like 0.35" for everything the player did). 2026-10-27 it was split off as its own knob
    *  and tried at 0.66; the owner: "go back to how it was — the new faster movement makes it not feel like bullet

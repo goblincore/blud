@@ -27,6 +27,7 @@ const DARK_WOOD = own('wood', [0.085, 0.048, 0.026]), FLESH = own('soft', [0.2, 
 const PALE_CLOTH = own('soft', [0.28, 0.26, 0.22]), RED_CLOTH = own('soft', [0.16, 0.02, 0.03]), RUBBER = own('soft', [0.03, 0.03, 0.032]), LEAF = own('soft', [0.04, 0.09, 0.035]);
 
 const PAINTED_STEEL = own('metal', [0.1, 0.13, 0.12]), MOSSY = own('stone', [0.13, 0.145, 0.1]), OLD_WOOD = own('wood', [0.13, 0.12, 0.075]), HIVE = own('soft', [0.17, 0.065, 0.05]);
+const FROSTED = own('metal', [0.3, 0.33, 0.35]), PLASTIC = own('soft', [0.26, 0.28, 0.28]);
 
 /** By sector surface kind. */
 export const SECTOR_WALLS: Readonly<Record<string, Wall>> = {
@@ -45,6 +46,8 @@ export const SECTOR_WALLS: Readonly<Record<string, Wall>> = {
   'paint-ward-door': ENAMEL, 'paint-ward-cabinet': OLD_WOOD, 'paint-ward-curtain': PALE_CLOTH,
   'paint-womb-wall': FLESH, 'paint-womb-cord': FLESH, 'paint-womb-floor': FLESH, 'paint-womb-ceiling': FLESH,
   'paint-gut-lining': FLESH, 'paint-gut-membrane': FLESH, 'paint-gut-silt': EARTH,
+  'paint-hold-enamel': ENAMEL, 'paint-hold-door': ENAMEL, 'paint-hold-ceiling': ENAMEL, 'paint-hold-plate': metal, 'paint-hold-crate': metal,
+  'paint-hold-smear': FROSTED, 'paint-hold-pipes': FROSTED, 'paint-hold-melt': RUST, 'paint-hold-sheet': PLASTIC, 'paint-hold-floor': RUBBER,
 };
 /** By art material name. */
 export const ART_WALLS: Readonly<Record<string, Wall>> = {

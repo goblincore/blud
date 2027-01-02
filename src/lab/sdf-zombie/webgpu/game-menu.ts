@@ -45,7 +45,7 @@ export const LEVEL_GROUPS: readonly LevelGroup[] = [
   },
   {
     id: 'tight', label: 'Small and tight', note: 'dense, lit and painted',
-    levels: [{ id: 'toxic-gestation', label: 'Toxic Gestation' }, { id: 'lying-in-ward', label: 'The Lying-In Ward' }, { id: 'gullet-test', label: 'The Gullet (test tunnel)' }],
+    levels: [{ id: 'the-confinement', label: 'The Confinement' }, { id: 'toxic-gestation', label: 'Toxic Gestation' }, { id: 'lying-in-ward', label: 'The Lying-In Ward' }, { id: 'gullet-test', label: 'The Gullet (test tunnel)' }],
   },
   {
     id: 'c7', label: 'Corridor 7 mazes', note: 'local conversions · painted look · the first three run in order',

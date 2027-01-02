@@ -109,7 +109,7 @@ export function spawnAll(ctx: GameContext, errs: string[]): void {
     ctx.crowd.capacities = crowdCapacities(list.map(s => ({ name: castName(s.kind), roomId: s.room.id })), liveMeshOptions(location.search) ? 1 : 0);
   for (const s of list) {
     const name = castName(s.kind);
-    const actor = spawnEnemy(ctx, name, s.room, s.pos, errs);
+    const actor = spawnEnemy(ctx, name, s.room, s.pos, errs, undefined, s);
     ctx.world.actors.push(actor);
     ctx.world.spawnActors?.set(s.id, actor);
   }

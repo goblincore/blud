@@ -41,10 +41,10 @@ const KEYS: Record<string, readonly string[]> = {
   gate: ['id', 'opensOn', 'min', 'max', 'states'],
   trigger: ['id', 'event', 'once', 'min', 'max', 'states', 'needs'],
   window: ['id', 'view', 'min', 'max', 'states'],
-  light: ['pos', 'color', 'power', 'mood', 'fixture', 'spin', 'shadow', 'gain', 'tint', 'states', 'push'],
+  light: ['pos', 'color', 'power', 'mood', 'fixture', 'spin', 'shadow', 'gain', 'tint', 'states', 'push', 'on'],
   cue: ['on', 'emit'],
   start: ['pos', 'yaw'],
-  spawn: ['id', 'kind', 'pos', 'yaw', 'states'],
+  spawn: ['id', 'kind', 'pos', 'yaw', 'face', 'perch', 'states'],
   grave: ['id', 'wave', 'pos', 'yaw', 'states'],
   pickup: ['id', 'item', 'pos', 'states'],
   bell: ['id', 'pos', 'radius', 'states'],
@@ -384,11 +384,13 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
       if (Array.isArray(o.push) && o.push.every(c => (PUSH_COMBOS as readonly unknown[]).includes(c))) push = o.push as string[];
       else errors.push(`lights[${i}].push: must be a list of ${PUSH_COMBOS.join(', ')}`);
     }
+    if (o.on !== undefined && (typeof o.on !== 'string' || !o.on)) errors.push(`lights[${i}].on: must be an event name`);
     const pushed = keepPushedLight(push, opts.emitPush ?? ALL_PUSH);
     const room = inRoom(pos[0], pos[2]);
     if (!room) errors.push(`lights[${i}]: outside every room`);
     else if (keep && pushed) room.accents.push({ pos, color, power, ...(mood ? { mood } : {}), ...(fixture ? { fixture } : {}),
-      ...(spin !== undefined ? { spin } : {}), ...(shadow === false ? { shadow } : {}), ...(gain !== undefined ? { gain } : {}), ...(tint ? { tint } : {}) });
+      ...(spin !== undefined ? { spin } : {}), ...(shadow === false ? { shadow } : {}), ...(gain !== undefined ? { gain } : {}), ...(tint ? { tint } : {}),
+      ...(typeof o.on === 'string' ? { on: o.on } : {}) });
   });
 
   // --- cues (dynamic light §3) --------------------------------------------------
@@ -420,12 +422,14 @@ export function parseLevelJson(raw: unknown, opts: ParseOptions = {}): LevelDef 
     const pos = vec(o.pos, 3, `spawn ${sid}.pos`) as unknown as Vec3;
     const room = inRoom(pos[0], pos[2]);
     if (!room) errors.push(`spawn ${sid}: must be inside a room (not a corridor)`);
+    if (o.perch !== undefined && (kind !== 'imp' || (o.perch !== true && typeof o.perch !== 'string'))) errors.push(`spawn ${sid}: perch is true or an event, and only an imp's`);
     if (!keep) return;
     if (room) {
       room.zombies += 1;
       if (kind === 'soldier') room.soldiers = (room.soldiers ?? 0) + 1;
     }
-    spawns.push({ id: sid, kind: kind ?? 'zombie', pos, yaw: isNum(o.yaw) ? o.yaw : 0 });
+    spawns.push({ id: sid, kind: kind ?? 'zombie', pos, yaw: isNum(o.yaw) ? o.yaw : 0,
+      ...(isNum(o.face) ? { face: o.face } : {}), ...(o.perch ? { perch: o.perch as true | string } : {}) });
   });
 
   const graves: GraveDef[] = [];

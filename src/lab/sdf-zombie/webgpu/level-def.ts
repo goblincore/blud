@@ -40,13 +40,13 @@ export const DEFAULT_PALETTE: LevelPalette = {
 export interface GuideDef {
   /** From sector to sector at a point; `needs` a key or an event; `pad`: a teleporter. */
   ways: { from: number; to: number; at: Vec3; needs?: string; pad?: boolean }[];
-  /** Reaching the sector gives a key or an event, at a point. */
-  gives: { sector: number; what: string; at: Vec3 }[];
+  /** Reaching the sector gives a key or an event, at a point; `needs`: once all of these are had. */
+  gives: { sector: number; what: string; at: Vec3; needs?: string[] }[];
   exits: { sector: number; at: Vec3; needs?: string }[];
   secrets: { sector: number; at: Vec3 }[];
   /** Pad sectors that send on whoever walks in. */
   forced: number[];
-  /** Events that killing gives: planned as if had. */
+  /** Events that killing gives: planned as if had, unless `gives` says where whoever must die is (`<event>#…`, one a place). */
   kills: string[];
 }
 
@@ -104,7 +104,9 @@ export interface PickupDef { id: string; item: PickupItem; pos: Vec3 }
  *  burning skull that charges (flyer-brain.ts). */
 export type SpawnKind = 'zombie' | 'soldier' | 'cultist' | 'juggernaut' | 'warbull' | 'deadeye' | 'butcher' | 'flayer' | 'teratoma' | 'imp' | 'kiln' | 'tallow' | 'cerebrax' | 'mauler-iron' | 'homunculus';
 export const SPAWN_KINDS: readonly SpawnKind[] = ['zombie', 'soldier', 'cultist', 'juggernaut', 'warbull', 'deadeye', 'butcher', 'flayer', 'teratoma', 'imp', 'kiln', 'tallow', 'cerebrax', 'mauler-iron', 'homunculus'];
-export interface SpawnDef { id: string; kind: SpawnKind; pos: Vec3; yaw: number }
+/** `face`: he stands turned this way (world bearing, 0 = +z); without it a body faces wherever its seed has it. `perch`: an imp hangs
+ *  from the ceiling there instead, until he sees the player; an event's name holds him still until it has fired. */
+export interface SpawnDef { id: string; kind: SpawnKind; pos: Vec3; yaw: number; face?: number; perch?: true | string }
 export interface GraveDef { id: string; wave: number; pos: Vec3; yaw: number }
 export interface BellDef { id: string; pos: Vec3; radius: number }
 /** Sector levels (plan 3b): an exploding barrel, its feet at `pos` (on its floor). */

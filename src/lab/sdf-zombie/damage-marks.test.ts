@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { indexTriangles } from './blood-surface';
-import { MARKS, MARK_STRIDE, blastMarks, createMarkRing, projectMark, shotMark, sightLimits } from './damage-marks';
+import { MARKS, MARK_STRIDE, bites, blastMarks, createMarkRing, projectMark, shotMark, sightLimits } from './damage-marks';
 import { TILE_COLS } from './mark-atlas';
 import { sweepSurfaces, worldBounds, type MarkSurface } from './mark-surfaces';
 import type { Vec3 } from './types';
@@ -26,6 +26,13 @@ const points = (packed: readonly number[]): Vec3[] => {
 };
 const shoot = (s: readonly MarkSurface[], from: Vec3, to: Vec3, kind: 'pellet' | 'slug' | 'round' = 'pellet') =>
   shotMark(s, sweepSurfaces(s, from, to)!, sub(to, from), kind, 1);
+
+it('takes a bite out of stone and wood when many rounds land together, never out of steel or flesh', () => {
+  const s = [wall(0, -2, 2)], hit = sweepSurfaces(s, [0, 1, 2], [0, 1, -1])!, n = Array.from({ length: 20 }, (_, i) => i + 1);
+  expect(['stone', 'wood', 'metal', 'soft'].map(w => n.filter(i => bites(i, w as 'stone')).length)).toEqual([3, 3, 0, 0]);
+  const hole = shotMark(s, hit, [0, 0, -1], 'pellet', 1), bite = shotMark(s, hit, [0, 0, -1], 'pellet', 1, 'stone', true);
+  expect(bite.width / hole.width).toBeCloseTo(MARKS.bite / MARKS.pellet); expect(bite.tile).not.toBe(hole.tile);
+});
 
 describe('sweepSurfaces', () => {
   it('meets the nearest front face, in world space under a moved mesh', () => {

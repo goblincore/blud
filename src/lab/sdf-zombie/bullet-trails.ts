@@ -10,28 +10,31 @@ import { applyTuning } from './live-tuning';
 import { add, len, scale, sub } from './vec';
 
 export const BULLET_TRAILS_DEFAULTS = {
-  /** World seconds a point of the trail lasts (3 real seconds at bullet time's 0.2x). */
-  lifeSec: 0.6,
+  /** World seconds a point of the trail lasts (3 real seconds at bullet time's 0.15x). */
+  lifeSec: 0.45,
   /** Radius (m) at the round, and where the trail has fully aged. */
   headRadiusM: 0.025, tailRadiusM: 0.11,
   /** How far (m, at the trail) the air shifts what is behind it, at its strongest. */
-  bendM: 0.1,
-  /** The player's own trails, as a share of an enemy's (the owner found the old wake too strong in first person). */
-  ownMul: 0.35,
+  bendM: 0.12,
+  /** The player's own trails: how much they bend the picture against an enemy's, and how wide they are against one. They
+   *  are seen end on, many at once, so they are thin and mostly vapour: wide or strongly bent ones clump into one blob. */
+  ownMul: 0.3, ownSize: 0.2,
   /** Metres between ripples. */
   rippleM: 0.1,
   /** How much the ripples lighten and darken what is behind them. */
-  shade: 0.35,
+  shade: 0.5,
   /** Light the ripples catch (scene light units), so a trail still reads where there is nothing behind it to bend. */
   sheen: 0.06,
+  /** How much of what is behind a trail its pale vapour hides, at its thickest. */
+  haze: 0.85,
 };
 export type BulletTrailTuning = typeof BULLET_TRAILS_DEFAULTS;
 /** The LIVE tuning: change it through applyBulletTrailTuning. */
 export const BULLET_TRAILS: BulletTrailTuning = { ...BULLET_TRAILS_DEFAULTS };
 /** [min, max] inclusive. */
 export const BULLET_TRAILS_RANGES: Readonly<Record<keyof BulletTrailTuning, readonly [number, number]>> = {
-  lifeSec: [0.05, 3], headRadiusM: [0.005, 0.3], tailRadiusM: [0.005, 0.6], bendM: [0, 0.3], ownMul: [0, 1],
-  rippleM: [0.02, 1], shade: [0, 1], sheen: [0, 1],
+  lifeSec: [0.05, 3], headRadiusM: [0.005, 0.3], tailRadiusM: [0.005, 0.6], bendM: [0, 0.3], ownMul: [0, 3], ownSize: [0.1, 5],
+  rippleM: [0.02, 1], shade: [0, 1], sheen: [0, 1], haze: [0, 1],
 };
 
 /** Retune `T` (live-tuning.ts applyTuning). */
@@ -43,7 +46,7 @@ export const TRAIL_CAP = 48, TRAIL_NODES = 16;
 export const NODE_M = 1;
 /** The player's trails start this far (m) from the eye. */
 export const OWN_START_M = 1.2;
-/** One row per trail: TRAIL_NODES texels (xyz, age 0..1), then (node count, strength, seed, 0), then (origin xyz, 0). */
+/** One row per trail: TRAIL_NODES texels (xyz, age 0..1), then (node count, strength, seed, width), then (origin xyz, 0). */
 export const TRAIL_TEXELS = TRAIL_NODES + 2;
 
 /** What a round must offer. The object itself is the key, so it must be the same one from step to step. */
@@ -143,7 +146,7 @@ export function createBulletTrails(T: BulletTrailTuning = BULLET_TRAILS, cap = T
         out.fill(0, row, row + TRAIL_TEXELS * 4);
         if (!t || t.nodes.length < 2) continue;
         t.nodes.forEach((n, k) => { out.set(n.pos, row + k * 4); out[row + k * 4 + 3] = Math.min(1, Math.max(0, (now - n.at) / T.lifeSec)); });
-        out[meta] = t.nodes.length; out[meta + 1] = t.own ? T.ownMul : 1; out[meta + 2] = (t.born * 0.61803398875) % 1;
+        out[meta] = t.nodes.length; out[meta + 1] = t.own ? T.ownMul : 1; out[meta + 2] = (t.born * 0.61803398875) % 1; out[meta + 3] = t.own ? T.ownSize : 1;
         out.set(t.origin, meta + 4);
         any ||= !t.own || T.ownMul > 0;
         rows = i + 1;

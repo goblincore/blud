@@ -37,6 +37,8 @@ NEG = ("text, watermark, logo, person, people, face, monster, cartoon, anime, 3d
 
 WARD_NEG = "text, watermark, logo, person, people, face, hands, body, doll, cartoon, anime, 3d render, video game, clean, new, blurry, frame, sky, plants"
 
+HOLD_NEG = "text, letters, numbers, sign, watermark, logo, person, people, face, hands, body, blood, flesh, cartoon, anime, 3d render, video game, blurry, frame, sky, plants, wood, hazard stripes"
+
 # theme: the room (one sentence shared by every view), its lamp colour and its surfaces.
 # surface: kind, relief, base colour, accent (colour where the relief stands high), what this view looks at
 THEMES = {
@@ -103,6 +105,23 @@ THEMES = {
         "silt": ("skin", flat.gut_silt, (.03, .01, .01), (.15, .04, .03), "thick wet black-brown slime, ragged black clotted blood, rotten sludge, glistening mucus, pools of thin yellow-brown bile, filth on the ground"),
     },
 }
+THEMES["hold"] = {
+    # The Confinement (2027-01-02): a cold, white, well-run holding plant. Clean: whatever is wrong here is not the building.
+    "room": "cold storage plant, 1970s, orderly",
+    "film": "1979 science fiction film still, 35mm photograph, practical set, hard lamp from above, cold light",
+    "neg": HOLD_NEG,
+    "lamp": (.94, .98, 1.0),
+    "enamel": ("wall", flat.hold_enamel, (.3, .3, .3), (.7, .75, .75), "large white enamelled steel wall panels with rounded corners, black rubber seams, pale blue steel rail, glossy, few small chips, faint scratches"),
+    "plate": ("wall", flat.hold_plate, (.1, .1, .12), (.3, .3, .32), "very thick bolted dark steel plate wall, heavy weld seams, rows of large bolts, white hoarfrost crystals creeping from the seams"),
+    "crate": ("wall", flat.hold_crate, (.1, .1, .1), (.4, .44, .44), "closed steel shipping container doors, pale grey corrugated steel, steel frame, latch bars, lifting eyes, frost on the edges"),
+    "smear": ("wall", flat.hold_smear, (.2, .2, .2), (.6, .65, .7), "steel shipping container doors under thick white frost, long dark brown grimy wiped streaks smeared across, dried dark residue running down in drips"),
+    "sheet": ("wall", flat.hold_sheet, (.1, .1, .1), (.6, .65, .65), "milky translucent plastic sheeting hung floor to ceiling in overlapping strips, folds, condensation droplets, grey tape"),
+    "pipes": ("wall", flat.hold_pipes, (.05, .05, .06), (.7, .75, .8), "horizontal industrial pipes wrapped in thick white frost, snow crust, icicles, dark wall behind, freezer plant"),
+    "melt": ("wall", flat.hold_melt, (.05, .04, .04), (.3, .2, .1), "horizontal old wet rusty iron pipes, blistered peeling pale paint, flanges, bolts, brown rust water running down a dark wall"),
+    "door": ("wall", flat.hold_door, (.1, .1, .1), (.65, .7, .7), "thick white enamel insulated cold room doors, rounded corners, black rubber gasket, big steel lever latch, strap hinges, rivets"),
+    "floor": ("floor", flat.hold_rubber, (.04, .04, .05), (.1, .1, .11), "looking down at a wet dark grey studded rubber floor, steel drain channel grating, puddles, reflections"),
+    "ceiling": ("ceiling", flat.hold_lid, (.3, .3, .3), (.7, .75, .75), "looking up at white enamelled steel ceiling panels, rounded corners, dark rubber seams, round steel air vents, faint yellow stains"),
+}
 SKIN_PX = 768                 # what a skin is painted at
 # skin: relief in metres, the painting's own shapes in metres, how much of the colour is the drawing, how much painted light and dark stays
 SKINS = {"gut-lining": (.040, .004, .75, .40), "gut-membrane": (.030, .005, .78, .50), "gut-silt": (.050, .007, .78, .50)}
@@ -112,16 +131,20 @@ PICKS: dict[str, int] = {"keep-ceiling": 3, "hive-ceiling": 4,     # the seed th
                          "womb-wall": 1, "womb-cord": 3, "womb-floor": 2, "womb-ceiling": 3,
                          # the gut at --strength .55 --control .6. The silt's picture is older than its prompt and its drawing (it was asked for
                          # raw offal under slime): the later ones came back as gravel, and only its texture is used
-                         "gut-lining": 1, "gut-membrane": 1, "gut-silt": 2}
+                         "gut-lining": 1, "gut-membrane": 1, "gut-silt": 2,
+                         # the hold, all at --strength .62 --control .75
+                         "hold-enamel": 1, "hold-plate": 1, "hold-crate": 1, "hold-smear": 1, "hold-sheet": 1, "hold-pipes": 2, "hold-melt": 1, "hold-door": 2,
+                         "hold-floor": 1, "hold-ceiling": 1}
 RELIEF_M = .16                # how far a relief stands out
 MAP_W = 1024                  # the normal map's width: the reliefs are sharper than the painting
 RELIEF_DEPTH, GRAIN_DEPTH = .07, .008    # metres, for the normals
-CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86), "ward": (1, 1, 1), "womb": (1, 1, 1), "gut": (1, 1, 1)}    # cold walls, so flesh is the warm thing in the room
+CAST = {"base": (.66, 1.04, 1.02), "keep": (.72, 1.03, .93), "hive": (1.05, .92, .86), "ward": (1, 1, 1), "womb": (1, 1, 1), "gut": (1, 1, 1), "hold": (1, 1, 1)}    # cold walls, so flesh is the warm thing in the room
 LOOSE, LOOSE_DEPTH = {"hive-sinew", "hive-ceiling", "base-rib"}, .035    # paintings that left their relief: their own light and dark is the shape
 ALBEDO = {"base": .075, "keep": .08, "hive": .12, "ward": .115, "womb": .12, "womb-wall": .095, "womb-ceiling": .10, "womb-cord": .068, "womb-floor": .085,
-          "gut-lining": .105, "gut-membrane": .17, "gut-silt": .055}    # mean linear colour of every surface: the torch is strong up close
+          "gut-lining": .105, "gut-membrane": .17, "gut-silt": .055,
+          "hold": .12, "hold-enamel": .18, "hold-door": .15, "hold-ceiling": .15, "hold-pipes": .13, "hold-crate": .10, "hold-smear": .135, "hold-sheet": .11, "hold-plate": .085, "hold-melt": .06, "hold-floor": .048}    # mean linear colour of every surface: the torch is strong up close
 SATURATION = .6               # how much of the painted hue it keeps
-HOLD = {"ward": .5, "womb": .55, "womb-cord": .8}    # how far the hue is pulled back to the drawn one, on a surface that has one (flat.TINTS)
+HOLD = {"ward": .5, "womb": .55, "womb-cord": .8, "hold": .65}    # how far the hue is pulled back to the drawn one, on a surface that has one (flat.TINTS)
 
 
 def camera(kind: str):
@@ -394,7 +417,7 @@ def surface_maps(img: Image.Image, name: str) -> tuple[Image.Image, Image.Image]
     r = np.random.default_rng(sum(map(ord, name)))
     patch = soft(r.standard_normal(h.shape), MAP_W * .035, flat_); patch /= patch.std()
     rough = .54 + .20 * np.tanh(patch * 1.3) + .22 * (rel - rel.mean()) - .10 * fine
-    rough -= {"hive": .16, "keep": .04, "base": .08, "ward": .12, "womb": .24}[name.split("-")[0]] + (.06 if kind == "floor" else 0)
+    rough -= {"hive": .16, "keep": .04, "base": .08, "ward": .12, "womb": .24, "hold": .12}[name.split("-")[0]] + (.06 if kind == "floor" else 0)
     if plan:
         rough += laid(plan["rough"], kind)
     m = np.stack([nx * z * .5 + .5, ny * z * .5 + .5, np.clip(rough, .18, 1)], -1)

@@ -28,6 +28,16 @@ describe('nextStep', () => {
     expect(next(0, [], shut)).toMatchObject({ what: 'kill', at: at(5) });
     expect(next(0, ['kills.first'], shut)!.what).toBe('exit');
   });
+  it('a trigger that waits is no way on until then, and who must die is gone to where they stand', () => {
+    // The ring from the hall: its line does nothing before the key, and the fight behind it opens the exit.
+    const g: GuideDef = { ...G, ways: [...way(0, 1, 5), ...way(0, 3, -5), ...way(1, 4, 8, { needs: 'ring' }), ...way(1, 2, 20, { needs: 'dead' })], kills: ['dead'],
+      gives: [{ sector: 3, what: 'key-blue', at: at(-9) }, { sector: 1, what: 'ring', at: at(6), needs: ['key-blue'] },
+        { sector: 4, what: 'dead#4', at: at(9) }, { sector: 4, what: 'dead', at: at(9), needs: ['dead#4'] }] };
+    expect(next(0, [], g)).toMatchObject({ what: 'key-blue' });
+    expect(next(0, ['key-blue'], g)).toMatchObject({ what: 'ring' });
+    expect(next(1, ['key-blue', 'ring'], g)).toMatchObject({ what: 'kill', at: at(9) });
+    expect(next(1, ['key-blue', 'ring', 'dead'], g)!.what).toBe('exit');
+  });
   it('a pad sector sends on whoever walks in; who arrives there by pad walks off', () => {
     const g: GuideDef = { ...G, ways: [...way(0, 1, 5), { from: 1, to: 3, at: at(6), pad: true }, ...way(1, 2, 7), ...way(3, 2, 30)], forced: [1] };
     expect(next(0, [], g)!.via.map(v => v.at[0])).toEqual([5, 6, 30]);

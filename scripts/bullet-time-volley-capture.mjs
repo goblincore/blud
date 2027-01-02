@@ -5,7 +5,7 @@
 // cost: all parts on and off alternated in one page, by view. spikes: a volley stepped frame by frame, on and off. boot: first-frame time, on and off.
 // parts: GPU cost of each part alone. profile: CPU of idle steps and of the first and later volleys.
 // first: the first volley after a boot.
-// PNGs (gitignored) and metrics-*.json go to GAME_OUT. Env: GAME_OUT, ONLY, TUNE (JSON for setWallDebris), TRAILS (for setBulletTrails). Run through the .sh.
+// PNGs (gitignored) and metrics-*.json go to GAME_OUT. Env: GAME_OUT, ONLY, TUNE (JSON for setWallDebris), TRAILS (for setBulletTrails), VHS=1 (keep the VHS filter on). Run through the .sh.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openGame } from './lib/cdp-game.mjs';
 
@@ -25,7 +25,7 @@ async function room(level) {
   await game.boot(`level=${level}&seed=123&frozen&god${ALL}`);
   for (let i = 0; i < 100 && !(await ev('return g.bulletTrailsReady() && g.wallDebris().drawn')); i++) await game.sleep(200);
   await game.sleep(2500);   // the loading screen fades
-  await ev(`g.freeze(true); g.setAdaptive?.(false); g.setVhs?.(null); g.setSmear?.(0); g.setInfiniteAmmo?.(true); g.selectSlot('shotgun'); g.setLightClockFrozen(true); g.step(60);
+  await ev(`g.freeze(true); g.setAdaptive?.(false); ${process.env.VHS ? '' : 'g.setVhs?.(null); g.setSmear?.(0);'} g.setInfiniteAmmo?.(true); g.selectSlot('shotgun'); g.setLightClockFrozen(true); g.step(60);
     ${process.env.TUNE ? `g.setWallDebris(${process.env.TUNE});` : ''} ${process.env.TRAILS ? `g.setBulletTrails(${process.env.TRAILS});` : ''}
     globalThis.fresh = (x, z, yaw, pitch = 0, slow = true) => { g.enemyRounds().length = 0; g.setBulletTime(false); g.step(90); g.clearWallDebris(); g.clearDamageMarks(); g.setPose(x, z, yaw, pitch); g.setBulletTime(slow); g.step(50); };`);
   await ev('for (let i = 0; i < 300 && !g.damageMarks().relief; i++) g.step(1);');   // the hole tiles are baked a few rows a step
@@ -48,7 +48,7 @@ if (ONLY.has('body')) {
   await ev(`fresh(${z[0]}, ${z[2]} + 3.2, 0, -0.1)`); await shot('body-before');
   await ev(`g.setPose(${z[0]}, ${z[2]} + 3.2, 0, -0.62)`);
   await through('body', `g.fire(2); g.step(8); g.setPose(${z[0]}, ${z[2]} + 3.2, 0, -0.1);`, [20, 60, 140]); }
-if (ONLY.has('own')) for (const own of (process.env.OWN ?? '0.35').split(',')) {   // the player's own trails, against a lit wall 6 m away
+if (ONLY.has('own')) for (const own of (process.env.OWN ?? '0.3').split(',')) {   // the player's own trails, against a lit wall 6 m away
   await ev(`g.setBulletTrails({ ownMul: ${own} }); fresh(6, -14, ${E})`); await through(`own-${own}`, 'g.fire(2)', [18, 26, 36, 60]); }
 if (ONLY.has('cost')) {
   metrics.cost = {};

@@ -7,7 +7,7 @@
 // Marks follow the doors and lifts they are on, and go with a closet block or a gate that opens.
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../types';
-import { blastMarks, projectMark, shotMark, sightLimits, type Mark } from '../damage-marks';
+import { bites, blastMarks, projectMark, shotMark, sightLimits, type Mark } from '../damage-marks';
 import { createDamageMarksView, MARK_CAPS, type DamageMarksView } from './damage-marks-view';
 import type { GameContext } from './game-context';
 import type { RoundKind, SurfaceHits } from './game-surface-hits';
@@ -42,11 +42,13 @@ export function createDamageMarks(ctx: GameContext, hits: SurfaceHits, light: Hi
     return view.ring(m.kind).add(projectMark(surfaces, m, m.kind === 'scorch' ? sightLimits(surfaces, m) : null),
       m.surface, s.own ? s.slide : null, s.amount);
   }
+  /** Rounds landed in this step. */
+  let together = 0;
   hits.listen({
     wants: () => enabled,
     hit(h) {
       const t0 = performance.now();
-      laid = lay(shotMark(surfaces, h, h.dir, h.kind, count++, h.wall.kind));
+      laid = lay(shotMark(surfaces, h, h.dir, h.kind, count++, h.wall.kind, bites(++together, h.wall.kind)));
       lastShotMs = h.ms + performance.now() - t0;
     },
     moved(id, slide, amount) { view.holes.move(id, slide, amount); view.soot.move(id, slide, amount); },
@@ -68,6 +70,7 @@ export function createDamageMarks(ctx: GameContext, hits: SurfaceHits, light: Hi
       waiting.push(...blastMarks(surfaces, at, count)); count += 8;
     },
     step() {
+      together = 0;
       const next = enabled ? waiting.shift() : undefined;
       if (next) { const t0 = performance.now(); lay(next); lastSootMs = performance.now() - t0; }
       view.sync(ctx.boot.handle.scene.fog as THREE.Fog | null);

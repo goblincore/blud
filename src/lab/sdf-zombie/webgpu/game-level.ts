@@ -70,6 +70,8 @@ export interface AccentLight {
   /** Level-authored tint multiplied into this light's colour (spec §5 option A);
    *  absent means the kind's fixed profile tint is unscaled. Each component >= 0. */
   tint?: Vec3;
+  /** Dark until this level event, then up over LAMP_SCRIPT.riseS. */
+  on?: string;
 }
 
 /** Distance at which an accent's albedo contribution has fallen to half. */
@@ -85,6 +87,7 @@ export const ACCENT_ALBEDO_REF_DIST = 2.2;
 export function litWallAlbedo(paint: Vec3, point: Vec3, accents: AccentLight[]): Vec3 {
   const add: [number, number, number] = [0, 0, 0];
   for (const a of accents) {
+    if (a.on) continue;                                        // not lit yet, and this is worked out once
     const dx = a.pos[0] - point[0];
     const dy = a.pos[1] - point[1];
     const dz = a.pos[2] - point[2];
