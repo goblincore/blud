@@ -4,11 +4,13 @@ Tests, harnesses, the game-main decomposition, tooling, process notes. Part of t
 
 ## Level performance (2027-01-02)
 
-Measured and fixed on `claude/level-performance-70b3ae`: [notes](../dev-notes/2027-01-02-level-performance/NOTES.md).
+Merged in [#216](https://github.com/goblincore/blud/pull/216); the shared builds are on `claude/level-performance-70b3ae`, not merged: [notes](../dev-notes/2027-01-02-level-performance/NOTES.md).
 
 - [x] Every imp rebuilt its kit shaders on first sight: ward fight CPU p95 51 to 27 ms.
 - [x] Ward load 6.8 to 5.5 s, Toxic Gestation 8.4 to 7.0 s (bone meshes, kit islands, splash atlas, blood tree).
-- [ ] Share sector and door shader graphs between zones (largest load cost left, about 1.9 s).
+- [x] Sector surfaces and doors share one shader build across rooms (`?roomshare=0` off): 82 to 95 fewer builds a load. The ward loads
+  0.2 to 0.5 s sooner; no clear gain in Toxic Gestation.
+- [ ] Per-room floor blood could share the same way (about 24 builds, 150 ms).
 - [ ] Share kit vertex buffers between breakable bodies (GPU memory).
 
 A material made per body must reuse its nodes: three keys a shader build by node id.

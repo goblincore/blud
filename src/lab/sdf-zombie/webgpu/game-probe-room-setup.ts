@@ -13,7 +13,8 @@ import { createProbeGatherBinding } from './probe-gather-compute';
 import { PROBE_MAX_CAPSULES } from '../probe-dynamic';
 import { stampLevelProbeRoom } from './game-hit-trace';
 import { withCtx } from './game-context';
-import { levelSceneLights } from './game-level-lights';
+import { levelSceneLights, relightShared } from './game-level-lights';
+import { createRoomShare } from './level-room-share';
 import type { GameContext } from './game-context';
 import { lightingRoomIdAt } from './game-level-rooms';
 
@@ -100,6 +101,8 @@ export function setupRoomProbes(ctx: GameContext, mark: (name: string) => void):
     // fromMaterial is three's own classic-to-node conversion (NodeLibrary.js);
     // it is what the builder calls per pipeline, just not in the typings.
     const library = ctx.boot.handle.renderer.library as unknown as { fromMaterial(m: THREE.Material): THREE.NodeMaterial | null };
+    const share = ctx.lighting.roomShare = new URLSearchParams(location.search).get('roomshare') === '0' ? null
+      : createRoomShare(ctx.lighting.levelProbeNodes, ctx.lighting.levelListNodes, gatherNode, ctx.world.light?.list?.node);
     const listed = new Set<THREE.NodeMaterial>(ctx.world.levelNodeMaterials);
     for (const mesh of ctx.world.levelGroup.children) {
       if (!(mesh instanceof THREE.Mesh)) continue;
@@ -108,6 +111,7 @@ export function setupRoomProbes(ctx: GameContext, mark: (name: string) => void):
       const room = typeof mesh.userData.room === 'number' ? mesh.userData.room as number : roomIdAt(mesh.position.x, mesh.position.z);
       const list = ctx.world.levelLightLists.get(room);
       if (!list) continue;
+      if (share && mesh.userData.sharesLook) { share.add(mesh, room); continue; }
       const nm = library.fromMaterial(mesh.material as THREE.Material);
       if (!nm) continue;
       nm.lightsNode = list;
@@ -115,5 +119,6 @@ export function setupRoomProbes(ctx: GameContext, mark: (name: string) => void):
       // A material shared by several meshes of one room (the barrels' per-zone set) is listed once.
       if (!listed.has(nm)) { listed.add(nm); ctx.world.levelNodeMaterials.push(nm); }
     }
+    relightShared(ctx);
   }
 }

@@ -10,6 +10,7 @@
 // (game-light-list.ts). LEVEL_LIST_WGSL's CPU twin is level-tier.ts levelIrradiance: change one, change both.
 import * as THREE from 'three/webgpu';
 import { wgslFn, positionWorld, normalWorld, uniform, diffuseColor, vec3 } from 'three/tsl';
+import type { UniformOf } from './probe-lighting-node';
 import { LIGHT_VEC4S, LIST_LIGHTS_AT } from './light-list';
 import { LEVEL_POINT_DECAY, LEVEL_SPOT_DECAY } from './level-tier';
 
@@ -49,19 +50,25 @@ export const LEVEL_LIST_WGSL = /* wgsl */ `fn levelListIrradiance(p: vec3<f32>, 
   return e;
 }`;
 
+export interface LevelPickNodes { picksA: UniformOf<THREE.Vector4>; picksB: UniformOf<THREE.Vector4>; count: UniformOf<number> }
+
 export class LevelListLightingNode extends THREE.LightingNode {
   static get type(): string { return 'LevelListLightingNode'; }
   readonly isLevelListLightingNode = true;
-  readonly picksA = uniform(new THREE.Vector4(-1, -1, -1, -1));
-  readonly picksB = uniform(new THREE.Vector4(-1, -1, -1, -1));
+  readonly picksA: LevelPickNodes['picksA'];
+  readonly picksB: LevelPickNodes['picksB'];
   /** How many leading picks are live (the loop bound). */
-  readonly count = uniform(0);
+  readonly count: LevelPickNodes['count'];
   private readonly evalNode = wgslFn(LEVEL_LIST_WGSL);
   private readonly listNode: unknown;
 
-  /** `listNode`: the shared list's read-only storage node (LightListGpu.node), bound at construction. */
-  constructor(listNode: unknown) {
+  /** `listNode`: the shared list's read-only storage node (LightListGpu.node), bound at construction. `picks`: a room's own by default;
+   *  level-room-share.ts passes nodes that read the drawn mesh's room. */
+  constructor(listNode: unknown, picks: LevelPickNodes = {
+    picksA: uniform(new THREE.Vector4(-1, -1, -1, -1)), picksB: uniform(new THREE.Vector4(-1, -1, -1, -1)), count: uniform(0),
+  }) {
     super();
+    this.picksA = picks.picksA; this.picksB = picks.picksB; this.count = picks.count;
     this.listNode = listNode;
   }
 
@@ -75,7 +82,7 @@ export class LevelListLightingNode extends THREE.LightingNode {
   }
 
   override setup(builder: THREE.NodeBuilder): undefined {
-    const e = this.evalNode(positionWorld, normalWorld, this.picksA, this.picksB, this.count, this.listNode as never);
+    const e = this.evalNode(positionWorld, normalWorld, this.picksA as never, this.picksB as never, this.count as never, this.listNode as never);
     const ctx = (builder as unknown as { context: { reflectedLight: { directDiffuse: { addAssign(n: unknown): void } } } }).context;
     // three's BRDF_Lambert: irradiance x diffuseColor / PI.
     ctx.reflectedLight.directDiffuse.addAssign((e as unknown as ReturnType<typeof vec3>).mul(diffuseColor.rgb).mul(1 / Math.PI));

@@ -17,6 +17,7 @@
 // `createFlashlight`) get a type-correct placeholder in the factory; the codemod
 // supplies the real value at the binding's original line.
 
+import type { RoomShare } from './level-room-share';
 import type * as THREE from 'three/webgpu';
 import type { Vec3 } from '../types';
 import type { LampMood } from './lamp-moods';
@@ -52,6 +53,8 @@ export interface LightingState {
   levelListOn: boolean;
   /** One node per room while it is on; writeLightList feeds each its picks. */
   levelListNodes: Map<number, LevelListLightingNode>;
+  /** Surfaces that wear one material in several rooms (level-room-share.ts); null with `?roomshare=0` or deferred. */
+  roomShare: RoomShare | null;
   /** Accent lights that pulse, each with its base power and phase. */
   flickerLights: { light: THREE.PointLight; base: number; phase: number; bowl?: THREE.MeshStandardMaterial; mood?: LampMood; room?: number; bowlMesh?: THREE.Mesh; fixture?: 'bulb' | 'tube' | 'beacon' | 'none'; spin?: number; shadow?: boolean; gain?: number; tint?: Vec3 }[];
   /** Dungeon rig on/off; the gallery must render unchanged when false. */
@@ -106,6 +109,7 @@ export function makeLightingState(): LightingState {
     levelProbeNodes: new Map<number, ProbeLightingNode>(),
     levelListOn: false,
     levelListNodes: new Map<number, LevelListLightingNode>(),
+    roomShare: null,
     flickerLights: [],
     dungeonOn: true,
     flashlight: null as unknown as Flashlight,

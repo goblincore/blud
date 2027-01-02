@@ -51,6 +51,11 @@ export function levelSceneLights(ctx: GameContext, roomId: number): THREE.Light[
   return ls;
 }
 
+/** The surfaces that share one shader build across rooms (level-room-share.ts): hand them each room's lights. */
+export function relightShared(ctx: GameContext) {
+  ctx.lighting.roomShare?.relight(new Map([...ctx.lighting.levelProbeNodes.keys()].map(id => [id, levelSceneLights(ctx, id)])));
+}
+
 /** Re-list the scene's lights on every room (a light was added — the
  *  muzzle flash with the gun) and force the level pipelines to rebuild. */
 export function refreshLevelLights(ctx: GameContext) {
@@ -60,4 +65,5 @@ export function refreshLevelLights(ctx: GameContext) {
     ctx.world.levelLightLists.get(roomId)?.setLights([...levelSceneLights(ctx, roomId), node as unknown as THREE.Light, ...(extra ? [extra as unknown as THREE.Light] : [])]);
   }
   for (const nm of ctx.world.levelNodeMaterials) nm.needsUpdate = true;
+  relightShared(ctx);
 }

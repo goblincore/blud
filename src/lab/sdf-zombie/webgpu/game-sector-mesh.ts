@@ -285,8 +285,7 @@ function poolBounce(fx: SectorFxRuntime): Vec3Node {
   return (fx.sludge ? b.mul(sin(fx.glowTime.mul(0.9).add(positionWorld.x.add(positionWorld.z).mul(0.22))).mul(SLUDGE_PULSE).add(1)) : b) as unknown as Vec3Node;
 }
 
-/** One mesh's own node material (a NodeMaterial is reused as is by the light-list loop, so meshes
- *  never share one): the surface's textures and the palette colour, plus the sector term — the
+/** A surface kind's node material (addSectorMeshes makes one per role and kind): the surface's textures and the palette colour, plus the sector term — the
  *  albedo times the sector's current level — for ceilings plan 1's whisper, and a light panel's glow. */
 function sectorMaterial(src: SurfaceSource, color: readonly [number, number, number], fx: SectorFxRuntime, ceil: boolean,
   wallFloors: ReturnType<typeof uniformArray<'float'>> | null, grime = 1): MeshStandardNodeMaterial {
@@ -635,9 +634,19 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
   const colors: Record<Role, readonly [number, number, number]> = { floor: P.floor, ceil: P.ceil, wall: P.wall };
   const wallFloors = uniformArray<'float'>(map.sectors.map(s => s.floor), 'float');
 
+  // One material per role and kind, worn in every zone: what differs by zone is in the vertices, and the room's lighting is
+  // read per mesh (level-room-share.ts). ?roomshare=0: one each, as before.
+  const looks = new Map<string, MeshStandardNodeMaterial>();
+  const shared = search.get('roomshare') !== '0';
+  const look = (key: string, make: () => MeshStandardNodeMaterial) => {
+    let m = shared ? looks.get(key) : undefined;
+    if (!m) looks.set(key, (m = make()));
+    return m;
+  };
   for (const [key, b] of batches) {
     const [zone, role, kind] = key.split(':') as [string, Role, SurfaceKind];
-    const mesh = new THREE.Mesh(b.geometry(), isPainted(kind) ? (role === 'wall' ? paintedMaterial(kind, fx, wallFloors, PAINT_WALL_RELIEF) : paintedMaterial(kind, fx, null, [1, 1], undefined, [1, 1, 1], role)) : sectorMaterial(sourceOf(kind), colors[role], fx, role === 'ceil', role === 'wall' ? wallFloors : null));
+    const mesh = new THREE.Mesh(b.geometry(), look(`${role}:${kind}`, () => isPainted(kind) ? (role === 'wall' ? paintedMaterial(kind, fx, wallFloors, PAINT_WALL_RELIEF) : paintedMaterial(kind, fx, null, [1, 1], undefined, [1, 1, 1], role)) : sectorMaterial(sourceOf(kind), colors[role], fx, role === 'ceil', role === 'wall' ? wallFloors : null)));
+    mesh.userData.sharesLook = true;
     mesh.name = isStone(kind) ? `sector-${role}-zone-${zone}` : `sector-${role}-${kind}-zone-${zone}`;
     mesh.userData.sectorKind = kind;
     mesh.userData.room = Number(zone) + 1;                       // the zone's synthesized room id
@@ -658,7 +667,8 @@ export function addSectorMeshes(ctx: GameContext, map: SectorMap): number {
     for (const [key, b] of glowBatches) {
       const [kind, zone] = key.split(':') as [GlowKind, string | undefined];
       if (zone !== undefined) {
-        const mesh = new THREE.Mesh(b.geometry(), sludgeMaterial(kind, fx));
+        const mesh = new THREE.Mesh(b.geometry(), look(`sludge:${kind}`, () => sludgeMaterial(kind, fx)));
+        mesh.userData.sharesLook = true;
         mesh.name = `sector-sludge-${kind}-zone-${zone}`;
         mesh.userData.room = Number(zone) + 1;
         mesh.userData.shadow = false;
