@@ -12,7 +12,7 @@ import * as THREE from 'three/webgpu';
 import { IMPACT_GOUT, type ImpactGoutProfile } from '../blood-sim';
 import { type Vec3 } from '../types';
 import { sdBody } from '../validate';
-import { unwarpHit } from '../damage';
+import { tearWound, unwarpHit, worldHitToWound } from '../damage';
 import { chunkSettled } from '../gib-chunks';
 import { woundFromPellet, woundFromSlug, woundFromSplash, traceProjectile } from './game-weapon';
 import { spillVerdict, woundTuningNow } from './game-wound-vfx';
@@ -640,6 +640,23 @@ export function createFxSeams(ctx: GameContext) {
       // this seam. Rolls bleedRng deterministically: same command sequence,
       // same rope-or-not.
       spillVerdict(ctx, a, w);
+      return hit;
+    },
+
+    /** A capture's shot through the actor's OWN hit path (wet lip, head rules, crown rule, sever), along a ray, with no
+     *  blood, sound or projectile. 'flail' and 'blast' stamp those weapons' craters the same way. Returns the hit. */
+    shootWound: (o: Vec3, dir: Vec3, kind: 'pellet' | 'slug' | 'splash' | 'flail' | 'blast', shotId = 1) => {
+      const a = ctx.world.actors[0];
+      if (!a) return null;
+      const posed = a.posed(), l = Math.hypot(...dir), d: Vec3 = [dir[0] / l, dir[1] / l, dir[2] / l];
+      const hit = traceProjectile(o, [o[0] + d[0] * 8, o[1] + d[1] * 8, o[2] + d[2] * 8], q => sdBody(q, posed));
+      if (!hit) return null;
+      if (kind === 'pellet') a.hit(hit, d, { weapon: 'shotgun', shotId, barrels: 1, barrel: 0, origin: o });
+      else if (kind === 'slug' || kind === 'splash') a.hitSlug(hit, d, { weapon: 'slug', shotId, ...(kind === 'splash' ? { splash: true } : {}) });
+      else {
+        const u = unwarpHit(posed, hit), w = worldHitToWound(posed.prims, u.hit, kind === 'flail' ? 0.09 : 0.13, 'blast', a.pose().yaw, u.field);
+        a.stampBlast([kind === 'flail' ? tearWound(w, 0.8) : w]);
+      }
       return hit;
     },
 

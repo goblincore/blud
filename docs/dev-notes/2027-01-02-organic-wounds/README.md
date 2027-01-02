@@ -1,0 +1,58 @@
+# Organic wounds (2027-01-02)
+
+Can gun wounds be as organic and varied as the chainsaw's? Yes: see `?woundlook=`. Nothing changes without it.
+
+## Why today's wounds look the same
+
+- The crown and the hole's edge take their noise from the wound's radius. Same round, same size, same shape: ten splash
+  hits give ten near-identical craters.
+- The crown is a few broad, even lobes round a perfect circle. Pellets, slugs, flail and blasts leave clean holes.
+- The saw has many flaps about 3 cm wide, uneven height, dark gaps and raw relief, along a line that is not round.
+
+## What carries over
+
+| Ingredient | General? | Cost |
+| --- | --- | --- |
+| Outline: long axis, splits, ragged edge | yes | a few operations per wound row, no extra rows |
+| Flaps: fixed grain, uneven height, lean, curl | yes | the main cost: longer walks near the lip |
+| Strands across the hole | yes | small; part of the same wound term |
+| Raw colour and wet relief | yes | at the hit only |
+| Seed per wound | yes | none per frame; worked out at upload |
+| Two facing walls along a slot, growth in place | saw only | not used |
+
+The per-ingredient column is read from the code. Only whole looks were measured.
+
+## Cost
+
+Zombie, 1280x720, `scripts/wound-look-cost.mjs`, ripped looks against `today` on the same wounds:
+
+| Distance | Steps, one splash | Steps, five pellets | Wound rows folded, five pellets |
+| --- | --- | --- | --- |
+| 0.55 m | +2 to 9% | +21 to 22% | +39 to 43% |
+| 1.2 m | +1 to 4% | +6% | +14% |
+| 3 m | +3 to 6% | +15 to 17% | +55 to 60% |
+
+**No reliable milliseconds.** Load average was 4 to 22. One splash run gave +0.5 to +2.5 ms at 0.55 m and +0.4 to
++1.7 ms at 1.2 m; in every later run the march pass timing collapsed to about 0.1 ms and is not usable. Measure again alone.
+
+## Checked
+
+- Zombie, imp and soldier; splash, pellets, slug; head on zombie and soldier; flail and blast on the zombie.
+- Living and dead zombies, marched and drawn as meshes. No clipped flaps or holes seen in those pictures.
+- A test compares the sphere march with a fine walk of the field: under 1% of rays miss.
+
+## Known problems
+
+- Five close pellets merge into one ruined chest. Tone pellets down before this becomes a default.
+- Small red specks on an arm hanging beside a torso wound.
+- White streaks below wounds on the skinned zombie. Today's wounds have them too; the unskinned body does not.
+- The soldier's plate hides most of a torso splash.
+- A corpse keeps the look it was baked in.
+
+## Retake the pictures
+
+With `LAB_VITE_PORT` and `LAB_CDP_PORT` set to a running vite and Chrome (`scripts/lab-servers.sh`), one tab at a time:
+
+- `LIVE=today,torn,burst,gash,mixed node scripts/wound-look-capture.mjs <out> torso,pellets,slug zombie woundlook=today`
+- `node scripts/wound-look-bodies.mjs <out> zombie mixed dead`
+- `node scripts/wound-look-cost.mjs zombie splash 3`

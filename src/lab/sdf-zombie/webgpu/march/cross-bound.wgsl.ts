@@ -17,6 +17,7 @@ import { LEAN_WALK } from './lean-walk-flag';
 import { SAW_WALL, SAW_WALLS, sawWallPeakHeight } from './saw-walls';
 import { CUT_SHADE } from '../../cut-wound';
 import { cutLipAmp } from '../wound-threat';
+import { RIP, ripPeak } from '../../wound-rip';
 import { TORN } from '../../torn-lips';
 import { NEVER_SKIP, REC_NMAP_ORIGIN } from '../crowd-records';
 
@@ -36,6 +37,8 @@ export interface ProudWounds {
   tears?: readonly boolean[];
   cuts?: readonly ({ kerf: number; sawn?: boolean } | null)[];
   crowns?: readonly boolean[];
+  /** Ripped wounds (rip-walls.ts): splayScales is the flaps' height over the radius. */
+  rips?: readonly (unknown | null)[];
 }
 
 /**
@@ -57,6 +60,12 @@ export function woundProud(w: ProudWounds, count: number, rimAmp: number, crownM
       continue;
     }
     const r = w.radii[i]!;
+    if (w.rips?.[i]) {
+      margin = Math.max(margin, ripPeak(r, splay) + RIP.thickRoot);
+      blend = Math.max(blend, RIP.blend);
+      walls++; scale = 2;
+      continue;
+    }
     margin = Math.max(margin, 0.7 * r * Math.abs(rimAmp * splay) * (w.tears?.[i] ? TORN.PETAL_HI : 1));
     if (crownMode === 'off' || !(crownMode === 'all' || w.crowns?.[i] || (crownMode === 'blast' && Math.floor((w.types?.[i] ?? 0) + 0.001) === 1))) continue;
     margin = Math.max(margin, r * (CROWN.height * CROWN_MOTION.peak + CROWN.thickBase));

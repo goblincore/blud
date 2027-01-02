@@ -38,10 +38,12 @@ import type { ArcDrive } from '../brain-arcs';
 import type { MotionFrame } from '../motion';
 import { DEFAULT_FACE, type FaceParams } from '../face';
 import type { FleshMaterial } from '../material';
-import type { BodyDef, Vec3 } from '../types';
+import type { BodyDef, Primitive, Vec3 } from '../types';
 import type { DebrisGround, DebrisSeat } from '../debris-ground';
 import type { VisualWound } from '../shared-wounds/torso';
 import { tearUpload, wetLipUpload } from '../torn-lips';
+import { ripAxis, ripCode, ripLookFor, ripShape, ripSide } from '../wound-rip';
+import { RIP_ON, ripLooks } from './march/rip-walls';
 import type { FaceSheetParams } from '../blob-face-sheet';
 import { loadKit, type KitOverlay, type KitWreck } from './kit-overlay';
 import { loadHeldProp, type HeldProp } from './held-prop';
@@ -405,10 +407,11 @@ export interface WoundRing {
    * body rotates under it (the owner's back-wound-rotates-to-the-front
    * report). Head wounds ride the orient quat and were fine; limb capsules
    * carry it in their axis.
+   * `rest`: the body's prims unposed, for what must not change as it moves (a ripped wound's neighbours).
    */
   refresh(
     gpu: ZombieGpuView, posed: BuildResult, bodyYaw: number,
-    visual?: readonly VisualWound[], xf?: WoundPointTransform,
+    visual?: readonly VisualWound[], xf?: WoundPointTransform, rest?: Primitive[],
   ): void;
   /** Replace the ring wholesale — the sever path rebuilds it. */
   set(wounds: Wound[]): void;
@@ -499,7 +502,7 @@ export function createWoundRing(character?: string): WoundRing {
     set(next) { wounds = next.map(identify); },
     setMergeMaxRadius(r) { mergeMax = Number.isFinite(r) && r > 0 ? r : MERGE.maxRadius; },
     dispose() { volumes?.dispose(); overflow = []; bakedRecord = []; },
-    refresh(gpu, posed, bodyYaw, visual, xf) {
+    refresh(gpu, posed, bodyYaw, visual, xf, rest) {
       if (volumes && table && typeof gpu.setWoundVolumes === 'function') {
         if (overflow.length) {
           const cfg = volumeCfg(gpu);
@@ -527,7 +530,28 @@ export function createWoundRing(character?: string): WoundRing {
         xf ? xf(v, w.primIdx, dir) : v;
       // Torn wounds (Wound.tear, torn-lips.ts): a raised ragged fraction, a taller lip pushed
       // outward, and flags bit 3. tear absent/0 = the stock values exactly.
-      const torn = rows.map(w => {
+      // RIPPED WOUNDS (?woundlook, wound-rip.ts): the shape is dealt here, at the upload, from the wound's own seed, so
+      // the same wounds can be looked at under each look.
+      const rips = !RIP_ON ? null : rows.map(w => {
+        const prim = posed.prims[w.primIdx], s = ripShape(w as Wound, ripLookFor(w as Wound, ripLooks()), prim?.limb), n = s && woundCarveNormal(posed.prims, w, bodyYaw);
+        if (!prim || !s || !n || ('presetCut' in w && w.presetCut)) return null;
+        // The long axis in a body's frame, and the wound's place in it.
+        const laid = (prims: Primitive[], yaw: number, n: Vec3) => {
+          const world = (v: Vec3) => woundDirToWorld(prims, w, v, yaw), p = prims[w.primIdx]!;
+          const g = w.graze && world(w.graze), head = g ? Math.abs(g[0] * n[0] + g[1] * n[1] + g[2] * n[2]) : 1;
+          const along: Vec3 = [p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]], len = Math.hypot(...along);
+          const limb: Vec3 | undefined = p.limb !== 'torso' && p.limb !== 'head' && len > 0.08 ? [along[0] / len, along[1] / len, along[2] / len] : undefined;
+          return ripAxis(s, n, world, head < 0.75 ? g : undefined, limb);
+        };
+        const a = map(laid(posed.prims, bodyYaw, n), w, true);
+        // What lies beside the wound is read off the body at rest: read off the pose, an arm swinging past cut the
+        // flaps off and grew them back as it went (owner, 2027-01-02).
+        const still = rest?.[w.primIdx] ? rest : posed.prims, yaw = still === rest ? 0 : bodyYaw, m = woundCarveNormal(still, w, yaw)!;
+        return { axis: [a[0] * s.stretch, a[1] * s.stretch, a[2] * s.stretch] as Vec3, code: ripCode(s), height: s.height,
+          side: ripSide(still, still[w.primIdx]!, woundWorldPos(still, w, yaw), m, laid(still, yaw, m), w.radius) };
+      });
+      const torn = rows.map((w, i) => {
+        if (rips?.[i]) return { torn: true, ragged: 0, splayMul: rips[i]!.height, offsetMul: 1 };
         // Give a shot through a soldier's face an uneven, everted edge.
         // Keep the authored crown, sever suppression and gameplay wound intact.
         if (character === 'soldier' && posed.prims[w.primIdx]?.limb === 'head' && w.type !== 'burn'
@@ -549,7 +573,7 @@ export function createWoundRing(character?: string): WoundRing {
         rows.map(w => w.ageSec),
         // A wound with no lip (rimScale 0: a cloth hole, a crater with no flesh behind it, a lip a sever took) uploads
         // a height of exactly 0: the shader's lip term is then a bump of no height.
-        rows.map((w, i) => WOUND_PROFILES[w.type].rimSplayScale * (w.rimScale ?? 1) * torn[i]!.splayMul),
+        rows.map((w, i) => (rips?.[i] ? 1 : WOUND_PROFILES[w.type].rimSplayScale) * (w.rimScale ?? 1) * torn[i]!.splayMul),
         // META.w: the crater rim code reads it as an offset scale; cut wounds (flag 32) carry their sag there,
         // which requires Task 5's cut branch to skip the rim for them.
         rows.map((w, i) => isCut[i] ? (w.sag ?? 0) : WOUND_PROFILES[w.type].rimOffsetScale * torn[i]!.offsetMul),
@@ -583,7 +607,8 @@ export function createWoundRing(character?: string): WoundRing {
           ? { dir: map(woundDirToWorld(posed.prims, w, w.cutDir!, bodyYaw), w, true), kerf: w.kerf ?? CUT.defaultKerf, sawn: !!w.sawn, live: !!w.live }
           : null)),
         // CROWN wounds (the crown spike, march/crown-flag.ts: the ?crown page's splash round): flags bit 6.
-        rows.map(w => !!w.crown && !w.decal),
+        rows.map((w, i) => !!w.crown && !w.decal && !rips?.[i]),
+        ...(rips ? [rips] : []),
       );
     },
   };

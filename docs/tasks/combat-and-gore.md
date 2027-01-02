@@ -2,6 +2,18 @@
 
 Weapons, gibs, blood, burning, decapitation, shot visuals, the viewmodel. Part of the task wiki: [TASKS.md](../../TASKS.md) is the front page. Sections are newest-first where dated; each keeps its own history.
 
+## Organic wounds: gun wounds torn like the saw's — 2027-01-02
+
+Built to choose from, **off by default**, not merged. `/sdf-game.html?level=arena&spawn=zombie&woundlook=mixed`
+(or `torn`, `burst`, `gash`, `today`); `;` cycles them on the wounds already there, `__sdfGame.setWoundLook(name)` from a script.
+
+- Why today's look the same: the crown and hole noise is seeded by the radius, so wounds of one size are one shape.
+- Each ripped wound has a seed, a long axis, splits, strands and fine flaps of fixed size. Shape in `wound-rip.ts`,
+  WGSL in `march/rip-walls.ts` (empty without the switch), derived at upload from the same wound record.
+- Recommended: `mixed`, after toning it down for crowded pellets. Waiting on the owner's pick.
+- Open: cost in ms on a quiet machine, crowded pellets, red specks on an arm beside a torso wound.
+- [Findings, cost and how to retake the pictures](../dev-notes/2027-01-02-organic-wounds/README.md)
+
 ## Bullet-time environment: air trails, wall debris, deeper holes — 2027-01-01
 
 Owner's direction: F.E.A.R. and The Matrix. Design accepted in outline.

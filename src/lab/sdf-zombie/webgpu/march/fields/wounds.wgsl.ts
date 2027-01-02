@@ -15,6 +15,7 @@ import { WG_CELL_MAX } from '../../../wound-grid';
 import { WG_FUNCTIONS, WG_LOOKUP, wgLoopHead, wgNext } from './wound-grid.wgsl';
 import { SPLIT_ABL, ablWgsl } from '../../split-ablate';
 import { CROWN_MODE, crownGlobals, crownTerm, woundReachFactorWgsl } from '../crown-flag';
+import { RIP_ON, ripGlobals, ripMask, ripTerm } from '../rip-walls';
 import { sawGlobals, sawMaskGlobals, sawMaskReset, sawMaskWrite, sawTerm } from '../saw-walls';
 
 // TORN LIPS (flail, spec §14.2, 2026-09-29). A wound whose flags.x integer part has
@@ -259,7 +260,7 @@ ${WW ? `    if (gWalkStep > 0.5 && ((i32(wFlags.x) & 32) != 0 || wMeta.x < -0.5)
       if (d > dPre) { gWoundRaisers = gWoundRaisers | (1u << u32(owner)); gWoundThreat = gWoundThreat | threat; }
       if (r < w.w * 2.0) { near = 1.0; }
       continue;
-    }
+    }${ripTerm()}
     let isBurn = wMeta.x > 1.5;
     let depth = select(w.w, w.w * 0.35 * clamp(wMeta.y, 0.0, 1.0), isBurn);
     // RAGGED CRATER (option 3, 2026-09-21): the fraction of the type texel is
@@ -317,7 +318,7 @@ ${WW ? '    let afterCarve = d;\n' : ''}    let rimLocal = 1.0 - smoothstep(-amp
     d = d - exp(-x * x) * amp * rimLocal;${WW ? '\n    let afterRim = d;' : ''}${crownTerm(CROWN_MODE)}${WW ? workAfter : ''}
   }
   return vec2<f32>(d, near);
-}${crownGlobals(CROWN_MODE)}${sawGlobals()}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
+}${crownGlobals(CROWN_MODE)}${sawGlobals()}${ripGlobals()}${WOUND_VOL ? `\n${WV_FUNCTIONS}` : ''}${WOUND_GRID ? `\n${WG_FUNCTIONS}` : ''}
 // Per-map ownership selection. 0 keeps the original whole-body carve;
 // a positive cluster id restricts the independent limb field below.
 var<private> gWoundCluster: f32 = 0.0;
@@ -381,7 +382,7 @@ export const WOUND_MASK = /* wgsl */ `fn woundMask(p: vec3<f32>, nrm: vec3<f32>,
   var cav = 0.0;
   gWoundHole = 0.0;
   gWoundTear = 0.0;
-  gWoundWetOnly = 0.0;${sawMaskReset()}
+  gWoundWetOnly = 0.0;${sawMaskReset()}${RIP_ON ? '\n  gRipIn = 0.0;' : ''}
   gClothMark = 0.0;
   gClothStain = 0.0;
   // Per-instance wound count: the slot loop's loadInstance set this before
@@ -458,7 +459,7 @@ export const WOUND_MASK = /* wgsl */ `fn woundMask(p: vec3<f32>, nrm: vec3<f32>,
       // Torn wounds (bit 3): the carve's two-octave edge — the SAME footprint.
       if ((fBits & 8) != 0) { rM = rM / (1.0 + ragged * ${TORN_LOBE('n')}); }
       else { rM = rM / (1.0 + ragged * n); }
-    }
+    }${ripMask()}
     let contribution = 1.0 - smoothstep(0.0, w.w * 1.6, rM);
     // CLOTH DECALS (bit 2): the same footprint, but kept OUT of m — a decal
     // is not a wound to the flesh passes (no tissue, no gloss, no halo). The

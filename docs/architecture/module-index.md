@@ -59,7 +59,7 @@ Each line is the first sentence of the module's header comment.
 | [webgpu/zombie-gpu/](#webgpuzombie-gpu) | 17 | WebGPU body, crowd and chunk views and their march bindings. |
 | [level-materials/](#level-materials) | 7 | Procedural level textures, worker generation and emitter layouts. |
 | [webgl/](#webgl) | 6 | WebGL character lab and benchmark renderer, including lab post-processing. |
-| [webgpu/march/](#webgpumarch) | 89 | The SDF march shader, split by stage (WGSL). |
+| [webgpu/march/](#webgpumarch) | 90 | The SDF march shader, split by stage (WGSL). |
 | [webgpu/earlyz/](#webgpuearlyz) | 10 | Early-Z depth prepass for the march. |
 | [webgpu/skeleton-spike/](#webgpuskeleton-spike) | 31 | Mesh skeletons, skulls and organs drawn under the SDF flesh (shipped, despite the name). |
 | [webgpu/upscale/](#webgpuupscale) | 8 | Upscaling of the low-res march target. |
@@ -96,7 +96,7 @@ Each line is the first sentence of the module's header comment.
 | [AI and actors (logic)](#ai-and-actors-logic) | 15 | Brains, the soldier, crowd logic. |
 | [Weapons and FPV (logic)](#weapons-and-fpv-logic) | 14 | First-person mode, dynamite flight, explosions, rockets, bile, tracers. |
 | [Blood and lighting probes (logic)](#blood-and-lighting-probes-logic) | 17 | Blood simulation, probe grids, ambient. |
-| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 53 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
+| [Shared helpers and the WebGL lab](#shared-helpers-and-the-webgl-lab) | 54 | What fits no area above: the original WebGL lab shader, resolution scaling, samplers. |
 
 ## body-field/
 
@@ -619,6 +619,7 @@ The SDF march shader, split by stage (WGSL).
 - `webgpu/march/primitives.wgsl.ts` — SDF primitives, fold operators and the detail field — split out of march.wgsl.ts (phase 1, move-only).
 - `webgpu/march/probe-lean-flag.ts` — COMPILE-TIME switch for THE AO AND SCATTER PROBES ON THE LEAN FIELD (2026-11-12, a try; docs/dev-notes/2026-11-11-frame-breakdown/NOTES.md).
 - `webgpu/march/raymask-flag.ts` — COMPILE-TIME switch for the per-ray primitive mask PROBE (2026-10-08).
+- `webgpu/march/rip-walls.ts` — RIPPED WOUNDS IN THE MARCH (wound-rip.ts says what they are and holds the constants and the CPU twin).
 - `webgpu/march/sampling-probe.wgsl.ts` — Diagnostic for sparse sampling.
 - `webgpu/march/saw-walls.ts` — THE SAW'S WALLS (spec docs/superpowers/specs/2026-12-06-chainsaw-design.md section 4, "the sawn look"; milestone 2b).
 - `webgpu/march/shade-bound-flag.ts` — COMPILE-TIME switch for the POST-HIT UPPER-BOUND CULL (SDF-cloth cost spike, 2026-10-26; docs/dev-notes/2026-10-26-sdf-cloth-cost/).
@@ -1681,4 +1682,5 @@ What fits no area above: the original WebGL lab shader, resolution scaling, samp
 - `wall-debris.ts` — Wall debris, renderer-free: the chunks, sparks and dust a round knocks out of the level, by what it is made of (wall-class.ts), and which are kept.
 - `windlass.ts` — Map each Windlass skin to the sculpt and generation prompt it was made for.
 - `wound-grid.ts` — THE CRATER GRID, pure half (`?woundgrid`; docs/superpowers/specs/2026-11-11-wound-crater-grid-design.md, stages 1 and 2).
+- `wound-rip.ts` — RIPPED WOUNDS (?woundlook=, docs/dev-notes/2027-01-02-organic-wounds): the chainsaw's flesh on a gun crater.
 - `wound-volume-stamp.ts` — THE BAKED WOUND VOLUME, pure half (`?woundvol`; docs/superpowers/specs/2026-11-11-baked-wound-volume-design.md, "Revision 2").

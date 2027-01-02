@@ -24,7 +24,7 @@ import { currentRound, nextRound, selectRound, requestSlot, slotForKey, type Wea
 import { applyMouseButton } from './mouse-button';
 import { type DemoFrame } from './demo-recorder';
 import { syncsAimStyle } from './demo-boot-mode';
-import { arenaRespawn } from './game-arena';
+import { arenaRespawn, arenaWoundLook } from './game-arena';
 import { toggleBulletTime } from '../bullet-time';
 import { freeAimFor, mouselookTurn, pinLook } from './aim-style';
 import { cameraLookKeys } from './game-camera-look';
@@ -168,6 +168,7 @@ export function applyInputEdges(ctx: GameContext, next: Set<string>): void {
     if (pressed('Backquote')) arenaRespawn(ctx, 0);
     if (pressed('Minus')) arenaRespawn(ctx, -1);
     if (pressed('Equal')) arenaRespawn(ctx, 1);
+    if (pressed('Semicolon')) arenaWoundLook(ctx);
   }
   // BULLET TIME (bullet-time.ts), dev trigger: the world slows to a crawl, the player does not.
   if (pressed('KeyQ')) {

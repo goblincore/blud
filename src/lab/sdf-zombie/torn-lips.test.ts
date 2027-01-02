@@ -18,7 +18,8 @@ describe('torn lips: the flag', () => {
   it('packs tear as bit 3 beside cavity/hole/decal, integer part only', () => {
     // crown (bit 6): the crown spike's splash round (march/crown-flag.ts), set and read only under ?crown.
     // sawn (bit 7), live (bit 8): the chainsaw's cut (march/saw-walls.ts), carried on the cut record.
-    expect(WOUND_FLAG).toEqual({ cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256 });
+    // rip (bit 9): a ripped crater (march/rip-walls.ts), set and read only under ?woundlook.
+    expect(WOUND_FLAG).toEqual({ cavity: 1, hole: 2, decal: 4, tear: 8, wetLip: 16, cut: 32, crown: 64, sawn: 128, live: 256, rip: 512 });
     expect(woundFlagBits({})).toBe(0);
     expect(woundFlagBits({ tear: true })).toBe(8);
     expect(woundFlagBits({ cavity: true, hole: true, decal: true, tear: true })).toBe(15);
@@ -26,7 +27,7 @@ describe('torn lips: the flag', () => {
   it('a sawn, live cut uploads bits 5, 7 and 8, and the threat mask still rides the fraction', () => {
     expect(woundFlagBits({ cut: true, sawn: true, live: true })).toBe(32 + 128 + 256);
     expect(woundFlagBits({ cut: true, sawn: true })).toBe(32 + 128);
-    // 9 integer bits + 10 fraction bits fit a float32's 24.
+    // 9 integer bits (a cut is never ripped) + 10 fraction bits fit a float32's 24.
     const x = Math.fround(woundFlagBits({ cavity: true, hole: true, decal: true, tear: true, wetLip: true, cut: true, crown: true, sawn: true, live: true }) + 511 / 1024);
     expect(Math.floor(x)).toBe(511);
     expect(Math.round((x - Math.floor(x)) * 1024)).toBe(511);

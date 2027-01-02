@@ -173,7 +173,7 @@ export function createActorWounds(opts: ActorOptions, live: ActorBody) {
   }
 
   function refreshWounds(transform?: WoundPointTransform) {
-    woundRing.refresh(view, live.posed, live.bodyYaw, visualRows(), transform);
+    woundRing.refresh(view, live.posed, live.bodyYaw, visualRows(), transform, live.current.prims);
   }
 
   function advanceWoundPreview(dt: number): boolean {
