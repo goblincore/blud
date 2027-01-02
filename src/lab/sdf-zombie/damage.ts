@@ -224,7 +224,8 @@ export interface Wound {
  * frame is the one canonical basis every map agrees on.
  */
 function bodyAxis(prim: Primitive, bodyYaw: number): Vec3 {
-  const axis = rotateYaw(sub(prim.b, prim.a), -bodyYaw);
+  const along = sub(prim.b, prim.a), s = prim.stance;
+  const axis = rotateYaw(s ? qRotate([-s[0], -s[1], -s[2], s[3]], along) : along, -bodyYaw);
   return len(axis) === 0 ? [0, 1, 0] : normalize(axis);
 }
 
@@ -271,6 +272,10 @@ function frame(prim: Primitive, bodyYaw: number, axis0?: Vec3) {
     && (sc[0] !== sc[1] || sc[1] !== sc[2] || prim.box || prim.shell || prim.strand)) {
     const q = prim.orient;
     return { u: qRotate(q, b.u), v: qRotate(q, b.v), w: qRotate(q, b.w) };
+  }
+  if (prim.stance) {
+    const s = prim.stance, turn = (v: Vec3) => qRotate(s, rotateYaw(v, bodyYaw));
+    return { u: turn(b.u), v: turn(b.v), w: turn(b.w) };
   }
   if (bodyYaw === 0) return b;
   return { u: rotateYaw(b.u, bodyYaw), v: rotateYaw(b.v, bodyYaw), w: rotateYaw(b.w, bodyYaw) };

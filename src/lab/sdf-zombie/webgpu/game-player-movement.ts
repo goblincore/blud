@@ -68,7 +68,7 @@ export function stepPlayerMovement(ctx: GameContext, moveDt: number, held: reado
     ctx.player.lastWalkPos = [ctx.player.player.pos[0], ctx.player.player.pos[2]];
   }
   // Zombies are soft obstacles: one fat AABB each, rebuilt per frame.
-  const zombieBoxes = ctx.world.actors.filter(a=>!a.motionFrame()?.collapsed && !a.flies).map(a => {
+  const zombieBoxes = ctx.world.actors.filter(a=>!a.motionFrame()?.collapsed && !a.flies && !a.offFloor?.()).map(a => {
     const p = a.pose().pos;
     // From the body's feet (its floor; 0 on room levels, so 0 .. 1.8 exactly as before).
     return { min: [p[0] - 0.35, p[1], p[2] - 0.35] as Vec3, max: [p[0] + 0.35, p[1] + 1.8, p[2] + 0.35] as Vec3 };

@@ -11,6 +11,8 @@
 import * as THREE from 'three/webgpu';
 import type { GameContext } from './game-context';
 import type { Vec3 } from '../types';
+import { emberLightsOf } from './ember-view';
+import { spitFires } from './spit-fire';
 
 export const ROCKET_LIGHT = {
   /** Mesh-side point lights. Every one costs a term on every lit wall pixel, so few. */
@@ -76,7 +78,8 @@ export interface RocketLit { pos: Vec3; level: number }
 const skullLights = new WeakMap<GameContext, readonly RocketLit[]>();
 export function setSkullLights(ctx: GameContext, lit: readonly RocketLit[]): void { skullLights.set(ctx, lit); }
 
-/** Every live volley rocket's and burning skull's light this frame (all of them: the gather and the bodies take more than the pool). */
+/** Every live volley rocket's and burning skull's light this frame, and the imps' fireballs' and the fire in their hands
+ *  (ember-ball.ts): all of them, because the gather and the bodies take more than the pool. */
 export function liveRocketLights(ctx: GameContext): RocketLit[] {
   const out: RocketLit[] = [];
   const fb = ctx.weapon.fireballs;
@@ -90,6 +93,8 @@ export function liveRocketLights(ctx: GameContext): RocketLit[] {
     if (level <= 0) continue;
     out.push({ pos: nozzleOf(b.pos, b.vel), level });
   }
+  if (GAIN > 0) for (const e of emberLightsOf(ctx)) out.push({ pos: e.pos, level: e.level * GAIN });
+  for (const s of spitFires(ctx)) if (!s.eye && s.level * GAIN > 0) out.push({ pos: s.at, level: s.level * GAIN });
   for (const l of skullLights.get(ctx) ?? []) out.push({ pos: l.pos, level: l.level * GAIN });
   return out;
 }

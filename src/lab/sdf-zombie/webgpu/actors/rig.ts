@@ -11,7 +11,8 @@ import {
   releaseFeet,
 } from '../../collapse';
 import { BLOW_AIR_DAMPING, BLOW_AIR_SEC } from '../../blow-away';
-import { add, scale, sub } from '../../vec';
+import { add, scale, sub, type Quat } from '../../vec';
+import { qSlerp } from '../../wall-crawl';
 import type { Vec3 } from '../../types';
 import {
   applyFloorContact, corpseLift, FALL_DROP_M, STANDING_RIG, releasedRestScale, type MotionJoints,
@@ -31,6 +32,8 @@ const SLUMP_PLANT = { ...FOOT_PLANT, stretch: 1.01 };
  *  jumps over 15 cm a step without it, 56 with it (with the hip and ankle caps, collapse.ts, 19), and 42 of 48
  *  legs left bent instead of 9. */
 const CORPSE_BEND_STEP_M = 0.01;
+/** How quickly a body killed on a wall or a ceiling loses its lie there (s, to a third). */
+const TILT_GONE_SEC = 0.16;
 /** CORPSE_STEP_CAPS: the same for the hip cones and the ankle springs (collapse.ts). Uncapped, a hip cone threw a knee
  *  25-34 cm in a step (and in a slump fought the planted knee every step), and an ankle pulled a toe 13 cm and the
  *  bones dragged the foot after it: the still corpse that kicked a leg up to vertical. */
@@ -49,6 +52,8 @@ interface RigStep {
   slumping: boolean;
   blownAway: boolean;
   blownT: number;
+  /** A floater's swell as it winds up a shot, 0..1 (floater-attack.ts). Absent for every other body. */
+  swell?: number;
 }
 
 export function createActorRig(
@@ -74,6 +79,8 @@ export function createActorRig(
   const limp = !!opts.profile?.stalker;
   const trunk = limp ? (['pelvis', 'hips', 'chest'] as const).map(n => joints.index[n]!) : [];
   let travel: Vec3 = [0, 0, 0];
+  /** His lie on a wall or a ceiling (RigState.tilt); killed there, it eases off him as he falls. */
+  let tilt: Quat | undefined;
   let fallen = false;
   /** See debug().fistGrip / fistGripAuthored. */
   let lastFistGrip: number | null = null;
@@ -85,12 +92,14 @@ export function createActorRig(
     if (limp && f.collapsed && !fallen)
       bound = { ...bound, rig: { ...bound.rig, points: bound.rig.points.map(p => ({ ...p, pinned: false, prev: sub(p.pos, travel) })) } };
     fallen = f.collapsed;
+    if (!f.collapsed) tilt = f.tilt;
+    else if (tilt) { tilt = qSlerp(tilt, [0, 0, 0, 1], 1 - Math.exp(-sdt / TILT_GONE_SEC)); if (Math.abs(tilt[3]) > 0.9995) tilt = undefined; }
     // A sleeping corpse (CORPSE SLEEP) keeps the rig it has: nothing is solved until something stirs it. `bound` itself
     // is handed back, so the actor can tell that its pose did not change (game-actor.ts repose).
     if (f.collapsed && corpse.asleep(bound, damageRevision)) return finish(flesh.step(bound, f, sdt), f, propReleaseRequested);
     const rigBefore = bound.rig;
     let points = stepRig(
-      { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, posePins: f.posePins,
+      { ...bound.rig, restPose: f.restPose, bodyYaw: f.bodyYaw, tilt, posePins: f.posePins,
         bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed,
         ...(f.restRelease ? { restScale: releasedRestScale(bound.rig, f.restRelease) } : {}),
         // The arm guards sit where an UPRIGHT torso would be: a corpse with self-collision drops them (collapse.ts THE CORPSE IS SOLID).
@@ -167,11 +176,11 @@ export function createActorRig(
     const joy = opts.profile?.joystick;
     const swellMorphs = joy?.swell && !f.collapsed ? {
       swell: joystickSwell(state.gait.time, null, joy),
-    } : undefined;
+    } : step.swell !== undefined ? { swell: f.collapsed ? 0 : step.swell } : undefined;
     bound = {
       ...bound,
       // stepDt: the step just taken (rig.ts TIME-CORRECTED VERLET) — the next step and impulseAt read it.
-      rig: constrainRigBends({ ...bound.rig, points, stepDt: sdt, bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed, headFollowsRig: soldierDamage && f.collapsed, headFollow: f.headFollow, trunkFollows: !!opts.profile?.stalker, restPose: f.restPose, bodyYaw: f.bodyYaw, jawGape: f.jawGape,
+      rig: constrainRigBends({ ...bound.rig, points, stepDt: sdt, bendStepCap: f.collapsed ? CORPSE_BEND_STEP_M : undefined, collapsed: f.collapsed, headFollowsRig: soldierDamage && f.collapsed, headFollow: f.headFollow, trunkFollows: !!opts.profile?.stalker, tilt, restPose: f.restPose, bodyYaw: f.bodyYaw, jawGape: f.jawGape,
         ...(swellMorphs ? { morphs: { ...bound.rig.morphs, ...swellMorphs } } : {}) },
         f.collapsed ? f.floorY : undefined, pointFloor),
     };

@@ -27,6 +27,7 @@ import { meltWoundPoint, meltWoundRows } from '../melt-wounds';
 import { soldierStaggerDuration } from '../soldier-stagger';
 import { GUN_GRIP, gunPoint } from '../carry';
 import { add, qMul, qRotate, sub, type Quat } from '../vec';
+import { CRAWL } from '../wall-crawl';
 import { skinDetailFor } from './march/body/blocks/light/skin-detail-proto';
 import { layerOn } from './light-layers';
 import { headShape } from './game-zombie-face';
@@ -35,6 +36,7 @@ import {
   actorMeltFrame, createActorMelt, meltBodies, stepActorMelt, MELT_MOTION_UNTIL, MELT_AFTER, MELT_SDF_BONES,
 } from './actors/melt';
 import { createCorpsePhysics } from './actors/corpse';
+import { FLOATER_TUNING, spitCharge, stepSpitSwell } from './floater-attack';
 import { createActorRig } from './actors/rig';
 import { createActorFlesh } from './actors/flesh';
 import { createActorBurn } from './actors/burn';
@@ -97,6 +99,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   const reactions = createActorReactions(opts, live, wounds, death, mind, flesh);
   const sever = createActorSever(opts, live, wounds, reactions, repose, showPose);
   let actorClock = 0, lastImpact = -Infinity;
+  /** A floater winds up every shot in its mouth (floater-attack.ts). */
+  const spitter = opts.profile?.gunner ? opts.profile.spit : undefined;
+  let spitSwell = 0;
   const hits = createActorHits(opts, live, {
     wounds, death, reactions, sever, showPose,
     onImpact: () => { lastImpact = actorClock; },
@@ -187,6 +192,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
   let stationaryCapture = false;
   let forcedSwing: { phase: number; side: 'L' | 'R'; variant: SwingVariant } | null = null;
   let lastEngaged = false;
+  /** His middle while he is on a wall or a ceiling, or falling off one (wall-crawl.ts). */
+  let clinging: Vec3 | null = null;
   /** A flyer's last command. */
   let flying: FlyCommand | null = null;
   let lastCommitted = false;
@@ -332,7 +339,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     const steps = corpse.subSteps(dt, !!live.lastFrame?.collapsed);
     for (const sdt of steps) {
       if (live.lastFrame?.collapsed) corpse.rememberPose(live.bound);
-      reactions.knockback(sdt);
+      if (!clinging) reactions.knockback(sdt);
       const signals = wounds.signals(firstSub, sdt, reactions.pendingShot);
       firstSub = false;
       let think = decision.decide(live.state, live.bodyYaw, sdt, live.doomed, live.melt);
@@ -348,7 +355,11 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
         }
       }
       // Alight, he forgets the hunt: a leap already in the air finishes, everything else is running.
-      if (burn.active && think.stalk && think.stalk.mode !== 'air') think = { ...think, stalk: { mode: 'prowl', phase: 0 } };
+      if (burn.active && think.stalk && think.stalk.mode !== 'air' && !think.stalk.cling) think = { ...think, stalk: { mode: 'prowl', phase: 0 } };
+      // On a wall or a ceiling, fire, a melt or a death blow shakes him off it.
+      const cling = think.stalk?.cling;
+      if (cling?.holds.length && (burn.active || live.melt || live.doomed)) mind.stagger();
+      clinging = cling ? add(cling.at, qRotate(cling.tilt, [0, CRAWL.belly, 0])) : null;
       // Alight or melting he is no longer hunting: the burn's own pace, no charge.
       if (opts.profile?.hunt && (burn.active || live.melt)) think = { ...think, runSpeed: opts.profile.cruise, charging: false };
       if (opts.profile?.hunt) signals.accel = think.charging ? CHARGE_ACCEL : opts.profile.hunt.accel;
@@ -460,7 +471,9 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       // LIFE-STATE PRIMS: the first collapsed sub-step swaps the body to its
       // dead look (the cultist's hood drops off his head; death-state.ts).
       death.step(f, sdt, burn.fell);
+      if (spitter) spitSwell = stepSpitSwell(spitSwell, live.doomed || death.killed ? null : spitCharge(mind.debug()), sdt);
       const rigStep = {
+        ...(spitter ? { swell: spitSwell } : {}),
         state: live.state, damageRevision: live.damageRevision, propReleaseRequested: live.propReleaseRequested,
         softKilled: death.killed, slumping: death.slumping, blownAway: death.blownAway, blownT: death.blownT,
       };
@@ -657,7 +670,8 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     rigImpulse: (at: Vec3, delta: Vec3) => { live.bound = impulseAt(live.bound, at, delta); },
     pose: () => ({ pos: [...live.state.wander.pos] as Vec3, yaw: live.bodyYaw }),
     arcDrive: () => flesh.arcDrive(live.state, live.posed, live.bodyYaw),
-    nudge(dx, dz) { live.state = movement.nudge(live.state, stationaryCapture, dx, dz); },
+    nudge(dx, dz) { live.state = movement.nudge(live.state, stationaryCapture, dx, dz, !!clinging); },
+    offFloor: () => live.lastFrame?.collapsed ? null : clinging,
     place(pos, yaw) {
       if (live.state.collapse.phase !== 'standing' || live.melt || live.bakePaused) return false;
       const from = live.state.wander.pos, d: Vec3 = sub(pos, from);
@@ -680,6 +694,14 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
     mind: () => mind,
     kind: mind.kind,
     agile: !!opts.profile?.agile,
+    ...(spitter ? {
+      announced: { fireRange: FLOATER_TUNING.fireRange, ...(opts.floater && opts.navigation ? { nav: opts.navigation } : {}) },
+      spitCharge: () => {
+        const charge = spitCharge(mind.debug()), from = joints.index[spitter.from];
+        if (charge === null || from === undefined || live.doomed || live.melt || death.killed || burn.active || live.lastFrame?.collapsed) return null;
+        return { at: add(live.bound.rig.points[from]!.pos, rotateYaw(spitter.offset, live.bodyYaw)), charge };
+      },
+    } : {}),
     gore: opts.profile?.gore ?? null,
     meleeCapable: () => !live.doomed && (soldierDamage ? wounds.missingLimbs().armR : mind.meleeCapable),
     setBodyObstacles: corpse.setBodyObstacles,
@@ -743,7 +765,7 @@ export function createZombieActor(opts: ActorOptions): ZombieActor {
       const turn: Quat = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], first = qRotate(turn, rest[0]!);
       const points = bound.rig.points.map((p, i) => ({ ...p, pos: add(at, sub(qRotate(turn, rest[i]!), first)) }));
       try {
-        live.bound = { ...bound, rig: { ...bound.rig, points, trunkFollows: false } };
+        live.bound = { ...bound, rig: { ...bound.rig, points, trunkFollows: false, tilt: undefined } };
         const body = applyRig(live.current, live.bound, yaw);
         live.posed = headDeform ? headDeform(body) : body;
         uploaded = null;

@@ -32,7 +32,7 @@ export function createActorSever(
    *  unchanged by severing — only alive flags move). Lab-main's rebind(). */
   function rebind() {
     live.markDamage();
-    const { points: keep, headFollowsRig, headFollow, trunkFollows, jawGape } = live.bound.rig;
+    const { points: keep, headFollowsRig, headFollow, trunkFollows, jawGape, tilt } = live.bound.rig;
     let next = bindRig(live.current);
     if (keep.length === next.rig.points.length) {
       next = {
@@ -40,7 +40,7 @@ export function createActorSever(
         // jawGape carries over so a limb severed mid-swing does not shut the
         // bride's jaw for a frame (absent on every other body).
         rig: {
-          ...next.rig, bodyYaw: live.bodyYaw, headFollowsRig, headFollow, trunkFollows, jawGape,
+          ...next.rig, bodyYaw: live.bodyYaw, headFollowsRig, headFollow, trunkFollows, jawGape, tilt,
           points: keep.map(p => ({ ...p, pinned: false })),
         },
       };

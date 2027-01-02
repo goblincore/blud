@@ -5,6 +5,7 @@
 # Runs ../twinhead-kit/kit_sculpt.py + imp_common.py, then each make script (optionally with a PARTS subset), saves
 # the .blend, optionally exports `mech` to imp-parts.glb (vertex colours + attributes, as biomech-style.md says) and
 # renders workbench previews (front, side, back, three-quarter) of the whole kit or a focus box.
+# The kiln's kit is built by the same script from his own folder (assets-source/kiln-kit/kiln-kit.blend, which starts empty).
 # Then: npx tsx scripts/blender-kit.ts imp assets-source/imp-kit/imp-parts.glb
 import bpy, sys, os, math
 from mathutils import Vector
@@ -35,6 +36,7 @@ while i < len(argv):
         script, _, parts = a.partition(':')
         G.pop('PARTS', None)
         if parts: G['PARTS'] = set(parts.split(','))
+        G['FOOT_SIZE'] = {'kiln': 0.925}.get(KIT_NAME, 0.74)   # his feet are 1.25x the imp's (kiln.blob toes)
         exec(open(find(script)).read(), G)
         print('BUILT', a)
     i += 1

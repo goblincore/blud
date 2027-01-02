@@ -15,6 +15,9 @@ import { JUGGERNAUT_INJURY_TUNING, WARBULL_INJURY_TUNING, type SoldierInjuryTuni
 import type { GoreTuning } from './gore-tuning';
 import type { KitEyeSpec } from './kit-eye';
 import type { CollapseToughness } from './collapse';
+import type { StalkerForm } from './motion/stalker';
+import type { StalkTuning } from './stalk-brain';
+import { KILN_BALL, KILN_FORM, KILN_STALK } from './kiln';
 
 /** What a ranged enemy fires (soldier-brain.ts GUNNER_TUNING picks the
  *  brain tuning; game-main's onFire picks the round). */
@@ -72,6 +75,9 @@ export interface MotionProfile {
    *  from rig point `from` plus `offset` (body-local metres: +x left, +y up, +z forward, turned by the body's yaw),
    *  heading the way the body faces. It needs no prop, no carries and no right arm. Absent = the held gun's muzzle. */
   spit?: { from: GaitJointName; offset: Vec3 };
+  /** THE HAND A THROWN FIREBALL BUILDS IN (ember-ball.ts): the bone it rides, where in the palm it lies (rest-pose metres
+   *  from the bone's head), its size, and the phase of the throw it starts at. Drawn only; `spit` is where it leaves. */
+  palm?: { bone: string; at: Vec3; size: number; from: number };
   /** A two-gun body's LEFT muzzle (the tallow's cannons): a shot the mind tags `fireSide: 'L'` leaves here, the rest
    *  from `spit`. */
   spitL?: { from: GaitJointName; offset: Vec3 };
@@ -148,6 +154,9 @@ export interface MotionProfile {
   agile?: { walkSpeed: number; runSpeed: number };
   /** THE STALKER (motion/stalker.ts, stalk-brain.ts): runs on all fours, rears up to throw, and leaps. */
   stalker?: boolean;
+  /** A stalker's own measurements and temper (kiln.ts); absent = the imp's (STALKER, STALK). */
+  stalkerForm?: StalkerForm;
+  stalkTuning?: StalkTuning;
   /** THE FLYER (motion/flyer.ts, flyer-brain.ts): flies at its own height, hurls itself at the player, and shatters when
    *  it dies (webgpu/game-flyer.ts). */
   flyer?: boolean;
@@ -657,10 +666,11 @@ export const TERATOMA_PROFILE: MotionProfile = {
   name: 'teratoma',
   gait: { walk: HOVER, run: HOVER },
   runBand: { from: Infinity, to: Infinity },
-  // A slow drift: slower than the zombie's 1.15 and the twinhead's 0.95, so its fireballs are the threat, not its
-  // approach.
-  cruise: 0.8,
-  turnRate: 1.6,
+  // A slow drift up close, where its fireballs are the threat; from farther off it comes on (owner, 2027-01-01: "they
+  // take forever to start attacking"). It fires from wherever it first sees the player (webgpu/floater-attack.ts).
+  cruise: 1.1,
+  hunt: { speed: 2.4, accel: 4, beyond: 5.5 },
+  turnRate: 2.2,
   armStyle: 'swing',
   gunner: { weapon: 'rocket' },
   // The maw's centre: pelvis is the ball's centre (teratoma.blob `root pelvis at 1.45`), the gullet sits 0.19 below it,
@@ -720,7 +730,7 @@ export const HOMUNCULUS_PROFILE: MotionProfile = {
 
 /** The imp (characters/imp.blob): a gaunt hunched demon on the butcher's digitigrade legs that THROWS FIREBALLS.
  *  A STALKER: motion/stalker.ts places his whole body (all fours, reared up, leaping) and stalk-brain.ts decides; the
- *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball is born in the right hand's burning socket and leaves from it. */
+ *  gait below only keeps the ordinary walk's state warm, and `cruise` is his idle wander. The fireball builds in his right palm and leaves from it. */
 export const IMP_PROFILE: MotionProfile = {
   ...ZOMBIE_PROFILE,
   name: 'imp',
@@ -729,9 +739,25 @@ export const IMP_PROFILE: MotionProfile = {
   turnRate: 8.5,
   stalker: true,
   throws: 'fireball',
-  // The fireball leaves the right fist's burning socket: the hand bone's tail (handTipR) is the socket's coal
-  // (assets-source/imp-kit/make_hands.py EMBER, 0.96 down the bone); a few cm on clears the talons.
+  // It leaves from the hand bone's tail (handTipR), the middle of the clawed hand; a few cm on clears the claws.
   spit: { from: 'handTipR', offset: [0, 0, 0.04] },
+  // assets-source/imp-kit/clawed_hand.py's frame: 85 mm down the hand, 72 mm out of the palm.
+  palm: { bone: 'hand.r', at: [0.045, -0.101, 0.012], size: 1, from: 0.05 },
+};
+
+/** The kiln (characters/kiln.blob): the imp's heavy brother. The same stalker body and brain on his own numbers
+ *  (kiln.ts): he walks upright, and goes down on his hands only to rush or leap. */
+export const KILN_PROFILE: MotionProfile = {
+  ...IMP_PROFILE,
+  name: 'kiln',
+  cruise: 1.1,
+  turnRate: 6,
+  // A third bigger hand. The fire starts when he has it in his belly (KILN_FORM.throwR).
+  palm: { bone: 'hand.r', at: [0.058, -0.135, 0.005], size: KILN_BALL.size, from: 0.15 },
+  stalkerForm: KILN_FORM,
+  stalkTuning: KILN_STALK,
+  // Twice the meat: about two point-blank doubles where the imp takes one.
+  toughness: { pellet: 1.8, blast: 1.3, sever: 1.5 },
 };
 
 /** THE CEREBRAX (characters/cerebrax.blob): a boss, a huge brain clamped into a harness on four long spider legs, a
@@ -926,6 +952,7 @@ const BY_NAME: Record<string, MotionProfile> = {
   teratoma: TERATOMA_PROFILE,
   homunculus: HOMUNCULUS_PROFILE,
   imp: IMP_PROFILE,
+  kiln: KILN_PROFILE,
   cerebrax: CEREBRAX_PROFILE,
   tallow: TALLOW_PROFILE,
 };

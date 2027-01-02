@@ -67,13 +67,14 @@ export function stepMotion(
   // THE STALKER places every joint himself: the walk above still runs (its state stays warm) but none of it is drawn.
   const { before, vel, turn } = movement.stalker, shot = sig.shot && sig.shot.type !== 'burn' ? sig.shot : null;
   const body = stepStalker(before, {
-    dt: input.dt, root: movement.wander.pos, yaw: movement.bodyYaw, turn, vel, joints, missing: sig.missing,
+    dt: input.dt, root: cfg.stalk?.cling?.at ?? movement.wander.pos, yaw: movement.bodyYaw, turn, vel, joints, missing: sig.missing,
     cmd: cfg.stalk ?? { mode: 'prowl', phase: 0 },
     hit: shot && { dirWorld: shot.dirWorld, heavy: shot.type === 'blast', at: shot.woundWorld },
-    ...(cfg.floorAt ? { floorAt: cfg.floorAt } : {}),
+    ...(cfg.floorAt ? { floorAt: cfg.floorAt } : {}), ...(input.profile.stalkerForm ? { form: input.profile.stalkerForm } : {}),
   });
   body.targets.forEach((p, i) => { pose.targets[i] = p; });
   plants.kicks.length = 0;
   const out = finishFrame({ input, reaction, movement, stride, pose, arms, plants, aiming, effects, falls: { ...falls, poseActive: true } });
+  if (cfg.stalk?.cling) out.frame.tilt = cfg.stalk.cling.tilt;
   return { ...out, state: { ...out.state, stalker: body.state } };
 }

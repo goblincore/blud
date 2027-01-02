@@ -12,6 +12,7 @@ import type { Wound } from '../../damage';
 import type { SplitWarp } from '../../head-split';
 import type { LimbId, Primitive, Vec3 } from '../../types';
 import type { FloaterSpace } from '../floater-move';
+import type { CrawlWorld } from '../../wall-crawl';
 import type { FlyCommand, FlyerWorld } from '../../flyer-brain';
 import type { WanderBounds } from '../../wander';
 import type { BrainPlayer } from '../../brain';
@@ -45,6 +46,9 @@ export interface ZombieActor {
   readonly id: number;
   /** It flies itself (MotionProfile.flyer): it does not stand in the player's way or crowd a doorway. */
   readonly flies?: boolean;
+  /** The middle of a body on a wall or a ceiling, or falling off one; null while it stands on a floor. `pose()` is the
+   *  floor below it. */
+  offFloor?(): Vec3 | null;
   /** What a flyer is doing this frame, and where its skull is (the fire reads it); null for everyone else. */
   flight?(): { command: FlyCommand; at: Vec3; yaw: number; pitch: number } | null;
   /** A floater's float state (floater-move.ts; sector levels), else null. */
@@ -177,6 +181,10 @@ export interface ZombieActor {
   meleeCapable(): boolean;
   /** MotionProfile.agile: the soldier, who has a temperament (soldier-temperament.ts). */
   readonly agile: boolean;
+  /** How the encounter director should treat a floater (encounter-director.ts EncounterAgent). Absent for everyone else. */
+  readonly announced?: { fireRange: number; nav?: EncounterNavigation };
+  /** The shot it is winding up in its mouth: where, and how far along (0..1). Null between wind-ups. */
+  spitCharge?(): { at: Vec3; charge: number } | null;
   /** The LAST motion frame, or null before the first step. character-view's
    *  pose() reads `gun` (the held prop's transform) and `collapsed` (release
    *  the prop) off it — the whole frame rather than those two fields, so the
@@ -441,6 +449,8 @@ export interface ActorOptions {
   floater?: FloaterSpace;
   /** What a flyer (MotionProfile.flyer) can fly through, on any level (spawn/placement.ts spawnFlight). */
   flight?: FlyerWorld;
+  /** What a wall crawler (StalkTuning.crawl) can climb, on any level (webgpu/crawl-world.ts). */
+  crawl?: CrawlWorld;
   id: number;
   room: number;
   body: BuildResult;
