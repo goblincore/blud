@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { attribute, linearDepth, uniform, uv, vec4, wgslFn } from 'three/tsl';
 import { FIRE_KIND, SKULL_FIRE, type FireQuad } from '../skull-fire';
+import { markLive } from './mark-live';
 import { SKULL_FIRE_NOISE_WGSL, SKULL_FIRE_SHADE_WGSL } from './skull-fire.wgsl';
 import { softParticleFade } from './soft-fade';
 
@@ -33,11 +34,9 @@ export function createSkullFireView(): SkullFireView {
 
   const geometry = new THREE.PlaneGeometry(2, 2);
   const look = new THREE.InstancedBufferAttribute(new Float32Array(MAX_QUADS * 4), 4);
-  look.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('fireLook', look);
   const mesh = new THREE.InstancedMesh(geometry, material, MAX_QUADS);
   mesh.name = 'SkullFire'; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.renderOrder = 1;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const m = new THREE.Matrix4(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
 
   return {
@@ -54,7 +53,7 @@ export function createSkullFireView(): SkullFireView {
         mesh.setMatrixAt(i, m);
         look.setXYZW(i, FIRE_KIND[q.kind], q.glow, q.seed, q.show);
       }
-      mesh.instanceMatrix.needsUpdate = true; look.needsUpdate = true;
+      markLive(mesh.instanceMatrix, n); markLive(look, n);
     },
     dispose() { geometry.dispose(); mesh.dispose(); material.dispose(); },
   };

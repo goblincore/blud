@@ -93,10 +93,7 @@ export function createShotgunCasings(capacity = 128, hullColor = 0xc53424, batch
     meshes.push(new THREE.InstancedMesh(hullGeometry, hullMaterial, capacity), new THREE.InstancedMesh(brassGeometry, brassMaterial, capacity));
   }
   for (const mesh of meshes) {
-    if (!batched) {
-      (mesh as THREE.InstancedMesh).count = 0;
-      (mesh as THREE.InstancedMesh).instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    }
+    if (!batched) (mesh as THREE.InstancedMesh).count = 0;
     mesh.frustumCulled = false;
     mesh.raycast = () => {};
     object.add(mesh);

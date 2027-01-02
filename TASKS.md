@@ -10,6 +10,7 @@
 
 ## In flight / next
 
+- [~] **Level performance** (2027-01-02, branch `claude/level-performance-70b3ae`, not merged). The ward's 50 ms stalls as imps came into view are gone; both new levels load 1.2 to 1.4 s sooner; looks unchanged. [Engineering](docs/tasks/engineering.md#level-performance-2027-01-02) · [notes](docs/dev-notes/2027-01-02-level-performance/NOTES.md)
 - [~] **The kiln, a big upright imp, and a new fireball for both imps** (2027-01-01, not merged). `/sdf-game.html?level=arena&spawn=kiln`. The thin imp stays and gets clawed hands in place of his cables and burners. Owner look pending; SD textures later. The thin imp now climbs walls and crosses ceilings and drops on the player from there (2027-01-02). [Characters](docs/tasks/characters.md#kiln-the-big-upright-imp-and-the-imps-fireball--first-pass-2027-01-01)
 - [~] **Damage marks** (2027-01-01, branch `claude/damage-decals-b95318`): bullet holes, slug craters and blast soot that stay on walls, floors, ceilings and doors. On by default (`?damagemarks=0` off). Built and measured; look good enough for now (owner, 2027-01-01), to iterate later. [Combat and gore](docs/tasks/combat-and-gore.md#damage-marks-bullet-holes-slug-craters-blast-soot--2027-01-01) · [notes](docs/dev-notes/2027-01-01-damage-marks/NOTES.md)
 - [~] **Windlass · Iris** · [Four archived takes](assets-source/windlass-kit/README.md#iris-captures) include two with painted backs. [Movement and cannon attack](docs/tasks/characters.md#windlass--iris) remain open.

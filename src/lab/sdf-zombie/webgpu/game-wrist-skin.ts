@@ -39,7 +39,7 @@ function wristSurface(side: 'L' | 'R', handScale: number) {
     }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
   g.computeVertexNormals();

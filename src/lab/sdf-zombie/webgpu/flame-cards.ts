@@ -79,6 +79,7 @@ import { mulberry32 } from './game-weapon';
 import { sampleCurlVolume, CURL_SCALE } from './curl-volume';
 import { curlVector, getCurlVolumeData } from './curl-volume-node';
 import { softParticleFade } from './soft-fade';
+import { markLive } from './mark-live';
 import type { Vec3 } from '../types';
 import type { TongueTuning } from './tongue-tuning';
 
@@ -688,9 +689,6 @@ export function createFlameCards(
   const posAttr = new THREE.BufferAttribute(pos, 3);
   const uvAttr = new THREE.BufferAttribute(uvArr, 2);
   const cardAttr = new THREE.BufferAttribute(card, 4);
-  posAttr.setUsage(THREE.DynamicDrawUsage);
-  uvAttr.setUsage(THREE.DynamicDrawUsage);
-  cardAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', posAttr);
   geo.setAttribute('aUv', uvAttr);
   geo.setAttribute('aCard', cardAttr);
@@ -864,9 +862,7 @@ export function createFlameCards(
       }
       liveCards = quad;
       geo.setDrawRange(0, quad * INDICES_PER_QUAD);
-      posAttr.needsUpdate = true;
-      uvAttr.needsUpdate = true;
-      cardAttr.needsUpdate = true;
+      if (quad > 0) for (const a of [posAttr, uvAttr, cardAttr]) markLive(a, quad * VERTS_PER_QUAD);
     },
     setTuning(t) {
       tuning = t;

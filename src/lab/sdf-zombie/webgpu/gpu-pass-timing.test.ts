@@ -140,6 +140,16 @@ describe('installPassTiming', () => {
     expect(f.pool.readbacks).toBe(2);
   });
 
+  it("keeps the batch when three's own readback ended a moment before, with the timers not yet reported", async () => {
+    const f = fakeRenderer();
+    const t = installPassTiming(f.renderer as never);
+    f.render(0, 1); f.render(1, 3);
+    f.pool.resolveQueries(); // three's frame loop
+    // Its readback is over (nothing pending), but no continuation of the timers has run.
+    f.pool.pendingResolve = null;
+    expect((await t.collect()).map((s) => s.ms)).toEqual([1, 2]);
+  });
+
   it('drops a sample whose end precedes its start (an empty pass) instead of poisoning the batch', async () => {
     const f = fakeRenderer();
     const t = installPassTiming(f.renderer as never);

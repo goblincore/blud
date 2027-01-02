@@ -132,6 +132,16 @@ export function piecesOf(mesh: THREE.SkinnedMesh): Piece[] {
   });
 }
 
+/** piecesOf, once per kit mesh: every body wearing a kit is a clone over the SAME geometry with the same bones
+ *  (kit-overlay.ts loadKitSource), so the islands are the same. Keyed on the geometry as loaded, before a body takes
+ *  its own copy. The index lists are shared and never written; a body copies what it changes. */
+const PIECES=new WeakMap<THREE.BufferGeometry,Omit<Piece,'source'>[]>();
+function sharedPieces(mesh:THREE.SkinnedMesh):Omit<Piece,'source'>[] {
+  let list=PIECES.get(mesh.geometry);
+  if(!list) PIECES.set(mesh.geometry,list=piecesOf(mesh).map(({source:_,...piece})=>piece));
+  return list;
+}
+
 /** The flesh bone a kit piece hangs from. Boots have no flesh-foot primitive;
  * their support is the shin. Shoulder plates may be weighted to a clavicle
  * while the flesh starts at upperarm. */
@@ -172,10 +182,10 @@ export function createKitDamage(object:THREE.Object3D, armour:boolean) {
   object.traverse(o=>{
     const mesh=o as THREE.SkinnedMesh;
     if(!mesh.isSkinnedMesh) return;
-    // Each glTF primitive can share attribute storage; own only its index.
+    const shared=sharedPieces(mesh);
     mesh.geometry=mesh.geometry.clone();
     originals.set(mesh,mesh.geometry.index);
-    for(const piece of piecesOf(mesh)) { piece.armor&&=armour; pieces.push(piece); }
+    for(const piece of shared) pieces.push({...piece,source:mesh,centre:piece.centre.clone(),armor:piece.armor&&armour});
   });
   const debris=new THREE.Group(); debris.name='DetachedArmor';
   const drops:Debris[]=[];

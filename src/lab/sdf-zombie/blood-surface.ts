@@ -18,17 +18,34 @@ function bounds(p: Float32Array, ids: number[]): Bounds {
 }
 export function indexTriangles(positions: Float32Array): TriangleIndex {
   if (positions.length % 9) throw new Error('Triangle soup must contain complete triangles');
+  const triangles = positions.length / 9;
+  // Each triangle's bounds and (three times its) centre once: the sort and the bounds ask for them at every level.
+  const lo = new Float32Array(triangles * 3), hi = new Float32Array(triangles * 3);
+  const centres = [new Float64Array(triangles), new Float64Array(triangles), new Float64Array(triangles)];
+  for (let id = 0; id < triangles; id++) for (let k = 0; k < 3; k++) {
+    const a = positions[id * 9 + k]!, b = positions[id * 9 + 3 + k]!, c = positions[id * 9 + 6 + k]!;
+    lo[id * 3 + k] = Math.min(a, b, c); hi[id * 3 + k] = Math.max(a, b, c);
+    centres[k]![id] = a + b + c;
+  }
+  const extremes = (ids: number[]): Bounds => {
+    const mn: [number, number, number] = [Infinity, Infinity, Infinity], mx: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (const id of ids) for (let k = 0; k < 3; k++) {
+      const l = lo[id * 3 + k]!, h = hi[id * 3 + k]!;
+      if (l < mn[k]!) mn[k] = l;
+      if (h > mx[k]!) mx[k] = h;
+    }
+    return { min: mn, max: mx };
+  };
   function build(ids: number[]): Branch {
-    const b = bounds(positions, ids);
+    const b = extremes(ids);
     if (ids.length <= 12) return { ...b, ids };
     const extent = sub(b.max, b.min);
     const axis = extent[0] >= extent[1] && extent[0] >= extent[2] ? 0 : extent[1] >= extent[2] ? 1 : 2;
-    const centre = (id: number) => positions[id * 9 + axis]! + positions[id * 9 + 3 + axis]! + positions[id * 9 + 6 + axis]!;
-    ids.sort((a, c) => centre(a) - centre(c) || a - c);
+    const centre = centres[axis]!;
+    ids.sort((a, c) => centre[a]! - centre[c]! || a - c);
     const mid = ids.length >> 1;
     return { ...b, left: build(ids.slice(0, mid)), right: build(ids.slice(mid)) };
   }
-  const triangles = positions.length / 9;
   return { positions, triangles, root: build(Array.from({ length: triangles }, (_, i) => i)) };
 }
 function overlaps(a: Bounds, b: Bounds): boolean {
