@@ -302,6 +302,19 @@ const GLOW_FROM_ATTRIBUTE: Record<string, { color: [number, number, number]; gai
   cinderbone: { color: [1.0, 0.27, 0.025], gain: 3.2 },
 };
 
+/** The glow node of a GLOW_FROM_ATTRIBUTE material: ONE per name, shared by every body that wears it. three keys a
+ *  material's shader build by its nodes' ids, so a node made per body made every imp build its three kit materials
+ *  again the first time it was seen (~50 ms a body, for a shader already compiled). */
+const glowNodes = new Map<string, NonNullable<THREE.MeshStandardNodeMaterial['emissiveNode']>>();
+export function kitGlowNode(name: string): NonNullable<THREE.MeshStandardNodeMaterial['emissiveNode']> {
+  let node = glowNodes.get(name);
+  if (!node) {
+    const { color, gain } = GLOW_FROM_ATTRIBUTE[name]!;
+    glowNodes.set(name, node = vec3(...color).mul(attribute('_glow', 'float')).mul(gain));
+  }
+  return node;
+}
+
 /** Materials glow() drives, by WAM material name. The juggernaut's `lens`
  *  is deliberately not one of them: it stays the steady look it shipped with. */
 const PULSED = ['led', 'core'] as const;
@@ -600,7 +613,7 @@ export async function loadKit(
       nm.vertexColors = old.vertexColors;
       // A baked normal atlas (scripts/blender-kit.ts): GLTFLoader put it on the old material.
       if (old.normalMap) { nm.normalMap = old.normalMap; nm.normalScale.copy(old.normalScale); }
-      nm.emissiveNode = vec3(...glowSpec.color).mul(attribute('_glow', 'float')).mul(glowSpec.gain);
+      nm.emissiveNode = kitGlowNode(old.name);
       (o as THREE.Mesh).material = nm;
       old.dispose();
     }

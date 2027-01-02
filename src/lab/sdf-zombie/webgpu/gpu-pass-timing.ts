@@ -257,10 +257,19 @@ export function installPassTiming(renderer: THREE.WebGPURenderer): PassTiming {
       held = [];
       // One readback is in flight at a time, and it may have started before
       // this batch's last passes, so keep asking until every pass is read.
+      let yielded = false;
       while (batch.some((p) => !p.done)) {
         backend.resolveTimestamps!();
         const pending = backend.timestampQueryPool?.pendingResolve;
-        if (!pending) break; // nothing left to read (or a disposed pool)
+        if (!pending) {
+          // Nothing left to read (or a disposed pool) — or three's own per-frame readback ended a moment ago and
+          // the timers' continuations have not run yet. Let them run once before giving the batch up.
+          if (yielded) break;
+          yielded = true;
+          await new Promise<void>((r) => { setTimeout(r, 0); });
+          continue;
+        }
+        yielded = false;
         await pending;
         // endTimer's own continuations run a few microtasks behind the pool's.
         await new Promise<void>((r) => { setTimeout(r, 0); });

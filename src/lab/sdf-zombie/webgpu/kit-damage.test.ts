@@ -34,6 +34,29 @@ function fixture(material = 'plate', armour = true, prepare?: (geometry: THREE.B
 const body = () => buildBody(compileBlob(parseBlob(source)));
 
 describe('damaged kit pieces', () => {
+  it('two bodies in one kit share the islands but not their state', () => {
+    // As kit-overlay.ts hands them out: clones over one loaded geometry.
+    const geometry = fixture().mesh.geometry;
+    const twin = () => {
+      const l = new THREE.Bone(); l.name = 'upperarml';
+      const r = new THREE.Bone(); r.name = 'upperarmr';
+      const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial({ name: 'plate' }));
+      mesh.bind(new THREE.Skeleton([l, r]));
+      return mesh;
+    };
+    const one = twin(), two = twin();
+    const first = createKitDamage(one, true), second = createKitDamage(two, false);
+    expect(first.livePieces()).toHaveLength(2);
+    expect(second.livePieces()[0]!.indices).toBe(first.livePieces()[0]!.indices);
+    expect(second.livePieces().map(p => p.source)).toEqual([two, two]);
+    expect([first.livePieces()[0]!.armor, second.livePieces()[0]!.armor]).toEqual([true, false]);
+    first.update(severLimb(body(), 'armL').body, [], 0, 0);
+    expect(first.livePieces()).toHaveLength(1);
+    expect(second.livePieces()).toHaveLength(2);
+    expect(geometry.index!.count).toBe(12);
+    for (const d of [first, second]) d.dispose();
+  });
+
   it('skins shared vertices once, keeping distinct UVs at the same position and the original triangle order', () => {
     const { mesh, damage } = fixture('plate', true, geometry => {
       // Vertex 4 is a UV seam copy of 0. Only vertex 2 is shared by the two faces.

@@ -50,7 +50,7 @@ import type { BoundRig } from '../../rig-bind';
 import { headQuatOf, HEAD_RIGID_TUNING } from '../../rig-bind';
 import type { RigState } from '../../rig';
 import { segmentQuat } from '../../rig-frames';
-import { sdPrimitive } from '../../validate';
+import { boneFold } from './bone-fold';
 import { boxReach, shellReach, strandReach } from '../../extent';
 import type { Primitive, Vec3 } from '../../types';
 import type { Quat } from '../../vec';
@@ -334,6 +334,7 @@ export function createSkeletonSources(
     }
     const revision = `${character}:${def.key}:${prims.length}:${(h >>> 0).toString(16)}`;
 
+    let fold: ((p: Point3) => number) | undefined;   // made on the first read: most sources are only ever posed
     const src: BoneFieldSource = {
       character,
       segment: def.key,
@@ -347,12 +348,7 @@ export function createSkeletonSources(
         // foldBoneRange's fold: hard min, no smin (an organ source holds
         // organs only, a bone source bones only). Bone blendK is intentionally unread — the march
         // never reads it on this path either.
-        let d = Infinity;
-        for (const pr of prims) {
-          const sd = sdPrimitive([p[0], p[1], p[2]], pr);
-          if (sd < d) d = sd;
-        }
-        return d;
+        return (fold ??= boneFold(prims))(p);
       },
       pose: () => def.poseOf(),
       toLocal(p) {
