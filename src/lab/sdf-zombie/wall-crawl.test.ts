@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { crawlWorldOf } from './webgpu/crawl-world';
 import { buildSectorGround } from './webgpu/sector-ground';
 import type { SectorMap } from './webgpu/sector-def';
-import { aimPlunge, clingOf, CRAWL, crawlMid, letGo, mountCrawl, planCrawl, routeAt, routeFoot, routeLength, stepCrawl, stepFree, surfacePoint, type CrawlRoute, type CrawlWorld } from './wall-crawl';
+import { aimPlunge, clingOf, CRAWL, crawlMid, gazeOff, letGo, mountCrawl, planCrawl, routeAt, routeFoot, routeLength, stepCrawl, stepFree, surfacePoint, type CrawlRoute, type CrawlWorld } from './wall-crawl';
 import { hurtStalkBrain, makeStalkBrain, STALK, stepStalkBrain, type StalkBrain } from './stalk-brain';
 import { KILN_STALK } from './kiln';
 import { makeRng } from './wander';
@@ -198,8 +198,23 @@ describe('the hunt from above', () => {
       expect(n / 60).toBeGreaterThan(STALK.crawl.poise.sec - 0.05);
       for (let j = i + 1; log[j]?.state === 'plunge'; j++) expect(log[j]!.contact).toBeNull();
     });
-    const warn = (facing: number) => { const l = hunt(60, { seed: 2, facing }); let most = 0, n = 0; for (const s of l) { n = s.state === 'poise' ? n + 1 : 0; most = Math.max(most, n); } return most / 60; };
-    expect(warn(Math.PI)).toBeGreaterThan(0.9);
+  });
+
+  it('warns for longer where the player is not looking, every time', () => {
+    let behind = 0, seen = 0;
+    for (const facing of [0, Math.PI]) for (const seed of [1, 2]) {
+      const log = hunt(60, { seed, facing });
+      log.forEach((l, i) => {
+        if (l.state !== 'poise' || log[i - 1]!.state === 'poise') return;
+        let n = i; while (log[n]?.state === 'poise') n++;
+        if (log[n]?.state !== 'plunge') return;
+        const off = gazeOff({ x: 1 + Math.sin(l.t * 0.5), z: -2, facing }, { x: l.at[0], z: l.at[2] });
+        if (Math.abs(off - 0.9) < 0.05) return;   // on the edge of the view: either will do
+        if (off > 0.9) behind++; else seen++;
+        expect((n - i) / 60).toBeGreaterThan(STALK.crawl.poise.sec + (off > 0.9 ? STALK.crawl.poise.unseen : 0) - 0.05);
+      });
+    }
+    expect(behind).toBeGreaterThan(3); expect(seen).toBeGreaterThan(3);
   });
 
   it('stays inside the room and moves without a jump', () => {
